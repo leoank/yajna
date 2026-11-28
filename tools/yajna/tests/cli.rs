@@ -8067,3 +8067,54 @@ fn a_new_build_validates_with_no_project_and_nothing_produced() {
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
 }
 
+/// Processes allocating counter IDs at once (two `yajna new`, the CLI and the service) get
+/// distinct numbers and leave every counter in place: unlocked, 20 trials of 16 at once all
+/// went wrong (EXP-20261128-qdp45p).
+#[test]
+fn concurrent_new_pages_get_distinct_ids_and_keep_the_counters() {
+    let v = vault();
+    fs::write(
+        v.root.join("notes/counters.yaml"),
+        "PRJ: 0\nEXP: 0\nPRO: 0\nMAT: 0\nANA: 0\nEQP: 3\nBLD: 0\n",
+    )
+    .unwrap();
+    let spawn = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .arg("--root")
+            .arg(&v.root)
+            .args(args)
+            .env_remove("YAJNA_AUTHOR")
+            .env("YAJNA_CACHE", v.root.join(".cache"))
+            .env("XDG_STATE_HOME", v.root.join(".cache/state"))
+            .env("YAJNA_REMEMBER_TEMP", "1")
+            .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let children: Vec<_> = (0..8)
+        .flat_map(|i| {
+            [
+                spawn(&["new", "protocol", &format!("Prep {i}")]),
+                spawn(&["new", "material", &format!("Strain {i}"), "--kind", "strain"]),
+            ]
+        })
+        .collect();
+    let mut ids: Vec<String> = Vec::new();
+    for c in children {
+        let out = c.wait_with_output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let name = Path::new(&path).file_name().unwrap().to_string_lossy().to_string();
+        ids.push(name[..8].to_string());
+    }
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 16, "{ids:?}");
+    let counters = fs::read_to_string(v.root.join("notes/counters.yaml")).unwrap();
+    for want in ["PRO: 8\n", "MAT: 8\n", "EQP: 3\n"] {
+        assert!(counters.contains(want), "{counters}");
+    }
+}

@@ -31,6 +31,9 @@ The next number for each prefix is in `notes/counters.yaml`. Because a counter c
 advanced on two branches at once, create these on `main`; [Working in
 parallel](../guides/parallel.md) has the rules and the fix when it goes wrong.
 
+In one working tree, any number of `yajna` commands and `yajna serve` can create pages at
+once: each takes a lock on `counters.yaml` for the moment it takes a number (ADR-0044).
+
 IDs are global within a notebook, not per project: `EXP-20261022-cwr123` is that one
 experiment wherever it is mentioned.
 

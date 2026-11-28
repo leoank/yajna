@@ -452,13 +452,9 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
         println!("{repaired} file(s) still named an old ID in a path; rewritten");
     }
     // experiments and analyses no longer count
-    let counters: Vec<(String, i64)> = vault
-        .read_counters()?
-        .into_iter()
-        .filter(|(k, _)| !crate::vault::DATED_PREFIXES.contains(&k.as_str()))
-        .collect();
-    fs::write(&vault.counters_file, crate::vault::counters_text(&counters))
-        .map_err(|e| e.to_string())?;
+    vault.update_counters(|counters| {
+        counters.retain(|(k, _)| !crate::vault::DATED_PREFIXES.contains(&k.as_str()))
+    })?;
     println!(
         "{} page(s) migrated; next: yajna validate, then commit",
         plan.len()
@@ -467,14 +463,10 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
 }
 
 fn bump_counter(vault: &Vault, prefix: &str, n: i64) -> Res<()> {
-    let mut counters = vault.read_counters()?;
-    match counters.iter_mut().find(|(k, _)| k == prefix) {
-        Some((_, v)) if *v >= n => return Ok(()),
-        Some((_, v)) => *v = n,
+    vault.update_counters(|counters| match counters.iter_mut().find(|(k, _)| k == prefix) {
+        Some((_, v)) => *v = (*v).max(n),
         None => counters.push((prefix.to_string(), n)),
-    }
-    fs::write(&vault.counters_file, crate::vault::counters_text(&counters))
-        .map_err(|e| e.to_string())
+    })
 }
 
 /// Markdown anywhere in the repo (skipping hidden and build directories), plus scripts in

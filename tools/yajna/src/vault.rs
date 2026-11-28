@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -681,12 +682,21 @@ impl Vault {
     }
 
     // --- ids -------------------------------------------------------------------------
+    /// The counters, read under a shared lock so a write in progress is never seen.
     pub fn read_counters(&self) -> Res<Vec<(String, i64)>> {
         if !self.counters_file.is_file() {
             return Ok(Vec::new());
         }
-        let text = fs::read_to_string(&self.counters_file).map_err(|e| e.to_string())?;
-        match load_yaml(&text)? {
+        let err = |e: std::io::Error| format!("{}: {e}", self.counters_file.display());
+        let mut f = fs::File::open(&self.counters_file).map_err(err)?;
+        f.lock_shared().map_err(err)?;
+        let mut text = String::new();
+        f.read_to_string(&mut text).map_err(err)?;
+        self.parse_counters(&text)
+    }
+
+    fn parse_counters(&self, text: &str) -> Res<Vec<(String, i64)>> {
+        match load_yaml(text)? {
             Value::Object(m) => Ok(m
                 .into_iter()
                 .map(|(k, v)| {
@@ -701,6 +711,32 @@ impl Vault {
             Value::Null => Ok(Vec::new()),
             _ => Err(format!("{}: not a mapping", self.counters_file.display())),
         }
+    }
+
+    /// Change the counters under an exclusive lock on `counters.yaml` itself, held from the
+    /// read to the write, so two processes (two `yajna new`, the CLI and the service)
+    /// never hand out the same number or write back a file read half-written (ADR-0044).
+    /// The new text is written over the old and then the file is cut to it: counters only
+    /// grow, so the file is never seen empty.
+    pub fn update_counters<R>(&self, f: impl FnOnce(&mut Vec<(String, i64)>) -> R) -> Res<R> {
+        let err = |e: std::io::Error| format!("{}: {e}", self.counters_file.display());
+        let mut file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&self.counters_file)
+            .map_err(err)?;
+        file.lock().map_err(err)?;
+        let mut text = String::new();
+        file.read_to_string(&mut text).map_err(err)?;
+        let mut counters = self.parse_counters(&text)?;
+        let out = f(&mut counters);
+        let new = counters_text(&counters);
+        file.seek(SeekFrom::Start(0)).map_err(err)?;
+        file.write_all(new.as_bytes()).map_err(err)?;
+        file.set_len(new.len() as u64).map_err(err)?;
+        Ok(out)
     }
 
     pub fn allocate(&self, prefix: &str) -> Res<String> {
@@ -724,19 +760,18 @@ impl Vault {
             let now = Zoned::now().with_time_zone(TimeZone::UTC);
             return Ok(date_id(prefix, &now, fastrand::u32(..1024)));
         }
-        let mut counters = self.read_counters()?;
-        let n = match counters.iter_mut().find(|(k, _)| k == prefix) {
-            Some((_, v)) => {
-                *v += 1;
-                *v
+        let n = self.update_counters(|counters| {
+            match counters.iter_mut().find(|(k, _)| k == prefix) {
+                Some((_, v)) => {
+                    *v += 1;
+                    *v
+                }
+                None => {
+                    counters.push((prefix.to_string(), 1));
+                    1
+                }
             }
-            None => {
-                counters.push((prefix.to_string(), 1));
-                1
-            }
-        };
-        fs::write(&self.counters_file, counters_text(&counters))
-            .map_err(|e| format!("{}: {e}", self.counters_file.display()))?;
+        })?;
         Ok(format!("{prefix}-{n:04}"))
     }
 
@@ -860,6 +895,33 @@ mod tests {
     }
 
     use super::*;
+
+    /// Threads of one process (the service answering two writes at once) each with its own
+    /// handle on the vault get distinct numbers too.
+    #[test]
+    fn threads_allocate_distinct_counter_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        fs::create_dir_all(root.join("notes")).unwrap();
+        fs::write(root.join("yajna.toml"), "shape = \"lab\"\nvault = \"notes\"\n").unwrap();
+        fs::write(root.join("notes/counters.yaml"), "EQP: 3\n").unwrap();
+        let mut ids: Vec<String> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..8)
+                .map(|_| {
+                    s.spawn(|| {
+                        let v = Vault::open(root.clone()).unwrap();
+                        (0..25).map(|_| v.allocate("PRO").unwrap()).collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        });
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 200);
+        let v = Vault::open(root.clone()).unwrap();
+        assert_eq!(v.read_counters().unwrap(), [("EQP".to_string(), 3), ("PRO".to_string(), 200)]);
+    }
 
     #[test]
     fn date_ids_sort_by_time() {
