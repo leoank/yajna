@@ -8051,3 +8051,19 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(out.stderr.contains("warning: raw/big.bin is 1.5 MB in git, over [data] git_max"), "{}", out.stderr);
 }
+
+/// A new build validates as written: a lab-wide one has no project, and none produces
+/// equipment until it is deployed.
+#[test]
+fn a_new_build_validates_with_no_project_and_nothing_produced() {
+    let v = vault();
+    assert_eq!(v.run(&["new", "project", "Rig"]).code, 0);
+    let out = v.run(&["new", "build", "Shared stage"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(v.read(&v.path(&out)).contains("project: null\n"));
+    let out = v.run(&["new", "build", "Rig stage", "--project", "PRJ-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+}
+

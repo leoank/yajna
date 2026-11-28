@@ -51,9 +51,6 @@ items with the rest.
 - [ ] [[PHS-20261124-gpczmk]] Project scope in yajna serve: pick a project, not a worktree (ADR-0043)
 
 ## Open questions
-- New `build` and `artifact` pages fail their own schema: the templates write `null`
-  where `schema/build.json` (`project`, `produces`) and `schema/artifact.json` (`hash`,
-  `run`) require strings.
 - The experiment tree takes its theme from an experiment's first tag. Is that enough, or
   does the theme need a field of its own?
 - `yajna init project` writes the skill into `.claude/skills/` even where the plugin is

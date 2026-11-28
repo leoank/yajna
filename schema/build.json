@@ -57,7 +57,10 @@
       "minimum": 1
     },
     "project": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "pattern": "^([a-z][a-z0-9_-]*/)?PRJ-\\d{4,}$"
     },
     "status": {
@@ -74,7 +77,10 @@
       "type": "string"
     },
     "produces": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "pattern": "^([a-z][a-z0-9_-]*/)?EQP-\\d{4,}$"
     },
     "parts": {
