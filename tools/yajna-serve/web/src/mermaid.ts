@@ -2,6 +2,7 @@
 // drawn here in its place. Split off by the bundler and loaded only when a page has one.
 
 import mermaid from 'mermaid';
+import { isDark } from './theme';
 
 let drawn = 0;
 
@@ -12,7 +13,7 @@ export async function drawMermaid(blocks: HTMLElement[]): Promise<void> {
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
-    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default',
+    theme: isDark() ? 'dark' : 'default',
   });
   for (const code of blocks) {
     const pre = code.closest('pre') ?? code;

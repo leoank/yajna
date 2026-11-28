@@ -3,10 +3,11 @@
 // log follows its end while the page is scrolled to it; a file rewritten is read again.
 
 import { useEffect, useRef, useState } from 'react';
-import { EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { EditorView, lineNumbers, highlightActiveLineGutter } from '@codemirror/view';
 import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
+import { isDark, useAppearance } from './theme';
 
 async function language(path: string): Promise<Extension[]> {
   const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
@@ -33,7 +34,7 @@ async function language(path: string): Promise<Extension[]> {
   }
 }
 
-const dark = HighlightStyle.define([
+const darkStyle = HighlightStyle.define([
   { tag: t.keyword, color: '#c792ea' },
   { tag: [t.string, t.special(t.string)], color: '#a5d6a7' },
   { tag: [t.number, t.bool], color: '#f78c6c' },
@@ -60,6 +61,13 @@ export default function Code({ url, path, size, mtime, follow, start = 0 }: { ur
   const loaded = useRef(0);
   const decoder = useRef(new TextDecoder());
   const [failed, setFailed] = useState<string | null>(null);
+  // the highlighting follows the app's light or dark without reading the file again
+  const colours = useRef(new Compartment());
+  const { dark } = useAppearance();
+  const highlight = (d: boolean) => syntaxHighlighting(d ? darkStyle : defaultHighlightStyle);
+  useEffect(() => {
+    view.current?.dispatch({ effects: colours.current.reconfigure(highlight(dark)) });
+  }, [dark]);
 
   // the file, read whole: when opened, and when it shrank or was rewritten
   const [generation, setGeneration] = useState(0);
@@ -82,13 +90,12 @@ export default function Code({ url, path, size, mtime, follow, start = 0 }: { ur
         const text = decoder.current.decode(bytes, { stream: true });
         loaded.current = start > 0 ? size : bytes.length;
         view.current?.destroy();
-        const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
         view.current = new EditorView({
           parent: host.current,
           state: EditorState.create({
             doc: text,
             // a tail's line numbers would count from where it starts, not the file's start
-            extensions: [...(start > 0 ? [] : [lineNumbers(), highlightActiveLineGutter()]), EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping, theme, syntaxHighlighting(isDark ? dark : defaultHighlightStyle), ...lang],
+            extensions: [...(start > 0 ? [] : [lineNumbers(), highlightActiveLineGutter()]), EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping, theme, colours.current.of(highlight(isDark())), ...lang],
           }),
         });
         // a log opens at its end

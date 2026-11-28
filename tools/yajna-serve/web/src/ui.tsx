@@ -6,6 +6,7 @@ import { Folder, RefreshCw } from 'lucide-react';
 import { ApiError, prefetchPage, type LogLine, type Summary } from './api';
 import { base, notebookBase } from './base';
 import { Link, navigate, routeOfHref } from './router';
+import { useAppearance } from './theme';
 
 /** What a status means, as a colour: done or supported, running, waiting, failed. */
 export function tone(s: string | null | undefined): '' | 'ok' | 'run' | 'warn' | 'bad' {
@@ -233,11 +234,18 @@ export function Html({ html, className = 'prose', dir, mark, elsewhere }: { html
       el.removeEventListener('mouseover', hover);
     };
   }, []);
-  // mermaid blocks drawn as diagrams, the library loaded only when there is one
+  // mermaid blocks drawn as diagrams, the library loaded only when there is one; drawn
+  // again from their sources when the app turns light or dark
+  const { dark } = useAppearance();
+  const drawnDark = useRef(dark);
   useEffect(() => {
-    const blocks = [...(ref.current?.querySelectorAll<HTMLElement>('pre > code.language-mermaid') ?? [])];
+    const el = ref.current;
+    if (!el) return;
+    if (drawnDark.current !== dark && el.querySelector('.mermaid, .mermaid-error')) el.innerHTML = shown;
+    drawnDark.current = dark;
+    const blocks = [...el.querySelectorAll<HTMLElement>('pre > code.language-mermaid')];
     if (blocks.length) void import('./mermaid').then((m) => m.drawMermaid(blocks));
-  }, [shown]);
+  }, [shown, dark]);
   return <div ref={ref} className={className} dangerouslySetInnerHTML={{ __html: shown }} />;
 }
 

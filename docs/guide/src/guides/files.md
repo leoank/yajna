@@ -44,6 +44,9 @@ read, because ignored files are usually what a run produced. Symlinks are follow
   loaded only when a page has one.
   *Raw* downloads any file. Raw HTML in a markdown file, and HTML or SVG files, are shown,
   never run.
+- **Light, dark and density.** The buttons at the foot of the sidebar choose light, dark or
+  the system's; on a desktop the two beside them choose a comfortable or a compact layout.
+  The choice is kept in this browser only.
 - **Addresses** name the file, `/files/code/g2a/train.py`, so a link can be pasted into a
   log line or a message. Links made for the previous viewer (`files/#…`) still open.
 - Pages link the paths in their fields (a run's `script`, a project's `code`, an

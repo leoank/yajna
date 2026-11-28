@@ -1,6 +1,6 @@
 /* The notebook's web app (ADR-0041). Tonal surfaces and hairlines; one accent, for focus
    and the person's own actions; status colours that mean something; light and dark from
-   the system. Every colour is a token here. */
+   the system or the viewer's choice (theme.ts sets data-theme). Every colour is a token here. */
 :root {
   --bg: #f7f7f8;
   --surface: #ffffff;
@@ -36,37 +36,35 @@
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'JetBrains Mono', monospace;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111114;
-    --surface: #18181c;
-    --surface-2: #1f1f24;
-    --hover: #26262c;
-    --select: #2d2d35;
-    --line: #2a2a31;
-    --line-strong: #393941;
-    --text: #e8e8ec;
-    --text-2: #a8a8b3;
-    --text-3: #75757f;
-    --accent: #8b8cf6;
-    --accent-2: #a2a3fa;
-    --accent-tint: rgba(139, 140, 246, 0.14);
-    --accent-text: #111114;
-    --ok: #4fc483;
-    --ok-tint: rgba(79, 196, 131, 0.13);
-    --run: #6aa3f5;
-    --run-tint: rgba(106, 163, 245, 0.13);
-    --warn: #e2a33c;
-    --warn-tint: rgba(226, 163, 60, 0.13);
-    --bad: #f0716a;
-    --bad-tint: rgba(240, 113, 106, 0.13);
-    --add: rgba(79, 196, 131, 0.13);
-    --del: rgba(240, 113, 106, 0.12);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
-    --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
-    --scrim: rgba(0, 0, 0, 0.5);
-    color-scheme: dark;
-  }
+:root[data-theme='dark'] {
+  --bg: #111114;
+  --surface: #18181c;
+  --surface-2: #1f1f24;
+  --hover: #26262c;
+  --select: #2d2d35;
+  --line: #2a2a31;
+  --line-strong: #393941;
+  --text: #e8e8ec;
+  --text-2: #a8a8b3;
+  --text-3: #75757f;
+  --accent: #8b8cf6;
+  --accent-2: #a2a3fa;
+  --accent-tint: rgba(139, 140, 246, 0.14);
+  --accent-text: #111114;
+  --ok: #4fc483;
+  --ok-tint: rgba(79, 196, 131, 0.13);
+  --run: #6aa3f5;
+  --run-tint: rgba(106, 163, 245, 0.13);
+  --warn: #e2a33c;
+  --warn-tint: rgba(226, 163, 60, 0.13);
+  --bad: #f0716a;
+  --bad-tint: rgba(240, 113, 106, 0.13);
+  --add: rgba(79, 196, 131, 0.13);
+  --del: rgba(240, 113, 106, 0.12);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
+  --scrim: rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -383,3 +381,29 @@ textarea.input:focus, input.input:focus { outline: none; border-color: var(--acc
 .thread-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .inline-thread { padding: 10px 12px; background: var(--surface-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-family: var(--font); font-size: 13.5px; }
 .inline-thread .thread { box-shadow: none; }
+
+/* --- compact, the viewer's choice on a desktop (theme.ts) --- */
+@media (min-width: 861px) {
+  :root[data-density='compact'] { --sidebar: 236px; }
+  :root[data-density='compact'] body { font-size: 13px; line-height: 1.5; }
+  [data-density='compact'] .content { max-width: 1240px; padding: 18px 24px 48px; }
+  [data-density='compact'] .sidebar { padding: 10px 8px 14px; }
+  [data-density='compact'] .nav-item { min-height: 28px; padding: 4px 8px; }
+  [data-density='compact'] .nav-head { margin-top: 12px; }
+  [data-density='compact'] .row { min-height: 34px; padding: 6px 12px; }
+  [data-density='compact'] .card.pad, [data-density='compact'] .pcard { padding: 12px 14px; }
+  [data-density='compact'] .grid { gap: 10px; }
+  [data-density='compact'] .page-head { margin-bottom: 16px; }
+  [data-density='compact'] h1.title { font-size: 22px; }
+  [data-density='compact'] h2.section { margin: 22px 0 8px; }
+  [data-density='compact'] .prose { font-size: 14px; line-height: 1.6; }
+}
+
+/* --- appearance, at the foot of the sidebar --- */
+.appearance { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 6px 0; flex-wrap: wrap; }
+.appearance .version { order: 1; flex-basis: 100%; padding: 2px 2px 0; color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); }
+.seg button { display: grid; place-items: center; width: 26px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+@media (max-width: 860px) { .seg.density { display: none; } .seg button { width: 34px; height: 30px; } }

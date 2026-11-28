@@ -4,12 +4,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
-import { BookOpen, Boxes, Check, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, House, ListChecks, Menu, ScrollText, Layers, Search } from 'lucide-react';
+import { BookOpen, Boxes, Check, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, House, ListChecks, Menu, Monitor, Moon, Rows2, Rows3, ScrollText, Layers, Search, Sun } from 'lucide-react';
 import { ApiError, netState, useInfo, useOverview, useProjects, useWorktrees, type ProjectScope, type Worktree } from './api';
 import { at, base, notebookBase, scope, shownWorktree } from './base';
 import { Link, useRoute, type Route } from './router';
 import { SearchBox } from './search';
 import { typeLabel } from './ui';
+import { setDensity, setTheme, useAppearance, type Density, type Theme } from './theme';
 
 function useOnline() {
   const [on, setOn] = useState(netState.get());
@@ -305,7 +306,7 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
           </>
         )}
         <div style={{ flex: 1 }} />
-        <div className="brand-sub" style={{ padding: '14px 8px 0' }}>{info ? `yajna ${info.version}` : ''}</div>
+        <Appearance version={info?.version} />
       </aside>
       <div className="scrim" onClick={close} />
       <div className="main">
@@ -330,6 +331,40 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
           <span className="dot" /> Reconnecting…
         </div>
       )}
+    </div>
+  );
+}
+
+const THEMES: [Theme, string, ReactNode][] = [
+  ['system', 'Match the system', <Monitor size={14} />],
+  ['light', 'Light', <Sun size={14} />],
+  ['dark', 'Dark', <Moon size={14} />],
+];
+const DENSITIES: [Density, string, ReactNode][] = [
+  ['comfortable', 'Comfortable', <Rows2 size={14} />],
+  ['compact', 'Compact', <Rows3 size={14} />],
+];
+
+/** The sidebar's foot: the version, light or dark, and on a desktop the density. */
+function Appearance({ version }: { version?: string }) {
+  const { theme, density } = useAppearance();
+  return (
+    <div className="appearance">
+      <span className="version">{version ? `yajna ${version}` : ''}</span>
+      <div className="seg density" role="group" aria-label="Density">
+        {DENSITIES.map(([d, label, icon]) => (
+          <button key={d} aria-pressed={density === d} title={label} aria-label={label} onClick={() => setDensity(d)}>
+            {icon}
+          </button>
+        ))}
+      </div>
+      <div className="seg" role="group" aria-label="Appearance">
+        {THEMES.map(([t, label, icon]) => (
+          <button key={t} aria-pressed={theme === t} title={label} aria-label={label} onClick={() => setTheme(t)}>
+            {icon}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
