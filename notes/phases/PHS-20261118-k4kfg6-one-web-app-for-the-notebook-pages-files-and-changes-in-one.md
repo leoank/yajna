@@ -30,7 +30,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] The review diffs in the app: overview, threads, changed files, since the last round, each fix, work not in the review yet; a one-column diff with threads at their lines; reply, resolve, reopen, comment on lines (`@ work` on uncommitted ones), approve, request changes (0.40.0)
 - [x] Live following of an open file in the app (`/api/events`, appending `Range` reads, logs at their end, text over 4 MB as its last 1 MB), then the classic viewer and ADR-0029's bundle removed (0.41.0)
 - [x] `yajna site` takes the app's colours and type, so a published notebook looks like the app; its relative images copied under `media/` on export, from the files API when served (0.42.0)
-- [ ] A dark and light setting in the app beside the system's, and a denser layout for desktops
+- [x] A dark and light setting in the app beside the system's, and a denser layout for desktops: System, Light, Dark and Comfortable, Compact at the sidebar's foot, kept in the browser, applied before the first paint; code and mermaid follow (0.47.0)
 - [x] Search across the notebook from the sidebar: a box with the best pages as you type (`/`, ⌘K), a screen at `/search?q=` with every page and log line that has the words, `/api/search` over the index (0.43.0)
 - [ ] Search within a file, image zoom and splits, if they are missed from the workbench
 - [ ] Vite's dev server for working on the app (the bundle stays esbuild's)

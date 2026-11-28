@@ -1,0 +1,23 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+yajna 0.46.1
+trial 1: distinct PRO=7 MAT=6 pages=16 failed=0 counters: EQP: 3 MAT: 6 PRO: 7 
+trial 2: distinct PRO=6 MAT=4 pages=16 failed=0 counters: EQP: 3 MAT: 4 PRO: 6 
+trial 3: distinct PRO=6 MAT=7 pages=16 failed=0 counters: EQP: 3 MAT: 7 PRO: 6 
+trial 4: distinct PRO=5 MAT=4 pages=16 failed=0 counters: MAT: 4 
+trial 5: distinct PRO=6 MAT=7 pages=16 failed=0 counters: EQP: 3 MAT: 7 PRO: 6 
+trial 6: distinct PRO=7 MAT=7 pages=16 failed=0 counters: EQP: 3 MAT: 7 PRO: 7 
+trial 7: distinct PRO=6 MAT=8 pages=16 failed=0 counters: EQP: 3 MAT: 8 PRO: 6 
+trial 8: distinct PRO=6 MAT=7 pages=16 failed=0 counters: EQP: 3 MAT: 7 PRO: 6 
+trial 9: distinct PRO=6 MAT=6 pages=16 failed=0 counters: MAT: 6 PRO: 6 
+trial 10: distinct PRO=5 MAT=7 pages=16 failed=0 counters: MAT: 7 PRO: 5 
+trial 11: distinct PRO=5 MAT=7 pages=16 failed=0 counters: EQP: 3 MAT: 7 PRO: 5 
+trial 12: distinct PRO=8 MAT=7 pages=16 failed=0 counters: EQP: 3 MAT: 7 PRO: 8 
+trial 13: distinct PRO=7 MAT=8 pages=16 failed=0 counters: EQP: 3 MAT: 8 PRO: 7 
+trial 14: distinct PRO=4 MAT=4 pages=16 failed=0 counters: MAT: 4 PRO: 4 
+trial 15: distinct PRO=6 MAT=6 pages=16 failed=0 counters: EQP: 3 MAT: 6 PRO: 6 
+trial 16: distinct PRO=5 MAT=5 pages=16 failed=0 counters: MAT: 2 PRO: 1 
+trial 17: distinct PRO=8 MAT=6 pages=16 failed=0 counters: EQP: 3 MAT: 6 PRO: 8 
+trial 18: distinct PRO=6 MAT=5 pages=16 failed=0 counters: MAT: 5 PRO: 6 
+trial 19: distinct PRO=6 MAT=7 pages=16 failed=0 counters: EQP: 3 MAT: 7 PRO: 5 
+trial 20: distinct PRO=3 MAT=3 pages=16 failed=0 counters: MAT: 3 PRO: 3 
+===RESULT=== {"trials": 20, "bad": 20, "duplicate_trials": 20, "counter_trials": 20}
