@@ -174,6 +174,7 @@ fn notebook_config(vault: &Vault, out: PathBuf, eager: bool, project: Option<&st
         version: env!("CARGO_PKG_VERSION").to_string(),
         reviews: Some(Arc::new(crate::review::Served::new(vault.root.clone()))),
         pages: Some(Arc::new(crate::site::ServedPages::new(vault.root.clone(), pages_links, project.map(str::to_string)))),
+        writes: Some(Arc::new(crate::writes::Served::new(vault.root.clone(), project.map(str::to_string)))),
         token: None,
         // every worktree, each opened on its first request, its site rendered then
         worktrees: all_worktrees(vault)?.then(|| yajna_serve::worktrees::WorktreesConfig {

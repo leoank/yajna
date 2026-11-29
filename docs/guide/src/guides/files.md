@@ -150,6 +150,25 @@ project's branch is ahead says so, with a link to the current one.
 `GET /api/projects` lists the projects with their worktrees, which is home, how many
 commits each is ahead and what is uncommitted.
 
+## Writing from the app
+
+Where the app may write (on the socket, or with `yajna serve --review` and the link it
+prints) the Log has a box for a log line and Tasks one for a todo: each line you type is one
+entry, Enter sends and Shift+Enter starts another line. In a project's scope what you write
+is tagged with the project. It is written as you, the notebook's author, and left
+uncommitted, as `yajna log` and `yajna todo` leave it.
+
+Other programs write through the same API (ADR-0045): `POST /api/log`, `POST /api/tasks`
+and `POST /api/pages` (a new page, as `yajna new` makes it). Each write carries an `id` of
+the client's choosing, so a write sent again after a lost answer is not applied twice, even
+after the server was restarted.
+
+```console
+$ curl --unix-socket ~/.local/state/yajna/serve.sock http://x/n/manthan/api/log \
+    -H 'content-type: application/json' \
+    -d '{"id": "2f1c9a4e", "text": "plated the transformants [[EXP-20261021-0k3m9x]]"}'
+```
+
 ## Every notebook on one socket
 
 `yajna serve --socket <path>` serves every notebook in your registry (the ones pinned in

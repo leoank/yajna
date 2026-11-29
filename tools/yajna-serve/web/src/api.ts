@@ -170,6 +170,8 @@ export interface Info {
   version: string;
   review: boolean;
   local?: boolean;
+  /** log lines, todos and new pages can be written here (ADR-0045) */
+  write?: boolean;
 }
 
 export interface Worktree {
@@ -288,4 +290,14 @@ export async function postJson<T>(url: string, body: unknown, root = base): Prom
   const out = await res.json().catch(() => ({ error: res.statusText }));
   if (!res.ok) throw new ApiError(res.status, out.error ?? res.statusText);
   return out as T;
+}
+
+/** A name for one write, kept across its retries so the server applies it once (ADR-0045). */
+export function writeId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    // not a secure context: random enough for one person's writes
+    return `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
 }

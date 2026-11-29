@@ -8118,3 +8118,111 @@ fn concurrent_new_pages_get_distinct_ids_and_keep_the_counters() {
         assert!(counters.contains(want), "{counters}");
     }
 }
+
+/// `yajna serve --review` started on `root`: the child and its address and token.
+fn serve_writable(root: &Path) -> (std::process::Child, String, String) {
+    use std::io::BufRead;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .arg("--root")
+        .arg(root)
+        .args(["serve", "--review", "--port", "0", "--out"])
+        .arg(root.join("site"))
+        .env("YAJNA_CACHE", root.join(".cache"))
+        .env("XDG_STATE_HOME", root.join(".cache/state"))
+        .env("XDG_CONFIG_HOME", root.join(".cache/config"))
+        // started from an agent's shell: what the owner writes is still the owner's
+        .env("YAJNA_AUTHOR", "agent:claude")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let url = std::io::BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .map(|l| l.unwrap())
+        .find_map(|l| l.strip_prefix("reviews, writable: ").map(str::to_string))
+        .unwrap();
+    let (addr, token) = url.strip_prefix("http://").unwrap().split_once("/?token=").unwrap();
+    (child, addr.to_string(), token.to_string())
+}
+
+/// A log line, a todo and a new page written over HTTP (ADR-0045): only with the right to
+/// write, never committed, and once per write id, even across a restart of the server.
+#[test]
+fn serve_writes_log_lines_todos_and_pages_once_per_id() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    let head = git(&v.root, &["rev-parse", "HEAD"]);
+    let (mut child, addr, token) = serve_writable(&v.root);
+    let origin = format!("http://{addr}");
+    let ok = [("Content-Type", "application/json"), ("Origin", origin.as_str()), ("X-Yajna-Token", token.as_str())];
+    let post = |path: &str, body: &str| http(&addr, "POST", path, &ok, body);
+
+    // the right to write: the token, as for reviews
+    let (status, _) = http(&addr, "POST", "/api/log", &[("Content-Type", "application/json")], r#"{"id":"w0","text":"x"}"#);
+    assert_eq!(status, 403);
+    let (_, info) = api_json(&addr, "/api/info");
+    assert_eq!(info["write"], true, "{info}");
+    // a write names itself
+    let (status, body) = post("/api/log", r#"{"text":"fed the cells"}"#);
+    assert_eq!(status, 400, "{body}");
+
+    let log = r#"{"id":"w1","text":"fed the cells","project":"PRJ-0001"}"#;
+    let (status, first) = post("/api/log", log);
+    assert_eq!(status, 200, "{first}");
+    let wrote: serde_json::Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(wrote["author"], "tester", "{wrote}");
+    let file = v.root.join(wrote["path"].as_str().unwrap());
+    let lines = || fs::read_to_string(&file).unwrap().matches("fed the cells").count();
+    let line = format!("{}\n", wrote["lines"][0].as_str().unwrap());
+    assert!(line.ends_with(" [[PRJ-0001]] fed the cells\n") && fs::read_to_string(&file).unwrap().contains(&line), "{line}");
+    // the retry is answered as the first was, and writes nothing
+    let (status, again) = post("/api/log", log);
+    assert_eq!((status, &again), (200, &first));
+    assert_eq!(lines(), 1);
+    // the same id for another write is refused
+    let (status, _) = post("/api/log", r#"{"id":"w1","text":"something else"}"#);
+    assert_eq!(status, 409);
+
+    let (status, body) = post("/api/tasks", r#"{"id":"t1","text":"order media","project":"PRJ-0001"}"#);
+    assert_eq!(status, 200, "{body}");
+    let tasks = fs::read_to_string(v.root.join("notes/tasks.md")).unwrap();
+    assert!(tasks.contains("- [ ] order media"), "{tasks}");
+    assert!(tasks.contains("PRJ-0001"), "{tasks}");
+
+    let page = r#"{"id":"p1","type":"experiment","title":"Does it grow at 42C","project":"PRJ-0001"}"#;
+    let (status, body) = post("/api/pages", page);
+    assert_eq!(status, 200, "{body}");
+    let made: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let exp = made["id"].as_str().unwrap().to_string();
+    assert!(exp.starts_with("EXP-"), "{made}");
+    let exp_path = v.root.join(made["path"].as_str().unwrap());
+    let text = fs::read_to_string(&exp_path).unwrap();
+    assert!(text.contains("author: tester\n") && text.contains("project: PRJ-0001\n"), "{text}");
+    // a page that cannot be made is refused, and the id can be used again once corrected
+    let (status, _) = post("/api/pages", r#"{"id":"p2","type":"experiment","title":"No project"}"#);
+    assert_eq!(status, 422);
+
+    // the server stopped and started again still knows what it applied
+    child.kill().unwrap();
+    let _ = child.wait();
+    let (mut child, addr, token) = serve_writable(&v.root);
+    let origin = format!("http://{addr}");
+    let ok = [("Content-Type", "application/json"), ("Origin", origin.as_str()), ("X-Yajna-Token", token.as_str())];
+    let (status, body) = http(&addr, "POST", "/api/pages", &ok, page);
+    assert_eq!(status, 200, "{body}");
+    let again: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(again["id"], exp.as_str());
+    let made = fs::read_dir(exp_path.parent().unwrap())
+        .unwrap()
+        .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains("does-it-grow"))
+        .count();
+    assert_eq!(made, 1);
+    assert_eq!(lines(), 1);
+    // nothing committed
+    assert_eq!(git(&v.root, &["rev-parse", "HEAD"]), head);
+    child.kill().unwrap();
+    let _ = child.wait();
+}

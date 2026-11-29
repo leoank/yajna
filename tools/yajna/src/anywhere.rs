@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{IsTerminal, Read};
+use std::io::{IsTerminal, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
@@ -175,7 +175,7 @@ pub fn config_path() -> PathBuf {
         .join("config.toml")
 }
 
-fn state_dir() -> PathBuf {
+pub(crate) fn state_dir() -> PathBuf {
     xdg("XDG_STATE_HOME", ".local/state").join("yajna")
 }
 
@@ -739,26 +739,12 @@ fn log(
     }
     let path = vault.log_path(&date, Some(author));
     let before = dirty(&vault.root, &path);
-    if !path.exists() {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::write(
-            &path,
-            vault.render("log", &[("date", &date), ("author", author)])?,
-        )
-        .map_err(|e| e.to_string())?;
-    }
     let tag = t
         .project
         .as_ref()
         .map(|(id, _)| format!("[[{id}]] "))
         .unwrap_or_default();
-    let mut content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    for line in &lines {
-        content.push_str(&format!("- {time} {tag}{line}\n"));
-    }
-    fs::write(&path, content).map_err(|e| e.to_string())?;
+    append_log(vault, &date, &time, author, &tag, &lines)?;
     let at = if t.away {
         format!("{}: ", t.label)
     } else {
@@ -801,18 +787,11 @@ fn todo(
         .collect::<Res<_>>()?;
     let path = vault.notes.join("tasks.md");
     let before = dirty(&vault.root, &path);
-    let mut text = match fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(_) => vault.template("init/tasks.md")?,
-    };
     let section = t
         .project
         .as_ref()
         .map(|(id, title)| (id.as_str(), title.as_str()));
-    for item in &items {
-        text = insert_item(&text, section, item);
-    }
-    fs::write(&path, text).map_err(|e| e.to_string())?;
+    add_todos(vault, section, &items)?;
     let at = if t.away {
         format!("{}: ", t.label)
     } else {
@@ -828,6 +807,64 @@ fn todo(
         commit(&vault.root, &path, "docs(notes): todo", before);
     }
     Ok(0)
+}
+
+/// Append `lines` to `author`'s log for `date`, each as `- <time> <tag><line>`, creating the
+/// file from its template first. Appended in one write to a file opened for appending, so
+/// the CLI and `yajna serve` writing to the same day's log at once lose no line.
+pub(crate) fn append_log(
+    vault: &Vault,
+    date: &str,
+    time: &str,
+    author: &str,
+    tag: &str,
+    lines: &[String],
+) -> Res<PathBuf> {
+    let path = vault.log_path(date, Some(author));
+    let err = |e: std::io::Error| format!("{}: {e}", path.display());
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(err)?;
+    }
+    // the header once, by whichever writer creates the file
+    match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        Ok(mut f) => f
+            .write_all(vault.render("log", &[("date", date), ("author", author)])?.as_bytes())
+            .map_err(err)?,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(err(e)),
+    }
+    let text: String = lines.iter().map(|l| format!("- {time} {tag}{l}\n")).collect();
+    let mut f = fs::OpenOptions::new().append(true).open(&path).map_err(err)?;
+    f.write_all(text.as_bytes()).map_err(err)?;
+    Ok(path)
+}
+
+/// Add checklist `items` (`- [ ] …`) to `notes/tasks.md`, under the project's section when
+/// one is given, holding a lock on the file from the read to the write (as counters.yaml,
+/// ADR-0044) so the CLI and `yajna serve` adding at once lose no item.
+pub(crate) fn add_todos(vault: &Vault, section: Option<(&str, &str)>, items: &[String]) -> Res<PathBuf> {
+    let path = vault.notes.join("tasks.md");
+    let err = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut f = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(err)?;
+    f.lock().map_err(err)?;
+    let mut text = String::new();
+    f.read_to_string(&mut text).map_err(err)?;
+    if text.is_empty() {
+        text = vault.template("init/tasks.md")?;
+    }
+    for item in items {
+        text = insert_item(&text, section, item);
+    }
+    f.seek(std::io::SeekFrom::Start(0)).map_err(err)?;
+    f.write_all(text.as_bytes()).map_err(err)?;
+    f.set_len(text.len() as u64).map_err(err)?;
+    Ok(path)
 }
 
 /// Whether `file` has uncommitted changes; None outside git.
@@ -942,7 +979,7 @@ fn tokens(text: &str) -> Res<(Option<Date>, Option<u8>)> {
 }
 
 /// The todo with `--due` and `-p` as tokens at its end, replacing any typed in the text.
-fn with_tokens(text: &str, due: Option<Date>, prio: Option<u8>) -> Res<String> {
+pub(crate) fn with_tokens(text: &str, due: Option<Date>, prio: Option<u8>) -> Res<String> {
     let mut t = text.trim().to_string();
     if due.is_some() {
         t = DUE_RE.replace_all(&t, "").trim().to_string();
@@ -961,7 +998,7 @@ fn with_tokens(text: &str, due: Option<Date>, prio: Option<u8>) -> Res<String> {
 }
 
 /// A date, `today`, `tomorrow`, a weekday (the next one after today), `+3d` or `+2w`.
-fn parse_due(s: &str, today: Date) -> Res<Date> {
+pub(crate) fn parse_due(s: &str, today: Date) -> Res<Date> {
     let s = s.trim().to_lowercase();
     let bad = |e: jiff::Error| e.to_string();
     let weekday = match s.as_str() {

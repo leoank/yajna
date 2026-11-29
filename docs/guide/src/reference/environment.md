@@ -9,7 +9,7 @@
 | `YAJNA_PROGRESS` | `0` turns off the progress bar `yajna data` draws on a terminal for a long transfer; `1` draws it even when stderr is not a terminal, at once (the tests use it). |
 | `COMPLETE` | `COMPLETE=zsh yajna` (or `bash`, `fish`) prints the shell's completion hook; see [Install](../install.md#shell-completion). |
 | `VISUAL`, `EDITOR` | The editor for `-e` on `yajna log` and `yajna todo` (then `editor` in the user config, then `nvim`, then `vi`); `EDITOR` is also offered for opening a page right after `yajna new`, in interactive mode. |
-| `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | The base directories above and below, when set. |
+| `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | The base directories above and below, when set. `yajna serve` keeps the ids of the writes it applied under `$XDG_STATE_HOME/yajna/writes/` (ADR-0045). |
 
 For testing yajna itself:
 

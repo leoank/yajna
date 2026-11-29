@@ -24,6 +24,7 @@ mod sync;
 mod tui;
 mod validate;
 mod vault;
+mod writes;
 mod yamlfmt;
 
 use clap::Parser;

@@ -17,6 +17,7 @@ use serde_json::Value;
 use crate::App;
 
 /// What a write can fail with.
+#[derive(Debug)]
 pub enum WriteError {
     /// the page changed since the version the viewer last read
     Conflict(String),
@@ -232,6 +233,7 @@ mod tests {
             version: Arc::default(),
             reviews: Some(Arc::new(Fake)),
             pages: None,
+            writes: None,
             token: Arc::new(token.map(str::to_string)),
             local: false,
             worktrees: None,

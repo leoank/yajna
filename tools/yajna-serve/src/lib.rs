@@ -23,6 +23,7 @@ pub mod pages;
 pub(crate) mod projects;
 pub mod reviews;
 pub mod worktrees;
+pub mod writes;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -78,6 +79,8 @@ pub struct Config {
     pub reviews: Option<Arc<dyn reviews::Reviews>>,
     /// the notebook's pages, for the web app (ADR-0041)
     pub pages: Option<Arc<dyn pages::Pages>>,
+    /// log lines, todos and new pages written over HTTP (ADR-0045)
+    pub writes: Option<Arc<dyn writes::Writes>>,
     /// what a write to a review must carry; `None` keeps the server read-only
     pub token: Option<String>,
     /// serve every worktree of the checkout under `/w/<branch>/` (ADR-0039); `None` serves
@@ -108,6 +111,7 @@ pub(crate) struct App {
     version: Arc<String>,
     reviews: Option<Arc<dyn reviews::Reviews>>,
     pages: Option<Arc<dyn pages::Pages>>,
+    writes: Option<Arc<dyn writes::Writes>>,
     token: Arc<Option<String>>,
     /// served on the owner's unix socket: writes need no token (ADR-0036)
     local: bool,
@@ -146,6 +150,7 @@ impl App {
             version: Arc::new(cfg.version),
             reviews: cfg.reviews,
             pages: cfg.pages,
+            writes: cfg.writes,
             token: Arc::new(cfg.token),
             local,
         }
@@ -233,6 +238,7 @@ pub fn dir_router(roots: Vec<files::Root>, render: Render, version: &str) -> Rou
             version: version.to_string(),
             reviews: None,
             pages: None,
+            writes: None,
             token: None,
             worktrees: None,
         },
@@ -349,10 +355,10 @@ fn router(app: App) -> Router {
         .route("/api/info", get(info))
         .route("/api/worktrees", get(worktrees::list_handler))
         .route("/api/notebook", get(pages::overview_handler))
-        .route("/api/pages", get(pages::list_handler))
+        .route("/api/pages", get(pages::list_handler).post(writes::page_handler))
         .route("/api/pages/{id}", get(pages::page_handler))
-        .route("/api/log", get(pages::log_handler))
-        .route("/api/tasks", get(pages::tasks_handler))
+        .route("/api/log", get(pages::log_handler).post(writes::log_handler))
+        .route("/api/tasks", get(pages::tasks_handler).post(writes::todo_handler))
         .route("/api/search", get(pages::search_handler))
         .route("/w/{*rest}", any(worktrees::dispatch))
         .route("/api/projects", get(projects::list_handler))
@@ -371,6 +377,8 @@ async fn info(State(app): State<App>) -> Response {
         "version": *app.version,
         "review": app.token.is_some() || app.local,
         "local": app.local,
+        // whether log lines, todos and new pages can be written here (ADR-0045)
+        "write": (app.token.is_some() || app.local) && app.writes.is_some(),
     }))
     .into_response()
 }
@@ -492,6 +500,7 @@ mod tests {
             version: "test".to_string(),
             reviews: None,
             pages: None,
+            writes: None,
             token: None,
             worktrees: None,
         }

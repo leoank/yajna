@@ -2,9 +2,9 @@
 // tasks and the reviews. Each draws what it has at once and skeletons for what it has not.
 
 import { useState, type ReactElement } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ChevronRight, FileCode2, GitBranch, Info } from 'lucide-react';
-import { fetchers, keys, useList, useOverview, usePage, useProjects, useWorktrees, type Overview as OverviewData, type Page, type ProjectScope } from './api';
+import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useOverview, usePage, useProjects, useWorktrees, type Overview as OverviewData, type Page, type ProjectScope } from './api';
 import { at, scope } from './base';
 import { Link } from './router';
 import { dirty, Shell } from './Shell';
@@ -456,6 +456,57 @@ export function Collection({ type }: { type: string }) {
   );
 }
 
+/** A box that writes a log line or a todo (ADR-0045), where the server allows writes. Each
+ * line of the text is one entry; Enter sends, Shift+Enter starts another line. In a
+ * project's scope the server tags what is written with the project. */
+function Composer({ url, placeholder, action, done }: { url: string; placeholder: string; action: string; done: string }) {
+  const { data: info } = useInfo();
+  const qc = useQueryClient();
+  const [text, setText] = useState('');
+  const [said, setSaid] = useState('');
+  const write = useMutation({
+    // the same id on every retry: a write the server already applied is not applied again
+    mutationFn: (body: { id: string; text: string }) => postJson<unknown>(url, body),
+    // a lost answer or a server error is retried; a refusal is not
+    retry: (n, e) => n < 3 && !(e instanceof ApiError && e.status < 500),
+    onSuccess: () => {
+      setText('');
+      setSaid(done);
+      void qc.invalidateQueries();
+    },
+  });
+  if (!info?.write) return null;
+  const send = () => {
+    const t = text.trim();
+    if (!t || write.isPending) return;
+    setSaid('');
+    write.mutate({ id: writeId(), text: t });
+  };
+  return (
+    <div className="card pad composer">
+      <textarea
+        className="input"
+        rows={2}
+        placeholder={placeholder}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            send();
+          }
+        }}
+      />
+      <div className="composer-foot">
+        <span className={write.isError ? 'error-text' : 'muted'}>{write.isError ? `Not written: ${(write.error as Error).message}` : write.isPending ? 'Writing…' : said}</span>
+        <button className="btn primary" disabled={!text.trim() || write.isPending} onClick={send}>
+          {action}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function LogScreen() {
   const [pages, setPages] = useState(1);
   const queries = Array.from({ length: pages }, (_, i) => i * 100);
@@ -464,6 +515,7 @@ export function LogScreen() {
       <div className="page-head">
         <h1 className="title">Log</h1>
       </div>
+      <Composer url="/api/log" placeholder="What you did or found; link pages as [[ID]]" action="Log it" done="Logged." />
       <div className="card pad">
         {queries.map((skip) => (
           <LogPage key={skip} skip={skip} more={skip === queries[queries.length - 1] ? () => setPages(pages + 1) : undefined} />
@@ -512,6 +564,7 @@ export function Tasks() {
           </button>
         </div>
       </div>
+      <Composer url="/api/tasks" placeholder="Something to do; due:2026-12-01 and p:1 work as in yajna todo" action="Add" done="Added to notes/tasks.md." />
       {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows /> : !data.length ? <Empty>No open tasks.</Empty> : (
         [...groups.entries()].map(([k, ts]) => (
           <div key={k} style={{ marginBottom: 18 }}>

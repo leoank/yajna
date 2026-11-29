@@ -365,6 +365,11 @@ textarea.input:focus, input.input:focus { outline: none; border-color: var(--acc
 .cv-line.pickable { cursor: pointer; }
 .cv-line.pickable:hover .cv-no { color: var(--accent); }
 .cv-line.picked { box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-tint); }
+/* writing a log line or a todo (ADR-0045) */
+.composer { margin-bottom: 18px; padding: 12px; }
+.composer textarea { resize: vertical; min-height: 44px; }
+.composer-foot { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-top: 8px; font-size: 12.5px; }
+.error-text { color: var(--bad); }
 .comment-box { position: sticky; bottom: 12px; margin-top: 14px; box-shadow: var(--shadow-pop); }
 
 /* reviews */
