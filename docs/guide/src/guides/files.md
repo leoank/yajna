@@ -106,6 +106,28 @@ comment becomes a thread on the worktree's review (one is opened for an agent's 
 there is none), anchored `@ work` when the lines are not committed yet, so the agent finds
 it and `review update` moves it to the commit that takes them.
 
+### Acting on an agent's changes
+
+On the socket, or with the link `yajna serve --review` prints, the changes view acts on
+what it shows (ADR-0040). A typical round with an agent working in a worktree:
+
+1. **Read.** *Changes* lists the worktrees with what is uncommitted in each; open the
+   agent's, then a file, to see its diff. It reads again every few seconds.
+2. **Comment.** Tap a line of the diff, then another, and write what should change. The
+   comment becomes a thread on the review of the agent's branch (opened for you when there
+   is none), anchored `@ work` because the lines are not committed. The review names the
+   agent's session (its `AGS` page records which session of which harness, on which
+   machine), so saarthi can send the thread to that session as a prompt; an agent working
+   without saarthi finds it with `yajna review show`.
+3. **See the fix.** The diff updates as the agent works, and the thread shows its reply
+   when it marks it addressed.
+4. **Stage.** *Stage* on a file, or on one hunk of it. A hunk is staged only as you saw it:
+   if the agent changed it meanwhile the stage is refused and the diff shows the new text.
+   *Unstage* takes a file or a hunk back. Nothing is ever discarded from here.
+5. **Commit.** With something staged a commit form appears; it commits exactly the staged
+   tree you were shown (refused if it changed), as git is configured on that machine, and a
+   pre-commit hook that refuses shows its message.
+
 ## Every worktree
 
 A notebook in several git worktrees, as a lab is when agents work on branches of their

@@ -346,6 +346,18 @@ groups of the served view.
 The format in section 3 is the contract. A thread added by hand without a number or with
 a malformed anchor fails validation with the line to fix.
 
+### 7.5 Sending a review back to the agent's session
+
+A review of an agent's branch is answered by the session that made the branch, not a new
+one, so its context is kept. The `AGS` page an agent opens with `yajna new agent` records
+that session: `harness` (`claude-code`), `session_id` (the harness's own id, Claude Code's
+`CLAUDE_CODE_SESSION_ID`; another harness sets `YAJNA_HARNESS` and `YAJNA_SESSION_ID`) and
+`host`, the machine it ran on. `GET /api/reviews/<ID>` gives `sessions`, the sessions whose
+`AGS` pages the reviewed and not-yet-reviewed changes touch, with those three fields. A
+client that can reach the machine (saarthi's node, ADR-0067 there) resumes that session
+with the review's open threads as its prompt; the agent then follows section 6: answers
+each thread, marks it addressed, never resolves it.
+
 ## 8. What it does not do
 
 - **Talk to GitHub.** No pull requests are created and none are read. An export to a PR
