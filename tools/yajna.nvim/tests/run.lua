@@ -66,6 +66,12 @@ eq(yajna.id_prefix("RUN-20261016-k7f3.md"), "RUN-20261016-k7f3", "volume id keep
 eq(yajna.id_prefix("notes.md"), nil, "no id")
 eq(yajna.id_prefix("EXP-20261021-0k3m9x-timing.md"), "EXP-20261021-0k3m9x", "date id with the sortable suffix")
 eq(yajna.id_prefix("ANA-20261021-0k3m9x.md"), "ANA-20261021-0k3m9x", "analysis date id")
+-- every prefix the CLI dates (ADR-0022) and the volume ones with the 6-character suffix
+for _, id in ipairs({ "PHS-20261106-2m7gv6", "DOC-20261106-2m7gv6", "AGS-20261128-qcn52y", "REV-20261124-gpd2r1", "RUN-20261128-qe2zgs", "ART-20261128-qe2zgs" }) do
+  eq(yajna.id_prefix(id .. "-a-slug.md"), id, id .. " before its slug")
+  eq(yajna.parse_target(id .. "|label"), { id = id }, id .. " as a link")
+end
+eq(yajna.parse_target("manthan/PHS-20261106-2m7gv6"), { ns = "manthan", id = "PHS-20261106-2m7gv6" }, "namespaced date id")
 eq(yajna.parse_target("EXP-20261021-0k3m9x@2|x"), { id = "EXP-20261021-0k3m9x", version = "2" }, "date id link")
 eq(yajna.parse_target("PRO-0012@3|the protocol"), { id = "PRO-0012", version = "3" }, "target with version and label")
 eq(yajna.parse_target("toy/EXP-0001"), { ns = "toy", id = "EXP-0001" }, "namespaced target")
