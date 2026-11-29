@@ -52,6 +52,7 @@ yajna review list --open | show REV-… [--diff]             # reviews of your b
 yajna review show REV-… --round | --fixes                  # since the last update; each fix on its own
 yajna review reply|address REV-… T<n> "<text>" [--commit <sha>]   # answer; address with the fixing commit
 yajna review update REV-…                                  # after new commits: move the head, re-anchor threads
+yajna checkrefs [<page> | <dir> | <file>.bib]               # are the cited references real (doi.org, Crossref; network)
 yajna validate                                             # run before you report anything as done
 ```
 

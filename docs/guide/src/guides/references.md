@@ -40,6 +40,35 @@ note     notes/references/shih2015cloning.md (none; --note creates it)
 
 It also lists every page that cites the paper.
 
+## Checking that references are real
+
+`yajna validate` checks that every key a page cites is in a bibliography; `yajna checkrefs`
+checks that the entry is the paper it claims to be. An entry with a DOI is resolved at
+doi.org and its title compared with the DOI's; one without is searched for on Crossref by
+its title, so an invented or garbled reference shows up as a low match instead of passing.
+It needs the network, and exits 1 when anything fails, so it can gate a commit.
+
+```console
+$ yajna checkrefs                              # every key the notebook's pages cite
+$ yajna checkrefs notes/docs/DOC-20261124-x.md # the keys one page cites
+$ yajna checkrefs references/library.bib       # every entry of a bibliography
+ok   shih2015cloning
+       doi=10.1021/acs.analchem.5b01905 Analytical Chemistry (2015) match=1.0
+FAIL madeup2024
+       no DOI, no Crossref match (doi=none)
+skip repo2023
+       no DOI, no Crossref match (doi=none)
+
+1/2 references check out, 1 skipped (cited by URL, no DOI)
+```
+
+A title below `--threshold` (0.75) fails, and a year that differs from the DOI's is noted.
+A web page or repository cited by URL (`@misc` with a `url`) that Crossref has never heard
+of is skipped, not failed. With a `.bib` as the target, `--update` rewrites each entry that
+checks out from its DOI's bibtex, keeping its key, so citations still resolve; `--json`
+gives the report as JSON. Requests carry a generic user agent; `--mailto` adds an address
+for Crossref's polite pool, which it asks frequent users for.
+
 ## Reading notes
 
 ```sh

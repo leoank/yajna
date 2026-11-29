@@ -209,6 +209,27 @@ pub enum Cmd {
         #[arg(long)]
         note: bool,
     },
+    /// check that cited references are real: each entry's DOI resolved at doi.org, or its
+    /// title searched on Crossref, and compared with what the entry says; exits 1 when one
+    /// does not match (network)
+    Checkrefs {
+        /// pages or directories whose citations to check, or one .bib to check whole
+        /// (default: every page of the notebook)
+        targets: Vec<PathBuf>,
+        /// title similarity, 0 to 1, below which an entry fails
+        #[arg(long, default_value_t = crate::checkrefs::THRESHOLD)]
+        threshold: f64,
+        /// with a .bib target: rewrite each entry that checks out from its DOI's bibtex,
+        /// keeping its key
+        #[arg(long)]
+        update: bool,
+        /// the report as JSON on stdout
+        #[arg(long)]
+        json: bool,
+        /// an address for Crossref's polite pool, sent with each request
+        #[arg(long)]
+        mailto: Option<String>,
+    },
     /// check every page against the schemas, IDs and links
     Validate {
         /// also check this branch against another (e.g. main): a curated ID created on both

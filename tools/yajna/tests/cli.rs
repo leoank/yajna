@@ -8280,3 +8280,91 @@ fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
     child.kill().unwrap();
     let _ = child.wait();
 }
+
+/// A stand-in for doi.org and Crossref: one DOI, and a search that finds one paper.
+fn refs_stub() -> String {
+    use std::io::{BufRead, BufReader};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    std::thread::spawn(move || {
+        for s in listener.incoming() {
+            let Ok(mut s) = s else { continue };
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            let (mut first, mut accept) = (String::new(), String::new());
+            r.read_line(&mut first).unwrap();
+            loop {
+                let mut h = String::new();
+                if r.read_line(&mut h).unwrap() == 0 || h == "\r\n" {
+                    break;
+                }
+                if let Some(v) = h.to_lowercase().strip_prefix("accept:") {
+                    accept = v.trim().to_string();
+                }
+            }
+            let path = first.split_whitespace().nth(1).unwrap_or("").to_string();
+            let body = if path.starts_with("/10.1000/real") && accept.contains("csl") {
+                r#"{"title":"Cloning on a Chip","issued":{"date-parts":[[2016]]},"container-title":"Analytical Chemistry"}"#.to_string()
+            } else if path.starts_with("/10.1000/real") {
+                "@article{Shih_2016, title={Cloning on a Chip}, year={2016}, DOI={10.1000/real}}".to_string()
+            } else if path.starts_with("/works") {
+                r#"{"message":{"items":[{"title":["Deep Residual Learning for Image Recognition"],"DOI":"10.1000/resnet","issued":{"date-parts":[[2016]]}}]}}"#.to_string()
+            } else {
+                let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                continue;
+            };
+            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+            let _ = s.shutdown(std::net::Shutdown::Both);
+        }
+    });
+    format!("http://{addr}")
+}
+
+/// checkrefs resolves each cited entry's DOI or searches its title, fails what does not
+/// match, skips what is cited by URL, and --update rewrites an entry from its DOI keeping
+/// its key and every other entry.
+#[test]
+fn checkrefs_checks_what_pages_cite_and_updates_keeping_keys() {
+    let v = vault();
+    let url = refs_stub();
+    fs::create_dir_all(v.root.join("references")).unwrap();
+    let bib = "@article{shih,\n  title = {Cloning on a {Chip}},\n  year = {2015},\n  doi = {10.1000/real}\n}\n\n\
+@article{resnet,\n  title = {Deep residual learning for image recognition},\n  year = {2016}\n}\n\n\
+@article{invented,\n  title = {Quantum entanglement of yeast colonies},\n  year = {2024}\n}\n\n\
+@misc{tool,\n  title = {A tool},\n  howpublished = {\\url{https://example.org}}\n}\n\n\
+@article{gone,\n  title = {Gone},\n  doi = {10.1000/missing}\n}\n";
+    fs::write(v.root.join("references/library.bib"), bib).unwrap();
+    assert_eq!(v.run(&["new", "project", "Refs"]).code, 0);
+    let page = fs::read_dir(v.root.join("notes/projects")).unwrap().next().unwrap().unwrap().path().join("README.md");
+    let text = fs::read_to_string(&page).unwrap() + "\nSee [@shih] and @resnet, and `@notacite`.\n";
+    fs::write(&page, text).unwrap();
+    let env = [("YAJNA_DOI_URL", url.as_str()), ("YAJNA_CROSSREF_URL", url.as_str())];
+
+    // the page's two citations: one resolved by its DOI, one found by its title
+    let out = v.run_with(&["checkrefs"], None, &env);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("2 key(s) cited") && out.stdout.contains("2/2 references check out"), "{}", out.stdout);
+    assert!(out.stdout.contains("note: the entry says 2015, the DOI 2016"), "{}", out.stdout);
+
+    // the whole bib: the invented paper and the dead DOI fail, the tool cited by URL is skipped
+    let out = v.run_with(&["checkrefs", "references/library.bib", "--json"], None, &env);
+    assert_eq!(out.code, 1, "{}", out.stderr);
+    let rows: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    let verdict = |k: &str| rows.as_array().unwrap().iter().find(|r| r["key"] == k).map(|r| r["verdict"].as_str().unwrap().to_string());
+    assert_eq!(verdict("shih").as_deref(), Some("ok"));
+    assert_eq!(verdict("resnet").as_deref(), Some("ok"));
+    assert_eq!(verdict("invented").as_deref(), Some("fail"), "{rows}");
+    assert_eq!(verdict("tool").as_deref(), Some("skip"), "{rows}");
+    assert_eq!(verdict("gone").as_deref(), Some("fail"), "{rows}");
+
+    // --update: from its DOI, under its own key; the rest as they were
+    let out = v.run_with(&["checkrefs", "references/library.bib", "--update"], None, &env);
+    assert_eq!(out.code, 1);
+    let after = fs::read_to_string(v.root.join("references/library.bib")).unwrap();
+    assert!(after.contains("@article{shih, title={Cloning on a Chip}, year={2016}"), "{after}");
+    assert!(!after.contains("Shih_2016"), "{after}");
+    for kept in ["@article{resnet,", "@article{invented,", "@misc{tool,", "@article{gone,"] {
+        assert!(after.contains(kept), "{kept} lost: {after}");
+    }
+    // --update needs a .bib
+    assert_eq!(v.run_with(&["checkrefs", "--update"], None, &env).code, 1);
+}

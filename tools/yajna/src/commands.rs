@@ -103,6 +103,10 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         ),
         Cmd::Run { action } => crate::reproduce::run(vault, action, prompter),
         Cmd::Ref { key, note } => cmd_ref(vault, key, *note),
+        Cmd::Checkrefs { targets, threshold, update, json, mailto } => crate::checkrefs::cmd_checkrefs(
+            vault,
+            &crate::checkrefs::Options { targets, threshold: *threshold, update: *update, json: *json, mailto: mailto.as_deref() },
+        ),
         Cmd::Validate { against, since } => {
             cmd_validate(vault, against.as_deref(), since.as_deref())
         }

@@ -20,3 +20,4 @@ For testing yajna itself:
 | `YAJNA_ANSWERS` | Newline-separated answers that interactive prompts consume instead of asking. |
 | `YAJNA_GDOC_TOKEN` | A Google access token to use as is, skipping the refresh. |
 | `YAJNA_GDOC_API` | Another base URL for the Google APIs, such as a local fake. |
+| `YAJNA_DOI_URL`, `YAJNA_CROSSREF_URL` | Other base URLs for doi.org and Crossref in `yajna checkrefs`, such as a local fake. |

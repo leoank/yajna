@@ -1,5 +1,6 @@
 mod adopt;
 mod anywhere;
+mod checkrefs;
 mod cli;
 mod commands;
 mod complete;
