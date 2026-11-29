@@ -40,7 +40,7 @@ yajna run record RUN-… --host oppy --env VAR=<value there>  # a run that ran o
 yajna run shell RUN-… [-c <cmd>] | run reproduce RUN-… | run diff RUN-a RUN-b   # at the run's commit; again and compared
 yajna run shell|reproduce|clean … --on <host>                # on the machine with the data, driven from here over ssh
 yajna log "<what you did and learned, with [[IDs]]>"       # your own file for the day
-yajna new agent "<task>"                                   # the AGS page for this session
+yajna new agent "<task>"                                   # the AGS page for this session (records the harness's session id)
 yajna show <ID> | timeline <ID> | tree PRJ-xxxx | runs EXP-xxxx --by <metric>
 yajna todo "<text>" [--due fri] [-p 1]                     # a loose todo in notes/tasks.md
 yajna tasks                                                # open checkboxes across the vault, numbered

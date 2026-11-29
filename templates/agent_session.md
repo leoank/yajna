@@ -4,7 +4,9 @@ type: agent_session
 schema_version: 1
 title: $title
 model: ""
-harness: ""
+harness: $harness
+session_id: $session_id
+host: $host
 started: $now
 finished: null
 created_entities: []

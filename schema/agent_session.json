@@ -88,6 +88,14 @@
       "type": "string",
       "pattern": "^[0-9a-f]{7,40}$"
     },
+    "session_id": {
+      "type": "string",
+      "description": "The harness's own id for the session (Claude Code's CLAUDE_CODE_SESSION_ID), by which it can be resumed or sent a message"
+    },
+    "host": {
+      "type": "string",
+      "description": "The machine the session ran on, without its domain"
+    },
     "transcript": {
       "type": "string"
     },

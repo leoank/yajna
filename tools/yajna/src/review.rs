@@ -2560,6 +2560,29 @@ impl yajna_serve::reviews::Reviews for Served {
                 }
             }
         }
+        // the agent sessions whose pages the work touches: where a review can be sent back
+        let mut sessions: Vec<serde_json::Value> = Vec::new();
+        for f in files.iter().chain(unreviewed.iter()) {
+            let Some(path) = f["path"].as_str() else { continue };
+            let p = Path::new(path);
+            let is_session = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("AGS-")) && f["status"] != "D";
+            if !is_session || sessions.iter().any(|s| s["path"] == path) {
+                continue;
+            }
+            if let Ok(ags) = vault.read(&home.root.join(p)) {
+                if ags.field("type") == Some("agent_session") {
+                    sessions.push(serde_json::json!({
+                        "id": ags.id(),
+                        "title": ags.field("title"),
+                        "author": ags.field("author"),
+                        "harness": ags.field("harness").filter(|v| !v.is_empty()),
+                        "session_id": ags.field("session_id").filter(|v| !v.is_empty()),
+                        "host": ags.field("host").filter(|v| !v.is_empty()),
+                        "path": path,
+                    }));
+                }
+            }
+        }
         let lines: Vec<&str> = page.body.lines().collect();
         let (threads, problems) = parse(&page.body);
         let fixed: Vec<serde_json::Value> = fixes(&home.root, &threads)
@@ -2602,6 +2625,7 @@ impl yajna_serve::reviews::Reviews for Served {
             "since": since,
             "fixes": fixed,
             "unreviewed": unreviewed,
+            "sessions": sessions,
             "threads": threads.iter().map(|t| thread_json(&lines, t)).collect::<Vec<_>>(),
             "problems": problems,
             "version": version(&text),

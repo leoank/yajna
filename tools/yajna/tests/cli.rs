@@ -91,6 +91,11 @@ impl Vault {
             .env_remove("YAJNA_ANSWERS")
             // an agent's session exports its handle; the tests are the human's unless they say
             .env_remove("YAJNA_AUTHOR")
+            // nor the harness's session the tests may run in
+            .env_remove("CLAUDE_CODE_SESSION_ID")
+            .env_remove("CLAUDECODE")
+            .env_remove("YAJNA_SESSION_ID")
+            .env_remove("YAJNA_HARNESS")
             .env("YAJNA_CACHE", self.root.join(".cache"))
             // the user registry (ADR-0032) stays out of the real home
             .env("XDG_STATE_HOME", self.root.join(".cache/state"))
@@ -8223,6 +8228,55 @@ fn serve_writes_log_lines_todos_and_pages_once_per_id() {
     assert_eq!(lines(), 1);
     // nothing committed
     assert_eq!(git(&v.root, &["rev-parse", "HEAD"]), head);
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+/// An agent's session page says which session of which harness on which machine it was,
+/// and a review of the agent's branch names that session, so it can be sent back to it.
+#[test]
+fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    git(&v.root, &["checkout", "-q", "-b", "archaeal-division/plates"]);
+    let out = v.run_with(
+        &["new", "agent", "Plate layout", "--author", "agent:claude"],
+        None,
+        &[("CLAUDE_CODE_SESSION_ID", "98b826a5-8997-48d7-8bb1-ef05b362666e")],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = v.read(&v.path(&out));
+    assert!(page.contains("harness: claude-code\n"), "{page}");
+    assert!(page.contains("session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e\n"), "{page}");
+    assert!(page.lines().any(|l| l.starts_with("host: ") && l != "host: \"\""), "{page}");
+    // another harness names itself
+    let out = v.run_with(&["new", "agent", "Other"], None, &[("YAJNA_HARNESS", "codex"), ("YAJNA_SESSION_ID", "run 7")]);
+    let other = v.read(&v.path(&out));
+    assert!(other.contains("harness: codex\n") && other.contains("session_id: \"run 7\"\n"), "{other}");
+    fs::remove_file(v.path(&out)).unwrap();
+    // none known: left empty
+    let out = v.run(&["new", "agent", "By hand"]);
+    let none = v.read(&v.path(&out));
+    assert!(none.contains("session_id: \"\"\n") && none.contains("host: \"\"\n"), "{none}");
+    fs::remove_file(v.path(&out)).unwrap();
+    let out = v.run(&["validate"]);
+    assert!(!out.stdout.contains("session_id") && !out.stdout.contains("host"), "{}", out.stdout);
+
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "plates"]);
+    let out = v.run(&["review", "open", "archaeal-division/plates"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let rev = v.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
+    let (mut child, addr, _) = serve_writable(&v.root);
+    let (status, review) = api_json(&addr, &format!("/api/reviews/{rev}"));
+    assert!(status.contains("200"), "{status}");
+    let s = &review["sessions"][0];
+    assert_eq!(s["session_id"], "98b826a5-8997-48d7-8bb1-ef05b362666e", "{review}");
+    assert_eq!(s["harness"], "claude-code");
+    assert_eq!(review["sessions"].as_array().unwrap().len(), 1, "{review}");
     child.kill().unwrap();
     let _ = child.wait();
 }

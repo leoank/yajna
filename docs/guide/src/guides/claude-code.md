@@ -35,6 +35,10 @@ machine gets the same plugin:
 - identify itself (`YAJNA_AUTHOR=agent:claude`) and never write as you,
 - read the project page, `yajna tree` and the experiment's runs before starting,
 - open a session page (`yajna new agent "<task>"`) and keep it current,
+  which records the session itself: `harness`, `session_id` (Claude Code's own id for
+  the session, from `CLAUDE_CODE_SESSION_ID`; another harness sets `YAJNA_HARNESS` and
+  `YAJNA_SESSION_ID`) and the `host` it ran on, so a review of its branch names the
+  session it can be sent back to,
 - create pages only through the CLI, and never invent or edit an ID,
 - log when it starts, when something surprises it, and when it finishes,
 - give every compute run it records a script that re-creates it,

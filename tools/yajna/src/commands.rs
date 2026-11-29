@@ -349,6 +349,9 @@ pub fn create(
     if dir.is_some() && etype != "doc" {
         return Err("--dir only applies to docs".to_string());
     }
+    // an agent's session page says where it can be found again: the harness, its id for
+    // the session and this machine, so a review can be sent back to it
+    let harness = if etype == "agent_session" { agent_harness() } else { Default::default() };
     let template = if etype == "project" && code {
         "project-code"
     } else if etype == "doc" && kind == "meeting" {
@@ -372,6 +375,9 @@ pub fn create(
             ("code", &code_field),
             ("docs", &format!("code/{slug}/docs")),
             ("script", script.unwrap_or("null")),
+            ("harness", &yaml_str(&harness.0)),
+            ("session_id", &yaml_str(&harness.1)),
+            ("host", &yaml_str(&harness.2)),
         ],
     )?;
 
@@ -955,5 +961,27 @@ mod tests {
             py_json(&serde_json::json!({"a": [1, 2.5, true, null], "b": "é"})),
             "{\"a\": [1, 2.5, true, null], \"b\": \"\\u00e9\"}"
         );
+    }
+}
+
+/// The harness an agent runs in, its id for the session and this machine, from the
+/// environment the harness gives its commands: `$YAJNA_SESSION_ID` (and `$YAJNA_HARNESS`)
+/// name them for any harness; Claude Code sets `CLAUDE_CODE_SESSION_ID`. Empty when unknown.
+fn agent_harness() -> (String, String, String) {
+    let var = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let claude = var("CLAUDE_CODE_SESSION_ID");
+    let harness = var("YAJNA_HARNESS").or_else(|| (claude.is_some() || var("CLAUDECODE").is_some()).then(|| "claude-code".to_string()));
+    let id = var("YAJNA_SESSION_ID").or(claude);
+    let host = if id.is_some() { crate::reproduce::host() } else { None };
+    (harness.unwrap_or_default(), id.unwrap_or_default(), host.unwrap_or_default())
+}
+
+/// A YAML scalar for a string from the environment: plain when it is a simple word, else
+/// double-quoted.
+fn yaml_str(s: &str) -> String {
+    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+        s.to_string()
+    } else {
+        serde_json::to_string(s).unwrap_or_default()
     }
 }
