@@ -4,9 +4,9 @@ type: phase
 schema_version: 1
 title: "Project scope in yajna serve: pick a project, not a worktree (ADR-0043)"
 project: PRJ-0001
-status: active
+status: done
 since: 8e59d75c6c45df46a6861d61691bd3f2a58f56ef
-until: null               # the commit it finished at: yajna phase done
+until: ff59941e13519499ddf45b5ec38e8a9a100159e7
 created: 2026-11-24
 author: agent:claude
 tags: []
@@ -33,7 +33,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Changes and reviews in a scope: the project's worktrees and branches only
 - [x] *All projects* current: cards, *Recently* and the log merged from each project's home worktree; a page under `main` whose project is ahead says so
 - [x] Docs: the guide's files and site pages, `docs/files-viewer.md`; tried in a browser against manthan's worktrees at phone and desktop widths (0.46.0)
-- [ ] Verified: ank finds a project's files, log and drafts in manthan without picking a worktree
+- [x] Verified: ank finds a project's files, log and drafts in manthan without picking a worktree (verified by ank 2026-12-07)
 
 ## Notes
 - Tried against manthan (six project worktrees, 39 to 68 commits ahead of `main`) with a
