@@ -52,6 +52,12 @@ pub trait Reviews: Send + Sync {
     fn open_branch(&self, branch: &str) -> Result<Value, WriteError> {
         Err(WriteError::Refused(format!("{branch}: this server does not open reviews")))
     }
+    /// every thread of every review, for following them (`/api/events?threads=1`): a JSON
+    /// array of `{review, title, n, state, replies, path, last: {when, author, action,
+    /// text}}`, `replies` counting the opening comment and `path` the file it is on
+    fn threads(&self) -> Result<Value, String> {
+        Err("this server does not follow threads".to_string())
+    }
 }
 
 /// Who may write: the token the server printed, and the server itself as the origin.

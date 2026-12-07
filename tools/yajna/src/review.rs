@@ -2476,7 +2476,70 @@ fn viewer(vault: &Vault) -> String {
     }
 }
 
+/// The REV files of one checkout: `reviews/` under the notes and under each project's
+/// directory, without reading any other page.
+fn review_files(vault: &Vault) -> Vec<PathBuf> {
+    let mut dirs = vec![vault.notes.join("reviews")];
+    if !vault.is_project() {
+        if let Ok(rd) = std::fs::read_dir(vault.notes.join("projects")) {
+            dirs.extend(rd.flatten().map(|e| e.path().join("reviews")));
+        }
+    }
+    let mut out: Vec<PathBuf> = dirs
+        .iter()
+        .filter_map(|d| std::fs::read_dir(d).ok())
+        .flat_map(|rd| rd.flatten().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .collect();
+    out.sort();
+    out
+}
+
 impl yajna_serve::reviews::Reviews for Served {
+    fn threads(&self) -> Result<serde_json::Value, String> {
+        let vault = Vault::open(self.root.clone())?;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut out = Vec::new();
+        for root in worktree_roots(&vault) {
+            let Ok(v) = Vault::open(root) else { continue };
+            for path in review_files(&v) {
+                let Ok(page) = v.read(&path) else { continue };
+                let Some(id) = page.id().filter(|_| page.field("type") == Some("review")) else {
+                    continue;
+                };
+                // a review on several branches is followed where `list` finds it first
+                if !seen.insert(id.to_string()) {
+                    continue;
+                }
+                for t in parse(&page.body).0 {
+                    let last = t.replies.last().map(|r| {
+                        let action = match &r.action {
+                            Some(Action::Addressed(_)) => Some("addressed"),
+                            Some(Action::Resolved) => Some("resolved"),
+                            Some(Action::Reopened) => Some("reopened"),
+                            None => None,
+                        };
+                        serde_json::json!({ "when": r.when, "author": r.author, "action": action, "text": r.text })
+                    });
+                    let file = match &t.anchor {
+                        Some(Anchor::Lines { path, .. }) | Some(Anchor::Heading { path, .. }) => Some(path.clone()),
+                        _ => None,
+                    };
+                    out.push(serde_json::json!({
+                        "review": id,
+                        "title": page.field("title"),
+                        "n": t.n,
+                        "state": t.state,
+                        "replies": t.replies.len(),
+                        "path": file,
+                        "last": last,
+                    }));
+                }
+            }
+        }
+        Ok(serde_json::Value::Array(out))
+    }
+
     fn list(&self) -> Result<serde_json::Value, String> {
         let vault = Vault::open(self.root.clone())?;
         let here = vault.root.canonicalize().ok();

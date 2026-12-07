@@ -183,10 +183,17 @@ pub(crate) async fn events_handler(
     State(app): State<crate::App>,
     RawQuery(query): RawQuery,
 ) -> Response {
-    let paths: BTreeSet<String> = form_urlencoded::parse(query.unwrap_or_default().as_bytes())
+    let query = query.unwrap_or_default();
+    let paths: BTreeSet<String> = form_urlencoded::parse(query.as_bytes())
         .filter(|(k, _)| k == "watch")
         .map(|(_, v)| v.into_owned())
         .collect();
+    let threads = form_urlencoded::parse(query.as_bytes()).any(|(k, v)| k == "threads" && v != "0");
+    let reviews = match (threads, app.reviews.clone()) {
+        (false, _) => None,
+        (true, Some(r)) => Some(r),
+        (true, None) => return (StatusCode::NOT_FOUND, "reviews are not served here\n").into_response(),
+    };
     if paths.len() > MAX_WATCH {
         return (
             StatusCode::BAD_REQUEST,
@@ -195,6 +202,9 @@ pub(crate) async fn events_handler(
             .into_response();
     }
     let (tx, rx) = mpsc::unbounded_channel::<Event>();
+    if let Some(r) = reviews {
+        tokio::spawn(follow_threads(r, tx.clone()));
+    }
     tokio::spawn(watch(app.roots.clone(), paths, tx));
     let stream = UnboundedReceiverStream::new(rx).map(Ok::<_, Infallible>);
     Sse::new(stream)
@@ -322,9 +332,94 @@ async fn watch(roots: Arc<Vec<Root>>, paths: BTreeSet<String>, tx: mpsc::Unbound
     drop(watcher);
 }
 
+/// How often the reviews are read for new threads, replies and changes of state.
+const THREADS: Duration = Duration::from_secs(2);
+
+/// A thread as it was last sent: its state and how many entries it has.
+type Seen = std::collections::BTreeMap<(String, u64), (String, u64)>;
+
+/// What changed in `now` since `seen`: one `thread` event per new thread, new reply or new
+/// state, its `change` saying which (`new`, `reply`, `state`), and `seen` brought up to date.
+fn thread_changes(seen: &mut Seen, now: &serde_json::Value) -> Vec<serde_json::Value> {
+    let mut out = Vec::new();
+    for t in now.as_array().into_iter().flatten() {
+        let (Some(review), Some(n)) = (t["review"].as_str(), t["n"].as_u64()) else {
+            continue;
+        };
+        let state = t["state"].as_str().unwrap_or("").to_string();
+        let replies = t["replies"].as_u64().unwrap_or(0);
+        let change = match seen.get(&(review.to_string(), n)) {
+            None => "new",
+            Some((_, r)) if *r < replies => "reply",
+            Some((s, _)) if *s != state => "state",
+            Some(_) => continue,
+        };
+        let mut e = t.clone();
+        e["change"] = change.into();
+        out.push(e);
+        seen.insert((review.to_string(), n), (state, replies));
+    }
+    out
+}
+
+/// Follow every review's threads: first a `threads` event with each thread's `{review, n,
+/// state, replies}` as it is now, for a client to compare with what it saw before it was
+/// away; then a `thread` event for each thread that is new, has a new reply or a new state.
+async fn follow_threads(reviews: Arc<dyn crate::reviews::Reviews>, tx: mpsc::UnboundedSender<Event>) {
+    let read = || {
+        let r = reviews.clone();
+        tokio::task::spawn_blocking(move || r.threads())
+    };
+    let mut seen = Seen::new();
+    if let Ok(Ok(now)) = read().await {
+        thread_changes(&mut seen, &now);
+        let brief: Vec<serde_json::Value> = now
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|t| serde_json::json!({ "review": t["review"], "n": t["n"], "state": t["state"], "replies": t["replies"] }))
+            .collect();
+        let first = serde_json::json!({ "threads": brief });
+        if tx.send(Event::default().event("threads").data(first.to_string())).is_err() {
+            return;
+        }
+    }
+    let mut tick = tokio::time::interval(THREADS);
+    tick.tick().await;
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            _ = tx.closed() => break,
+        }
+        // a review that cannot be read now is looked at again next time
+        let Ok(Ok(now)) = read().await else { continue };
+        for e in thread_changes(&mut seen, &now) {
+            if tx.send(Event::default().event("thread").data(e.to_string())).is_err() {
+                return;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn threads_are_sent_when_new_replied_to_or_changed() {
+        let t = |n: u64, state: &str, replies: u64| {
+            serde_json::json!({ "review": "REV-1", "n": n, "state": state, "replies": replies })
+        };
+        let mut seen = Seen::new();
+        assert_eq!(thread_changes(&mut seen, &serde_json::json!([t(1, "open", 1)]))[0]["change"], "new");
+        // nothing changed, nothing sent
+        assert!(thread_changes(&mut seen, &serde_json::json!([t(1, "open", 1)])).is_empty());
+        let got = thread_changes(&mut seen, &serde_json::json!([t(1, "addressed", 2), t(2, "open", 1)]));
+        let changes: Vec<_> = got.iter().map(|e| (e["n"].as_u64().unwrap(), e["change"].as_str().unwrap())).collect();
+        assert_eq!(changes, [(1, "reply"), (2, "new")]);
+        // resolved without a reply of its own is a change of state
+        assert_eq!(thread_changes(&mut seen, &serde_json::json!([t(1, "resolved", 2)]))[0]["change"], "state");
+    }
 
     #[test]
     fn local_disk_is_not_network() {

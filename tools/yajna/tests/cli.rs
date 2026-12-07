@@ -4266,13 +4266,16 @@ struct Events {
 
 impl Events {
     fn open(addr: &str, watch: &[&str]) -> Events {
-        use std::io::{BufRead, Write};
         let q: Vec<String> = watch.iter().map(|w| format!("watch={w}")).collect();
+        Events::query(addr, &q.join("&"))
+    }
+
+    fn query(addr: &str, query: &str) -> Events {
+        use std::io::{BufRead, Write};
         let mut s = std::net::TcpStream::connect(addr).unwrap();
         write!(
             s,
-            "GET /api/events?{} HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream\r\n\r\n",
-            q.join("&")
+            "GET /api/events?{query} HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream\r\n\r\n"
         )
         .unwrap();
         s.set_read_timeout(Some(std::time::Duration::from_millis(500)))
@@ -8277,6 +8280,43 @@ fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
     assert_eq!(s["session_id"], "98b826a5-8997-48d7-8bb1-ef05b362666e", "{review}");
     assert_eq!(s["harness"], "claude-code");
     assert_eq!(review["sessions"].as_array().unwrap().len(), 1, "{review}");
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+/// `/api/events?threads=1` says which threads there are, then sends each new thread, reply
+/// and change of state, wherever it was written from.
+#[test]
+fn serve_events_follow_review_threads() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    let out = v.run(&["review", "open", "HEAD~0..HEAD", "--title", "The lab"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let rev = v.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
+    assert_eq!(v.run(&["review", "comment", &rev, "what is this for?"]).code, 0);
+    let (mut child, addr, _) = serve_writable(&v.root);
+    let mut events = Events::query(&addr, "threads=1");
+    // first, every thread as it is
+    let first = events.until(10, |e| e["threads"].is_array()).expect("the threads event");
+    assert_eq!(first["threads"], serde_json::json!([{ "review": rev, "n": 1, "state": "open", "replies": 1 }]));
+    // a thread from the CLI
+    let out = v.run(&["review", "comment", &rev, "--author", "agent:claude", "a second look"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let e = events.until(10, |e| e["n"] == 2).expect("the new thread");
+    assert_eq!(e["change"], "new", "{e}");
+    assert_eq!(e["review"], rev.as_str());
+    assert_eq!(e["last"]["author"], "agent:claude");
+    assert_eq!(e["last"]["text"], "a second look");
+    // a reply, then resolving it
+    assert_eq!(v.run(&["review", "reply", &rev, "T1", "--author", "agent:claude", "the lab's notes"]).code, 0);
+    let e = events.until(10, |e| e["n"] == 1).expect("the reply");
+    assert_eq!((e["change"].as_str(), e["replies"].as_u64()), (Some("reply"), Some(2)), "{e}");
+    assert_eq!(v.run(&["review", "resolve", &rev, "T1"]).code, 0);
+    let e = events.until(10, |e| e["n"] == 1).expect("the resolve");
+    assert_eq!((e["state"].as_str(), e["last"]["action"].as_str()), (Some("resolved"), Some("resolved")), "{e}");
     child.kill().unwrap();
     let _ = child.wait();
 }

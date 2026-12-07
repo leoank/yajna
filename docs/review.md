@@ -358,6 +358,14 @@ client that can reach the machine (saarthi's node, ADR-0067 there) resumes that 
 with the review's open threads as its prompt; the agent then follows section 6: answers
 each thread, marks it addressed, never resolves it.
 
+Such a client learns of a thread without asking for it again and again from
+`GET /api/events?threads=1`: one `threads` event lists every thread with its state and
+number of entries, so a client that was away compares it with what it last saw, and then a
+`thread` event arrives for each new thread, reply or change of state, with the review, the
+thread's number and its last entry (`docs/files-viewer.md` 5.2). A comment made in the
+browser, by `yajna review comment` or by an agent in its worktree is sent the same way,
+since the server reads the review pages themselves, every two seconds.
+
 ## 8. What it does not do
 
 - **Talk to GitHub.** No pull requests are created and none are read. An export to a PR
