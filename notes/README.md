@@ -38,7 +38,7 @@ items with the rest.
 - [x] [[PHS-20261106-2m7m9t]] Phase 1d: code review in the notebook
 - [ ] [[PHS-20261106-2m7nh7]] Phase 1e: reproducing runs
 - [x] [[PHS-20261106-2m7nrk]] Shell completion of subcommands, flags and IDs
-- [ ] [[PHS-20261106-2m7prv]] Phases as pages
+- [x] [[PHS-20261106-2m7prv]] Phases as pages
 - [x] [[PHS-20261106-2m7qbd]] From anywhere: todos and log lines into any notebook
 - [ ] [[PHS-20261106-2m7qaq]] Phase 2: data and runs (Xet-format stores, ART pages, experiment and autoresearch commands)
 - [ ] [[PHS-20261106-2m7q13]] Phase 2b: bench planning (run sheets, inventory, schedules)
