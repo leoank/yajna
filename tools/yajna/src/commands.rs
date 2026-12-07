@@ -955,19 +955,6 @@ fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>) -> Re
     Ok(0)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn python_json() {
-        assert_eq!(
-            py_json(&serde_json::json!({"a": [1, 2.5, true, null], "b": "é"})),
-            "{\"a\": [1, 2.5, true, null], \"b\": \"\\u00e9\"}"
-        );
-    }
-}
-
 /// The harness an agent runs in, its id for the session and this machine, from the
 /// environment the harness gives its commands: `$YAJNA_SESSION_ID` (and `$YAJNA_HARNESS`)
 /// name them for any harness; Claude Code sets `CLAUDE_CODE_SESSION_ID`. Empty when unknown.
@@ -987,5 +974,18 @@ fn yaml_str(s: &str) -> String {
         s.to_string()
     } else {
         serde_json::to_string(s).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_json() {
+        assert_eq!(
+            py_json(&serde_json::json!({"a": [1, 2.5, true, null], "b": "é"})),
+            "{\"a\": [1, 2.5, true, null], \"b\": \"\\u00e9\"}"
+        );
     }
 }
