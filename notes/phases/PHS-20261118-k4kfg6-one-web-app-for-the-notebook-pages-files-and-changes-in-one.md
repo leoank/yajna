@@ -4,9 +4,9 @@ type: phase
 schema_version: 1
 title: "One web app for the notebook: pages, files and changes in one design (ADR-0041)"
 project: PRJ-0001
-status: active
+status: done
 since: d2a56895274a2accdeea4c765f2ec0844bb2605d
-until: null               # the commit it finished at: yajna phase done
+until: c99672500e73006d4c6d604b62fec8587f943adf
 created: 2026-11-18
 author: agent:claude
 tags: []
@@ -32,9 +32,9 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] `yajna site` takes the app's colours and type, so a published notebook looks like the app; its relative images copied under `media/` on export, from the files API when served (0.42.0)
 - [x] A dark and light setting in the app beside the system's, and a denser layout for desktops: System, Light, Dark and Comfortable, Compact at the sidebar's foot, kept in the browser, applied before the first paint; code and mermaid follow (0.47.0)
 - [x] Search across the notebook from the sidebar: a box with the best pages as you type (`/`, ⌘K), a screen at `/search?q=` with every page and log line that has the words, `/api/search` over the index (0.43.0)
-- [ ] Search within a file, image zoom and splits, if they are missed from the workbench
-- [ ] Vite's dev server for working on the app (the bundle stays esbuild's)
-- [ ] Verified: ank uses the app from the phone through saarthi and from the laptop for a week of work
+- [ ] Search within a file, image zoom and splits, if they are missed from the workbench — left open when ank closed the phase (2026-12-07)
+- [ ] Vite's dev server for working on the app (the bundle stays esbuild's) — left open when ank closed the phase (2026-12-07)
+- [x] Verified: ank uses the app from the phone through saarthi and from the laptop for a week of work (closed by ank 2026-12-07)
 
 ## Notes
 - Tried in a browser against manthan at 390 and 1360 px: the overview, a project with five

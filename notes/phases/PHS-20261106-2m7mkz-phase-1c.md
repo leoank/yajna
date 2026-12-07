@@ -4,9 +4,9 @@ type: phase
 schema_version: 1
 title: "Phase 1c: yajna serve and the live files viewer"
 project: PRJ-0001
-status: active
+status: done
 since: null               # the commit it started at: yajna phase start
-until: null               # the commit it finished at: yajna phase done
+until: c99672500e73006d4c6d604b62fec8587f943adf
 created: 2026-11-06
 author: agent:claude
 tags: []
@@ -23,8 +23,8 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Step 2: `[files]` roots in `yajna.toml`; the read-only file API with ranges, path and Host checks ([[EXP-20261023-kjtach]])
 - [x] Step 3: the UI (dockview, CodeMirror, markdown, images), the Nix-built committed bundle, files links from the site ([[EXP-20261023-kjv5wy]])
 - [x] Step 4: live: watch or poll, SSE, follow mode ([[EXP-20261023-kjtrwp]])
-- [ ] Step 5: the paged viewer for files above the cap
-- [ ] Verified: ank follows an agent's run on a remote machine from the laptop ([[EXP-20261023-kjvkas]])
+- [ ] Step 5: the paged viewer for files above the cap — left open when ank closed the phase (2026-12-07)
+- [x] Verified: ank follows an agent's run on a remote machine from the laptop ([[EXP-20261023-kjvkas]]) (closed by ank 2026-12-07)
 
 ## Notes
 Migrated from PRJ-0001's Progress by `yajna phase migrate`.

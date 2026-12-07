@@ -34,8 +34,8 @@ items with the rest.
 - [ ] [[PHS-20261106-2m7kb7]] Phase 1b: Google Docs sync
 - [x] [[PHS-20261106-2m7kgv]] yajna adopt: existing markdown files become pages
 - [x] [[PHS-20261106-2m7ka9]] The user guide on GitHub Pages
-- [ ] [[PHS-20261106-2m7mkz]] Phase 1c: yajna serve and the live files viewer
-- [ ] [[PHS-20261106-2m7m9t]] Phase 1d: code review in the notebook
+- [x] [[PHS-20261106-2m7mkz]] Phase 1c: yajna serve and the live files viewer
+- [x] [[PHS-20261106-2m7m9t]] Phase 1d: code review in the notebook
 - [ ] [[PHS-20261106-2m7nh7]] Phase 1e: reproducing runs
 - [x] [[PHS-20261106-2m7nrk]] Shell completion of subcommands, flags and IDs
 - [ ] [[PHS-20261106-2m7prv]] Phases as pages
@@ -47,7 +47,7 @@ items with the rest.
 - [ ] [[PHS-20261117-fysmxe]] Protocol framework: protocols as code (Phase 0, core and render)
 - [ ] [[PHS-20261118-evfb8n]] Git changes and every worktree in yajna serve
 - [ ] [[PHS-20261118-j1skx5]] Actions in the changes view: stage, commit, and comments that reach the session
-- [ ] [[PHS-20261118-k4kfg6]] One web app for the notebook: pages, files and changes in one design (ADR-0041)
+- [x] [[PHS-20261118-k4kfg6]] One web app for the notebook: pages, files and changes in one design (ADR-0041)
 - [ ] [[PHS-20261124-gpczmk]] Project scope in yajna serve: pick a project, not a worktree (ADR-0043)
 
 ## Open questions
