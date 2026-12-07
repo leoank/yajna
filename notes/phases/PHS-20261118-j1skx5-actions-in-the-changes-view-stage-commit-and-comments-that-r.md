@@ -4,9 +4,9 @@ type: phase
 schema_version: 1
 title: "Actions in the changes view: stage, commit, and comments that reach the session"
 project: PRJ-0001
-status: active
+status: done
 since: 9712852e8e490208f9bac0a4448adfc89344fd53
-until: null               # the commit it finished at: yajna phase done
+until: eaf9bcd7ae14fc1fd5e6a22d079c0d0107708d82
 created: 2026-11-18
 author: agent:claude
 tags: []
@@ -29,7 +29,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Comments on a diff's lines in the changes view, written as a thread on the worktree's open review, one opened for its branch when there is none; lines not committed yet anchored `@ work` (ank's choice, 2026-11-18; 0.39.0)
 - [x] An event for each new thread that clients follow (`/api/events` or a feed), its shape agreed with saarthi — `/api/events?threads=1` (0.49.0, `docs/review.md` 7.5); saarthi has no consumer yet, so its shape is yajna's to keep until saarthi adopts it
 - [x] The guide, `docs/files-viewer.md` and `docs/review.md` on the actions: a round with an agent step by step in the guide, the API rows, and `docs/review.md` 7.5 on sending a review back to the session
-- [ ] Verified: ank reviews an agent's work in a manthan worktree from the phone, comments, sees the fix, commits it
+- [x] Verified: ank reviews an agent's work in a manthan worktree from the phone, comments, sees the fix, commits it (verified by ank 2026-12-07)
 
 ## Notes
 - Follows [[PHS-20261118-evfb8n]] (the read-only git API, every worktree, the changes view)

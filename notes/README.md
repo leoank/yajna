@@ -46,7 +46,7 @@ items with the rest.
 - [ ] [[PHS-20261106-2m7rq5]] Phase 4: apps and monitoring
 - [ ] [[PHS-20261117-fysmxe]] Protocol framework: protocols as code (Phase 0, core and render)
 - [x] [[PHS-20261118-evfb8n]] Git changes and every worktree in yajna serve
-- [ ] [[PHS-20261118-j1skx5]] Actions in the changes view: stage, commit, and comments that reach the session
+- [x] [[PHS-20261118-j1skx5]] Actions in the changes view: stage, commit, and comments that reach the session
 - [x] [[PHS-20261118-k4kfg6]] One web app for the notebook: pages, files and changes in one design (ADR-0041)
 - [x] [[PHS-20261124-gpczmk]] Project scope in yajna serve: pick a project, not a worktree (ADR-0043)
 
