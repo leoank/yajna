@@ -25,7 +25,7 @@ tooling and, from 2026-10-19, its own project notebook under `notes/`.
 The project's phases, one line each, ticked when the phase is done; each phase's page holds
 its goal and its own checklist. `yajna new phase` adds one; `yajna tasks` lists the open
 items with the rest.
-- [ ] [[PHS-20261106-2m7gv6]] Phase 0: conventions, schemas, templates and the CLI
+- [x] [[PHS-20261106-2m7gv6]] Phase 0: conventions, schemas, templates and the CLI
 - [x] [[PHS-20261106-2m7hcr]] Phase 0b: the Rust CLI, releases and graduation
 - [x] [[PHS-20261106-2m7hvb]] Phase 0c: the Neovim plugin
 - [ ] [[PHS-20261106-2m7hc6]] Phase 1: queries, the site, and the ELN in and out
