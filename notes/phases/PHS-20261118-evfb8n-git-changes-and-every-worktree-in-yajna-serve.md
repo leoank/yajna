@@ -4,9 +4,9 @@ type: phase
 schema_version: 1
 title: Git changes and every worktree in yajna serve
 project: PRJ-0001
-status: active
+status: done
 since: 72215c51da42b735cfc0df3fdf3f2d6f5f36b46a
-until: null               # the commit it finished at: yajna phase done
+until: 01e34f45f653e9a8cf5a5695ae5af806a96e73c3
 created: 2026-11-18
 author: agent:claude
 tags: []
@@ -31,7 +31,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] The changes view (ADR-0038): `/files/changes?path=`, worktrees with their uncommitted counts, then a worktree's unstaged, staged and untracked files and its commits, each opening a one-column unified diff and the file in the existing viewers; phone-first (0.36.0; tried at phone and desktop size against manthan)
 - [x] The changes view as a panel in the workbench, and a worktree picker in the files viewer (the `changes:` tab from *Changes* in the sidebar, with the uncommitted count)
 - [x] The crate mountable on a bare directory with no notebook, as saarthi's node will: a test that builds the git routes alone (`yajna_serve::git::router(roots)`, the crate's git tests)
-- [ ] Verified: ank reads an agent's uncommitted work in a manthan worktree from the phone through saarthi
+- [x] Verified: ank reads an agent's uncommitted work in a manthan worktree from the phone through saarthi (verified by ank 2026-12-07)
 
 ## Notes
 - Read-only for now: staging, committing and comments that become prompts to a session
