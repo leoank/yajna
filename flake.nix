@@ -59,7 +59,7 @@
         # Neovim plugin (phase 0c): follow [[ID]] links and @citekeys, find entities, backlinks.
         yajna-nvim = pkgs.vimUtils.buildVimPlugin {
           pname = "yajna.nvim";
-          version = "0.2.0";
+          version = "0.3.0";
           src = ./tools/yajna.nvim;
         };
         # The user guide for GitHub Pages: mdBook, with the CLI reference, page types and

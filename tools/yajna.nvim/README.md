@@ -1,6 +1,6 @@
 # yajna.nvim
 
-Follow links in a yajna vault from Neovim, and read and comment on reviews. Pure Lua; links
+Follow links in a yajna vault from Neovim, look up and complete citations, and read and comment on reviews. Pure Lua; links
 need no `yajna` binary, since pages are
 found by their filenames, which the conventions fix (`EXP-20261019-j4xp01-slug.md`,
 `projects/PRJ-0001-slug/README.md`, `notes/README.md` in a project-shaped repo).
@@ -9,7 +9,9 @@ In any markdown buffer under a directory with `yajna.toml`:
 
 | Key | Does |
 |-----|------|
-| `gf`, `<C-]>` | follow `[[EXP-0007]]`, `[[PRO-0012@3\|label]]`, `[[rc2s2/EXP-0003]]` (through `[repos]` `path`), or `@citekey` (reading note, else the entry in the bibliography); native `gf` otherwise |
+| `gf`, `<C-]>` | follow `[[EXP-0007]]`, `[[PRO-0012@3\|label]]`, `[[rc2s2/EXP-0003]]` (through `[repos]` `path`), or `@citekey` (reading note, else the entry in the notebook's bibliography or the page's own `bibliography`); native `gf` otherwise |
+| `K` | the reference under the cursor in a float; else LSP hover or native `K` |
+| `<C-x><C-u>` | complete a citation key after `@` (the buffer's `completefunc`, when free) |
 | `<localleader>yf` | pick an entity by ID or title (`vim.ui.select`) |
 | `<localleader>yb` | backlinks to the current page in the quickfix list |
 

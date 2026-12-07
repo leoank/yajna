@@ -1,5 +1,5 @@
--- yajna.nvim: follow [[ID]] links and @citekey citations in a yajna vault, jump to an
--- entity by ID or title, list backlinks. Pure Lua; needs no yajna binary. Resolution is
+-- yajna.nvim: follow [[ID]] links and @citekey citations in a yajna vault, show and
+-- complete citations, jump to an entity by ID or title, list backlinks. Pure Lua; needs no yajna binary. Resolution is
 -- by filename, which the conventions fix: EXP-0001-slug.md, RUN-20261016-k7f3.md,
 -- projects/PRJ-0001-slug/README.md, and notes/README.md in a project-shaped repo.
 
@@ -167,22 +167,212 @@ local function open(path, lnum)
   end
 end
 
---- Open the reading note for a citekey, or the entry in the bibliography.
+--- A page's own bibliographies: its `bibliography` field, a path or a list of paths
+--- relative to the page, as pandoc takes it (and yajna validate).
+function M.own_bibliographies(buf)
+  buf = buf or 0
+  local path = vim.api.nvim_buf_get_name(buf)
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, 200, false)
+  if lines[1] ~= "---" then
+    return {}
+  end
+  local found, list = {}, false
+  for i = 2, #lines do
+    local line = lines[i]
+    if line == "---" or line == "..." then
+      break
+    end
+    local unquote = function(v)
+      return (v:gsub("^%s+", ""):gsub("%s+$", ""):gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1"))
+    end
+    local v = line:match("^bibliography:%s*(.-)%s*$")
+    if v then
+      list = v == ""
+      if v:match("^%[.*%]$") then
+        for item in v:sub(2, -2):gmatch("[^,]+") do
+          found[#found + 1] = unquote(item)
+        end
+      elseif v ~= "" then
+        found[#found + 1] = unquote(v)
+      end
+    elseif list and line:match("^%s+%-%s") then
+      found[#found + 1] = unquote(line:match("^%s+%-%s(.*)$"))
+    elseif not line:match("^%s") then
+      list = false
+    end
+  end
+  local dir = path ~= "" and vim.fs.dirname(path) or vim.fn.getcwd()
+  local out = {}
+  for _, f in ipairs(found) do
+    if f ~= "" then
+      out[#out + 1] = vim.fs.normalize(f:sub(1, 1) == "/" and f or (dir .. "/" .. f))
+    end
+  end
+  return out
+end
+
+--- Every .bib a buffer's citations resolve in: the notebook's, then the page's own.
+function M.bibliographies(root, buf)
+  local out = { M.config(root).bibliography }
+  vim.list_extend(out, M.own_bibliographies(buf))
+  return out
+end
+
+--- The value of a bibtex field: `{...}` (braces balanced), `"..."` or a bare word.
+local function field_value(text, at)
+  local c = text:sub(at, at)
+  if c == "{" then
+    local depth, i = 0, at
+    while i <= #text do
+      local ch = text:sub(i, i)
+      if ch == "{" then
+        depth = depth + 1
+      elseif ch == "}" then
+        depth = depth - 1
+        if depth == 0 then
+          return text:sub(at + 1, i - 1)
+        end
+      end
+      i = i + 1
+    end
+    return text:sub(at + 1)
+  elseif c == '"' then
+    return text:match('^"(.-)"', at)
+  end
+  return text:match("^([%w%-_.:/]+)", at)
+end
+
+--- The entries of a .bib file as { key, type, line, path, fields = { title, author, ... } },
+--- in file order; empty when it cannot be read.
+function M.bib_entries(path)
+  local lines = read_lines(path)
+  if not lines then
+    return {}
+  end
+  local out = {}
+  for i, line in ipairs(lines) do
+    local typ, key = line:match("^%s*@(%w+)%s*{%s*([^,%s]+)%s*,")
+    if typ and not ({ comment = true, string = true, preamble = true })[typ:lower()] then
+      -- the entry's text runs to the next entry's start
+      local j = i + 1
+      while j <= #lines and not lines[j]:match("^%s*@%w+%s*{") do
+        j = j + 1
+      end
+      local text = table.concat(lines, "\n", i, j - 1)
+      local fields = {}
+      local pos = text:find(",") or #text
+      while true do
+        local s, e, name = text:find("([%a_%-]+)%s*=%s*", pos)
+        if not s then
+          break
+        end
+        local v = field_value(text, e + 1) or ""
+        fields[name:lower()] = (v:gsub("[{}]", ""):gsub("%s+", " "))
+        pos = e + #v + 1
+      end
+      out[#out + 1] = { key = key, type = typ:lower(), line = i, path = path, fields = fields }
+    end
+  end
+  return out
+end
+
+--- The entry for a key in the buffer's bibliographies, the first that has it.
+function M.find_entry(root, key, buf)
+  for _, bib in ipairs(M.bibliographies(root, buf)) do
+    for _, e in ipairs(M.bib_entries(bib)) do
+      if e.key == key then
+        return e
+      end
+    end
+  end
+  return nil
+end
+
+--- Open the reading note for a citekey, or the entry in a bibliography.
 function M.open_citation(root, key)
   local cfg = M.config(root)
   local note = cfg.vault .. "/references/" .. key .. ".md"
   if vim.uv.fs_stat(note) then
     return open(note)
   end
-  local lines = read_lines(cfg.bibliography)
-  if lines then
-    for i, line in ipairs(lines) do
-      if line:match("^@%w+%s*{%s*" .. vim.pesc(key) .. "%s*,") then
-        return open(cfg.bibliography, i)
+  local e = M.find_entry(root, key, 0)
+  if e then
+    return open(e.path, e.line)
+  end
+  vim.notify(("yajna: @%s has no note and is not in a bibliography"):format(key), vim.log.levels.WARN)
+end
+
+--- What a reference is, as lines: authors, year, title, venue, DOI or URL, where it is.
+function M.describe(root, key, buf)
+  local e = M.find_entry(root, key, buf)
+  if not e then
+    return { "@" .. key .. ": not in " .. table.concat(vim.tbl_map(function(b)
+      return vim.fn.fnamemodify(b, ":~:.")
+    end, M.bibliographies(root, buf)), ", ") }
+  end
+  local f = e.fields
+  local out = { "@" .. key .. "  (" .. e.type .. ")" }
+  local who = f.author or f.editor
+  if who then
+    local names = vim.split(who, "%s+and%s+")
+    who = #names > 3 and (names[1] .. " et al.") or table.concat(names, "; ")
+  end
+  local add = function(v)
+    if v and v ~= "" then
+      out[#out + 1] = v
+    end
+  end
+  add(table.concat(vim.tbl_filter(function(x)
+    return x ~= nil and x ~= ""
+  end, { who, f.year and ("(" .. f.year .. ")") }), " "))
+  add(f.title)
+  add(f.journal or f.booktitle or f.publisher)
+  add(f.doi and ("doi:" .. f.doi) or f.url)
+  local note = M.config(root).vault .. "/references/" .. key .. ".md"
+  add(vim.uv.fs_stat(note) and ("note: " .. vim.fn.fnamemodify(note, ":~:.")) or nil)
+  add(vim.fn.fnamemodify(e.path, ":~:.") .. ":" .. e.line)
+  return out
+end
+
+--- Show the reference under the cursor in a float. Returns true when there was one.
+function M.hover()
+  local root = M.root(0)
+  if not root then
+    return false
+  end
+  local hit = M.at_cursor(vim.api.nvim_get_current_line(), vim.api.nvim_win_get_cursor(0)[2])
+  if not hit or hit.kind ~= "cite" then
+    return false
+  end
+  vim.lsp.util.open_floating_preview(M.describe(root, hit.key, 0), "", { border = "rounded", focus_id = "yajna_cite" })
+  return true
+end
+
+--- `completefunc` for citation keys after `@`: each key of the buffer's bibliographies,
+--- with its year and title.
+function M.complete(findstart, base)
+  if findstart == 1 then
+    local line = vim.api.nvim_get_current_line():sub(1, vim.api.nvim_win_get_cursor(0)[2])
+    local s = line:find("@[%w:_%-]*$")
+    if not s or (s > 1 and line:sub(s - 1, s - 1):match("[%w/.]")) then
+      return -3
+    end
+    return s -- the column after the @, 0-based
+  end
+  local root = M.root(0)
+  if not root then
+    return {}
+  end
+  local items, seen = {}, {}
+  for _, bib in ipairs(M.bibliographies(root, 0)) do
+    for _, e in ipairs(M.bib_entries(bib)) do
+      if not seen[e.key] and vim.startswith(e.key:lower(), base:lower()) then
+        seen[e.key] = true
+        items[#items + 1] = { word = e.key, menu = e.fields.year, info = e.fields.title, dup = 0 }
       end
     end
   end
-  vim.notify(("yajna: @%s has no note and is not in the bibliography"):format(key), vim.log.levels.WARN)
+  return items
 end
 
 --- Follow whatever is under the cursor. Returns true when something was followed.
@@ -320,6 +510,19 @@ function M.attach(buf)
       pcall(vim.cmd, "normal! <C-]>")
     end
   end, "yajna: follow link or citation")
+  map("K", function()
+    if M.hover() then
+      return
+    end
+    if #vim.lsp.get_clients({ bufnr = buf }) > 0 then
+      vim.lsp.buf.hover()
+    else
+      pcall(vim.cmd, "normal! K")
+    end
+  end, "yajna: the reference under the cursor (K)")
+  if vim.bo[buf].completefunc == "" then
+    vim.bo[buf].completefunc = "v:lua.require'yajna'.complete"
+  end
   map("<localleader>yf", M.find, "yajna: find entity")
   map("<localleader>yb", M.backlinks, "yajna: backlinks")
 end

@@ -27,7 +27,9 @@ In any markdown buffer under a directory with a `yajna.toml`:
 
 | Key | Does |
 |-----|------|
-| `gf`, `<C-]>` | Follow the link under the cursor: `[[EXP-…]]`, `[[PRO-0012@3\|label]]`, `[[rc2s2/EXP-…]]` (through the `path` of that namespace in `[repos]`), or `@citekey` (its reading note, else its entry in the bibliography). Anywhere else, the usual `gf`. |
+| `gf`, `<C-]>` | Follow the link under the cursor: `[[EXP-…]]`, `[[PRO-0012@3\|label]]`, `[[rc2s2/EXP-…]]` (through the `path` of that namespace in `[repos]`), or `@citekey` (its reading note, else its entry in the bibliography: the notebook's, then the page's own `bibliography`). Anywhere else, the usual `gf`. |
+| `K` | On an `@citekey`, the reference in a float: authors, year, title, journal, DOI, its reading note and where the entry is, or which bibliographies lack it. Anywhere else, the language server's hover when one is attached, else the usual `K`. |
+| `<C-x><C-u>` | In insert mode after `@`, complete a citation key from the same bibliographies, with each entry's year and title (the buffer's `completefunc`, set only when nothing else has set it) |
 | `<localleader>yf` | Pick a page by ID or title (`vim.ui.select`) |
 | `<localleader>yb` | Pages that link to this one, in the quickfix list |
 
