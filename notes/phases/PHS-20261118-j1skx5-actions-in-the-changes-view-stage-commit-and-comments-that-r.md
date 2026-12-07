@@ -27,7 +27,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] The git write API in `yajna-serve`: stage and unstage a file or a hunk (named by its header and a hash of its lines, refused with 409 when it changed), commit what is staged with the staged tree as the guard, the reviews' write check (0.37.0)
 - [x] Stage, unstage and commit in the changes view: per file and per hunk, a commit form when something is staged, errors from hooks and races shown (in the new app, [[PHS-20261118-k4kfg6]]; 0.38.0)
 - [x] Comments on a diff's lines in the changes view, written as a thread on the worktree's open review, one opened for its branch when there is none; lines not committed yet anchored `@ work` (ank's choice, 2026-11-18; 0.39.0)
-- [ ] An event for each new thread that clients follow (`/api/events` or a feed), its shape agreed with saarthi
+- [x] An event for each new thread that clients follow (`/api/events` or a feed), its shape agreed with saarthi — `/api/events?threads=1` (0.49.0, `docs/review.md` 7.5); saarthi has no consumer yet, so its shape is yajna's to keep until saarthi adopts it
 - [x] The guide, `docs/files-viewer.md` and `docs/review.md` on the actions: a round with an agent step by step in the guide, the API rows, and `docs/review.md` 7.5 on sending a review back to the session
 - [ ] Verified: ank reviews an agent's work in a manthan worktree from the phone, comments, sees the fix, commits it
 
