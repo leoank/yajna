@@ -506,7 +506,8 @@ An agent's changes go under a review, and the review never holds up its next pie
 (ADR-0046). Work in a phase goes under the phase's review: `yajna phase start` and `phase
 done` run by an agent open it when there is none, and move its head when there is one.
 Work outside a phase gets one `REV` page per piece of work, opened before the first change
-(`yajna review open HEAD..HEAD --title "<the work>"`, or the branch in a worktree),
+(`yajna review open HEAD..HEAD --project PRJ-… --title "<the work>"`, which limits it to
+the project's code and notes, or the branch in a worktree),
 continued rather than duplicated, and brought up to date with `review update` after each
 commit; `yajna review about` records what it serves (experiments, runs, the project whose
 *Progress* item it is). Before the human reads a review, another agent pre-reviews it under

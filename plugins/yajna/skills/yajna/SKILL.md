@@ -47,7 +47,7 @@ yajna phase done PHS-… [--at <sha>]                        # AFTER its last co
 yajna todo "<text>" [--due fri] [-p 1]                     # a loose todo in notes/tasks.md
 yajna tasks                                                # open checkboxes across the vault, numbered
 yajna log|todo|tasks --in <notebook>[/<project>] …         # another notebook on the machine (yajna repos)
-yajna review open HEAD..HEAD --title "<the work>"          # work outside a phase only: the review it goes under
+yajna review open HEAD..HEAD --project PRJ-… --title "<the work>"   # work outside a phase only: its review, the project's paths
 yajna review about REV-… EXP-… RUN-…                       # what the review's work serves
 yajna review todo                                          # the review threads you owe on this branch
 yajna review list --open | show REV-… [--diff]             # reviews of your branch and what they ask
@@ -130,8 +130,9 @@ one-line instructions under headings such as *Runs*.
   head, so do not open another. Work outside any phase gets one `REV` page per piece of
   work: look first (`yajna review list --open`, `yajna review todo`) and continue the
   unfinished review of that work; otherwise, before you change anything, `yajna review open
-  HEAD..HEAD --title "<the work>"` (on a worktree branch, `yajna review open <branch>`),
-  then record what it serves with `yajna review about REV-… <EXP-… RUN-… PRJ-…>`. After
+  HEAD..HEAD --project PRJ-… --title "<the work>"` (`--project` keeps other projects'
+  commits out of it; on a worktree branch, `yajna review open <branch>`), then record what
+  it serves with `yajna review about REV-… <EXP-… RUN-… PRJ-…>`. After
   each commit, `yajna review update REV-…` takes the new commits in; what is not committed
   yet shows in `yajna serve --review` as not in the review. Link the review from your `AGS`
   page and log. Do not stop to ask the human to approve a review before the next piece of

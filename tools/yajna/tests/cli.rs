@@ -8534,7 +8534,17 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     // a second review, ready; approving both waits for the first, so neither is approved
     let out = lab.run(&["review", "open", "HEAD~1..HEAD", "--title", "The close"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    let other = lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
+    let other_path = lab.path(&out);
+    let other = other_path.file_name().unwrap().to_string_lossy()[..19].to_string();
+    // its start is kept as a commit, so the page says where the range began
+    let start = git(&root, &["rev-parse", "--short", "HEAD~1"]);
+    assert!(lab.read(&other_path).contains(&format!("ref: {}..HEAD\n", start.trim())));
+    // a range of a project's work is limited to the project, not everyone's commits
+    let out = lab.run(&["review", "open", "HEAD..HEAD", "--project", "PRJ-0001", "--title", "More"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let more = lab.read(&lab.path(&out));
+    assert!(more.contains("paths: [\"notes/projects/PRJ-0001-toy-model\"]"), "{more}");
+    fs::remove_file(lab.path(&out)).unwrap();
     let out = lab.run(&["review", "approve", &other, &rev, "fine"]);
     assert_eq!(out.code, 1);
     assert!(out.stderr.contains("nothing approved"), "{}", out.stderr);

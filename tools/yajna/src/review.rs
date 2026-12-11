@@ -636,9 +636,15 @@ fn resolve(vault: &Vault, target: &str, phase: Option<&str>, base_branch: &str) 
     }
     if let Some((a, b)) = target.split_once("..") {
         let (base, head) = (rev(root, a)?, rev(root, b)?);
+        // the start is fixed: `HEAD..HEAD` is kept as `<sha>..HEAD`, whose head follows HEAD
+        let reference = if a.chars().all(|c| c.is_ascii_hexdigit()) {
+            target.to_string()
+        } else {
+            format!("{}..{b}", short(&base))
+        };
         return Ok(Resolved {
             kind: "range",
-            reference: target.to_string(),
+            reference,
             title: format!("{}..{}", short(&base), short(&head)),
             base,
             head,
@@ -773,6 +779,16 @@ fn page_paths(vault: &Vault, page: &Page) -> Vec<String> {
 /// The project's code in this repo, from its page's `code` field: a path, or nothing when
 /// the code lives elsewhere (`github:…`) or there is none. `.` (a project repo) is everything,
 /// which `paths` says by being empty.
+/// A project's code directory and the directory of its notes.
+fn project_paths(vault: &Vault, project: &str) -> Vec<String> {
+    let notes = vault
+        .find(project)
+        .ok()
+        .and_then(|p| p.path.parent().map(|d| rel(d, &vault.root).to_string()))
+        .filter(|d| !d.is_empty() && d != vault.cfg.vault.as_deref().unwrap_or("notes"));
+    joined(code_paths(vault, Some(project)), notes.into_iter().collect())
+}
+
 fn code_paths(vault: &Vault, project: Option<&str>) -> Vec<String> {
     let code = project
         .and_then(|p| vault.find(p).ok())
@@ -1132,6 +1148,10 @@ fn open(
     }
     if let Some(p) = project {
         r.project = Some(vault.canonical_id(p));
+        // a range of a project's work is its code and notes, not everyone's commits
+        if r.kind == "range" && r.paths.is_empty() {
+            r.paths = project_paths(vault, r.project.as_deref().unwrap_or(""));
+        }
     }
     let home = Vault::open(r.home.clone())?;
     let author = author

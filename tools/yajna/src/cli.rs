@@ -740,7 +740,8 @@ pub enum ReviewAction {
         /// the review's title (default: from the target)
         #[arg(long)]
         title: Option<String>,
-        /// PRJ-xxxx the review belongs to (default: the page's, or the branch's <slug>/)
+        /// PRJ-xxxx the review belongs to (default: the page's, or the branch's <slug>/); a
+        /// commit range without --paths is then limited to the project's code and notes
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
