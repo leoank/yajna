@@ -222,7 +222,8 @@ and each fix and its parent).
 - **Addressing:** whoever made the fix appends `addressed in <sha>` with a line on what
   changed. The commit must be on the target's branch (or after the head, for other
   targets).
-- **Resolving and approving:** a human. The rule mirrors curated pages, which only a human
+- **Resolving and approving:** a human. An agent resolves only a thread it started itself,
+  as a pre-reviewer (v0.50.0, ADR-0046). The rule mirrors curated pages, which only a human
   signs (`review: pending`). `yajna review approve` refuses while a thread is `open` or
   `addressed`, sets `status: approved`, and signs each page of its target (a page, run or
   experiment) and of `about` that has `review: pending`: the flag becomes `review:
@@ -254,8 +255,18 @@ and each fix and its parent).
   (`review open HEAD..HEAD`, whose base stays where it was opened and whose head
   `review update` moves to each new commit, or the branch in a worktree), continued
   rather than duplicated, naming in its Summary the experiment, run or *Progress* item it
-  serves. ank decides when a review is finished; the agent asks before it starts the next
-  major piece of work under a new one.
+  serves. Since v0.50.0 (ADR-0046) work in a phase goes under the phase's review, which
+  `phase start` and `phase done` open and move, and a review never holds up the agent's
+  next piece of work: ank decides when it is finished, the agent does not wait for it.
+- **Pre-reviewing** (ADR-0046): another agent, with a fresh context and its own handle
+  (`agent:<harness>-reviewer`), reads the review, raises threads, resolves those it started
+  once the fix holds, and records the pass with `yajna review pre-review REV-… "<text>"`: a
+  Summary line with the threads it raised, those it settled and what is left for ank. It
+  refuses the review's author; a pre-reviewer never approves, requests changes or merges.
+- **What waits for ank:** `yajna review inbox` (ADR-0046) lists open reviews, branches to
+  merge first, then those whose approval signs pages `[review] sign` asks for, then those
+  only to read; then pending pages no open review covers. `review approve` takes several
+  reviews and approves all or none.
 
 ## 7. Interfaces
 
@@ -270,7 +281,10 @@ yajna review list [--open] [--target <ref>]
 yajna review show REV-… [--diff | --round | --fixes]   # threads, the diff, since the last update, each fix
 yajna review comment REV-… [--at <path>:<from>[-<to>] | --at <path>#<heading> [--commit <fix>]] "<text>"   # no --at: general
 yajna review reply|address|resolve|reopen REV-… T<n> ["<text>"] [--commit <sha>]
-yajna review approve|request-changes REV-… ["<text>"]
+yajna review approve REV-… [REV-…] ["<text>"]   # several at once, all or none
+yajna review request-changes REV-… "<text>"
+yajna review pre-review REV-… ["<text>"]       # an agent other than the author, after its threads
+yajna review inbox [--json]                     # what waits for a human, by what it unblocks
 yajna review update REV-… [--to <commit>]       # move head (a range: to a later commit), re-anchor, start a round
 yajna review merge REV-… [--force]
 yajna review todo

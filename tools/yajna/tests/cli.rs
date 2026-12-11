@@ -8433,3 +8433,157 @@ fn checkrefs_checks_what_pages_cite_and_updates_keeping_keys() {
     // --update needs a .bib
     assert_eq!(v.run_with(&["checkrefs", "--update"], None, &env).code, 1);
 }
+
+/// ADR-0046: an agent's phase work goes under the phase's review, which `phase start` opens
+/// and `phase done` moves; another agent pre-reviews it and settles only its own threads;
+/// the inbox shows it as one to sign; approving signs the conclusion its diff changed, and
+/// several reviews are approved together or not at all.
+#[test]
+fn phase_reviews_pre_review_inbox_and_approving_several() {
+    let lab = vault();
+    let root = lab.root.canonicalize().unwrap();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    let reviewer = [("YAJNA_AUTHOR", "agent:claude-reviewer")];
+    let commit = |msg: &str| {
+        git(&root, &["add", "-A", "notes"]);
+        git(&root, &["commit", "-q", "-m", msg]);
+    };
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    git(&root, &["init", "-q", "-b", "main"]);
+    let out = lab.run(&["new", "phase", "Phase 1: speed", "--project", "PRJ-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let phs = out.stdout.lines().last().unwrap().rsplit('/').next().unwrap()[..19].to_string();
+    commit("lab");
+
+    // an agent starting the phase opens its review; a human's start would not
+    let out = lab.run_with(&["phase", "start", &phs], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let line = out.stdout.lines().find(|l| l.contains("/reviews/REV-")).expect(&out.stdout);
+    let rev_path = root.join(line.trim());
+    let rev = rev_path.file_name().unwrap().to_string_lossy()[..19].to_string();
+    let page = lab.read(&rev_path);
+    assert!(page.contains("kind: phase") && page.contains(&format!("ref: {phs}")), "{page}");
+    assert!(page.contains("author: agent:claude\n"), "{page}");
+    commit("start");
+
+    // the phase's work: an experiment the agent concluded, waiting for a signature
+    let out = lab.run_with(&["new", "experiment", "Is it faster?", "--project", "PRJ-0001"], None, &agent);
+    let exp_path = lab.path(&out);
+    let exp = exp_path.file_name().unwrap().to_string_lossy()[..19].to_string();
+    let text = lab
+        .read(&exp_path)
+        .replace("status: planned  ", "status: concluded")
+        .replace("outcome: null  ", "outcome: positive")
+        .replacen("\n---\n", "\nreview: pending\n---\n", 1);
+    fs::write(&exp_path, text).unwrap();
+    commit("the experiment");
+    let out = lab.run_with(&["phase", "done", &phs], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains(&format!("{rev}: head ")), "{}", out.stdout);
+    // only one review of the phase
+    let reviews = fs::read_dir(rev_path.parent().unwrap()).unwrap().count();
+    assert_eq!(reviews, 1);
+    commit("done");
+
+    // the author cannot pre-review its own work, nor can a human pre-review
+    let out = lab.run_with(&["review", "pre-review", &rev], None, &agent);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("wrote"), "{}", out.stderr);
+    assert_eq!(lab.run(&["review", "pre-review", &rev]).code, 1);
+    // the reviewer raises a thread and settles it; a human's thread is not its to resolve
+    let out = lab.run_with(&["review", "comment", &rev, "say how much faster"], None, &reviewer);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(lab.run(&["review", "comment", &rev, "and on which data"]).code, 0);
+    let out = lab.run_with(&["review", "resolve", &rev, "T2"], None, &reviewer);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("only a human resolves a thread tester started"), "{}", out.stderr);
+    // nor may the author resolve the reviewer's
+    assert_eq!(lab.run_with(&["review", "resolve", &rev, "T1"], None, &agent).code, 1);
+    let out = lab.run_with(&["review", "resolve", &rev, "T1", "it says 2x now"], None, &reviewer);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = lab.run_with(&["review", "pre-review", &rev, "read the diff; the data question is for ank"], None, &reviewer);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = lab.read(&rev_path);
+    assert!(
+        page.contains("agent:claude-reviewer pre-reviewed at ")
+            && page.contains(": 1 thread(s) raised, 1 settled, left for the human: T2; read the diff"),
+        "{page}"
+    );
+    // validate accepts the reviewer's resolution of its own thread
+    let out = lab.run(&["validate"]);
+    assert!(!out.stdout.contains("only a human resolves"), "{}", out.stdout);
+
+    // the inbox: to sign, with what it signs, its threads and the pre-review
+    let out = lab.run(&["review", "inbox"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.starts_with("To sign: ")
+            && out.stdout.contains(&format!("  {rev}  "))
+            && out.stdout.contains(&format!("signs {exp}\n"))
+            && out.stdout.contains("threads: 1 open, 0 addressed, 0 outdated, 1 resolved")
+            && out.stdout.contains("pre-reviewed by agent:claude-reviewer at "),
+        "{}",
+        out.stdout
+    );
+    let out = lab.run(&["review", "inbox", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(json["reviews"][0]["group"], "sign", "{json}");
+    assert_eq!(json["reviews"][0]["pre_review"]["current"], true, "{json}");
+    assert_eq!(json["reviews"][0]["approvable"], false, "{json}");
+
+    // a second review, ready; approving both waits for the first, so neither is approved
+    let out = lab.run(&["review", "open", "HEAD~1..HEAD", "--title", "The close"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let other = lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
+    let out = lab.run(&["review", "approve", &other, &rev, "fine"]);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("nothing approved"), "{}", out.stderr);
+    assert!(lab.read(&exp_path).contains("review: pending"));
+    // an agent approves nothing
+    assert_eq!(lab.run_with(&["review", "approve", &other], None, &agent).code, 1);
+    assert_eq!(lab.run(&["review", "resolve", &rev, "T2", "the toy data"]).code, 0);
+    let out = lab.run(&["review", "approve", &other, &rev, "fine"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains(&format!("{exp}: review: approved in {rev}")), "{}", out.stdout);
+    let page = lab.read(&exp_path);
+    assert!(
+        page.contains("approval: {by: tester, on: ") && page.contains(&format!(", in: {rev}}}")),
+        "{page}"
+    );
+    assert!(lab.read(&rev_path).contains("tester approved: fine"));
+    // the approval is covered by the phase's diff, which validate accepts
+    let out = lab.run(&["validate"]);
+    assert!(!out.stdout.contains("neither reviews"), "{}", out.stdout);
+    assert_eq!(lab.run(&["review", "inbox"]).stdout, "no open reviews\n");
+}
+
+/// ADR-0046: `[review] sign` says which pages an agent wrote wait for a human.
+#[test]
+fn review_sign_policy_decides_what_waits_for_a_human() {
+    let v = vault();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    assert_eq!(v.run(&["new", "project", "Toy"]).code, 0);
+    let out = v.run_with(&["new", "experiment", "Is it?", "--project", "PRJ-0001"], None, &agent);
+    let exp_path = v.path(&out);
+    let exp = exp_path.file_name().unwrap().to_string_lossy()[..19].to_string();
+    let out = v.run_with(&["new", "agent", "work"], None, &agent);
+    let ags = v.path(&out);
+    let text = v.read(&ags).replace("created_entities: []", &format!("created_entities: [{exp}]"));
+    fs::write(&ags, text).unwrap();
+    let pending = |v: &Vault| v.run(&["validate"]).stdout.contains("has no `review: pending`");
+    // by default a planned experiment needs no signature; a concluded one does
+    assert!(!pending(&v));
+    let concluded = v.read(&exp_path).replace("outcome: null  ", "outcome: positive");
+    fs::write(&exp_path, &concluded).unwrap();
+    assert!(pending(&v));
+    // a notebook that signs only protocols
+    let cfg = v.read(&v.root.join("yajna.toml"));
+    fs::write(v.root.join("yajna.toml"), format!("{cfg}\n[review]\nsign = [\"protocol\"]\n")).unwrap();
+    assert!(!pending(&v));
+    // and one that signs every experiment page
+    fs::write(&exp_path, concluded.replace("outcome: positive", "outcome: null  ")).unwrap();
+    fs::write(v.root.join("yajna.toml"), format!("{cfg}\n[review]\nsign = [\"experiment\", \"pages\"]\n")).unwrap();
+    let out = v.run(&["validate"]);
+    assert!(out.stdout.contains("has no `review: pending`"), "{}", out.stdout);
+    assert!(out.stdout.contains("[review] sign: unknown \"pages\""), "{}", out.stdout);
+}

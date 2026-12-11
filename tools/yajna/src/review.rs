@@ -33,6 +33,14 @@ static PHS_LINK_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 pub(crate) static SINCE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\s*\(since ([0-9a-f]{7,40})\)").unwrap());
+/// A review's ID, possibly in another namespace: words like it after `review approve
+/// REV-…` approve those reviews too.
+static REV_ID_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:[a-z0-9_-]+/)?REV-[0-9A-Za-z-]+$").unwrap());
+/// `- <date> <time> agent:x pre-reviewed at <sha>: …` in a review's Summary.
+static PRE_REVIEW_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^- (\S+ \S+) (agent:\S+) pre-reviewed at ([0-9a-f]+): (.*)$").unwrap()
+});
 static AUTHOR_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(agent:)?[a-z][a-z0-9_-]*$").unwrap());
 
@@ -138,7 +146,19 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             review,
             text,
             author,
-        } => said(verdict(vault, review, "approved", text, author.as_deref())),
+        } => {
+            // leading review IDs after the first approve them together
+            let more = text.iter().take_while(|w| REV_ID_RE.is_match(w)).count();
+            let mut ids = vec![review.clone()];
+            ids.extend(text[..more].iter().cloned());
+            said(approve_many(vault, &ids, &text[more..], author.as_deref()))
+        }
+        ReviewAction::PreReview {
+            review,
+            text,
+            author,
+        } => said(pre_review(vault, review, text, author.as_deref())),
+        ReviewAction::Inbox { json } => inbox(vault, *json),
         ReviewAction::RequestChanges {
             review,
             text,
@@ -387,10 +407,15 @@ fn parse(text: &str) -> (Vec<Thread>, Vec<String>) {
                 t.n, t.state
             ));
         }
+        // an agent resolves only a thread it started (a pre-reviewer's, ADR-0046)
+        let opener = t.replies.first().map(|r| r.author.clone()).unwrap_or_default();
         for r in &t.replies {
-            if r.action == Some(Action::Resolved) && r.author.starts_with("agent:") {
+            if r.action == Some(Action::Resolved)
+                && r.author.starts_with("agent:")
+                && r.author != opener
+            {
                 problems.push(format!(
-                    "line {}: T{} resolved by {}; only a human resolves a thread",
+                    "line {}: T{} resolved by {}; only a human resolves a thread another started",
                     r.line + 1,
                     t.n,
                     r.author
@@ -1173,6 +1198,23 @@ fn open(
         }
     );
     Ok(0)
+}
+
+/// After `phase start` or `phase done`: the phase's open review moves to where the phase
+/// is now; an agent with none opens it, so work in a phase goes under one review
+/// (ADR-0046). A human opens one with `review open PHS-…` when they want it.
+pub(crate) fn follow_phase(vault: &Vault, phase: &str) -> Res<()> {
+    let existing = all_reviews(vault).into_iter().find(|(_, p)| {
+        target_of(p) == ("phase".to_string(), phase.to_string())
+            && matches!(p.field("status"), Some("open" | "changes_requested"))
+    });
+    match existing {
+        Some((_, p)) => update(vault, p.id().unwrap_or(""), None).map(|_| ()),
+        None if vault.default_author().starts_with("agent:") => {
+            open(vault, phase, None, "main", &[], None, None, &[], None).map(|_| ())
+        }
+        None => Ok(()),
+    }
 }
 
 /// A path relative to this checkout's root, or absolute when it is in another worktree.
@@ -1973,9 +2015,12 @@ fn act(
             )
         }
         Act::Resolve => {
-            if author.starts_with("agent:") {
+            // an agent settles only a thread it started itself, as a pre-reviewer
+            // (ADR-0046); a human's thread is the human's to resolve
+            let opener = t.replies.first().map(|r| r.author.as_str()).unwrap_or("");
+            if author.starts_with("agent:") && opener != author {
                 return Err(format!(
-                    "{author}: only a human resolves a thread; reply, or mark it addressed"
+                    "{author}: only a human resolves a thread {opener} started; reply, or mark it addressed"
                 ));
             }
             if t.state == "resolved" {
@@ -2112,13 +2157,8 @@ fn verdict(
     let mut out = format!("{id} {status} {}", shown(vault, &home, &page.path));
     // approving signs the pages the review covers that wait for a human: its target when
     // that is a page, run or experiment, and the pages it is about
-    let (kind, reference) = target_of(&page);
     if status == "approved" {
-        let mut covered = about_of(&page);
-        if matches!(kind.as_str(), "page" | "run" | "experiment") {
-            covered.insert(0, reference);
-        }
-        for pid in covered {
+        for pid in covered(&home, &page) {
             if let Ok(target) = home.find(&pid) {
                 if target.field("review") == Some("pending") {
                     sign(vault, &target, &author, Some(id))?;
@@ -2128,6 +2168,369 @@ fn verdict(
         }
     }
     Ok(out)
+}
+
+/// The pages a review covers, which approving it signs: its target when that is a page,
+/// run or experiment, the pages it is about, and for a phase or a branch the pages whose
+/// files its diff changes (ADR-0046: approving a phase's review signs the conclusions
+/// written in the phase). A commit range's diff may hold anyone's work, so it covers
+/// only what it names.
+pub(crate) fn covered(home: &Vault, page: &Page) -> Vec<String> {
+    let (kind, reference) = target_of(page);
+    let mut out = Vec::new();
+    if matches!(kind.as_str(), "page" | "run" | "experiment") {
+        out.push(reference);
+    }
+    out.extend(about_of(page));
+    if !matches!(kind.as_str(), "phase" | "branch") {
+        return out;
+    }
+    for id in changed_pages(home, page) {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+/// The IDs of the pages whose files a review's diff (`base..head` in its paths) changes.
+pub(crate) fn changed_pages(home: &Vault, page: &Page) -> Vec<String> {
+    let (Some(base), Some(head)) = (page.field("base"), page.field("head")) else {
+        return Vec::new();
+    };
+    let paths = strings(page, "paths");
+    let mut args = vec!["diff", "--name-only", "--no-renames", base, head, "--"];
+    args.extend(paths.iter().map(String::as_str));
+    let Ok(names) = git(&home.root, &args) else {
+        return Vec::new();
+    };
+    let names: std::collections::BTreeSet<&str> = names.lines().collect();
+    if names.is_empty() {
+        return Vec::new();
+    }
+    home.pages()
+        .unwrap_or_default()
+        .iter()
+        .filter(|p| names.contains(rel(&p.path, &home.root).as_ref()))
+        .filter(|p| p.field("type") != Some("review"))
+        .filter_map(|p| p.id().map(str::to_string))
+        .collect()
+}
+
+/// `yajna review approve REV-a REV-b …`: every review is checked before any is approved.
+fn approve_many(
+    vault: &Vault,
+    ids: &[String],
+    words: &[String],
+    author: Option<&str>,
+) -> Res<String> {
+    if ids.len() > 1 {
+        let who = author_of(vault, author)?;
+        human(&who, "approves a review")?;
+        for id in ids {
+            let (_, page) = find(vault, id)?;
+            if matches!(page.field("status"), Some("merged" | "closed")) {
+                return Err(format!(
+                    "{id} is {} already; nothing approved",
+                    page.field("status").unwrap_or("")
+                ));
+            }
+            let unsettled = unsettled(&page);
+            if !unsettled.is_empty() {
+                return Err(format!(
+                    "{id} has threads to settle first: {}; nothing approved",
+                    unsettled.join(", ")
+                ));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for id in ids {
+        out.push(verdict(vault, id, "approved", words, author)?);
+    }
+    Ok(out.join("\n"))
+}
+
+/// `yajna review pre-review`: an agent other than the review's author has read the
+/// changes, left its threads, and settled those that were fixed or answered; what it left
+/// open is for the human (ADR-0046).
+fn pre_review(vault: &Vault, id: &str, words: &[String], author: Option<&str>) -> Res<String> {
+    let author = author_of(vault, author)?;
+    if !author.starts_with("agent:") {
+        return Err(format!(
+            "{author}: a pre-review is an agent's pass before the human's; approve or comment instead"
+        ));
+    }
+    let (home, page) = find(vault, id)?;
+    if page.field("author") == Some(author.as_str()) {
+        return Err(format!(
+            "{author} wrote {id}; a pre-review is by another agent, with --author agent:<name>-reviewer"
+        ));
+    }
+    if !matches!(page.field("status"), Some("open" | "changes_requested")) {
+        return Err(format!(
+            "{id} is {}; only an open review is pre-reviewed",
+            page.field("status").unwrap_or("")
+        ));
+    }
+    let threads = parse(&page.body).0;
+    let mine: Vec<&Thread> = threads
+        .iter()
+        .filter(|t| t.replies.first().is_some_and(|r| r.author == author))
+        .collect();
+    let left: Vec<String> = threads
+        .iter()
+        .filter(|t| t.state != "resolved")
+        .map(|t| format!("T{}", t.n))
+        .collect();
+    let settled = mine.iter().filter(|t| t.state == "resolved").count();
+    let head = short(page.field("head").unwrap_or("")).to_string();
+    let text = one_line(words);
+    let mut line = format!(
+        "- {} {author} pre-reviewed at {head}: {} thread(s) raised, {settled} settled, {}",
+        stamp(vault),
+        mine.len(),
+        if left.is_empty() {
+            "nothing left for the human".to_string()
+        } else {
+            format!("left for the human: {}", left.join(", "))
+        }
+    );
+    if !text.is_empty() {
+        line.push_str(&format!("; {text}"));
+    }
+    let old = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let status = page.field("status").unwrap_or("open").to_string();
+    fs::write(&page.path, with_verdict(&old, &status, &line, None)?).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "{id} pre-reviewed {}\n{}",
+        shown(vault, &home, &page.path),
+        line.trim_start_matches("- ")
+    ))
+}
+
+/// The last pre-review in a review's Summary: (when, who, at head, what it said).
+fn last_pre_review(page: &Page) -> Option<(String, String, String, String)> {
+    section_lines(&page.body, "## Summary")
+        .iter()
+        .rev()
+        .find_map(|l| PRE_REVIEW_RE.captures(l))
+        .map(|m| (m[1].to_string(), m[2].to_string(), m[3].to_string(), m[4].to_string()))
+}
+
+/// Whole days from one `YYYY-MM-DD…` to another.
+fn days_between(from: &str, to: &str) -> Option<i32> {
+    let a: jiff::civil::Date = from.get(..10)?.parse().ok()?;
+    let b: jiff::civil::Date = to.get(..10)?.parse().ok()?;
+    Some(a.until(b).ok()?.get_days())
+}
+
+fn section_lines(body: &str, heading: &str) -> Vec<String> {
+    let lines: Vec<&str> = body.lines().collect();
+    let Some(start) = lines.iter().position(|l| l.trim_end() == heading) else {
+        return Vec::new();
+    };
+    let end = section_end(&lines, start);
+    lines[start + 1..end].iter().map(|l| l.to_string()).collect()
+}
+
+/// `yajna review inbox`: what waits for the human, what each item unblocks first: branches
+/// to merge, then reviews that sign pages, then reviews only to read; and the pages waiting
+/// for a signature that no open review covers.
+fn inbox(vault: &Vault, json: bool) -> Res<i32> {
+    let today = date_of(&vault.now());
+    let mut items = Vec::new();
+    let mut covered_ids = std::collections::BTreeSet::new();
+    for (root, page) in all_reviews(vault) {
+        let status = page.field("status").unwrap_or("");
+        if !matches!(status, "open" | "changes_requested") {
+            continue;
+        }
+        let Ok(home) = Vault::open(root.clone()) else {
+            continue;
+        };
+        let (kind, reference) = target_of(&page);
+        // the pending pages approving it signs that [review] sign asks a human for
+        let signs: Vec<String> = covered(&home, &page)
+            .into_iter()
+            .filter(|pid| {
+                home.find(pid).is_ok_and(|p| {
+                    p.field("review") == Some("pending")
+                        && crate::conventions::needs_signature(&home.cfg.review, &p)
+                })
+            })
+            .collect();
+        covered_ids.extend(covered(&home, &page));
+        let threads = parse(&page.body).0;
+        let count = |s: &str| threads.iter().filter(|t| t.state == s).count();
+        let head = page.field("head").unwrap_or("").to_string();
+        let pre = last_pre_review(&page).map(|(when, who, at, said)| {
+            serde_json::json!({
+                "when": when, "by": who, "at": at, "said": said,
+                "current": head.starts_with(&at),
+            })
+        });
+        let group = if kind == "branch" {
+            "merge"
+        } else if !signs.is_empty() {
+            "sign"
+        } else {
+            "read"
+        };
+        let elsewhere = (root.canonicalize().ok() != vault.root.canonicalize().ok())
+            .then(|| root.display().to_string());
+        items.push(serde_json::json!({
+            "id": page.id().unwrap_or(""),
+            "title": page.field("title").unwrap_or(""),
+            "status": status,
+            "group": group,
+            "kind": kind,
+            "ref": reference,
+            "base": short(page.field("base").unwrap_or("")),
+            "head": short(&head),
+            "created": page.field("created").unwrap_or(""),
+            "author": page.field("author").unwrap_or(""),
+            "about": about_of(&page),
+            "signs": signs,
+            "threads": {
+                "open": count("open"), "addressed": count("addressed"),
+                "outdated": count("outdated"), "resolved": count("resolved"),
+                "all": threads.len(),
+            },
+            "pre_review": pre,
+            "approvable": unsettled(&page).is_empty(),
+            "in": elsewhere,
+        }));
+    }
+    let rank = |g: &str| ["merge", "sign", "read"].iter().position(|x| *x == g);
+    items.sort_by(|a, b| {
+        let key = |v: &serde_json::Value| {
+            (
+                rank(v["group"].as_str().unwrap_or("")),
+                v["created"].as_str().unwrap_or("").to_string(),
+            )
+        };
+        key(a).cmp(&key(b))
+    });
+    // pending pages no open review signs
+    let loose: Vec<serde_json::Value> = vault
+        .pages()?
+        .iter()
+        .filter(|p| p.field("review") == Some("pending"))
+        .filter_map(|p| {
+            let id = p.id()?;
+            (!covered_ids.contains(id)).then(|| {
+                serde_json::json!({
+                    "id": id,
+                    "type": p.field("type").unwrap_or(""),
+                    "title": p.field("title").unwrap_or(""),
+                    "needed": crate::conventions::needs_signature(&vault.cfg.review, p),
+                })
+            })
+        })
+        .collect();
+    if json {
+        let out = serde_json::json!({ "reviews": items, "pages": loose });
+        println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
+        return Ok(0);
+    }
+    let heading = |g: &str| match g {
+        "merge" => "To merge: branches waiting for your approval",
+        "sign" => "To sign: approving signs the pages listed",
+        _ => "To read when you like: nothing waits on these",
+    };
+    let mut last = "";
+    for it in &items {
+        let g = it["group"].as_str().unwrap_or("");
+        if g != last {
+            println!("{}{}", if last.is_empty() { "" } else { "\n" }, heading(g));
+            last = g;
+        }
+        let created = it["created"].as_str().unwrap_or("");
+        let age = days_between(created, &today)
+            .map(|d| format!(", {d}d old"))
+            .unwrap_or_default();
+        println!(
+            "  {}  {}{}{age}",
+            it["id"].as_str().unwrap_or(""),
+            it["title"].as_str().unwrap_or(""),
+            if it["status"] == "changes_requested" { " (changes requested)" } else { "" },
+        );
+        let kind = it["kind"].as_str().unwrap_or("");
+        let mut what = if kind == "range" {
+            format!("range {}..{}", it["base"].as_str().unwrap_or(""), it["head"].as_str().unwrap_or(""))
+        } else {
+            format!(
+                "{kind} {} {}..{}",
+                it["ref"].as_str().unwrap_or(""),
+                it["base"].as_str().unwrap_or(""),
+                it["head"].as_str().unwrap_or("")
+            )
+        };
+        let about: Vec<&str> = it["about"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+        if !about.is_empty() {
+            what.push_str(&format!("; about {}", about.join(", ")));
+        }
+        if let Some(r) = it["in"].as_str() {
+            what.push_str(&format!("; in {r}"));
+        }
+        println!("      {what}");
+        let signs: Vec<&str> = it["signs"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+        if !signs.is_empty() {
+            println!("      signs {}", signs.join(", "));
+        }
+        let t = &it["threads"];
+        let unsettled = t["open"].as_u64().unwrap_or(0) + t["addressed"].as_u64().unwrap_or(0);
+        println!(
+            "      threads: {} open, {} addressed, {} outdated, {} resolved",
+            t["open"], t["addressed"], t["outdated"], t["resolved"]
+        );
+        match it["pre_review"].as_object() {
+            Some(p) => println!(
+                "      pre-reviewed by {} at {}{}: {}",
+                p["by"].as_str().unwrap_or(""),
+                p["at"].as_str().unwrap_or(""),
+                if p["current"] == true { "" } else { " (the head has moved since)" },
+                p["said"].as_str().unwrap_or("")
+            ),
+            None => println!("      not pre-reviewed"),
+        }
+        if unsettled == 0 {
+            println!("      ready: yajna review approve {}", it["id"].as_str().unwrap_or(""));
+        }
+    }
+    if items.is_empty() {
+        println!("no open reviews");
+    }
+    let ready: Vec<&str> = items
+        .iter()
+        .filter(|i| i["approvable"] == true && i["group"] != "read")
+        .filter_map(|i| i["id"].as_str())
+        .collect();
+    if ready.len() > 1 {
+        println!("\nAll that are ready to sign or merge: yajna review approve {}", ready.join(" "));
+    }
+    let needed: Vec<&serde_json::Value> = loose.iter().filter(|p| p["needed"] == true).collect();
+    if !needed.is_empty() {
+        println!("\nPages waiting for a signature that no open review covers");
+        for p in &needed {
+            println!(
+                "  {}  {} {}",
+                p["id"].as_str().unwrap_or(""),
+                p["type"].as_str().unwrap_or(""),
+                p["title"].as_str().unwrap_or("")
+            );
+        }
+        let ids: Vec<&str> = needed.iter().filter_map(|p| p["id"].as_str()).collect();
+        println!("  yajna approve {}", ids.join(" "));
+    }
+    let other = loose.len() - needed.len();
+    if other > 0 {
+        println!(
+            "\n{other} more page(s) carry `review: pending` that [review] sign no longer asks for; yajna review inbox --json lists them"
+        );
+    }
+    Ok(0)
 }
 
 /// `review: pending` becomes `review: approved`, with who approved it, when, and in which
@@ -2871,6 +3274,13 @@ mod tests {
             all.contains("resolved by agent:claude; only a human"),
             "{all}"
         );
+        // the agent that started T3 may settle it
+        let own = PAGE.replace("### T3 (open)", "### T3 (resolved)").replace(
+            "the plan skips step 2\n",
+            "the plan skips step 2\n- 2026-10-26 15:30 agent:claude resolved: step 2 is back\n",
+        );
+        let (_, problems) = parse(&own);
+        assert!(problems.is_empty(), "{problems:?}");
         assert!(all.contains("T4 should be T3"), "{all}");
         let (_, problems) = parse(&PAGE.replace("- 2026-10-26 14:05 ank: note", "note"));
         assert!(

@@ -9,7 +9,8 @@ Everything under `notes/` is the notebook. Pages are markdown with YAML frontmat
 `yajna validate` checks every page against `schema/`; run it before committing, CI runs it
 too (`nix flake check`). It also checks the conventions below that can be checked
 mechanically: every day an agent logged has its session page, a finished session has
-`finished` and a `harness`, curated pages an agent made or changed carry `review: pending`,
+`finished` and a `harness`, the pages an agent made or changed that `[review] sign` lists
+carry `review: pending`,
 `review: approved` carries its approval record, a done compute run records its `commit`
 (one that resolves in the repository, except in a shallow clone, or `unknown` with the
 reason under `Notes`), a run's `env` names no credential, an agent's compute run has an
@@ -473,8 +474,9 @@ Comments are threads: `yajna review comment REV-… --at code/x.py:120-126 "<tex
 head; `--commit work` quotes them from disk, for work not committed yet, anchored `@ work`
 until `review update` finds them in a commit. Replies, `address` (with the commit that fixes it)
 and `resolve` append dated lines `- YYYY-MM-DD HH:MM <author>: <text>`; nothing is edited.
-An agent replies and addresses; only a human resolves, and `yajna validate` rejects a
-thread an agent resolved. `yajna review list` shows the reviews of every worktree, `show`
+An agent replies and addresses; a human resolves, and an agent resolves only a thread it
+started itself (a pre-reviewer's, below); `yajna validate` rejects an agent resolving any
+other. `yajna review list` shows the reviews of every worktree, `show`
 the threads, `show --diff` the changes. `yajna review update REV-…` moves the head to where
 the target is now and re-anchors open threads, following renames; an open thread whose
 lines are gone becomes `(outdated)`, an addressed one stays addressed for a human to check;
@@ -486,9 +488,11 @@ An agent fixing a past range after other work has landed does it on a branch fro
 review's head, so `--to <branch>` brings in the fixes alone. `about: [EXP-…, RUN-…, PRJ-…]` lists the pages the
 review is about besides its target (`review open … --about <ID>…`, `yajna review about
 REV-… <ID>…`); `review list --target <ID>` finds those reviews too. A human approves
-(`yajna review approve REV-… [<text>]`, refused while a thread is open or addressed), which
-signs every page of its target and `about` that has `review: pending`: it becomes `review:
-approved` with `approval: {by: ank, on: <date>, in: REV-…}`. A page is signed off without a
+(`yajna review approve REV-… [REV-…] [<text>]`, refused while a thread is open or
+addressed; several are approved together or not at all), which signs every page that has
+`review: pending` of its target, its `about` and, for a phase or a branch, of the pages its
+diff changed: it becomes `review: approved` with `approval: {by: ank, on: <date>, in:
+REV-…}`. A page is signed off without a
 review with `yajna approve <ID>…` (no `in`); anyone may `request-changes REV-… <reason>`;
 both verdicts are dated lines in `## Summary`.
 `yajna review merge REV-…`, from the branch it goes into, merges an approved branch review
@@ -498,12 +502,21 @@ open threads an agent owes on its branch; `validate --against` notes unfinished 
 the branch. A past feature, phase, experiment or run is reviewed afterwards the same way:
 `review open <sha>..<sha>`, `PRJ-… --phase`, or the ID.
 
-An agent's changes go under a review: one `REV` page per piece of work, opened before the
-first change (`yajna review open HEAD..HEAD --title "<the work>"`, or the branch in a
-worktree), continued rather than duplicated, and brought up to date with `review update`
-after each commit. `yajna review about` records what the work serves (experiments, runs,
-the project whose *Progress* item it is). The human finishes it (approves) before the
-agent opens the next one for a new major piece of work.
+An agent's changes go under a review, and the review never holds up its next piece of work
+(ADR-0046). Work in a phase goes under the phase's review: `yajna phase start` and `phase
+done` run by an agent open it when there is none, and move its head when there is one.
+Work outside a phase gets one `REV` page per piece of work, opened before the first change
+(`yajna review open HEAD..HEAD --title "<the work>"`, or the branch in a worktree),
+continued rather than duplicated, and brought up to date with `review update` after each
+commit; `yajna review about` records what it serves (experiments, runs, the project whose
+*Progress* item it is). Before the human reads a review, another agent pre-reviews it under
+its own handle (`agent:<harness>-reviewer`): it raises threads, resolves those it started
+once the fix holds, and records the pass with `yajna review pre-review REV-… "<text>"`,
+which writes to `## Summary` the threads it raised, those it settled and what is left for
+the human. `yajna review inbox` is the human's queue: branches to merge, then reviews whose
+approval signs pages `[review] sign` asks for, then reviews only to read, each with its
+threads and pre-review; then pending pages no open review covers, with the `yajna approve`
+line (`--json` for the app).
 
 ## From anywhere
 
@@ -720,9 +733,12 @@ Agents write through the same commands as `agent:<name>` (`YAJNA_AUTHOR` in the
 environment or `--author`) and record an `AGS` page per task listing what they created
 and edited, what they decided without asking, and when they finished. Without a terminal
 the CLI never prompts: a missing argument is an error, and `yajna new` prints the new
-page's path last. Curated pages (`EXP`, `PRO`, `MAT`) edited by an agent carry `review: pending`
-in frontmatter until a human signs them off (`yajna approve`, or approving a review that
-covers them), which leaves `review: approved` and an `approval` record. Every compute run an agent records carries a
+page's path last. What of an agent's work waits for a human is `[review] sign` in
+`yajna.toml` (ADR-0046): `conclusion` (an experiment an agent concluded), `experiment` (any
+experiment page an agent wrote), `protocol`, `material`; by default `conclusion`,
+`protocol` and `material`. Those pages carry `review: pending` in frontmatter until a human
+signs them off (`yajna approve`, or approving a review that covers them), which leaves
+`review: approved` and an `approval` record. Every compute run an agent records carries a
 `script` that re-creates it (see "Dry-lab runs").
 
 The agent skill that teaches all of this ships as the Claude Code plugin `yajna`, with

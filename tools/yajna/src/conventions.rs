@@ -74,6 +74,14 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
     }
     c.sessions_for_logs(&pages);
     c.tracked();
+    for s in vault.cfg.review.sign.iter().flatten() {
+        if !crate::vault::SIGNABLE.contains(&s.as_str()) {
+            c.out.push(format!(
+                "yajna.toml: [review] sign: unknown {s:?}; one of {}",
+                crate::vault::SIGNABLE.join(", ")
+            ));
+        }
+    }
     Ok(c.out)
 }
 
@@ -125,6 +133,22 @@ fn section(body: &str, name: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether a page an agent wrote waits for a human's signature under `[review] sign`
+/// (ADR-0046): a concluded experiment for `conclusion`, any experiment for `experiment`, a
+/// protocol or a material.
+pub(crate) fn needs_signature(policy: &crate::vault::ReviewConfig, page: &Page) -> bool {
+    match page.field("type") {
+        Some("experiment") => {
+            let concluded = page.field("status") == Some("concluded")
+                || str_of(page, "outcome").is_some_and(|o| o != "pending");
+            policy.signs("experiment") || (concluded && policy.signs("conclusion"))
+        }
+        Some("protocol") => policy.signs("protocol"),
+        Some("material") => policy.signs("material"),
+        _ => false,
+    }
 }
 
 fn links(body: &str) -> BTreeSet<String> {
@@ -233,16 +257,15 @@ impl Checks<'_> {
                 format!("outcome is {outcome} but finished is not set"),
             );
         }
-        // curated pages an agent made or changed wait for a human
+        // what an agent made or changed that [review] sign lists waits for a human
         for id in list_of(page, "created_entities")
             .into_iter()
             .chain(list_of(page, "edited_entities"))
         {
-            let curated = ["EXP-", "PRO-", "MAT-"].iter().any(|p| id.starts_with(p));
             let Some(target) = by_id.get(id.as_str()) else {
                 continue;
             };
-            if curated && target.field("review").is_none() {
+            if needs_signature(&self.vault.cfg.review, target) && target.field("review").is_none() {
                 self.add(
                     &target.path,
                     format!(
@@ -428,7 +451,9 @@ impl Checks<'_> {
         }
         let agent = page.field("author").unwrap_or("").starts_with("agent:");
         let about = list_of(page, "about");
-        if agent && about.is_empty() && !summary.iter().any(|l| LINK_RE.is_match(l)) {
+        // a phase's review says what it serves by its target
+        let phase = crate::review::target_of(page).0 == "phase";
+        if agent && !phase && about.is_empty() && !summary.iter().any(|l| LINK_RE.is_match(l)) {
             self.add(
                 &page.path,
                 "an agent's review says what it is about: yajna review about <REV> <ID>…",
@@ -464,12 +489,24 @@ impl Checks<'_> {
         let Some(review) = by_id.get(rev) else {
             return; // an unknown ID is reported as a link
         };
-        let (_, reference) = crate::review::target_of(review);
-        let covers = reference == id || list_of(review, "about").iter().any(|a| a == id);
+        let (kind, reference) = crate::review::target_of(review);
+        // a phase's or a branch's diff covers the pages it changed (ADR-0046); without
+        // history (a shallow clone) that is unknown, and taken as covered
+        let by_diff = matches!(kind.as_str(), "phase" | "branch");
+        let covers = reference == id
+            || list_of(review, "about").iter().any(|a| a == id)
+            || (by_diff
+                && (!self.history
+                    || crate::review::changed_pages(self.vault, review)
+                        .iter()
+                        .any(|c| c == id)));
         if !covers {
             self.add(
                 &page.path,
-                format!("approved in {rev}, which neither reviews nor is about {id}"),
+                format!(
+                    "approved in {rev}, which neither reviews nor is about {id}{}",
+                    if by_diff { ", nor changes it" } else { "" }
+                ),
             );
         }
         if !matches!(review.field("status"), Some("approved" | "merged")) {

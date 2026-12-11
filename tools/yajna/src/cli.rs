@@ -830,7 +830,8 @@ pub enum ReviewAction {
         #[arg(long)]
         author: Option<String>,
     },
-    /// resolve a thread; humans only
+    /// resolve a thread: a human, or the agent that started it (a pre-reviewer settling its
+    /// own thread once it is fixed or answered)
     Resolve {
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
@@ -848,11 +849,14 @@ pub enum ReviewAction {
         #[arg(long)]
         author: Option<String>,
     },
-    /// approve a review once no thread is open or addressed (a human only); for a page
-    /// target, also clears `review: pending` on the page
+    /// approve a review once no thread is open or addressed (a human only); it signs the
+    /// pages with `review: pending` it covers: its target, what it is about, and the pages its
+    /// diff changes. `approve REV-a REV-b … [text]` approves several, or none if one is not
+    /// ready
     Approve {
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
+        /// more reviews to approve, then what you say
         text: Vec<String>,
         #[arg(long)]
         author: Option<String>,
@@ -879,6 +883,24 @@ pub enum ReviewAction {
     /// the open threads you owe: on reviews of the branch you are on, and on this
     /// checkout's other reviews, oldest first
     Todo,
+    /// an agent other than the review's author records its pass before the human's: the
+    /// threads it raised, those it settled, and what is left for the human (ADR-0046)
+    PreReview {
+        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        review: String,
+        /// what it read and what it thinks of the work
+        text: Vec<String>,
+        /// the reviewer's handle, other than the author's: agent:<name>-reviewer
+        #[arg(long)]
+        author: Option<String>,
+    },
+    /// what waits for the human, in the order it unblocks work: branches to merge, reviews
+    /// whose approval signs pages, reviews only to read; and pages waiting for a signature
+    /// that no open review covers
+    Inbox {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug, Clone)]

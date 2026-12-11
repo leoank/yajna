@@ -21,6 +21,10 @@ yajna review open PRJ-0005 --phase "E1c"       # a phase of a project not yet mi
 | phase | its `since` | its `until`; now, while it runs |
 | phase, not migrated | the item's `(since <sha>)`, else when the item before it was ticked | when it was ticked; now, while it is open |
 
+An agent working in a phase does not open reviews of its own: `phase start` opens the
+phase's review when an agent runs it, and `phase done` moves its head to the phase's end
+(opening it if there is none). Outside a phase an agent opens one review per piece of work.
+
 A run, experiment or phase review covers the project's code (its `code` field) and the
 page with its directory; when the base or head is a guess the page's `## Summary` says
 how it was found. For a run, `show --diff` adds the two runs' directories as they are now,
@@ -64,13 +68,13 @@ os.environ["OMP_NUM_THREADS"] = "32"
 |---|---|---|
 | `yajna review reply REV-… T1 "…"` | anyone | answers in the thread |
 | `yajna review address REV-… T1 --commit <sha> "…"` | whoever fixed it | marks it addressed; for a branch review the commit must be on the branch (default `HEAD`) |
-| `yajna review resolve REV-… T1` | a human | closes it; refused for `agent:` authors |
+| `yajna review resolve REV-… T1` | a human, or the agent that started the thread | closes it; refused for an agent on anyone else's thread |
 | `yajna review reopen REV-… T1` | anyone | opens it again |
 
 Lines are appended, never edited, like the log. The page can also be edited by hand in the
 same format; `yajna validate` checks the threads, that each heading's state follows from its
-replies, that no agent resolved one, and that the commits named exist (outside shallow
-clones).
+replies, that no agent resolved a thread someone else started, and that the commits named
+exist (outside shallow clones).
 
 ## Reading
 
@@ -86,9 +90,11 @@ yajna review approve REV-20261027-k3m8vd "good"
 yajna review merge REV-20261027-k3m8vd            # from main
 ```
 
-Only a human approves, and only once every thread is resolved. Approving signs the pages
+Only a human approves, and only once every thread is resolved. `yajna review approve REV-a
+REV-b … ["text"]` approves several, or none if one is not ready. Approving signs the pages
 the review covers that wait for review (its target when that is a page, run or experiment,
-and every page in `about`): `review: pending` becomes
+every page in `about`, and for a phase or a branch every page its diff changed):
+`review: pending` becomes
 
 ```yaml
 review: approved
@@ -106,6 +112,56 @@ and writes why into the page), while the branch's worktree has uncommitted chang
 review page is not committed there, and when the branch does not validate against the
 branch it goes into. Then it merges with `--no-ff`, and the merge commit carries the page
 with `status: merged`, `merge: <the tip merged>` and a line in the summary.
+
+## What waits for you
+
+Reviews do not hold up an agent's next piece of work (ADR-0046); they wait for you instead,
+and `yajna review inbox` puts them in the order that unblocks most:
+
+```console
+$ yajna review inbox
+To merge: branches waiting for your approval
+  REV-20261211-a1b2c3  toy-model/speedup, 2d old
+      branch toy-model/speedup 84ce40f..a1da1b4
+      threads: 0 open, 1 addressed, 0 outdated, 3 resolved
+      pre-reviewed by agent:claude-reviewer at a1da1b4: 4 thread(s) raised, 3 settled, left for the human: T2
+
+To sign: approving signs the pages listed
+  REV-20261209-hzcvqd  PHS-20261103-k2m9qa Phase 1: data sources, 2d old
+      phase PHS-20261103-k2m9qa c47b190..c57cd7c
+      signs EXP-20261021-b2c00g
+      threads: 0 open, 0 addressed, 0 outdated, 2 resolved
+      pre-reviewed by agent:claude-reviewer at c57cd7c: 2 thread(s) raised, 2 settled, nothing left for the human
+      ready: yajna review approve REV-20261209-hzcvqd
+
+To read when you like: nothing waits on these
+  …
+```
+
+What waits for your signature is set in `yajna.toml`:
+
+```toml
+[review]
+sign = ["conclusion", "protocol", "material"]   # the default; add "experiment" for every experiment page
+```
+
+`conclusion` is an experiment an agent concluded (`status: concluded` or an `outcome`).
+Everything else an agent does is recorded and checked, not signed. The inbox ends with
+the pending pages no open review covers and the `yajna approve` line for them; `--json`
+gives the same for a script or the app.
+
+Before you read a review, another agent can pre-review it, with a fresh context, under its
+own handle. It raises threads, the author fixes or answers them, and it resolves the ones
+it started once the fix holds. Then it records the pass:
+
+```sh
+YAJNA_AUTHOR=agent:claude-reviewer yajna review pre-review REV-… "read the diff, ran the tests; the loader change is the one to look at"
+```
+
+The Summary gets a line with the threads it raised, how many it settled and what is left
+for you; the inbox shows it, and says when the head has moved since. A pre-reviewer never
+approves, requests changes, merges, or resolves a thread it did not start. In Claude Code
+the plugin's `pre-reviewer` agent does this.
 
 ## In the browser
 

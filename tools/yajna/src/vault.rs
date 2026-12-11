@@ -360,6 +360,31 @@ pub struct Config {
     pub data: DataConfig,
     #[serde(default)]
     pub serve: ServeConfig,
+    #[serde(default)]
+    pub review: ReviewConfig,
+}
+
+/// What `sign` in `[review]` may name.
+pub const SIGNABLE: &[&str] = &["conclusion", "experiment", "protocol", "material"];
+
+/// `[review]` in yajna.toml: what of an agent's work waits for a human's signature
+/// (ADR-0046). Everything else an agent does is recorded and checked, not signed.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewConfig {
+    /// `conclusion` (an experiment an agent concluded), `experiment` (any experiment page
+    /// an agent wrote), `protocol`, `material`; default: conclusion, protocol, material
+    pub sign: Option<Vec<String>>,
+}
+
+impl ReviewConfig {
+    /// Whether `what`, one of [`SIGNABLE`], waits for a human.
+    pub fn signs(&self, what: &str) -> bool {
+        match &self.sign {
+            Some(list) => list.iter().any(|s| s == what),
+            None => matches!(what, "conclusion" | "protocol" | "material"),
+        }
+    }
 }
 
 /// `[serve]` in yajna.toml: what `yajna serve` serves besides the checkout it runs in.

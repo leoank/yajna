@@ -97,6 +97,7 @@ fn start(vault: &Vault, page: &Page, at: Option<&str>) -> Res<i32> {
     } else {
         write_fields(page, &[("status", "active"), ("since", &since)])?;
         println!("{id} active since {}", short(&since));
+        follow_review(vault, &id);
     }
     Ok(0)
 }
@@ -149,7 +150,15 @@ fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
             );
         }
     }
+    follow_review(vault, &id);
     Ok(0)
+}
+
+/// The phase's review follows it; a failure is a note, the phase is recorded either way.
+fn follow_review(vault: &Vault, id: &str) {
+    if let Err(e) = crate::review::follow_phase(vault, id) {
+        println!("note: the phase's review: {e}");
+    }
 }
 
 /// A top-level Progress item: its line, the wrapped lines that continue its text, and the
