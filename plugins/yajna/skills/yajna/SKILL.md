@@ -42,6 +42,8 @@ yajna run shell|reproduce|clean … --on <host>                # on the machine 
 yajna log "<what you did and learned, with [[IDs]]>"       # your own file for the day
 yajna new agent "<task>"                                   # the AGS page for this session (records the harness's session id)
 yajna show <ID> | timeline <ID> | tree PRJ-xxxx | runs EXP-xxxx --by <metric>
+yajna phase start PHS-… [--at <sha>]                       # BEFORE the phase's first commit: since = HEAD, status active
+yajna phase done PHS-… [--at <sha>]                        # AFTER its last commit, once every item is ticked: until = HEAD
 yajna todo "<text>" [--due fri] [-p 1]                     # a loose todo in notes/tasks.md
 yajna tasks                                                # open checkboxes across the vault, numbered
 yajna log|todo|tasks --in <notebook>[/<project>] …         # another notebook on the machine (yajna repos)
@@ -79,8 +81,8 @@ one-line instructions under headings such as *Runs*.
 - **Keep *Progress* current.** A project's phases are `PHS` pages, listed one line each on
   the project page's *Progress*; the work is the checklist on the phase's page: tick an
   item when its work lands, add one when the plan grows, never delete a done item.
-  `yajna new phase "<title>" --project PRJ-…` adds a phase, `yajna phase start PHS-…`
-  and `phase done PHS-…` record the commits a review of it spans. A project whose
+  `yajna new phase "<title>" --project PRJ-…` adds a phase; start it before its work and
+  close it when its work is done, as *Phases* below says, every time. A project whose
   *Progress* is still a flat checklist is migrated with `yajna phase migrate PRJ-…`
   (`--dry-run` first) only when the human asks.
 - **A code project's design lives with its code.** `yajna new project --code` creates
@@ -149,6 +151,42 @@ one-line instructions under headings such as *Runs*.
   it lists instead; ask before adding anything over a few MB to git itself. Never run
   `yajna data drop` or `data free` unless the human asks: they remove data.
 - **Never delete.** Mark `status: abandoned` or `aborted`; git history is the record.
+
+## Phases: start before the work, close when it is done
+
+A phase's `since` and `until` are the commits its review compares (`yajna review open
+PHS-…` diffs `since..until`), so they must bracket exactly the phase's work. A phase
+closed without `since` cannot be reviewed at all, and one whose `until` comes before its
+last commit leaves that commit out. Agents most often get this wrong in three ways:
+starting a phase late or never, closing it before its last commit, and leaving a finished
+phase `active`. Do this every time:
+
+1. **Start before the first change.** When you take up work on a phase, before you change
+   anything for it, read its page (`yajna show PHS-…`). If it says `status: planned` and
+   `since: null`, run `yajna phase start PHS-…` now: `since` becomes HEAD, the last commit
+   *before* the phase's work. It does not matter whether you will commit the work yourself;
+   HEAD is right only at the start.
+2. **Started late?** If work for the phase is already committed, do not start it at HEAD.
+   Find the phase's first commit (`git log --oneline`) and run
+   `yajna phase start PHS-… --at <first-sha>~1`. A phase that was already `done` without
+   a `since` gets one the same way.
+3. **Tick each item on the phase's *Progress* as its work lands**, in the same change.
+4. **Close it as soon as every item is ticked**, in the same session, not "later": commit
+   the last of the phase's work first (when you are allowed to commit), then run
+   `yajna phase done PHS-…`, which records HEAD, now the last work commit, as `until`,
+   sets `status: done` and ticks the phase's line on the project's *Progress*; then commit
+   the phase page and the project page. If you may not commit, leave the phase open, and
+   say in your report that it is ready to close once the work is committed, with the
+   command. `until` set before the last commit? Run `yajna phase done PHS-… --at <sha>`
+   with the last work commit.
+5. **A check only a human can make is theirs** (`Verified: …`, a week of real use, a run
+   on their data or hardware): never tick it yourself. When such items are all that is
+   left, report "PHS-… is done except <the check>; when you have done it,
+   `yajna phase done PHS-…` closes it". When the human says it is verified or asks you to
+   close the phase, tick their item noting it was theirs and close it.
+6. **Before you report, look again**: for every phase you worked on, is every item ticked
+   while it is still `active`? Close it. Is it `active` with `since: null`? Give it a
+   `since` with step 2.
 
 ## Working in a worktree
 
@@ -254,5 +292,8 @@ default, commit only when asked and stage files by path.
 - Other people and agents may have uncommitted changes in the same tree. Commit only the
   files your task touched (`git commit --only <paths>` keeps anything already staged out
   of it), and say which changes you left alone.
+- Phases (see *Phases* above): every phase you worked on was started before its work, and
+  one whose items are all ticked is closed with `yajna phase done` after its last commit,
+  or named in your report as ready to close.
 - Report what you checked and what you could not, and name the decisions the author
   should look at.

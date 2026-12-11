@@ -7454,7 +7454,32 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
     assert!(lab
         .read(&prj)
         .contains(&format!("- [x] [[{p3}]] Phase 2\n")));
-    assert_eq!(lab.run(&["phase", "done", &p3]).code, 1);
+    // closed again by mistake: refused, saying how to move the end instead
+    let out = lab.run(&["phase", "done", &p3]);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("--at <commit>"), "{}", out.stderr);
+    // closed before its last commit: --at moves `until` to it, and it stays done
+    let c5 = commit("the last of phase 2");
+    let out = lab.run(&["phase", "done", &p3, "--at", &c5]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(lab
+        .read(&p3_path)
+        .contains(&format!("status: done\nsince: {c3}\nuntil: {c5}\n")));
+    // started late: --at sets the start to the commit before its work
+    let out = lab.run(&["phase", "start", &p3]);
+    assert!(out.code == 1 && out.stderr.contains("--at <commit>"), "{}", out.stderr);
+    // closed without ever being started: --at gives it a start, still done
+    let out = lab.run(&["new", "phase", "Phase 3", "--project", "PRJ-0001"]);
+    let p4_path = lab.path(&out);
+    let p4 = p4_path.file_name().unwrap().to_string_lossy()[..19].to_string();
+    assert_eq!(lab.run(&["phase", "done", &p4]).code, 0);
+    let out = lab.run(&["phase", "start", &p4]);
+    assert!(out.code == 1 && out.stderr.contains("done already"), "{}", out.stderr);
+    let out = lab.run(&["phase", "start", &p4, "--at", &c4]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(lab
+        .read(&p4_path)
+        .contains(&format!("status: done\nsince: {c4}\nuntil: {c5}\n")), "{}", lab.read(&p4_path));
     let out = lab.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
 }

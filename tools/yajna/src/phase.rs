@@ -73,26 +73,43 @@ fn write_fields(page: &Page, fields: &[(&str, &str)]) -> Res<()> {
 
 fn start(vault: &Vault, page: &Page, at: Option<&str>) -> Res<i32> {
     let id = phase_page(page)?;
-    match page.field("status") {
-        Some("done") | Some("abandoned") => {
-            return Err(format!("{id} is {} already", page.field("status").unwrap()))
+    let status = page.field("status").unwrap_or("");
+    let finished = matches!(status, "done" | "abandoned");
+    // an explicit --at corrects the commit of a phase started late, or never started
+    // before it was closed; without it, starting again is a mistake
+    if at.is_none() {
+        if let Some(s) = page.field("since") {
+            return Err(format!(
+                "{id} started already, at {}; --at <commit> sets another start",
+                short(s)
+            ));
         }
-        _ => {}
-    }
-    if let Some(s) = page.field("since") {
-        return Err(format!("{id} started already, at {}", short(s)));
+        if finished {
+            return Err(format!(
+                "{id} is {status} already; --at <commit> records where it started, the commit before its work"
+            ));
+        }
     }
     let since = rev(&vault.root, at.unwrap_or("HEAD"))?;
-    write_fields(page, &[("status", "active"), ("since", &since)])?;
-    println!("{id} active since {}", short(&since));
+    if finished {
+        write_fields(page, &[("since", &since)])?;
+        println!("{id} ({status}) started at {}", short(&since));
+    } else {
+        write_fields(page, &[("status", "active"), ("since", &since)])?;
+        println!("{id} active since {}", short(&since));
+    }
     Ok(0)
 }
 
 fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
     let page = vault.find(&vault.canonical_id(id))?;
     let id = phase_page(&page)?;
-    if page.field("status") == Some("done") {
-        return Err(format!("{id} is done already"));
+    // an explicit --at moves the end of a phase closed before its last commit
+    if page.field("status") == Some("done") && at.is_none() {
+        return Err(format!(
+            "{id} is done already, at {}; --at <commit> moves its end to its last commit",
+            short(page.field("until").unwrap_or("?"))
+        ));
     }
     let until = rev(&vault.root, at.unwrap_or("HEAD"))?;
     write_fields(&page, &[("status", "done"), ("until", &until)])?;

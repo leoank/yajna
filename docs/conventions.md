@@ -312,8 +312,9 @@ pages (ADR-0034) under its `phases/`: *Goal*, the phase's own *Progress* checkli
 *Notes*, with `status` and the commits it ran between, `since` and `until`. The project's
 *Progress* lists each on one line, `- [ ] [[PHS-…]] <what it is>`, ticked when it is
 done. `yajna new phase "<title>" --project PRJ-…` adds one and its line, `yajna phase
-start PHS-…` and `phase done PHS-…` set its status and commits (`--at <commit>` for an
-earlier one), and `yajna phase migrate PRJ-…` (`--dry-run` first) turns a flat checklist
+start PHS-…`, before the phase's first change, and `phase done PHS-…`, after its last
+commit once every item is ticked, set its status and commits (`--at <commit>` for an
+earlier one, or to correct one recorded late or early), and `yajna phase migrate PRJ-…` (`--dry-run` first) turns a flat checklist
 into phase pages, grouping items by their label before `:`. The page
 gets `code: code/toy-model`; `yajna validate` fails if that directory
 disappears. The project flake is built on flake-parts and is a normal flake: add whatever

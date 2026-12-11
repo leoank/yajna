@@ -41,7 +41,11 @@ yajna phase done PHS-20261103-k2m9qa                      # status: done, until:
 yajna review open PHS-20261103-k2m9qa                     # a review from since to until
 ```
 
-`--at <commit>` on `start` or `done` records a phase that began or ended earlier. Checkboxes
+Start a phase before its first change, so `since` is the commit before its work, and close
+it after its last commit, as soon as every item is ticked, so `until` is that commit.
+`--at <commit>` on `start` or `done` records a phase that began or ended earlier, and
+corrects one already recorded: a phase started late (`--at <first sha>~1`), closed before
+its last commit (`done --at <last sha>`), or closed without ever being started. Checkboxes
 on phase pages are listed by `yajna tasks` like any other.
 
 A project whose *Progress* is still one long checklist becomes phase pages with

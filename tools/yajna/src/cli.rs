@@ -585,25 +585,27 @@ pub enum DataAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum PhaseAction {
-    /// mark a phase as started: its page gets `status: active` and `since: <HEAD>`; on a
-    /// project not yet migrated, `PRJ-… "<item>"` appends `(since <sha>)` to the item
+    /// mark a phase as started, before its first change: its page gets `status: active` and
+    /// `since: <HEAD>`, the commit before its work; on a project not yet migrated,
+    /// `PRJ-… "<item>"` appends `(since <sha>)` to the item
     Start {
         /// PHS-… (or PRJ-… with words from a Progress item)
         #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_start))]
         target: String,
         /// with a project: words from the item's text
         item: Vec<String>,
-        /// the commit it started at, for a phase that began earlier (default: HEAD)
+        /// the commit before its work, for a phase started late (`<first sha>~1`), or one
+        /// closed without a start (default: HEAD)
         #[arg(long)]
         at: Option<String>,
     },
-    /// mark a phase as finished: `status: done`, `until: <HEAD>`, and its line ticked on the
-    /// project's Progress
+    /// mark a phase as finished, after its last commit and once every item is ticked:
+    /// `status: done`, `until: <HEAD>`, and its line ticked on the project's Progress
     Done {
         /// PHS-… (on a terminal, left out: picked from the phases)
         #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_finish))]
         phase: Option<String>,
-        /// the commit it finished at (default: HEAD)
+        /// its last commit, also to move the end of a phase closed too early (default: HEAD)
         #[arg(long)]
         at: Option<String>,
     },
