@@ -36,7 +36,8 @@ notes/
   re-creates it; `yajna result` turns a `===RESULT===` line into a run page and a row in
   a results table.
 - **Agents as authors.** Coding agents write through the same commands under their own
-  name (`agent:claude`), record a session page, and leave curated pages marked for review.
+  name (`agent:claude`), record a session page, and leave what needs a human's signature
+  (conclusions, protocols, materials) marked for review.
   A Claude Code plugin teaches them the conventions.
 - **Sharing without giving up the files.** A static site of the whole notebook, Google Docs
   that the people who never open the repo can read and comment on, and read-only bundles

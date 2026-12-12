@@ -635,9 +635,12 @@ write carries `author: agent:<name>` and an `AGS` session ID that links to the m
 prompt, the tool calls, the transcript, and the resulting commit. Rules:
 
 - Log entries, new `RUN` pages, `results.tsv` rows, and `report.md` land directly.
-- Edits to `EXP`, `PRO`, and `MAT` pages land on a branch (or with `review: pending` in
-  frontmatter) and show up in the web UI for human approval. The notebook is also the
-  thesis evidence, so curated pages stay human-signed.
+- Edits to the pages `[review] sign` in `yajna.toml` lists (by default a concluded
+  experiment, a protocol, a material; ADR-0046) land on a branch (or with `review: pending`
+  in frontmatter) and show up in the web UI for human approval. The notebook is also the
+  thesis evidence, so its claims stay human-signed. Agents never wait for that approval:
+  work in a phase goes under the phase's review, another agent pre-reviews it, and the
+  human works through `yajna review inbox`.
 - An agent may conclude an experiment: write its `Conclusion` and set `status: concluded`
   and `outcome`, under `review: pending`. That is a draft conclusion, marked as one in the
   tree, until a human approves it (ADR-0042).

@@ -12,8 +12,8 @@ except the review page, and that only through `yajna review`.
 ## Who you are
 
 Export `YAJNA_AUTHOR=agent:<harness>-reviewer` (`agent:claude-reviewer`) before any `yajna`
-command, so your threads are not the author's. `yajna review pre-review` refuses the
-review's own author.
+command, so your threads are not the author's, in a worktree too, whose `.yajna/author`
+names the agent working there. `yajna review pre-review` refuses the review's own author.
 
 ## Read
 
