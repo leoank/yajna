@@ -8530,6 +8530,15 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     assert_eq!(json["reviews"][0]["group"], "sign", "{json}");
     assert_eq!(json["reviews"][0]["pre_review"]["current"], true, "{json}");
     assert_eq!(json["reviews"][0]["approvable"], false, "{json}");
+    // the same for the web app
+    let (mut child, addr, _) = serve_writable(&lab.root);
+    let (status, served) = api_json(&addr, "/api/inbox");
+    child.kill().unwrap();
+    let _ = child.wait();
+    assert!(status.contains("200"), "{status}");
+    assert_eq!(served["reviews"][0]["id"], rev.as_str(), "{served}");
+    assert_eq!(served["reviews"][0]["project"], "PRJ-0001", "{served}");
+    assert!(served["reviews"][0]["version"].is_string(), "{served}");
 
     // a second review, ready; approving both waits for the first, so neither is approved
     let out = lab.run(&["review", "open", "HEAD~1..HEAD", "--title", "The close"]);

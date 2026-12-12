@@ -172,7 +172,10 @@ yajna serve --review --open
 
 `--open` opens that writable URL in the browser.
 
-*Reviews* in the app's sidebar lists them, unfinished first (ADR-0041). A review has three
+*Reviews* in the app's sidebar lists them, unfinished first (ADR-0041), under *Waiting for
+you*: the inbox, grouped and ordered as `yajna review inbox` orders it, with an *Approve*
+button on each review that is ready and *Approve the N ready* for every one ready to sign
+or merge (from `GET /api/inbox`). A review has three
 tabs: *Overview*, with the summary, the verdict buttons, the open threads and a comment on
 the whole review; *Threads*, every thread with its replies; and *Files*, the changed files,
 then what changed since the last round, each fix on its own, and what is *Not in the

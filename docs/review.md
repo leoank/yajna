@@ -293,6 +293,10 @@ yajna phase start PRJ-… "<item>"
 
 ### 7.2 The diff view in `yajna serve --review`
 
+- Since v0.50.1 the app's *Reviews* screen opens with the inbox (ADR-0046) from `GET
+  /api/inbox`, the JSON of `yajna review inbox --json` with each review's `version`; where
+  the viewer writes, *Approve* sends the review's ordinary `approve` write, and *Approve the
+  N ready* sends one per review that is ready to sign or merge.
 - `files/` gains a *reviews* list above the tree and a tab per review (`review:<ID>`): an
   overview (summary, verdict, every thread grouped by file, a general comment), then
   the changed files, each a side-by-side diff (`@codemirror/merge`, unchanged stretches

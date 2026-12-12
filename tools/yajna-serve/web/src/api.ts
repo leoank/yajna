@@ -198,6 +198,34 @@ export interface ReviewSummary {
   elsewhere: string | null;
 }
 
+/** A review waiting for the human (ADR-0046), as `yajna review inbox --json` gives it. */
+export interface InboxReview {
+  id: string;
+  title: string;
+  status: string;
+  /** merge: a branch waiting to be merged; sign: approving signs pages; read: nothing waits */
+  group: 'merge' | 'sign' | 'read';
+  kind: string;
+  ref: string;
+  base: string;
+  head: string;
+  created: string;
+  author: string;
+  project: string | null;
+  about: string[];
+  signs: string[];
+  threads: { open: number; addressed: number; outdated: number; resolved: number; all: number };
+  pre_review: { when: string; by: string; at: string; said: string; current: boolean } | null;
+  approvable: boolean;
+  in: string | null;
+  version: string;
+}
+export interface Inbox {
+  reviews: InboxReview[];
+  /** pages with `review: pending` no open review covers; `needed` when [review] sign asks */
+  pages: { id: string; type: string; title: string; needed: boolean }[];
+}
+
 // --- the queries -----------------------------------------------------------------------
 
 type Opts<T> = Omit<UseQueryOptions<T, Error>, 'queryKey' | 'queryFn'>;
@@ -211,6 +239,7 @@ export const keys = {
   log: (skip: number) => ['log', skip] as const,
   tasks: (done: boolean) => ['tasks', done] as const,
   reviews: ['reviews'] as const,
+  inbox: ['inbox'] as const,
   worktrees: ['worktrees'] as const,
   projects: ['projects'] as const,
   search: (text: string, limit: number) => ['search', text, limit] as const,
@@ -225,6 +254,7 @@ export const fetchers = {
   log: (skip: number) => getJson<{ total: number; entries: LogLine[] }>(`/api/log?skip=${skip}&limit=100`),
   tasks: (done: boolean) => getJson<Task[]>(`/api/tasks?done=${done}`),
   reviews: () => getJson<ReviewSummary[]>('/api/reviews'),
+  inbox: () => getJson<Inbox>('/api/inbox'),
   search: (text: string, limit: number) => getJson<SearchResult>(`/api/search?q=${q(text)}&limit=${limit}`),
   // a lab's projects with their worktrees; none where the server has no scopes
   projects: async () => {

@@ -58,6 +58,12 @@ pub trait Reviews: Send + Sync {
     fn threads(&self) -> Result<Value, String> {
         Err("this server does not follow threads".to_string())
     }
+    /// what waits for the human (ADR-0046), as `yajna review inbox --json`: `{reviews,
+    /// pages}`, each review with its group (merge, sign, read), what approving it signs,
+    /// its threads, its pre-review and its `version`
+    fn inbox(&self) -> Result<Value, String> {
+        Err("this server has no inbox".to_string())
+    }
 }
 
 /// Who may write: the token the server printed, and the server itself as the origin.
@@ -115,6 +121,13 @@ pub(crate) async fn list_handler(State(app): State<App>) -> Response {
         return no_reviews();
     };
     blocking(move || r.list()).await
+}
+
+pub(crate) async fn inbox_handler(State(app): State<App>) -> Response {
+    let Some(r) = app.reviews.clone() else {
+        return no_reviews();
+    };
+    blocking(move || r.inbox()).await
 }
 
 pub(crate) async fn get_handler(State(app): State<App>, Path(id): Path<String>) -> Response {

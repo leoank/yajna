@@ -2358,7 +2358,20 @@ fn section_lines(body: &str, heading: &str) -> Vec<String> {
 /// to merge, then reviews that sign pages, then reviews only to read; and the pages waiting
 /// for a signature that no open review covers.
 fn inbox(vault: &Vault, json: bool) -> Res<i32> {
-    let today = date_of(&vault.now());
+    let data = inbox_data(vault)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?);
+        return Ok(0);
+    }
+    let items = data["reviews"].as_array().cloned().unwrap_or_default();
+    let loose = data["pages"].as_array().cloned().unwrap_or_default();
+    print_inbox(vault, &items, &loose);
+    Ok(0)
+}
+
+/// What `review inbox` shows, as JSON: `{reviews: [...], pages: [...]}`, for the CLI and
+/// `GET /api/inbox`.
+pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
     let mut items = Vec::new();
     let mut covered_ids = std::collections::BTreeSet::new();
     for (root, page) in all_reviews(vault) {
@@ -2399,7 +2412,9 @@ fn inbox(vault: &Vault, json: bool) -> Res<i32> {
         };
         let elsewhere = (root.canonicalize().ok() != vault.root.canonicalize().ok())
             .then(|| root.display().to_string());
+        let text = crate::vault::read_text(&page.path).unwrap_or_default();
         items.push(serde_json::json!({
+            "version": version(&text),
             "id": page.id().unwrap_or(""),
             "title": page.field("title").unwrap_or(""),
             "status": status,
@@ -2410,6 +2425,7 @@ fn inbox(vault: &Vault, json: bool) -> Res<i32> {
             "head": short(&head),
             "created": page.field("created").unwrap_or(""),
             "author": page.field("author").unwrap_or(""),
+            "project": page.field("project"),
             "about": about_of(&page),
             "signs": signs,
             "threads": {
@@ -2449,18 +2465,18 @@ fn inbox(vault: &Vault, json: bool) -> Res<i32> {
             })
         })
         .collect();
-    if json {
-        let out = serde_json::json!({ "reviews": items, "pages": loose });
-        println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
-        return Ok(0);
-    }
+    Ok(serde_json::json!({ "reviews": items, "pages": loose }))
+}
+
+fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::Value]) {
+    let today = date_of(&vault.now());
     let heading = |g: &str| match g {
         "merge" => "To merge: branches waiting for your approval",
         "sign" => "To sign: approving signs the pages listed",
         _ => "To read when you like: nothing waits on these",
     };
     let mut last = "";
-    for it in &items {
+    for it in items {
         let g = it["group"].as_str().unwrap_or("");
         if g != last {
             println!("{}{}", if last.is_empty() { "" } else { "\n" }, heading(g));
@@ -2550,7 +2566,6 @@ fn inbox(vault: &Vault, json: bool) -> Res<i32> {
             "\n{other} more page(s) carry `review: pending` that [review] sign no longer asks for; yajna review inbox --json lists them"
         );
     }
-    Ok(0)
 }
 
 /// `review: pending` becomes `review: approved`, with who approved it, when, and in which
@@ -2919,6 +2934,10 @@ fn review_files(vault: &Vault) -> Vec<PathBuf> {
 }
 
 impl yajna_serve::reviews::Reviews for Served {
+    fn inbox(&self) -> Result<serde_json::Value, String> {
+        inbox_data(&Vault::open(self.root.clone())?)
+    }
+
     fn threads(&self) -> Result<serde_json::Value, String> {
         let vault = Vault::open(self.root.clone())?;
         let mut seen = std::collections::BTreeSet::new();

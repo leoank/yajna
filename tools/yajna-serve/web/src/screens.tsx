@@ -3,8 +3,8 @@
 
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ChevronRight, FileCode2, GitBranch, Info } from 'lucide-react';
-import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useOverview, usePage, useProjects, useWorktrees, type Overview as OverviewData, type Page, type ProjectScope } from './api';
+import { ArrowRight, Check, ChevronRight, FileCode2, GitBranch, Info } from 'lucide-react';
+import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useOverview, usePage, useProjects, useWorktrees, type InboxReview, type Overview as OverviewData, type Page, type ProjectScope } from './api';
 import { at, scope } from './base';
 import { Link } from './router';
 import { dirty, Shell } from './Shell';
@@ -611,6 +611,7 @@ export function Reviews() {
           )}
         </div>
       </div>
+      <Inbox everyone={everyone} />
       {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows /> : !all.length ? <Empty>No reviews yet.</Empty> : (
         <div className="card rows">
           {all.map((r) => (
@@ -631,6 +632,109 @@ export function Reviews() {
         </div>
       )}
     </Shell>
+  );
+}
+
+const groups: { key: InboxReview['group']; title: string; sub: string }[] = [
+  { key: 'merge', title: 'To merge', sub: 'Branches waiting for your approval.' },
+  { key: 'sign', title: 'To sign', sub: 'Approving signs the pages listed.' },
+  { key: 'read', title: 'To read when you like', sub: 'Nothing waits on these.' },
+];
+
+/** What waits for you (ADR-0046), in the order it unblocks work, with approving from here
+ * where this viewer writes: one review, or every one that is ready to sign or merge. */
+function Inbox({ everyone }: { everyone: boolean }) {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: keys.inbox, queryFn: fetchers.inbox, refetchInterval: 15_000, retry: false });
+  const { data: info } = useInfo();
+  const { data: projects } = useProjects();
+  const [error, setError] = useState<string | null>(null);
+  const canWrite = !!info?.review;
+  // in a project's scope, its own reviews (ADR-0043)
+  const pid = scope ? projects?.projects.find((p) => p.slug === scope!.slug)?.id : undefined;
+  const mine = (r: InboxReview) => !scope || everyone || r.project === pid || r.ref.startsWith(`${scope.slug}/`);
+  const reviews = (data?.reviews ?? []).filter(mine);
+  const approve = useMutation({
+    // one after another; each is checked by the server as `yajna review approve` checks it
+    mutationFn: async (rs: InboxReview[]) => {
+      for (const r of rs) await postJson(`/api/reviews/${encodeURIComponent(r.id)}/approve`, { version: r.version });
+    },
+    onSuccess: () => setError(null),
+    onError: (e) => setError(e instanceof ApiError && e.status === 409 ? 'A review changed meanwhile; it has been read again.' : (e as Error).message),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.inbox });
+      void qc.invalidateQueries({ queryKey: keys.reviews });
+    },
+  });
+  const needed = (data?.pages ?? []).filter((p) => p.needed);
+  if (!data || (!reviews.length && !needed.length)) return null;
+  const ready = reviews.filter((r) => r.approvable && r.group !== 'read');
+  return (
+    <div style={{ marginBottom: 22 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 8px' }}>
+        <h2 className="section" style={{ margin: 0, flex: 1 }}>Waiting for you</h2>
+        {canWrite && ready.length > 1 && (
+          <button className="btn primary" disabled={approve.isPending} onClick={() => approve.mutate(ready)}>
+            <Check size={14} /> Approve the {ready.length} ready
+          </button>
+        )}
+      </div>
+      {error && <div style={{ color: 'var(--bad)', fontSize: 12.5, marginBottom: 8 }}>{error}</div>}
+      {groups.map((g) => {
+        const rs = reviews.filter((r) => r.group === g.key);
+        if (!rs.length) return null;
+        return (
+          <div key={g.key} style={{ marginBottom: 14 }}>
+            <div className="muted" style={{ fontSize: 12.5, margin: '0 0 6px' }}>
+              <b style={{ color: 'var(--text-2)' }}>{g.title}</b> · {g.sub}
+            </div>
+            <div className="card rows">
+              {rs.map((r) => (
+                <div className="row" key={r.id} style={{ alignItems: 'flex-start' }}>
+                  <Link className="grow" to={`reviews/${encodeURIComponent(r.id)}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                    <div className="t">
+                      <span className="id" style={{ marginRight: 8 }}>{r.id}</span>
+                      {r.title || r.id}
+                    </div>
+                    <div className="n2">
+                      {r.kind === 'range' ? `range ${r.base}..${r.head}` : `${r.kind} ${r.ref}`}
+                      {r.created ? ` · since ${r.created}` : ''}
+                      {r.in ? ` · in ${r.in}` : ''}
+                    </div>
+                    {r.signs.length > 0 && <div className="n2">signs {r.signs.join(', ')}</div>}
+                    <div className="n2">
+                      {r.pre_review
+                        ? `pre-reviewed by ${r.pre_review.by}${r.pre_review.current ? '' : ' (new commits since)'}: ${r.pre_review.said}`
+                        : 'not pre-reviewed'}
+                    </div>
+                  </Link>
+                  {r.threads.open + r.threads.addressed > 0 && <span className="chip run">{r.threads.open + r.threads.addressed} to settle</span>}
+                  {canWrite && r.approvable && (
+                    <button className="btn" disabled={approve.isPending} onClick={() => approve.mutate([r])}>
+                      <Check size={14} /> Approve
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {needed.length > 0 && (
+        <div className="card pad" style={{ fontSize: 13 }}>
+          <div style={{ marginBottom: 6 }}>Pages waiting for a signature that no open review covers:</div>
+          {needed.map((p) => (
+            <div key={p.id}>
+              <PageLink id={p.id}>{p.id}</PageLink> <span className="muted">{p.title}</span>
+            </div>
+          ))}
+          <div className="muted" style={{ marginTop: 6 }}>
+            Sign them with <code>yajna approve {needed.map((p) => p.id).join(' ')}</code>
+          </div>
+        </div>
+      )}
+      <h2 className="section" style={{ margin: '22px 0 8px' }}>All reviews</h2>
+    </div>
   );
 }
 
