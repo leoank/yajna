@@ -9001,6 +9001,28 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     let (_, _, bytes) = http_req(&addr, "/m/rogue/api/hub/bytes?n=200000", &[client]);
     let (unknown, _, _) = http_req(&addr, "/m/nobody/api/info", &[client]);
     let (spark_status, _, _) = http_req(&addr, "/m/spark/api/info", &[client]);
+    // the hub restarted a few seconds apart, three times: the node is back within 5 s each
+    // time, its backoff reset by every link it made (RUN-20261214-mqpdce)
+    let mut back = Vec::new();
+    for _ in 0..3 {
+        hub.kill().unwrap();
+        let _ = hub.wait();
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        hub = spawn(&["hub", "run", "--listen", &addr, "--node-tokens", &d("nodes"), "--client-tokens", &d("clients")]);
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < std::time::Duration::from_secs(40) {
+            if std::net::TcpStream::connect(&addr).is_err() {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                continue;
+            }
+            let (status, _, _) = http_req(&addr, "/m/rogue/api/info", &[client]);
+            if status.contains("200") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        back.push(t0.elapsed());
+    }
     node.kill().unwrap();
     let _ = node.wait();
     spark.kill().unwrap();
@@ -9015,4 +9037,5 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     assert_eq!(bytes.iter().filter(|b| **b == b'y').count(), 200000);
     assert!(unknown.contains("502"), "{unknown}");
     assert!(spark_status.contains("200"), "{spark_status}");
+    assert!(back.iter().all(|t| *t < std::time::Duration::from_secs(5)), "{back:?}");
 }

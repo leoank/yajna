@@ -300,16 +300,18 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
 
 /// A node's side: dial the hub, hold the link, answer each open message from `router` (the
 /// node's own, as on its socket: the hub decides who may ask). Dials again after a failure,
-/// waiting 1 s, doubling to 30 s, and back to 1 s once a link has held.
+/// waiting 1 s, doubling to 30 s while dialling fails, and back to 1 s once a link was
+/// made: a hub restarted every few seconds must not push the wait to its cap
+/// (RUN-20261214-mqpdce).
 pub async fn hold_link(hub: String, token: String, proxy: Option<String>, router: Router) {
     let mut wait = Duration::from_secs(1);
     loop {
-        let started = std::time::Instant::now();
-        match link_once(&hub, &token, proxy.as_deref(), router.clone()).await {
+        let mut linked = false;
+        match link_once(&hub, &token, proxy.as_deref(), router.clone(), &mut linked).await {
             Ok(()) => eprintln!("node: the link to {hub} ended"),
             Err(e) => eprintln!("node: the link to {hub}: {e}"),
         }
-        if started.elapsed() > Duration::from_secs(30) {
+        if linked {
             wait = Duration::from_secs(1);
         }
         tokio::time::sleep(wait).await;
@@ -367,7 +369,7 @@ impl tokio::io::AsyncWrite for Proxied {
     }
 }
 
-async fn link_once(hub: &str, token: &str, proxy: Option<&str>, router: Router) -> Result<(), String> {
+async fn link_once(hub: &str, token: &str, proxy: Option<&str>, router: Router, linked: &mut bool) -> Result<(), String> {
     let authority = hub.trim_start_matches("http://").trim_end_matches('/').to_string();
     let io = dial(&authority, proxy).await?;
     let (send, conn) = hyper::client::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
@@ -393,6 +395,7 @@ async fn link_once(hub: &str, token: &str, proxy: Option<&str>, router: Router) 
         return Err(format!("the hub refused the link: {}", res.status()));
     }
     eprintln!("node: linked to {authority}");
+    *linked = true;
     let mut body = res.into_body();
     let mut buf: Vec<u8> = Vec::new();
     while let Some(frame) = body.frame().await {
