@@ -1,0 +1,14 @@
+this derivation will be built:
+  /nix/store/ca1das2gzl5qpizw4sb80aw20gfnkhav-yajna-0.53.1.drv
+building '/nix/store/ca1das2gzl5qpizw4sb80aw20gfnkhav-yajna-0.53.1.drv'...
+first link: 0.77 s
+hub restarted after 5 s: back in 1.81 s
+hub restarted after 5 s: back in 2.33 s
+hub restarted after 5 s: back in 10.49 s
+hub restarted after 5 s: back in 24.28 s
+hub restarted after 5 s: back in 24.14 s
+node restarted: back in 0.29 s
+node restarted: back in 0.29 s
+node restarted: back in 0.29 s
+node restarted: back in 0.29 s
+node restarted: back in 0.29 s

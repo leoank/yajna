@@ -8,10 +8,10 @@ harness: claude-code
 session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e
 host: rogue
 started: 2026-12-14T14:24+00:00
-finished: null
-created_entities: [EXP-20261214-g3c206, RUN-20261214-jtkv87]
+finished: 2026-12-14T19:16+00:00
+created_entities: [EXP-20261214-g3c206, RUN-20261214-jtkv87, RUN-20261214-mq4q3h, RUN-20261214-mqpdce, RUN-20261214-mzdjpc]
 edited_entities: []
-outcome: pending          # done | failed | aborted | pending
+outcome: done             # done | failed | aborted | pending
 created: 2026-12-14
 author: agent:claude
 ---
@@ -38,5 +38,13 @@ sandhi's networking crates, then run its experiment before building it.
   connection.
   - Loopback control: the hub adds 0.3 ms, buffers no SSE, and carries 1 MB at 260 MB/s.
   - Built for aarch64-linux on lgspark1's builder.
-- **Next:** [[RUN-20261214-jtkv87]] over sandhi once ghost001 is deployed, then ADR-0050.
+- **The run, after ank deployed ghost001's forward:**
+  - Signing refused copies of the build, so it was built on ghost001 and lgspark1 from a
+    `git archive`.
+  - lgspark1 has no sandhi TUN, which led to `--hub-proxy-command` (0.53.1).
+  - lgspark1's launcher waits for what it starts.
+- **Results:** [[RUN-20261214-jtkv87]], [[RUN-20261214-mq4q3h]] (the spark leg's baseline
+  denied: disabling host-key checks), [[RUN-20261214-mqpdce]] (the backoff bug, fixed in
+  0.53.2) and [[RUN-20261214-mzdjpc]].
+- **Conclusion and design:** the conclusion is drafted, and ADR-0050 is proposed for ank.
 

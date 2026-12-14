@@ -1,0 +1,21 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+this derivation will be built:
+  /nix/store/b1x9qggi94g639rjcx45vqmgwlmmxf1f-yajna-0.53.1.drv
+building '/nix/store/b1x9qggi94g639rjcx45vqmgwlmmxf1f-yajna-0.53.1.drv'...
+hub on http://127.0.0.1:7465/
+hub: lgspark1 linked
+hub: rogue linked
+small GET {'median': 274.3, 'p90': 279.1, 'max': 282.0}
+SSE first event {'median': 272.7, 'p90': 273.4, 'max': 280.8} gaps {'median': 201.1, 'p90': 204.8, 'max': 214.9}
+1 MB [0.84, 0.65, 0.96, 0.88, 0.9] MB/s; small GET during it {'median': 747.4, 'p90': 747.5, 'max': 754.2}
+===RESULT=== {"label": "via-hub-lgspark1", "small_ms": {"median": 274.3, "p90": 279.1, "max": 282.0}, "sse_first_ms": {"median": 272.7, "p90": 273.4, "max": 280.8}, "sse_gap_ms": {"median": 201.1, "p90": 204.8, "max": 214.9}, "mb_s_median": 0.88, "small_during_big_ms": {"median": 747.4, "p90": 747.5, "max": 754.2}}
+small GET {'median': 276.8, 'p90': 318.7, 'max': 323.9}
+SSE first event {'median': 276.1, 'p90': 276.9, 'max': 277.9} gaps {'median': 201.8, 'p90': 203.4, 'max': 269.0}
+1 MB [0.4, 0.33, 0.44, 0.28, 0.39] MB/s; small GET during it {'median': 2527.5, 'p90': 2818.1, 'max': 3115.4}
+===RESULT=== {"label": "via-hub-rogue", "small_ms": {"median": 276.8, "p90": 318.7, "max": 323.9}, "sse_first_ms": {"median": 276.1, "p90": 276.9, "max": 277.9}, "sse_gap_ms": {"median": 201.8, "p90": 203.4, "max": 269.0}, "mb_s_median": 0.39, "small_during_big_ms": {"median": 2527.5, "p90": 2818.1, "max": 3115.4}}
+node on /tmp/yajna-node.sock
+node: linked to sandhi-ghost001.tail73031.ts.net:7465
+hub on http://127.0.0.1:7465/
+hub: lgspark1 linked
+hub: rogue linked

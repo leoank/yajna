@@ -4,14 +4,15 @@ type: experiment
 schema_version: 1
 title: Can a yajna hub on ghost001 relay a node's notebook app over sandhi, saarthi-style, fast enough to use from another machine?
 project: PRJ-0001
-status: planned           # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded         # planned | active | paused | concluded | abandoned
+outcome: positive         # null | positive | negative | inconclusive | infra
 influenced_by: []
 created: 2026-12-14
 author: agent:claude
 protocols: []
 materials: []
 tags: [node, hub, sandhi]
+review: pending
 ---
 
 ## Question
@@ -81,8 +82,45 @@ direct path, as in saarthi after its ADR-0057.
 ## Runs
 One line per run after its link, what was tried and what it showed; `yajna validate`
 rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261214-jtkv87]] the relay through ghost001 to lgspark1 and back to rogue; the loopback control so far: the hub adds 0.3 ms and buffers no events
+- [[RUN-20261214-jtkv87]] the relay through ghost001: a small GET in 274 ms to lgspark1, SSE unbuffered, 1 MB at 0.88 MB/s, a small GET during it 0.75 s (the hairpin to rogue: 2.5 s)
+- [[RUN-20261214-mq4q3h]] the baseline without a hub: 4 MB at 0.54–1.35 MB/s rogue→ghost001 over sandhi; the spark's leg not measured (host key)
+- [[RUN-20261214-mqpdce]] link cuts: a node restart back in 0.29 s; a hub restart up to 24 s, the backoff's bug
+- [[RUN-20261214-mzdjpc]] link cuts after the fix: a hub restart back in 1.2–1.75 s
 - [[RUN-20261214-jtkv87]] compute run, not yet described
+- [[RUN-20261214-mq4q3h]] compute run, not yet described
+- [[RUN-20261214-mqpdce]] compute run, not yet described
+- [[RUN-20261214-mzdjpc]] compute run, not yet described
 
 ## Conclusion
-Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
+Draft by agent:claude, for ank to approve.
+
+H1 holds, and better than predicted: the relay costs one round trip between hub and node,
+not two.
+- **Small requests.** A small GET through the hub to lgspark1 took 274 ms. That is one new
+  TCP connection to the hub plus a request to it (two rogue–ghost001 round trips, about
+  90 ms each), plus one ghost001–lgspark1 round trip (about 89 ms). The open message
+  carries the request's head, and the answer comes back on a stream of the existing
+  connection.
+- **Server-sent events.** They arrive unbuffered, 201 ms apart for 200 ms.
+- **Throughput.** 1 MB through the hub moved at 0.88 MB/s, inside the 0.54–1.35 MB/s that
+  plain TCP managed from rogue to ghost001 over the same relayed paths. The network sets
+  the rate, not the relay. The baseline has only two passes, and the spark's leg has none.
+- **A small request behind a large one.** One hub–node connection held a small GET to
+  0.75 s, within the criterion. The hairpin, where the large answer crosses the same
+  relayed path twice, held it to 2.5 s. Separate HTTP/2 streams do not stop TCP-level
+  queueing on a path of about 1 MB/s, so large transfers through the hub need a limit or a
+  way around it. ADR-0050 has to settle this.
+- **Reconnecting.** A restarted node is back in 0.29 s. A restarted hub is back in
+  1.2–1.75 s, once the node resets its backoff on every link it makes (fixed in 0.53.2;
+  before, the wait reached 24 s).
+
+What the network taught:
+- Every path between rogue, ghost001 and lgspark1 was relayed, through derp nyc, derp lhr
+  or a peer relay; none was direct.
+- One direction (rogue to ghost001) failed for several minutes while the other worked.
+- A spark has sandhi but no TUN, so its node reaches the hub through `--hub-proxy-command
+  'sandhi connect %h %p'`.
+- A spark's launcher waits for anything it starts.
+
+The pattern holds. Build the hub on it (ADR-0050), with a limit on large transfers and
+per-notebook rules on top.
