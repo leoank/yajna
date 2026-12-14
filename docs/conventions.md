@@ -312,7 +312,7 @@ the page shows at a glance how far the project has got. A project's phases are `
 pages (ADR-0034) under its `phases/`: *Goal*, the phase's own *Progress* checklist and
 *Notes*, with `status`, when it started and finished, `since` and `until`, and
 `commits`. A phase's work is a set of commits (ADR-0047): every commit that changes its
-page, and those in `commits:`, which `yajna phase claim PHS-… [<sha>…]` adds (HEAD when
+page after it started (`since`), and those in `commits:`, which `yajna phase claim PHS-… [<sha>…]` adds (HEAD when
 none is given). Work on several phases at once is fine: the notes commit that records a
 phase's work claims the code commits before it, and `yajna phase log PHS-…` lists the
 set. A page without `commits:` (a migrated one, or one older than 0.51) is still its

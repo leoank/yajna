@@ -88,3 +88,9 @@ against 76 commits labelled by hand:
 - **Work outside any phase is unchanged.** It is a quarter of the commits here, and it
   still goes under a range review or a branch's (ADR-0046). The same mechanism could
   later give such a review a `commits:` list of its own.
+
+## Amendment, 2026-12-14
+A page converted by its first `phase claim` would have taken in every commit that ever
+changed it: its creation, a migration, weeks of planning. Once a phase has a `since`, only
+the commits after it that change the page are its work; claimed commits count whenever
+they were made.

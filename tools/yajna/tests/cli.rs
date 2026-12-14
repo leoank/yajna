@@ -7441,11 +7441,11 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
     assert!(
         page.contains("kind: phase")
             && page.contains(&format!("ref: {p3}\n"))
-            && page.contains(&format!("base: {c2}\nhead: {c4}\n")),
+            && page.contains(&format!("base: {c3}\nhead: {c4}\n")),
         "{page}"
     );
-    // a new phase's work is its commits (ADR-0047): the one that created its page and the
-    // one that started it; a migrated one is still its since..until
+    // a new phase's work is its commits (ADR-0047): the one that started it, not the one
+    // that created its page before its start; a migrated one is still its since..until
     assert!(lab.read(&p3_path).contains("\ncommits: [] "));
     assert!(!lab.read(&phase_file(&ids[1])).contains("commits:"));
     // --phase on a migrated project finds the page
@@ -7462,6 +7462,7 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
     assert!(lab
         .read(&phase_file(&ids[0]))
         .contains(&format!("since: {c1}\n")));
+    let _ = c2;
 
     let out = lab.run(&["phase", "done", &p3]);
     assert_eq!(out.code, 0, "{}", out.stderr);
@@ -8690,11 +8691,15 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(out.stdout.contains("changes") && out.stdout.contains("already"), "{}", out.stdout);
 
-    // phase log: A's own commits, never B's
+    // phase log: A's own commits, never B's, nor the commit that planned it before its start
     let out = lab.run(&["phase", "log", &a]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stdout.contains("A: second  (claimed)") && out.stdout.contains("notes: A  (page)") && !out.stdout.contains("B:"),
+        out.stdout.contains("A: second  (claimed)")
+            && out.stdout.contains("notes: A  (page)")
+            && out.stdout.contains("start both  (page)")
+            && !out.stdout.contains("B:")
+            && !out.stdout.contains(" lab "),
         "{}",
         out.stdout
     );

@@ -1331,16 +1331,22 @@ fn is_ancestor(root: &Path, a: &str, b: &str) -> bool {
 }
 
 /// The work of a phase whose page has `commits:` (ADR-0047): the commits that changed its
-/// page and those it claims, reachable from HEAD, newest first. `None` for a page without
+/// page since it started (`since`, when it has one) and those it claims, reachable from
+/// HEAD, newest first. `None` for a page without
 /// the field, whose work is still its `since..until`.
 pub(crate) fn phase_commits(root: &Path, page: &Page) -> Option<Vec<String>> {
     page.meta.as_ref()?.get("commits")?;
     let file = rel(&page.path, root).to_string();
+    // changes to the page before the phase started are its planning, not its work
+    let range = match page.field("since").and_then(|s| rev(root, s).ok()) {
+        Some(since) => format!("{since}..HEAD"),
+        None => "HEAD".to_string(),
+    };
     let mut set: std::collections::BTreeSet<String> = git(
         root,
         // not --follow: a new phase page looks like a copy of its siblings, made from the
         // same template, and would take in their commits
-        &["log", "--no-merges", "--format=%H", "HEAD", "--", &file],
+        &["log", "--no-merges", "--format=%H", &range, "--", &file],
     )
     .unwrap_or_default()
     .lines()
