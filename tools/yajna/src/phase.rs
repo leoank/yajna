@@ -42,6 +42,8 @@ pub fn run(vault: &Vault, action: &PhaseAction, p: &mut dyn Prompter) -> Res<i32
                 crate::complete::given_or_picked(vault, phase.as_deref(), &["phase"], "phase", p)?;
             done(vault, &id, at.as_deref())
         }
+        PhaseAction::Claim { phase, commits } => claim(vault, phase, commits),
+        PhaseAction::Log { phase } => log(vault, phase),
         PhaseAction::Migrate { project, dry_run } => {
             let project = match project {
                 Some(p) => vault.canonical_id(p),
@@ -151,6 +153,89 @@ fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
         }
     }
     follow_review(vault, &id);
+    Ok(0)
+}
+
+/// `phase claim PHS-… [<sha>…]`: the commits go into the page's `commits:` (ADR-0047), which
+/// also makes a page without the field a phase whose work is its commits.
+fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
+    let page = vault.find(&vault.canonical_id(id))?;
+    let id = phase_page(&page)?;
+    let root = &vault.root;
+    let missing = page.meta.as_ref().and_then(|m| m.get("commits")).is_none();
+    let mut listed: Vec<String> = page
+        .meta
+        .as_ref()
+        .and_then(|m| m.get("commits"))
+        .and_then(|a| a.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let file = rel(&page.path, root).to_string();
+    let wanted = if commits.is_empty() { vec!["HEAD".to_string()] } else { commits.to_vec() };
+    let mut added = Vec::new();
+    for c in &wanted {
+        let full = rev(root, c)?;
+        let subject = crate::parallel::git(root, &["log", "-1", "--format=%s", &full]).unwrap_or_default();
+        if listed.iter().any(|l| full.starts_with(l.as_str()) || l.starts_with(&full)) {
+            println!("{} is {id}'s already: {}", short(&full), subject.trim());
+            continue;
+        }
+        let changes_page = crate::parallel::git(root, &["diff-tree", "--no-commit-id", "--name-only", "-r", &full, "--", &file])
+            .is_ok_and(|s| !s.trim().is_empty());
+        if changes_page {
+            println!("{} changes {id}'s page, so it is the phase's work already: {}", short(&full), subject.trim());
+            continue;
+        }
+        println!("{} {}", short(&full), subject.trim());
+        listed.push(full.clone());
+        added.push(full);
+    }
+    if !added.is_empty() || missing {
+        let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+        let line = format!("commits: [{}]", listed.join(", "));
+        let text = edit_frontmatter(&text, |fm| match fm.iter().position(|l| l.starts_with("commits:")) {
+            Some(i) => fm[i] = line,
+            None => {
+                let at = fm.iter().position(|l| l.starts_with("until:")).map_or(fm.len(), |i| i + 1);
+                fm.insert(at, line);
+            }
+        });
+        fs::write(&page.path, text).map_err(|e| e.to_string())?;
+        println!("{id}: {} commit(s) claimed; commit the page with the notes on them", added.len());
+    }
+    follow_review(vault, &id);
+    Ok(0)
+}
+
+/// `phase log PHS-…`: the phase's commits, newest first, and why each is its.
+fn log(vault: &Vault, id: &str) -> Res<i32> {
+    let page = vault.find(&vault.canonical_id(id))?;
+    let id = phase_page(&page)?;
+    let root = &vault.root;
+    let Some(all) = crate::review::phase_commits(root, &page) else {
+        let since = page.field("since").ok_or_else(|| {
+            format!("{id} has neither `commits:` nor `since`; yajna phase claim {id} <sha>… names its work")
+        })?;
+        let until = page.field("until").unwrap_or("HEAD");
+        println!("{id} has no `commits:`: its work is {}..{} (yajna phase claim names commits instead)", short(since), short(until));
+        print!("{}", crate::parallel::git(root, &["log", "--no-merges", "--format=%h %ad %s", "--date=short", &format!("{since}..{until}")])?);
+        return Ok(0);
+    };
+    let claimed: Vec<String> = page
+        .meta
+        .as_ref()
+        .and_then(|m| m.get("commits"))
+        .and_then(|a| a.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    if all.is_empty() {
+        println!("{id}: no commits yet; one that changes its page, or yajna phase claim {id} <sha>, is its work");
+    }
+    for c in &all {
+        let line = crate::parallel::git(root, &["log", "-1", "--format=%h %ad %s", "--date=short", c]).unwrap_or_default();
+        let why = if claimed.iter().any(|l| c.starts_with(l.as_str())) { "claimed" } else { "page" };
+        println!("{}  ({why})", line.trim());
+    }
     Ok(0)
 }
 
@@ -386,7 +471,10 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
             fields.push(("until", u));
         }
         write_fields(&page, &fields)?;
+        // its past work never changed its page: a migrated phase is its since..until until
+        // `phase claim` names its commits (ADR-0047)
         let body = crate::vault::read_text(&path).map_err(|e| e.to_string())?;
+        let body = edit_frontmatter(&body, |fm| fm.retain(|l| !l.starts_with("commits:")));
         let mut body = body.replacen(
             "\n## Notes\n",
             &format!(

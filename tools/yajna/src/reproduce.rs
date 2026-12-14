@@ -319,6 +319,12 @@ fn record(
 static SINCE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\(since ([0-9a-f]{7,40})\)").unwrap());
 /// A review's `base` and `head`, and the commit of a thread's anchor.
+/// A phase's `since` and `until`.
+static PHASE_SHA_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^(?:since|until): ([0-9a-f]{7,40})\b").unwrap());
+/// One commit in a phase's `commits: [...]` line.
+static CLAIMED_SHA_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b([0-9a-f]{7,40})\b").unwrap());
 static REVIEW_SHA_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)(?:^(?:base|head): |^### T\d+ .* @ )([0-9a-f]{7,40})\b").unwrap()
 });
@@ -378,7 +384,7 @@ impl Mapper<'_> {
 /// not in the project's repository. Each is replaced by the latest split commit whose root
 /// tree is the code directory's tree at that commit (docs/reproduce.md section 8): a run's
 /// `commit`, keeping the lab's as `origin_commit: <lab>@<sha>`, a review's `base`, `head` and
-/// anchors, and `(since …)` in Progress items. What does not map is reported and kept.
+/// anchors, a phase's `since`, `until` and `commits`, and `(since …)` in Progress items. What does not map is reported and kept.
 pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path) -> Res<()> {
     let lab_ns = lab.namespace()?.to_string();
     let target = Vault::open(into.to_path_buf())?;
@@ -462,6 +468,14 @@ pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path) -> Res<()> {
         };
         if page.field("type") == Some("review") {
             out = replace(&REVIEW_SHA_RE, &out);
+        }
+        if page.field("type") == Some("phase") {
+            out = replace(&PHASE_SHA_RE, &out);
+            // each commit a phase claims (ADR-0047), on its `commits:` line
+            if let Some(line) = out.lines().find(|l| l.starts_with("commits: [")).map(str::to_string) {
+                let mapped = replace(&CLAIMED_SHA_RE, &line);
+                out = out.replacen(&line, &mapped, 1);
+            }
         }
         out = replace(&SINCE_RE, &out);
         if out != text {

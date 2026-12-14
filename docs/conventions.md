@@ -310,11 +310,17 @@ both open with an *Introduction* written once for a reader who has never heard o
 project, followed by *Progress*, a checklist of what is planned, ticked as it lands, so
 the page shows at a glance how far the project has got. A project's phases are `PHS`
 pages (ADR-0034) under its `phases/`: *Goal*, the phase's own *Progress* checklist and
-*Notes*, with `status` and the commits it ran between, `since` and `until`. The project's
+*Notes*, with `status`, when it started and finished, `since` and `until`, and
+`commits`. A phase's work is a set of commits (ADR-0047): every commit that changes its
+page, and those in `commits:`, which `yajna phase claim PHS-… [<sha>…]` adds (HEAD when
+none is given). Work on several phases at once is fine: the notes commit that records a
+phase's work claims the code commits before it, and `yajna phase log PHS-…` lists the
+set. A page without `commits:` (a migrated one, or one older than 0.51) is still its
+`since..until` until its first claim. The project's
 *Progress* lists each on one line, `- [ ] [[PHS-…]] <what it is>`, ticked when it is
 done. `yajna new phase "<title>" --project PRJ-…` adds one and its line, `yajna phase
-start PHS-…`, before the phase's first change, and `phase done PHS-…`, after its last
-commit once every item is ticked, set its status and commits (`--at <commit>` for an
+start PHS-…`, before the phase's first change, and `phase done PHS-…`, once every item is
+ticked, set its status, `since` and `until` (`--at <commit>` for an
 earlier one, or to correct one recorded late or early), and `yajna phase migrate PRJ-…` (`--dry-run` first) turns a flat checklist
 into phase pages, grouping items by their label before `:`. The page
 gets `code: code/toy-model`; `yajna validate` fails if that directory
@@ -466,9 +472,11 @@ A review is a `REV` page with threads on a set of changes (ADR-0030, `docs/revie
 for a project not yet migrated) resolves the target
 to a base and head commit and writes the page, a branch review on the branch itself (in
 its worktree), anything of a project under its `reviews/`. A run is reviewed against the
-run before it, an experiment from its creation to its last run, a phase from its `since`
-to its `until` (or the `(since <sha>)` that `yajna phase start PRJ-… "<words>"` appends
-to an item of an unmigrated project).
+run before it, an experiment from its creation to its last run, a phase by its commits
+(ADR-0047: those not under an approved review of it yet, each file as one diff where no
+other work changed it in between, else one per commit; `review show --files` lists them),
+or from its `since` to its `until` for a page without `commits:` (or the `(since <sha>)`
+that `yajna phase start PRJ-… "<words>"` appends to an item of an unmigrated project).
 Comments are threads: `yajna review comment REV-… --at code/x.py:120-126 "<text>"` (or
 `--at <path>#<heading>`, or no `--at` for a general one) quotes the lines at the review's
 head; `--commit work` quotes them from disk, for work not committed yet, anchored `@ work`
@@ -503,8 +511,9 @@ the branch. A past feature, phase, experiment or run is reviewed afterwards the 
 `review open <sha>..<sha>`, `PRJ-… --phase`, or the ID.
 
 An agent's changes go under a review, and the review never holds up its next piece of work
-(ADR-0046). Work in a phase goes under the phase's review: `yajna phase start` and `phase
-done` run by an agent open it when there is none, and move its head when there is one.
+(ADR-0046). Work in a phase goes under the phase's review: `yajna phase start`, `phase
+claim` and `phase done` run by an agent open it when there is none, and move it when there
+is one; approving it signs the pending pages the phase's commits change.
 Work outside a phase gets one `REV` page per piece of work, opened before the first change
 (`yajna review open HEAD..HEAD --project PRJ-… --title "<the work>"`, which limits it to
 the project's code and notes, or the branch in a worktree),

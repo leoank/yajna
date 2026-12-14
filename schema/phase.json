@@ -121,7 +121,7 @@
           "pattern": "^[0-9a-f]{40}$"
         }
       ],
-      "description": "The commit the phase started at, written by `yajna phase start`: the base of a review of the phase"
+      "description": "The commit the phase started at, written by `yajna phase start`; for a page without `commits`, the base of a review of the phase"
     },
     "until": {
       "anyOf": [
@@ -133,7 +133,15 @@
           "pattern": "^[0-9a-f]{40}$"
         }
       ],
-      "description": "The commit the phase finished at, written by `yajna phase done`: the head of a review of the phase"
+      "description": "The commit the phase finished at, written by `yajna phase done`; for a page without `commits`, the head of a review of the phase"
+    },
+    "commits": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{7,40}$"
+      },
+      "description": "Commits claimed as the phase's work (`yajna phase claim`), besides those that change this page. With the field, the phase's work and its review are these commits (ADR-0047); without it, `since..until`"
     }
   },
   "additionalProperties": true

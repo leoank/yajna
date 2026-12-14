@@ -7,6 +7,7 @@ project: $project
 status: planned           # planned | active | done | abandoned
 since: null               # the commit it started at: yajna phase start
 until: null               # the commit it finished at: yajna phase done
+commits: []               # its work besides commits that change this page: yajna phase claim
 created: $created
 author: $author
 tags: []

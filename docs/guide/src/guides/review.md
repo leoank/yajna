@@ -18,12 +18,19 @@ yajna review open PRJ-0005 --phase "E1c"       # a phase of a project not yet mi
 |---|---|---|
 | run | the previous run's `commit` | the run's `commit` |
 | experiment | before its page was created | its last run's `commit`; now, while it is planned or active |
-| phase | its `since` | its `until`; now, while it runs |
+| phase | its commits (`yajna phase log`), each file between its own; a page without `commits:`: its `since` | its `until`; now, while it runs |
 | phase, not migrated | the item's `(since <sha>)`, else when the item before it was ticked | when it was ticked; now, while it is open |
 
 An agent working in a phase does not open reviews of its own: `phase start` opens the
-phase's review when an agent runs it, and `phase done` moves its head to the phase's end
-(opening it if there is none). Outside a phase an agent opens one review per piece of work.
+phase's review when an agent runs it, and `phase claim` and `phase done` move it to the
+phase's newest commit (opening it if there is none). Outside a phase an agent opens one
+review per piece of work.
+
+A phase's review reads the phase's commits only (ADR-0047), so work on other phases
+committed in between stays out of it. A file nobody else changed in between is one diff;
+a file another phase also changed is shown once per commit of this phase, marked with the
+commit. `yajna review show REV-… --files` lists them with the two commits each is read
+between.
 
 A run, experiment or phase review covers the project's code (its `code` field) and the
 page with its directory; when the base or head is a guess the page's `## Summary` says
@@ -32,6 +39,7 @@ since a run's script is usually committed after the code it ran.
 
 ```sh
 yajna phase start PHS-20261103-k2m9qa          # status: active, since: <HEAD>
+yajna phase claim PHS-20261103-k2m9qa 3f2a1c9  # a commit that did not change the page is the phase's work
 yajna phase done PHS-20261103-k2m9qa           # status: done, until: <HEAD>, ticked on Progress
 yajna phase start PRJ-0005 "E1c"               # not migrated: appends (since <HEAD>) to the item
 ```

@@ -209,4 +209,41 @@ return function(t)
 
   -- the CLI's validation still holds the page
   sh({ bin, "validate" })
+
+  -- a phase's review by its commits (ADR-0047): x.py changed by other work in between is
+  -- listed once per commit of the phase, each opened between its own two commits
+  local phs = sh({ bin, "new", "phase", "Speed" }):match("(PHS%-%d+%-%w+)")
+  sh({ "git", "add", "-A" })
+  sh({ "git", "commit", "-qm", "phase" })
+  write(repo .. "/code/x.py", "p1\n")
+  sh({ "git", "commit", "-qam", "phase: first" })
+  local c1 = sh({ "git", "rev-parse", "HEAD" })
+  write(repo .. "/code/x.py", "p1\nother\n")
+  sh({ "git", "commit", "-qam", "other work" })
+  local other = sh({ "git", "rev-parse", "HEAD" })
+  write(repo .. "/code/x.py", "p1\nother\np2\n")
+  sh({ "git", "commit", "-qam", "phase: second" })
+  local c2 = sh({ "git", "rev-parse", "HEAD" })
+  sh({ bin, "phase", "claim", phs, c1, c2 })
+  sh({ "git", "commit", "-qam", "notes: claimed" })
+  local opened = sh({ bin, "review", "open", phs })
+  local pid = opened:match("(REV%-%d+%-%w+)")
+  check(pid, "phase review opened: " .. opened)
+  vim.cmd.edit(repo .. "/notes/README.md")
+  local _, pov = review.open(pid)
+  local pall = table.concat(vim.api.nvim_buf_get_lines(pov, 0, -1, false), "\n")
+  check(pall:find("code/x.py @ " .. c1:sub(1, 7), 1, true), "x.py at the phase's first commit: " .. pall)
+  check(pall:find("code/x.py @ " .. c2:sub(1, 7), 1, true), "x.py at its second: " .. pall)
+  local at = nil
+  for i, l in ipairs(vim.api.nvim_buf_get_lines(pov, 0, -1, false)) do
+    if l:find("code/x.py @ " .. c2:sub(1, 7), 1, true) then
+      at = i
+    end
+  end
+  vim.api.nvim_win_set_cursor(0, { at, 0 })
+  review.activate(pov)
+  local pw = vim.api.nvim_tabpage_list_wins(0)
+  eq(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(pw[1])), review.bufname(repo, other, "code/x.py"), "the commit before the phase's second")
+  eq(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(pw[2])), review.bufname(repo, c2, "code/x.py"), "the phase's second")
+  vim.cmd.tabclose()
 end

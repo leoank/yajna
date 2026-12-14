@@ -74,6 +74,14 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             diff,
             round,
             fixes,
+            files,
+        } if *files => show_files(vault, review),
+        ReviewAction::Show {
+            review,
+            diff,
+            round,
+            fixes,
+            ..
         } => show(vault, review, *diff, *round, *fixes),
         ReviewAction::Comment {
             review,
@@ -1055,22 +1063,54 @@ fn resolve_phase(vault: &Vault, target: &str, words: &str) -> Res<Resolved> {
     })
 }
 
-/// A phase page (ADR-0034): from its `since` to its `until`, or HEAD while it runs, over the
-/// project's code and notes.
+/// A phase page: its commits (ADR-0047) not yet under an approved review of it, from the
+/// parent of the oldest to the newest; a page without `commits:` from its `since` to its
+/// `until`, or HEAD while it runs (ADR-0034). Over the project's code and notes.
 fn resolve_phase_page(vault: &Vault, page: &Page) -> Res<Resolved> {
     let root = &vault.root;
     let id = page.id().unwrap_or("").to_string();
-    let base = match page.field("since") {
-        Some(s) => rev(root, s)?,
-        None => {
-            return Err(format!(
-                "{id} has no `since`: start it with yajna phase start {id} (--at <commit> for one that began earlier)"
-            ))
+    let (base, head) = if let Some(all) = phase_commits(root, page) {
+        let approved = all_reviews(vault)
+            .into_iter()
+            .filter(|(_, p)| {
+                matches!(p.field("status"), Some("approved" | "merged"))
+                    && target_of(p) == ("phase".to_string(), id.clone())
+            })
+            .filter_map(|(_, p)| Some((p.id()?.to_string(), p.field("head")?.to_string())))
+            .max()
+            .map(|(_, head)| head);
+        let fresh: Vec<&String> = all
+            .iter()
+            .filter(|c| approved.as_deref().is_none_or(|h| !is_ancestor(root, c, h)))
+            .collect();
+        match (fresh.first(), fresh.last()) {
+            // a repository's first commit has no parent to start from: it is the base
+            (Some(newest), Some(oldest)) => match parent_of(root, oldest) {
+                p if p == EMPTY_TREE => (oldest.to_string(), newest.to_string()),
+                p => (p, newest.to_string()),
+            },
+            _ => {
+                let at = match approved {
+                    Some(h) => h,
+                    None => rev(root, "HEAD")?,
+                };
+                (at.clone(), at)
+            }
         }
-    };
-    let head = match page.field("until") {
-        Some(u) => rev(root, u)?,
-        None => rev(root, "HEAD")?,
+    } else {
+        let base = match page.field("since") {
+            Some(s) => rev(root, s)?,
+            None => {
+                return Err(format!(
+                    "{id} has no `since`: start it with yajna phase start {id} (--at <commit> for one that began earlier), or name its work with yajna phase claim {id} <sha>…"
+                ))
+            }
+        };
+        let head = match page.field("until") {
+            Some(u) => rev(root, u)?,
+            None => rev(root, "HEAD")?,
+        };
+        (base, head)
     };
     let project = page.field("project").map(str::to_string);
     let notes = match &project {
@@ -1284,6 +1324,163 @@ fn rounds_of(page: &Page) -> Vec<String> {
     strings(page, "rounds")
 }
 
+// --- a phase's commits (ADR-0047) ------------------------------------------------------
+
+fn is_ancestor(root: &Path, a: &str, b: &str) -> bool {
+    git(root, &["merge-base", "--is-ancestor", a, b]).is_ok()
+}
+
+/// The work of a phase whose page has `commits:` (ADR-0047): the commits that changed its
+/// page and those it claims, reachable from HEAD, newest first. `None` for a page without
+/// the field, whose work is still its `since..until`.
+pub(crate) fn phase_commits(root: &Path, page: &Page) -> Option<Vec<String>> {
+    page.meta.as_ref()?.get("commits")?;
+    let file = rel(&page.path, root).to_string();
+    let mut set: std::collections::BTreeSet<String> = git(
+        root,
+        // not --follow: a new phase page looks like a copy of its siblings, made from the
+        // same template, and would take in their commits
+        &["log", "--no-merges", "--format=%H", "HEAD", "--", &file],
+    )
+    .unwrap_or_default()
+    .lines()
+    .map(str::to_string)
+    .collect();
+    for c in strings(page, "commits") {
+        if let Ok(full) = rev(root, &c) {
+            if is_ancestor(root, &full, "HEAD") {
+                set.insert(full);
+            }
+        }
+    }
+    if set.is_empty() {
+        return Some(Vec::new());
+    }
+    // newest first in the history's order, not by date: commits made in the same second
+    // keep their order
+    Some(
+        git(root, &["rev-list", "--topo-order", "HEAD"])
+            .unwrap_or_default()
+            .lines()
+            .filter(|c| set.contains(*c))
+            .map(str::to_string)
+            .collect(),
+    )
+}
+
+/// The phase page a review reviews by its commits, when it is one.
+fn set_phase(home: &Vault, page: &Page) -> Option<Page> {
+    let (kind, reference) = target_of(page);
+    if kind != "phase" {
+        return None;
+    }
+    let phase = home.find(&reference).ok()?;
+    (phase.field("type") == Some("phase") && phase_commits(&home.root, &phase).is_some())
+        .then_some(phase)
+}
+
+/// The commits a review of a phase by its commits reads: the phase's, after `from`, up to
+/// and with `to`, oldest first. `None` for every other review, which reads `from..to`.
+fn review_set(home: &Vault, page: &Page, from: &str, to: &str) -> Option<Vec<String>> {
+    let phase = set_phase(home, page)?;
+    let all = phase_commits(&home.root, &phase)?;
+    let window: std::collections::HashSet<String> = if from == to {
+        Default::default()
+    } else {
+        git(&home.root, &["rev-list", &format!("{from}..{to}")])
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+    Some(all.into_iter().rev().filter(|c| window.contains(c)).collect())
+}
+
+/// One file of a review by commits, between two commits: the file's own first and last
+/// commit when no other commit changed it in between, else one commit (`commit`).
+struct Segment {
+    path: String,
+    status: String,
+    from: String,
+    to: String,
+    commit: Option<String>,
+}
+
+fn parent_of(root: &Path, c: &str) -> String {
+    git(root, &["rev-parse", &format!("{c}^")]).unwrap_or_else(|_| EMPTY_TREE.to_string())
+}
+
+/// The files `commits` (oldest first) change in `paths`, each as one diff where that is
+/// the phase's work alone, else one diff per commit (ADR-0047).
+fn segments(root: &Path, commits: &[String], paths: &[String], own: Option<&Path>) -> Vec<Segment> {
+    let mut by_file: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for c in commits {
+        let parent = parent_of(root, c);
+        let mut args = vec!["diff", "--name-only", "--no-renames", "--relative", &parent, c, "--"];
+        args.extend(paths.iter().map(String::as_str));
+        for f in git(root, &args).unwrap_or_default().lines() {
+            if own != Some(Path::new(f)) {
+                by_file.entry(f.to_string()).or_default().push(c.clone());
+            }
+        }
+    }
+    let status = |from: &str, to: &str, f: &str| {
+        git(root, &["diff", "--name-status", "--no-renames", "--relative", from, to, "--", f])
+            .ok()
+            .and_then(|s| s.lines().next().map(|l| l[..1].to_string()))
+    };
+    let mut out = Vec::new();
+    for (f, mine) in by_file {
+        let (first, last) = (&mine[0], &mine[mine.len() - 1]);
+        let from = parent_of(root, first);
+        let range = if from == EMPTY_TREE { last.clone() } else { format!("{from}..{last}") };
+        let others = git(root, &["rev-list", "--no-merges", &range, "--", &f])
+            .unwrap_or_default()
+            .lines()
+            .any(|c| !mine.iter().any(|m| m == c));
+        if !others {
+            if let Some(s) = status(&from, last, &f) {
+                let commit = (mine.len() == 1).then(|| last.clone());
+                out.push(Segment { path: f, status: s, from, to: last.clone(), commit });
+            }
+            continue;
+        }
+        for c in &mine {
+            let from = parent_of(root, c);
+            if let Some(s) = status(&from, c, &f) {
+                out.push(Segment { path: f.clone(), status: s, from, to: c.clone(), commit: Some(c.clone()) });
+            }
+        }
+    }
+    out
+}
+
+/// The review page itself, relative to its checkout: a phase's notes commits carry it, and
+/// it is not part of the work it reviews.
+fn own_path(home: &Vault, page: &Page) -> Option<std::path::PathBuf> {
+    page.path.strip_prefix(&home.root).ok().map(Path::to_path_buf)
+}
+
+fn subject_of(root: &Path, c: &str) -> String {
+    git(root, &["log", "-1", "--format=%s", c]).unwrap_or_default().trim().to_string()
+}
+
+/// `show --diff` and `--round` of a review by commits: its commits, then each segment.
+fn print_set(root: &Path, commits: &[String], paths: &[String], own: Option<&Path>) -> Res<bool> {
+    for c in commits {
+        println!("# {} {}", short(c), subject_of(root, c));
+    }
+    for s in segments(root, commits, paths, own) {
+        if let Some(c) = &s.commit {
+            println!("\n# {} at {} {}", s.path, short(c), subject_of(root, c));
+        }
+        if !print_diff(root, &s.from, &s.to, std::slice::from_ref(&s.path))? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// A commit that addressed threads of a review, to be read on its own.
 struct Fix {
     commit: String,
@@ -1445,6 +1642,32 @@ fn print_diff(root: &Path, from: &str, to: &str, paths: &[String]) -> Res<bool> 
     Ok(status.success())
 }
 
+/// `review show --files`: what the viewers list, for Neovim.
+fn show_files(vault: &Vault, id: &str) -> Res<i32> {
+    let (home, page) = find(vault, id)?;
+    let base = page.field("base").unwrap_or("");
+    let head = page.field("head").unwrap_or("");
+    let paths = strings(&page, "paths");
+    match review_set(&home, &page, base, head) {
+        Some(commits) => {
+            for s in segments(&home.root, &commits, &paths, own_path(&home, &page).as_deref()) {
+                println!("{}\t{}\t{}\t{}", s.status, s.path, s.from, s.to);
+            }
+        }
+        None => {
+            for f in changed(&home.root, base, head, &paths, None) {
+                let path = f["path"].as_str().unwrap_or("");
+                let status = f["status"].as_str().unwrap_or("");
+                match f["old"].as_str() {
+                    Some(old) => println!("{status}\t{path}\t{base}\t{head}\t{old}"),
+                    None => println!("{status}\t{path}\t{base}\t{head}"),
+                }
+            }
+        }
+    }
+    Ok(0)
+}
+
 fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool) -> Res<i32> {
     let (home, page) = find(vault, id)?;
     let (kind, reference) = target_of(&page);
@@ -1464,6 +1687,9 @@ fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool) -> Res<i3
             short(last),
             short(head)
         );
+        if let Some(commits) = review_set(&home, &page, last, head) {
+            return Ok(if print_set(&home.root, &commits, &paths, own_path(&home, &page).as_deref())? { 0 } else { 1 });
+        }
         return Ok(if print_diff(&home.root, last, head, &paths)? {
             0
         } else {
@@ -1490,6 +1716,9 @@ fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool) -> Res<i3
         return Ok(0);
     }
     if diff {
+        if let Some(commits) = review_set(&home, &page, base, head) {
+            return Ok(if print_set(&home.root, &commits, &paths, own_path(&home, &page).as_deref())? { 0 } else { 1 });
+        }
         if !print_diff(&home.root, base, head, &paths)? {
             return Ok(1);
         }
@@ -1528,6 +1757,9 @@ fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool) -> Res<i3
         page.field("status").unwrap_or(""),
         shown(vault, &home, &page.path)
     );
+    if let Some(commits) = review_set(&home, &page, base, head) {
+        println!("the phase's {} commit(s) in it, by its page (ADR-0047)", commits.len());
+    }
     if !rounds.is_empty() {
         let heads: Vec<&str> = rounds.iter().map(|r| short(r)).collect();
         println!(
@@ -1687,6 +1919,8 @@ fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
     let old = page.field("head").unwrap_or("").to_string();
     // a range moved on by hand keeps its new end in `ref`, so a later update stays there
     let mut moved_ref = None;
+    // a review of a phase by its commits moves its base too, to the parent of its oldest
+    let mut new_base: Option<String> = None;
     let head = match kind.as_str() {
         "range" if to.is_some() => {
             let head = rev(&home.root, to.unwrap_or_default())?;
@@ -1724,10 +1958,14 @@ fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
                 .and_then(|m| m.get("target"))
                 .and_then(|t| t.get("phase"))
                 .and_then(|p| p.as_str());
-            resolve(&home, &reference, phase, "main")?.head
+            let r = resolve(&home, &reference, phase, "main")?;
+            if set_phase(&home, &page).is_some() && page.field("base") != Some(r.base.as_str()) {
+                new_base = Some(r.base);
+            }
+            r.head
         }
     };
-    if head == old {
+    if head == old && new_base.is_none() {
         println!("{id}: head is {} already", short(&head));
         return Ok(0);
     }
@@ -1768,6 +2006,14 @@ fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
             .position(|l| l.starts_with("head:"))
             .ok_or("no head: in the frontmatter")?;
         lines[at] = format!("head: {head}");
+        if let Some(b) = &new_base {
+            if let Some(i) = lines[..offset].iter().position(|l| l.starts_with("base:")) {
+                lines[i] = format!("base: {b}");
+            }
+        }
+        if head == old {
+            return Ok(());
+        }
         // the head moved from starts the next round, to read what came since
         let mut rounds = rounds_of(&page);
         rounds.push(old.clone());
@@ -1795,7 +2041,10 @@ fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
         }
         Ok(())
     })?;
-    println!("{id}: head {} -> {}", short(&old), short(&head));
+    match &new_base {
+        Some(b) if head == old => println!("{id}: base -> {}, head {} as it was", short(b), short(&head)),
+        _ => println!("{id}: head {} -> {}", short(&old), short(&head)),
+    }
     Ok(0)
 }
 
@@ -2219,10 +2468,20 @@ pub(crate) fn changed_pages(home: &Vault, page: &Page) -> Vec<String> {
         return Vec::new();
     };
     let paths = strings(page, "paths");
-    let mut args = vec!["diff", "--name-only", "--no-renames", base, head, "--"];
-    args.extend(paths.iter().map(String::as_str));
-    let Ok(names) = git(&home.root, &args) else {
-        return Vec::new();
+    // a phase's review by its commits: the files its commits change, not other work between
+    let names: String = match review_set(home, page, base, head) {
+        Some(commits) => segments(&home.root, &commits, &paths, None)
+            .into_iter()
+            .map(|s| s.path + "\n")
+            .collect(),
+        None => {
+            let mut args = vec!["diff", "--name-only", "--no-renames", "--relative", base, head, "--"];
+            args.extend(paths.iter().map(String::as_str));
+            let Ok(names) = git(&home.root, &args) else {
+                return Vec::new();
+            };
+            names
+        }
     };
     let names: std::collections::BTreeSet<&str> = names.lines().collect();
     if names.is_empty() {
@@ -3023,7 +3282,25 @@ impl yajna_serve::reviews::Reviews for Served {
                     .collect()
             })
             .unwrap_or_default();
-        let files = changed(&home.root, &base, &head, &paths, None);
+        // a phase's review by its commits (ADR-0047): each file between its own commits
+        let set = review_set(&home, &page, &base, &head);
+        let seg_json = |segs: Vec<Segment>| -> Vec<serde_json::Value> {
+            segs.into_iter()
+                .map(|s| {
+                    let subject = s.commit.as_deref().map(|c| subject_of(&home.root, c));
+                    serde_json::json!({ "status": s.status, "path": s.path, "from": s.from, "to": s.to, "commit": s.commit, "subject": subject })
+                })
+                .collect()
+        };
+        let files = match &set {
+            Some(commits) => seg_json(segments(&home.root, commits, &paths, own_path(&home, &page).as_deref())),
+            None => changed(&home.root, &base, &head, &paths, None),
+        };
+        let commits: Option<Vec<serde_json::Value>> = set.as_ref().map(|cs| {
+            cs.iter()
+                .map(|c| serde_json::json!({ "commit": c, "subject": subject_of(&home.root, c) }))
+                .collect()
+        });
         // what is not in the review yet: commits after its head and the working tree, in
         // the same paths, but not the review page itself
         let own = page
@@ -3034,19 +3311,23 @@ impl yajna_serve::reviews::Reviews for Served {
         // the last round, and each fix on its own; a fix commit often carries the page too
         let rounds = rounds_of(&page);
         let since = rounds.last().map(|from| {
-            serde_json::json!({
-                "from": from,
-                "files": changed(&home.root, from, &head, &paths, own.as_deref()),
-            })
+            let files = match review_set(&home, &page, from, &head) {
+                Some(commits) => seg_json(segments(&home.root, &commits, &paths, own.as_deref())),
+                None => changed(&home.root, from, &head, &paths, own.as_deref()),
+            };
+            serde_json::json!({ "from": from, "files": files })
         });
         let mut unreviewed: Vec<serde_json::Value> = Vec::new();
+        // after a phase's newest commit come other phases' commits: only what is not
+        // committed yet is its work not in the review
+        let after = if set.is_some() { "HEAD".to_string() } else { head.clone() };
         if !head.is_empty() {
             let mut args = vec![
                 "diff",
                 "--name-status",
                 "--no-renames",
                 "--relative",
-                &head,
+                &after,
                 "--",
             ];
             args.extend(paths.iter().map(String::as_str));
@@ -3126,6 +3407,7 @@ impl yajna_serve::reviews::Reviews for Served {
             "author": viewer(&vault),
             "summary": summary,
             "files": files,
+            "commits": commits,
             "rounds": rounds,
             "since": since,
             "fixes": fixed,
@@ -3175,7 +3457,9 @@ impl yajna_serve::reviews::Reviews for Served {
                 .ok()
                 .and_then(|b| String::from_utf8(b).ok())
                 .and_then(readable);
-            return Ok(serde_json::json!({ "path": path, "base": at(head, path), "head": disk }));
+            // a phase's review by its commits: what is on disk against HEAD, as `unreviewed`
+            let side = if set_phase(&home, &page).is_some() { "HEAD" } else { head };
+            return Ok(serde_json::json!({ "path": path, "base": at(side, path), "head": disk }));
         }
         let (from, to) = match between {
             // a round or a fix: only commits the review names, not any in the repository
@@ -3185,6 +3469,15 @@ impl yajna_serve::reviews::Reviews for Served {
                 named.extend(rounds_of(&page));
                 for f in fixes(&home.root, &threads) {
                     named.extend([f.parent, f.commit]);
+                }
+                if let Some(commits) = review_set(&home, &page, base, head) {
+                    for c in &commits {
+                        named.push(parent_of(&home.root, c));
+                        named.push(c.clone());
+                    }
+                    for s in segments(&home.root, &commits, &[], None) {
+                        named.extend([s.from, s.to]);
+                    }
                 }
                 if !named.iter().any(|c| c == from) || !named.iter().any(|c| c == to) {
                     return Err(format!("{from}..{to}: not a round or a fix of {id}"));

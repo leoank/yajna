@@ -42,8 +42,10 @@ yajna run shell|reproduce|clean … --on <host>                # on the machine 
 yajna log "<what you did and learned, with [[IDs]]>"       # your own file for the day
 yajna new agent "<task>"                                   # the AGS page for this session (records the harness's session id)
 yajna show <ID> | timeline <ID> | tree PRJ-xxxx | runs EXP-xxxx --by <metric>
-yajna phase start PHS-… [--at <sha>]                       # BEFORE the phase's first commit: since = HEAD, status active, opens its review
-yajna phase done PHS-… [--at <sha>]                        # AFTER its last commit, once every item is ticked: until = HEAD, review moved
+yajna phase start PHS-… [--at <sha>]                       # when you take the phase up: status active, since = HEAD, opens its review
+yajna phase claim PHS-… [<sha>…]                           # a commit of the phase's work that did not change its page (default HEAD)
+yajna phase log PHS-…                                      # the phase's commits: those that changed its page, and those it claims
+yajna phase done PHS-… [--at <sha>]                        # once every item is ticked: status done, until = HEAD, review moved
 yajna todo "<text>" [--due fri] [-p 1]                     # a loose todo in notes/tasks.md
 yajna tasks                                                # open checkboxes across the vault, numbered
 yajna log|todo|tasks --in <notebook>[/<project>] …         # another notebook on the machine (yajna repos)
@@ -128,8 +130,8 @@ one-line instructions under headings such as *Runs*.
   phone: change them, and once you commit, `yajna review update REV-…` moves the thread to
   that commit; address it with that commit as for any thread.
 - **Your changes go under a review, and you never wait for it.** Work in a phase goes
-  under the phase's review: `yajna phase start` opens it and `yajna phase done` moves its
-  head, so do not open another. Work outside any phase gets one `REV` page per piece of
+  under the phase's review, which reads the phase's commits: `yajna phase start` opens it,
+  and `yajna phase claim` and `yajna phase done` move it, so do not open another. Work outside any phase gets one `REV` page per piece of
   work: look first (`yajna review list --open`, `yajna review todo`) and continue the
   unfinished review of that work; otherwise, before you change anything, `yajna review open
   HEAD..HEAD --project PRJ-… --title "<the work>"` (`--project` keeps other projects'
@@ -163,43 +165,59 @@ one-line instructions under headings such as *Runs*.
   `yajna data drop` or `data free` unless the human asks: they remove data.
 - **Never delete.** Mark `status: abandoned` or `aborted`; git history is the record.
 
-## Phases: start before the work, close when it is done
+## Phases: every commit of a phase is on its page, and it is closed when done
 
-A phase's `since` and `until` are the commits its review compares (`yajna review open
-PHS-…` diffs `since..until`), so they must bracket exactly the phase's work. A phase
-closed without `since` cannot be reviewed at all, and one whose `until` comes before its
-last commit leaves that commit out. Agents most often get this wrong in three ways:
-starting a phase late or never, closing it before its last commit, and leaving a finished
-phase `active`. Do this every time:
+A phase's work is a set of commits (ADR-0047): every commit that changes the phase's page,
+and every commit its `commits:` lists. The phase's review reads exactly those, and
+approving it signs only what they changed, so a commit that is in neither is work nobody
+reviews. The human moves between phases often, and so may you: the set does not care what
+was committed in between, only that each commit of the phase is recorded. Agents most
+often get this wrong in three ways: committing work for a phase without recording it on
+the phase, starting a phase late or never, and leaving a finished phase `active`. Do this
+every time:
 
-1. **Start before the first change.** When you take up work on a phase, before you change
-   anything for it, read its page (`yajna show PHS-…`). If it says `status: planned` and
-   `since: null`, run `yajna phase start PHS-…` now: `since` becomes HEAD, the last commit
-   *before* the phase's work, and the phase's review is opened, the one all its work goes
-   under. It does not matter whether you will commit the work yourself; HEAD is right only
-   at the start.
-2. **Started late?** If work for the phase is already committed, do not start it at HEAD.
-   Find the phase's first commit (`git log --oneline`) and run
-   `yajna phase start PHS-… --at <first-sha>~1`. A phase that was already `done` without
-   a `since` gets one the same way.
-3. **Tick each item on the phase's *Progress* as its work lands**, in the same change.
-4. **Close it as soon as every item is ticked**, in the same session, not "later": commit
-   the last of the phase's work first (when you are allowed to commit), then run
-   `yajna phase done PHS-…`, which records HEAD, now the last work commit, as `until`,
-   sets `status: done`, ticks the phase's line on the project's *Progress* and moves the
-   phase's review to `until`; then commit the phase page, the project page and the review,
-   and have the review pre-reviewed (*Pre-review* below). If you may not commit, leave the
-   phase open, and say in your report that it is ready to close once the work is
-   committed, with the command. `until` set before the last commit? Run
-   `yajna phase done PHS-… --at <sha>` with the last work commit.
-5. **A check only a human can make is theirs** (`Verified: …`, a week of real use, a run
+1. **Start when you take it up.** Before you change anything for a phase, read its page
+   (`yajna show PHS-…`). If it says `status: planned`, run `yajna phase start PHS-…` now:
+   it becomes `active` and its review, the one all its work goes under, is opened.
+2. **Record every commit on the phase, in this order:**
+   - Commit the work, code and docs, as the repo's AGENTS.md says.
+   - Run `yajna phase claim PHS-…` (HEAD), or `yajna phase claim PHS-… <sha>…` for
+     several commits. Each one is written into the page's `commits:`, and the phase's
+     review moves.
+   - Tick the item, or add a line to the phase's *Notes*.
+   - Commit the page with the other notes (the `docs(notes)` commit). That commit changes
+     the page, so it is the phase's work by itself.
+
+   A commit that changes the phase's page in the first place, such as work and notes
+   committed together, needs no claim. A commit that serves two phases is claimed on
+   both. Work for no phase is not claimed (see *Your changes go under a review*).
+3. **Check what the phase holds.** `yajna phase log PHS-…` lists its commits, newest
+   first. Run it before you report. When a commit of the phase is missing, claim it;
+   claiming late is fine.
+4. **Tick each item on the phase's *Progress* as its work lands**, in the notes commit
+   that records it.
+5. **Close it as soon as every item is ticked**, in the same session, not "later":
+   - Run `yajna phase done PHS-…`. It sets `status: done` and `until`, ticks the phase's
+     line on the project's *Progress* and moves the phase's review.
+   - Commit the phase page, the project page and the review.
+   - Have the review pre-reviewed (*Pre-review* below).
+
+   If you may not commit, leave the phase open, and say in your report that it is ready
+   to close, with the command.
+6. **A check only a human can make is theirs** (`Verified: …`, a week of real use, a run
    on their data or hardware): never tick it yourself. When such items are all that is
    left, report "PHS-… is done except <the check>; when you have done it,
    `yajna phase done PHS-…` closes it". When the human says it is verified or asks you to
    close the phase, tick their item noting it was theirs and close it.
-6. **Before you report, look again**: for every phase you worked on, is every item ticked
-   while it is still `active`? Close it. Is it `active` with `since: null`? Give it a
-   `since` with step 2.
+7. **Before you report, look again** at every phase you worked on:
+   - Does `phase log` hold all of its commits?
+   - Is it still `active` with every item ticked? Close it.
+
+A phase page without `commits:` (one `phase migrate` made, or one older than yajna 0.51)
+is still reviewed as `since..until`. There, `since` must be the commit before its work
+(`yajna phase start PHS-… --at <first-sha>~1` when it was started late). `until` must be
+its last work commit (`yajna phase done PHS-… --at <sha>`). The first `phase claim` on such
+a page makes it a set of commits like any other.
 
 ## Pre-review: another agent reads it before the human
 
@@ -332,9 +350,9 @@ default, commit only when asked and stage files by path.
 - Other people and agents may have uncommitted changes in the same tree. Commit only the
   files your task touched (`git commit --only <paths>` keeps anything already staged out
   of it), and say which changes you left alone.
-- Phases (see *Phases* above): every phase you worked on was started before its work, and
-  one whose items are all ticked is closed with `yajna phase done` after its last commit,
-  or named in your report as ready to close.
+- Phases (see *Phases* above): every phase you worked on was started, holds each of its
+  commits (`yajna phase log`; claim what is missing), and is closed with `yajna phase done`
+  once all its items are ticked, or named in your report as ready to close.
 - Reviews (see *Pre-review* above): the review your work is under has its commits
   (`review update`) and a pre-review by another agent; report its ID and what is left for
   the human. Do not wait for the approval.

@@ -67,6 +67,7 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
             "run" => c.run(page, &by_id),
             "experiment" => c.experiment(page, &pages, &by_id),
             "review" => c.review(page),
+            "phase" => c.phase(page),
             _ => {}
         }
         c.approval(page, &by_id);
@@ -421,6 +422,25 @@ impl Checks<'_> {
                     &prj.path,
                     format!("{id} is not listed on its project's page (- [[{id}]] what it asks)"),
                 );
+            }
+        }
+    }
+
+    /// A phase's claimed commits (ADR-0047) are commits here, as a run's `commit` is.
+    fn phase(&mut self, page: &Page) {
+        if !self.history {
+            return;
+        }
+        let claimed = page
+            .meta
+            .as_ref()
+            .and_then(|m| m.get("commits"))
+            .and_then(|a| a.as_array())
+            .cloned()
+            .unwrap_or_default();
+        for c in claimed.iter().filter_map(|v| v.as_str()) {
+            if let Err(e) = crate::review::rev(&self.vault.root, c) {
+                self.add(&page.path, format!("commits: {e}"));
             }
         }
     }

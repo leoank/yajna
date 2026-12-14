@@ -40,6 +40,12 @@ interface ChangedFile {
   status: string;
   path: string;
   old?: string;
+  /** a phase's review by its commits (ADR-0047): the file between its own commits */
+  from?: string;
+  to?: string;
+  /** when the file is shown at one commit, because other work changed it in between */
+  commit?: string | null;
+  subject?: string | null;
 }
 interface Fix {
   commit: string;
@@ -60,6 +66,8 @@ interface Review {
   author: string;
   summary: string;
   files: ChangedFile[];
+  /** the phase's commits it reads, for a review of a phase by its commits */
+  commits: { commit: string; subject: string }[] | null;
   rounds: string[];
   since: { from: string; files: ChangedFile[] } | null;
   fixes: Fix[];
@@ -325,9 +333,9 @@ function FileLists({ r, openFile }: { r: Review; openFile: (s: Shown) => void })
         {sub && <div className="sub" style={{ margin: '-4px 0 8px' }}>{sub}</div>}
         <div className="card rows">
           {files.map((f) => {
-            const n = count(f.path, sha);
+            const n = count(f.path, f.to ?? sha);
             return (
-              <div key={`${title}${f.path}`} className="row tap" onClick={() => openFile(shown(f))}>
+              <div key={`${title}${f.path}${f.to ?? ''}`} className="row tap" onClick={() => openFile(shown(f))}>
                 <span className={`cv-status cv-s-${f.status === '?' ? 'u' : f.status}`}>{f.status}</span>
                 <span className="grow">
                   <span className="cv-path" title={f.path}>
@@ -335,6 +343,7 @@ function FileLists({ r, openFile }: { r: Review; openFile: (s: Shown) => void })
                     <span className="cv-name">{f.path.slice(f.path.lastIndexOf('/') + 1)}</span>
                   </span>
                   {f.old && <div className="n2">from {f.old}</div>}
+                  {f.commit && <div className="n2">at {short(f.commit)} {f.subject}</div>}
                 </span>
                 {n > 0 && <span className="chip run"><MessageSquare size={11} /> {n}</span>}
                 <ChevronRight size={16} className="muted" />
@@ -346,8 +355,22 @@ function FileLists({ r, openFile }: { r: Review; openFile: (s: Shown) => void })
     );
   return (
     <>
-      {list('Changes', `${short(r.base)}..${short(r.head)}`, r.files, (f) => ({ path: f.path, old: f.old }), r.head)}
-      {r.since && list(`Since round ${r.rounds.length}`, `What changed since the last review update, ${short(r.since.from)}..${short(r.head)}`, r.since.files, (f) => ({ path: f.path, old: f.old, from: r.since!.from, to: r.head }), r.head)}
+      {r.commits && r.commits.length > 0 && (
+        <>
+          <h2 className="section">Commits of the phase <span className="n">{r.commits.length}</span></h2>
+          <div className="sub" style={{ margin: '-4px 0 8px' }}>Those that changed its page and those it claims; other work in between is left out</div>
+          <div className="card rows">
+            {r.commits.map((c) => (
+              <div key={c.commit} className="row">
+                <span className="mono muted">{short(c.commit)}</span>
+                <span className="grow">{c.subject}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {list('Changes', r.commits ? 'Each file between its first and last commit of the phase, or at each commit when other work changed it in between' : `${short(r.base)}..${short(r.head)}`, r.files, (f) => ({ path: f.path, old: f.old, from: f.from, to: f.to }), r.head)}
+      {r.since && list(`Since round ${r.rounds.length}`, `What changed since the last review update, ${short(r.since.from)}..${short(r.head)}`, r.since.files, (f) => ({ path: f.path, old: f.old, from: f.from ?? r.since!.from, to: f.to ?? r.head }), r.head)}
       {r.fixes.map((fx) => <div key={fx.commit}>{list(`Fix ${short(fx.commit)}`, `${fx.subject}${fx.threads.length ? ` · addresses ${fx.threads.map((n) => `T${n}`).join(', ')}` : ''}`, fx.files, (f) => ({ path: f.path, old: f.old, from: fx.parent, to: fx.commit }), fx.commit)}</div>)}
       {list('Not in the review yet', 'Committed after its head, or not committed; comments here are anchored @ work when not committed', r.unreviewed, (f) => ({ path: f.path, work: true }), 'work')}
       {!r.files.length && !r.unreviewed.length && <div className="card"><Empty>No changed files.</Empty></div>}

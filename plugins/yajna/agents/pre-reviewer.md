@@ -44,7 +44,9 @@ Raise what a careful reviewer would block on, not taste:
 - bugs and untested behaviour, a change the docs or tests do not follow;
 - a claim the evidence does not carry: a Conclusion or outcome the runs do not show, a
   metric without the run that produced it, a run that cannot be re-created from its script;
-- a ticked Progress item whose work is not in the diff, a phase closed with work left;
+- a ticked Progress item whose work is not in the diff, a phase closed with work left, a
+  commit of the phase's work it does not hold (`yajna phase log PHS-…`; the author claims
+  it);
 - a decision without its ADR, an accepted ADR rewritten instead of superseded;
 - anything the human said not to do (What not to try again, AGENTS.md).
 

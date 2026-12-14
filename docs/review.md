@@ -118,14 +118,23 @@ is reviewed is `git diff base head -- paths`. Resolution is shared with `yajna r
 | page | any page ID | the commit of the last approved review of that page, else the one before the commit that created it | the current commit | the page and its directory |
 | run | `RUN-…` | the `commit` of the previous run of the same experiment that records one, by `started` then `created`, else the one before the commit that created the experiment's page | the run's `commit` | the project's code, the run's page and its directory |
 | experiment | `EXP-…` | the one before the commit that created the page | the last run's `commit`; the current commit while it is `planned` or `active`, or when no run records one | the project's code, the experiment's page and its directory |
-| phase | `PHS-…` (ADR-0034) | its `since` (`yajna phase start`); refused without one | its `until` (`yajna phase done`); the current commit while it runs | the project's code and notes |
+| phase | `PHS-…` with `commits:` (ADR-0047) | the parent of the oldest of its commits no approved review of it covers | the newest of them | the project's code and notes, read by its commits only |
+| phase, a range | `PHS-…` without `commits:` (ADR-0034) | its `since` (`yajna phase start`); refused without one | its `until` (`yajna phase done`); the current commit while it runs | the project's code and notes |
 | phase, not migrated | `PRJ-… --phase "<words>"` | `(since <sha>)` in the item; else the commit that ticked the item before it in *Progress*; else the one before the project page was created | the commit that ticked it; the current commit while it is open | the project's code and notes |
 
 - **The run directory postdates the run** for most runs: `run.sh` is committed after the
   code it ran (`reproduce.md` section 3). A run review therefore shows two diffs: the code
   between the two commits, and the two runs' scripts and pages as they are now.
-- **A phase is a page** since ADR-0034: `yajna phase start PHS-…` records `since`, `phase
-  done PHS-…` records `until`, and the review spans the two. On a migrated project
+- **A phase is its commits** since ADR-0047: every commit that changes its page and those
+  its `commits:` names (`yajna phase claim`). The review reads only those, not the other
+  work committed between them: `git diff base head` is not the diff. Each file is one diff
+  between the phase's first and last commit to it when no other commit changed it in
+  between, else one diff per phase commit, between it and its parent; `review show
+  --files` lists them, `--diff` prints them, the app and Neovim show them. A round is the
+  phase's commits after the previous head; approving signs the pending pages those
+  commits change; *not in the review yet* is only what is not committed. A page without
+  `commits:` is still a range: `yajna phase start PHS-…` records `since`, `phase
+  done PHS-…` records `until`, and the review spans the two (ADR-0034). On a migrated project
   `PRJ-… --phase "<words>"` finds the line that links the phase and reviews its page. What
   follows is for a project whose *Progress* is still a flat checklist.
 - **A phase starts** with `yajna phase start PRJ-… "<item>"`, which appends
@@ -256,7 +265,7 @@ and each fix and its parent).
   `review update` moves to each new commit, or the branch in a worktree), continued
   rather than duplicated, naming in its Summary the experiment, run or *Progress* item it
   serves. Since v0.50.0 (ADR-0046) work in a phase goes under the phase's review, which
-  `phase start` and `phase done` open and move, and a review never holds up the agent's
+  `phase start`, `phase claim` and `phase done` open and move, and a review never holds up the agent's
   next piece of work: ank decides when it is finished, the agent does not wait for it.
 - **Pre-reviewing** (ADR-0046): another agent, with a fresh context and its own handle
   (`agent:<harness>-reviewer`), reads the review, raises threads, resolves those it started
@@ -286,9 +295,11 @@ yajna review request-changes REV-… "<text>"
 yajna review pre-review REV-… ["<text>"]       # an agent other than the author, after its threads
 yajna review inbox [--json]                     # what waits for a human, by what it unblocks
 yajna review update REV-… [--to <commit>]       # move head (a range: to a later commit), re-anchor, start a round
+yajna review show REV-… --files                 # status, path and the two commits each file is read between
 yajna review merge REV-… [--force]
 yajna review todo
 yajna phase start PRJ-… "<item>"
+yajna phase claim PHS-… [<sha>…]               # commits as the phase's work (ADR-0047)
 ```
 
 ### 7.2 The diff view in `yajna serve --review`
@@ -412,7 +423,9 @@ since the server reads the review pages themselves, every two seconds.
 - **Reviews as noise.** Every agent branch gaining a REV page grows the notebook. If it
   does, small reviews can stay `general`-only and short; the page is still the record.
 - **Inference for phases** is approximate when items overlap; `phase start` is the fix,
-  and the review states which base it used.
+  and the review states which base it used. For phase pages, the range itself was the
+  problem (EXP-20261214-cqe8pw: 0.11 to 0.37 of a range was the phase's work); ADR-0047
+  reads a phase by its commits instead.
 - **Bundle size.** `@codemirror/merge` adds to the files bundle; measured against
   `EXP-20261023-kjv5wy`'s numbers.
 

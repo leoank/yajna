@@ -6267,6 +6267,14 @@ fn graduate_maps_the_commits_runs_name_to_the_split_ones() {
         lab.read(&prj) + &format!("\n- [ ] Phase 2 (since {})\n", &c2[..7]),
     )
     .unwrap();
+    // a phase that claims c1 and c2 (ADR-0047), started at c1
+    let out = lab.run(&["new", "phase", "Phase 3", "--project", "PRJ-0002"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let phs_name = lab.path(&out).file_name().unwrap().to_string_lossy().to_string();
+    let phs = lab.path(&out);
+    let text = lab.read(&phs).replace("since: null ", &format!("since: {c1} ")).replace("commits: [] ", &format!("commits: [{c1}, {c2}] "));
+    fs::write(&phs, text).unwrap();
+    git(&lab.root, &["add", "-A"]);
     git(&lab.root, &["commit", "-q", "-am", "runs"]);
 
     let into = empty();
@@ -6286,6 +6294,12 @@ fn graduate_maps_the_commits_runs_name_to_the_split_ones() {
         .map(str::to_string)
         .collect();
     assert_eq!(split.len(), 2);
+    // the phase's since and the commits it claims are the split ones
+    let moved = into.read(&into.root.join("notes/phases").join(&phs_name));
+    assert!(
+        moved.contains(&format!("since: {} ", split[1])) && moved.contains(&format!("commits: [{}, {}] ", split[1], split[0])),
+        "{moved}"
+    );
     let page = |n: u32| {
         into.read(
             &into
@@ -7427,9 +7441,13 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
     assert!(
         page.contains("kind: phase")
             && page.contains(&format!("ref: {p3}\n"))
-            && page.contains(&format!("base: {c3}\nhead: {c4}\n")),
+            && page.contains(&format!("base: {c2}\nhead: {c4}\n")),
         "{page}"
     );
+    // a new phase's work is its commits (ADR-0047): the one that created its page and the
+    // one that started it; a migrated one is still its since..until
+    assert!(lab.read(&p3_path).contains("\ncommits: [] "));
+    assert!(!lab.read(&phase_file(&ids[1])).contains("commits:"));
     // --phase on a migrated project finds the page
     let page = open(&["PRJ-0001", "--phase", "Phase 2"]);
     assert!(page.contains(&format!("ref: {p3}\n")), "{page}");
@@ -7444,7 +7462,6 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
     assert!(lab
         .read(&phase_file(&ids[0]))
         .contains(&format!("since: {c1}\n")));
-    let _ = c2;
 
     let out = lab.run(&["phase", "done", &p3]);
     assert_eq!(out.code, 0, "{}", out.stderr);
@@ -8477,6 +8494,9 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
         .replacen("\n---\n", "\nreview: pending\n---\n", 1);
     fs::write(&exp_path, text).unwrap();
     commit("the experiment");
+    // the commit did not change the phase's page, so the agent claims it (ADR-0047)
+    let out = lab.run_with(&["phase", "claim", &phs], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
     let out = lab.run_with(&["phase", "done", &phs], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(out.stdout.contains(&format!("{rev}: head ")), "{}", out.stdout);
@@ -8605,4 +8625,138 @@ fn review_sign_policy_decides_what_waits_for_a_human() {
     let out = v.run(&["validate"]);
     assert!(out.stdout.contains("has no `review: pending`"), "{}", out.stdout);
     assert!(out.stdout.contains("[review] sign: unknown \"pages\""), "{}", out.stdout);
+}
+
+#[test]
+fn a_phase_is_its_commits_and_its_review_reads_them() {
+    // ADR-0047: two phases worked on in turn; each one's work is the commits that change
+    // its page and those it claims, and its review reads those, not since..until
+    let lab = vault();
+    let root = lab.root.canonicalize().unwrap();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    let commit = |msg: &str| {
+        git(&root, &["add", "-A", "notes"]);
+        git(&root, &["commit", "-q", "-m", msg]);
+        git(&root, &["rev-parse", "HEAD"]).trim().to_string()
+    };
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    git(&root, &["init", "-q", "-b", "main"]);
+    let id = |out: &Out| out.stdout.lines().last().unwrap().rsplit('/').next().unwrap()[..19].to_string();
+    let a = id(&lab.run(&["new", "phase", "Phase A", "--project", "PRJ-0001"]));
+    let b = id(&lab.run(&["new", "phase", "Phase B", "--project", "PRJ-0001"]));
+    let dir = root.join("notes/projects/PRJ-0001-toy-model");
+    assert!(lab.read(&dir.join("phases").read_dir().unwrap().next().unwrap().unwrap().path()).contains("commits: []"));
+    commit("lab");
+    let review_of = |out: &Out| {
+        let line = out.stdout.lines().find(|l| l.contains("/reviews/REV-")).expect(&out.stdout);
+        line.trim().rsplit('/').next().unwrap()[..19].to_string()
+    };
+    let ra = review_of(&lab.run_with(&["phase", "start", &a], None, &agent));
+    let rb = review_of(&lab.run_with(&["phase", "start", &b], None, &agent));
+    commit("start both");
+
+    // the work, switching between the phases; shared.md is changed by both
+    let write = |f: &str, t: &str| fs::write(dir.join(f), t).unwrap();
+    write("a.md", "a one\n");
+    write("shared.md", "one\n");
+    let c1 = commit("A: first");
+    write("b.md", "b one\n");
+    let exp = lab.run_with(&["new", "experiment", "Does B hold?", "--project", "PRJ-0001"], None, &agent);
+    let exp_path = lab.path(&exp);
+    let exp_id = exp_path.file_name().unwrap().to_string_lossy()[..19].to_string();
+    let text = lab
+        .read(&exp_path)
+        .replace("status: planned  ", "status: concluded")
+        .replace("outcome: null  ", "outcome: positive")
+        .replacen("\n---\n", "\nreview: pending\n---\n", 1);
+    fs::write(&exp_path, text).unwrap();
+    let c2 = commit("B: first, with its experiment");
+    write("shared.md", "one\nB\n");
+    let c3 = commit("B: shared");
+    write("shared.md", "one\nB\nA\n");
+    write("a.md", "a one\na two\n");
+    let c4 = commit("A: second");
+
+    // the notes commit claims the code commits before it
+    let out = lab.run_with(&["phase", "claim", &a, &c1[..7], &c4], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("A: first") && out.stdout.contains("2 commit(s) claimed"), "{}", out.stdout);
+    let page_a = commit("notes: A");
+    let out = lab.run_with(&["phase", "claim", &b, &c2, &c3], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    commit("notes: B");
+    // a commit that changes the page, or one claimed already, is not claimed again
+    let out = lab.run_with(&["phase", "claim", &a, &page_a, &c1], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("changes") && out.stdout.contains("already"), "{}", out.stdout);
+
+    // phase log: A's own commits, never B's
+    let out = lab.run(&["phase", "log", &a]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains("A: second  (claimed)") && out.stdout.contains("notes: A  (page)") && !out.stdout.contains("B:"),
+        "{}",
+        out.stdout
+    );
+
+    // A's review followed the claims: its diff holds A's files, shared.md per commit since
+    // B changed it in between, and nothing of B's
+    let out = lab.run(&["review", "update", &ra]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = lab.run(&["review", "show", &ra, "--diff"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("+a two") && out.stdout.contains("b/notes/projects/PRJ-0001-toy-model/a.md"), "{}", out.stdout);
+    assert!(out.stdout.contains(&format!("shared.md at {} A: first", &c1[..7])), "{}", out.stdout);
+    assert!(!out.stdout.contains("b one"), "{}", out.stdout);
+
+    // approving A's review signs what A's commits changed, not B's experiment
+    let out = lab.run(&["review", "inbox", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    let signs = |rev: &str| {
+        json["reviews"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == rev)
+            .map(|r| r["signs"].to_string())
+            .unwrap_or_default()
+    };
+    assert!(!signs(&ra).contains(&exp_id), "{json}");
+    assert!(signs(&rb).contains(&exp_id), "{json}");
+
+    // the web app reads the same files, each between its own commits
+    let (mut child, addr, _) = serve_writable(&lab.root);
+    let (status, served) = api_json(&addr, &format!("/api/reviews/{ra}"));
+    let files = served["files"].as_array().cloned().unwrap_or_default();
+    let shared: Vec<&serde_json::Value> = files.iter().filter(|f| f["path"].as_str().unwrap().ends_with("shared.md")).collect();
+    let seg = shared.first().cloned().cloned();
+    let (file_status, file) = match &seg {
+        Some(s) => api_json(
+            &addr,
+            &format!(
+                "/api/reviews/{ra}/file?path={}&from={}&to={}",
+                s["path"].as_str().unwrap(),
+                s["from"].as_str().unwrap(),
+                s["to"].as_str().unwrap()
+            ),
+        ),
+        None => (String::new(), serde_json::Value::Null),
+    };
+    child.kill().unwrap();
+    let _ = child.wait();
+    assert!(status.contains("200"), "{status}");
+    // its first commit, which created the page, is the repository's first and so the base
+    assert_eq!(served["commits"].as_array().map(Vec::len), Some(4), "{served}");
+    assert!(!files.iter().any(|f| f["path"].as_str().unwrap().ends_with("/b.md")), "{served}");
+    assert_eq!(shared.len(), 2, "{served}");
+    assert_eq!(shared[0]["to"], c1.as_str(), "{served}");
+    assert!(file_status.contains("200"), "{file_status}");
+    assert_eq!(file["head"], "one\n", "{file}");
+
+    // a claimed commit that is not here fails validation
+    let page = dir.join("phases").read_dir().unwrap().map(|e| e.unwrap().path()).find(|p| p.to_string_lossy().contains(&a)).unwrap();
+    let text = lab.read(&page).replace(&format!("commits: [{c1}"), "commits: [0123456789abcdef0123456789abcdef01234567");
+    fs::write(&page, text).unwrap();
+    let out = lab.run(&["validate"]);
+    assert!(out.stdout.contains("commits: 0123456789abcdef0123456789abcdef01234567: not a commit here"), "{}", out.stdout);
 }

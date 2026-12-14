@@ -31,22 +31,30 @@ in the notebook. `status` in the frontmatter is `active`, `paused`, `concluded`,
 ## Phases
 
 A phase is a `PHS` page under the project's `phases/` (ADR-0034): a *Goal*, its own
-*Progress* checklist, *Notes*, a `status` (`planned`, `active`, `done`, `abandoned`) and the
-commits it ran between, `since` and `until`, which bound a review of it.
+*Progress* checklist, *Notes*, a `status` (`planned`, `active`, `done`, `abandoned`), when
+it started and finished (`since` and `until`), and `commits`.
+
+A phase's work is a set of commits, not a stretch of history (ADR-0047), so you can move
+between phases as often as you like. Every commit that changes the phase's page is its
+work: ticking an item, adding a note. A commit that did not, typically the code before the
+notes commit that records it, is claimed:
 
 ```sh
 yajna new phase "Phase 2: tracking" --project PRJ-0005   # the page, and its line on Progress
 yajna phase start PHS-20261103-k2m9qa                     # status: active, since: <HEAD>
+git commit -m "feat(track): link detections across frames"
+yajna phase claim PHS-20261103-k2m9qa                     # HEAD into commits:, the page changes
+git commit -m "docs(notes): linking ticked on phase 2" notes/
+yajna phase log PHS-20261103-k2m9qa                       # its commits, newest first
 yajna phase done PHS-20261103-k2m9qa                      # status: done, until: <HEAD>, line ticked
-yajna review open PHS-20261103-k2m9qa                     # a review from since to until
+yajna review open PHS-20261103-k2m9qa                     # a review of exactly those commits
 ```
 
-Start a phase before its first change, so `since` is the commit before its work, and close
-it after its last commit, as soon as every item is ticked, so `until` is that commit.
+`claim` takes several commits, or none for HEAD. `since` and `until` say when the phase ran;
 `--at <commit>` on `start` or `done` records a phase that began or ended earlier, and
-corrects one already recorded: a phase started late (`--at <first sha>~1`), closed before
-its last commit (`done --at <last sha>`), or closed without ever being started. Checkboxes
-on phase pages are listed by `yajna tasks` like any other.
+corrects one already recorded. A page from before 0.51, or one `phase migrate` made, has no
+`commits:` and is still read as `since..until` until its first `claim`. Checkboxes on phase
+pages are listed by `yajna tasks` like any other.
 
 A project whose *Progress* is still one long checklist becomes phase pages with
 

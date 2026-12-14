@@ -207,9 +207,40 @@ local function load(review)
   return review
 end
 
---- Changed files between the review's base and head, in its paths: { status, path, old }.
+--- A phase's review by its commits (ADR-0047) gives each file its own two commits, which
+--- only the CLI knows: `yajna review show --files`. nil when the CLI cannot say.
+local function files_from_cli(review)
+  local cmd = vim.deepcopy(vim.g.yajna_cmd or { "yajna" })
+  if type(cmd) == "string" then
+    cmd = { cmd }
+  end
+  vim.list_extend(cmd, { "review", "show", review.page.meta.id or review.id, "--files" })
+  local ok, proc = pcall(vim.system, cmd, { cwd = review.root, text = true })
+  if not ok then
+    return nil
+  end
+  local r = proc:wait()
+  if r.code ~= 0 then
+    return nil
+  end
+  local files = {}
+  for line in (r.stdout or ""):gmatch("[^\n]+") do
+    local p = vim.split(line, "\t", { plain = true })
+    files[#files + 1] = { status = p[1], path = p[2], from = p[3], to = p[4], old = p[5] or p[2] }
+  end
+  return files
+end
+
+--- Changed files between the review's base and head, in its paths: { status, path, old },
+--- and for a phase's review by its commits each file's own { from, to }.
 function R.changed(review)
   local m = review.page.meta
+  if (m.target or {}).kind == "phase" then
+    local files = files_from_cli(review)
+    if files then
+      return files
+    end
+  end
   local args = { "diff", "--name-status", "-M", m.base, m.head, "--" }
   vim.list_extend(args, m.paths or {})
   local out, err = git(review.root, args)
@@ -634,6 +665,9 @@ function R.render(buf)
       end
     end
     local name = f.old ~= f.path and (f.old .. " -> " .. f.path) or f.path
+    if f.to and not same_commit(f.to, m.head) then
+      name = name .. " @ " .. short(f.to)
+    end
     add(("  %s  %s%s"):format(f.status, name, count > 0 and ("   (%d thread%s)"):format(count, count > 1 and "s" or "") or ""), { file = idx })
   end
   add("")
@@ -670,9 +704,9 @@ end
 function R.open_diff(review, file, lnum)
   local m = review.page.meta
   vim.cmd.tabnew()
-  vim.cmd.edit(vim.fn.fnameescape(R.bufname(review.root, m.base, file.old or file.path)))
+  vim.cmd.edit(vim.fn.fnameescape(R.bufname(review.root, file.from or m.base, file.old or file.path)))
   vim.cmd.diffthis()
-  vim.cmd("rightbelow vsplit " .. vim.fn.fnameescape(R.bufname(review.root, m.head, file.path)))
+  vim.cmd("rightbelow vsplit " .. vim.fn.fnameescape(R.bufname(review.root, file.to or m.head, file.path)))
   vim.cmd.diffthis()
   if lnum then
     pcall(vim.api.nvim_win_set_cursor, 0, { lnum, 0 })
@@ -699,11 +733,9 @@ function R.activate(buf)
         return vim.api.nvim_win_set_cursor(0, { t.line, 0 })
       end
       local lnum = a.from
-      if same_commit(a.commit, review.page.meta.head) then
-        for _, f in ipairs(ov.files) do
-          if f.path == a.path then
-            return R.open_diff(review, f, lnum)
-          end
+      for _, f in ipairs(ov.files) do
+        if f.path == a.path and same_commit(a.commit, f.to or review.page.meta.head) then
+          return R.open_diff(review, f, lnum)
         end
       end
       -- outdated, on a fix, or in a file outside the diff: the file at the thread's commit,

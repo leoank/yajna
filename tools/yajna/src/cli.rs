@@ -609,6 +609,23 @@ pub enum PhaseAction {
         #[arg(long)]
         at: Option<String>,
     },
+    /// name commits as the phase's work (ADR-0047): they go into its page's `commits:`.
+    /// A commit that changes the phase's page is its work already; claim the code commits
+    /// a later notes commit records, before committing the page
+    Claim {
+        /// PHS-…
+        #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_finish))]
+        phase: String,
+        /// the commits (default HEAD)
+        commits: Vec<String>,
+    },
+    /// the phase's work: the commits that changed its page and those it claims, newest
+    /// first, or its `since..until` for a page without `commits:`
+    Log {
+        /// PHS-…
+        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        phase: String,
+    },
     /// turn a project's Progress items into phase pages: items whose label before `:` is
     /// the same (`Phase 1e`, `Phase 1e designed`, `Phase 1e verified`) become one phase,
     /// each item a checkbox on it; Progress keeps one line per phase
@@ -791,6 +808,10 @@ pub enum ReviewAction {
         /// between them
         #[arg(long, conflicts_with = "diff")]
         fixes: bool,
+        /// the changed files, one per line: status, path, and the two commits it is read
+        /// between, tab-separated; a phase's review by its commits gives each file its own
+        #[arg(long, conflicts_with_all = ["diff", "round", "fixes"])]
+        files: bool,
     },
     /// start a thread: on lines (--at path:from-to), a heading (--at path#Heading), or the
     /// whole review
