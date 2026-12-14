@@ -12,6 +12,7 @@ mod import;
 mod index;
 mod init;
 mod mirror;
+mod node;
 mod parallel;
 mod phase;
 mod query;
@@ -79,6 +80,13 @@ fn run() -> Result<i32, String> {
             anywhere::remember(&vault);
         }
         return serve::cmd_serve_socket(socket);
+    }
+    // a node serves every registered notebook, wherever it is started (ADR-0049)
+    if let Some(cli::Cmd::Node { action }) = &args.cmd {
+        if let Some(vault) = root.clone().and_then(|r| Vault::open(r).ok()) {
+            anywhere::remember(&vault);
+        }
+        return node::run(action);
     }
     let root = match root {
         Some(r) => r,

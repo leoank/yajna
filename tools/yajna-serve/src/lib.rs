@@ -88,6 +88,22 @@ pub struct Config {
     pub worktrees: Option<worktrees::WorktreesConfig>,
 }
 
+/// What the node's home page shows across its notebooks (ADR-0049), from a blocking thread:
+/// `""` the projects, recent activity and agents at work, quickly; `"waiting"` what waits
+/// for the human, which reads every review's diff and is slower.
+pub type Home = Arc<dyn Fn(&str) -> Result<serde_json::Value, String> + Send + Sync>;
+
+/// A node (ADR-0049): every notebook of the machine on the owner's unix socket, and on a
+/// loopback port where reading needs nothing and writing needs `token`.
+pub struct NodeConfig {
+    pub socket: PathBuf,
+    /// `None`: the socket only
+    pub port: Option<u16>,
+    pub token: String,
+    pub home: Home,
+    pub version: String,
+}
+
 /// One notebook of a server on a unix socket (ADR-0036).
 pub struct Notebook {
     /// the namespace it is served under, `/n/<namespace>/`
@@ -188,35 +204,126 @@ pub fn run_socket(
     notebooks: Vec<Notebook>,
     ready: impl FnOnce(),
 ) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_io()
         .enable_time()
         .build()
         .map_err(|e| format!("runtime: {e}"))?;
     rt.block_on(async {
-        if let Some(dir) = socket.parent().filter(|d| !d.as_os_str().is_empty()) {
-            if !dir.exists() {
-                std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-                    .map_err(|e| format!("{}: {e}", dir.display()))?;
-            }
-        }
-        if socket.exists() {
-            if tokio::net::UnixStream::connect(socket).await.is_ok() {
-                return Err(format!("{}: a server already answers there", socket.display()));
-            }
-            std::fs::remove_file(socket).map_err(|e| format!("{}: {e}", socket.display()))?;
-        }
-        let listener = tokio::net::UnixListener::bind(socket)
-            .map_err(|e| format!("bind {}: {e}", socket.display()))?;
-        std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))
-            .map_err(|e| format!("{}: {e}", socket.display()))?;
+        let listener = bind_socket(socket).await?;
         ready();
-        axum::serve(listener, many(notebooks))
+        axum::serve(listener, many(notebooks, None, String::new()))
             .await
             .map_err(|e| format!("serve: {e}"))
     })
+}
+
+/// A unix socket for this user only: its directory made 0700, a stale socket replaced, one
+/// a server still answers on an error.
+#[cfg(unix)]
+async fn bind_socket(socket: &std::path::Path) -> Result<tokio::net::UnixListener, String> {
+    use std::os::unix::fs::PermissionsExt;
+    if let Some(dir) = socket.parent().filter(|d| !d.as_os_str().is_empty()) {
+        if !dir.exists() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+                .map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+    }
+    if socket.exists() {
+        if tokio::net::UnixStream::connect(socket).await.is_ok() {
+            return Err(format!("{}: a server already answers there", socket.display()));
+        }
+        std::fs::remove_file(socket).map_err(|e| format!("{}: {e}", socket.display()))?;
+    }
+    let listener = tokio::net::UnixListener::bind(socket)
+        .map_err(|e| format!("bind {}: {e}", socket.display()))?;
+    std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))
+        .map_err(|e| format!("{}: {e}", socket.display()))?;
+    Ok(listener)
+}
+
+/// Run a node until the process is killed (ADR-0049): the notebooks and the home page on
+/// the socket, as the owner, and the same on a loopback port behind `front`. `ready` gets
+/// the port's address once both accept connections.
+#[cfg(unix)]
+pub fn run_node(
+    node: NodeConfig,
+    notebooks: Vec<Notebook>,
+    ready: impl FnOnce(Option<SocketAddr>),
+) -> Result<(), String> {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .map_err(|e| format!("runtime: {e}"))?;
+    rt.block_on(async {
+        let router = many(notebooks, Some(node.home), node.version);
+        let socket = bind_socket(&node.socket).await?;
+        let tcp = match node.port {
+            Some(port) => Some(
+                tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+                    .await
+                    .map_err(|e| format!("bind 127.0.0.1:{port}: {e}"))?,
+            ),
+            None => None,
+        };
+        ready(tcp.as_ref().and_then(|l| l.local_addr().ok()));
+        let on_socket = axum::serve(socket, router.clone());
+        match tcp {
+            Some(listener) => {
+                let front = Arc::new(Front { token: node.token });
+                let guarded = router.layer(middleware::from_fn_with_state(front, front_door));
+                let on_port = axum::serve(listener, guarded);
+                tokio::try_join!(on_socket, on_port).map(|_| ()).map_err(|e| format!("serve: {e}"))
+            }
+            None => on_socket.await.map_err(|e| format!("serve: {e}")),
+        }
+    })
+}
+
+/// What the node's loopback port checks: the token a write must carry.
+struct Front {
+    token: String,
+}
+
+/// The node's port (ADR-0049): requests addressed to a loopback name only; reading needs
+/// nothing, a write needs the token and an `Origin` naming the host, as `--review` does;
+/// and `/api/info` tells a viewer without the token that it reads only, so the app shows no
+/// buttons that would be refused.
+async fn front_door(State(f): State<Arc<Front>>, req: Request, next: Next) -> Response {
+    if !host_allowed(req.headers(), &[]) {
+        return (StatusCode::FORBIDDEN, "the node's port answers to localhost only\n").into_response();
+    }
+    let given = req.headers().get("x-yajna-token").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let valid = given.len() == f.token.len()
+        && given.bytes().zip(f.token.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0;
+    let reading = matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD);
+    if !reading {
+        if let Err((status, msg)) = reviews::may_write(Some(&f.token), req.headers()) {
+            let msg = msg.replace("yajna serve --review", "yajna node url");
+            return (status, axum::Json(serde_json::json!({ "error": msg }))).into_response();
+        }
+        return next.run(req).await;
+    }
+    let info = req.uri().path().ends_with("/api/info");
+    let res = next.run(req).await;
+    if !info || valid {
+        return res;
+    }
+    let (parts, body) = res.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 1 << 20).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    for k in ["review", "write", "local"] {
+        if v.get(k).is_some() {
+            v[k] = false.into();
+        }
+    }
+    let mut res = Response::from_parts(parts, Body::from(v.to_string()));
+    res.headers_mut().remove(header::CONTENT_LENGTH);
+    res
 }
 
 /// The files viewer, its changes view and the git API over `roots` alone (ADR-0038): no
@@ -248,7 +355,7 @@ pub fn dir_router(roots: Vec<files::Root>, render: Render, version: &str) -> Rou
 
 /// The router of a server of several notebooks: the list, and each one under its prefix.
 #[cfg_attr(not(unix), allow(dead_code))]
-fn many(notebooks: Vec<Notebook>) -> Router {
+fn many(notebooks: Vec<Notebook>, home: Option<Home>, version: String) -> Router {
     let mut list = Vec::new();
     let mut by_name = std::collections::HashMap::new();
     for n in notebooks {
@@ -266,7 +373,30 @@ fn many(notebooks: Vec<Notebook>) -> Router {
     }
     let by_name = Arc::new(by_name);
     let list = Arc::new(list);
-    Router::new()
+    let mut top = Router::new();
+    // a node's home page (ADR-0049): the app at the root, across every notebook
+    if let Some(home) = home {
+        let count = by_name.len();
+        top = top
+            .route("/", get(web_index))
+            .route("/assets/{*asset}", get(web_asset))
+            .route(
+                "/api/info",
+                get(move || {
+                    let version = version.clone();
+                    async move {
+                        axum::Json(serde_json::json!({
+                            "node": true, "version": version, "notebooks": count,
+                            "review": true, "write": true, "local": true,
+                        }))
+                        .into_response()
+                    }
+                }),
+            )
+            .route("/api/home", get(home_part(home.clone(), "")))
+            .route("/api/home/waiting", get(home_part(home, "waiting")));
+    }
+    top
         .route(
             "/api/notebooks",
             get(move || {
@@ -294,6 +424,21 @@ fn many(notebooks: Vec<Notebook>) -> Router {
             let by_name = by_name.clone();
             async move { dispatch(&by_name, req).await }
         })
+}
+
+/// A handler answering one part of the node's home page.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn home_part(home: Home, part: &'static str) -> impl Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> + Clone + Send + 'static {
+    move || {
+        let home = home.clone();
+        Box::pin(async move {
+            match tokio::task::spawn_blocking(move || home(part)).await {
+                Ok(Ok(v)) => axum::Json(v).into_response(),
+                Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({ "error": e }))).into_response(),
+                Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+            }
+        })
+    }
 }
 
 /// `/n/<namespace>/<rest>` to that notebook's router as `/<rest>`; `/n/<namespace>` is
@@ -531,7 +676,7 @@ mod tests {
 
     #[tokio::test]
     async fn several_notebooks_each_under_its_namespace() {
-        let r = many(notebooks());
+        let r = many(notebooks(), None, String::new());
         let (s, _, body) = get_path(r.clone(), "/api/notebooks").await;
         assert_eq!(s, StatusCode::OK);
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();
@@ -596,7 +741,7 @@ mod tests {
                 Ok(config(&root.file_name().unwrap().to_string_lossy()))
             }),
         });
-        let r = many(nbs);
+        let r = many(nbs, None, String::new());
         let (_, _, body) = get_path(r.clone(), "/api/notebooks").await;
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();
         let wts = v["notebooks"][0]["worktrees"].as_array().unwrap();

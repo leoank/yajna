@@ -206,3 +206,6 @@ start. A notebook that cannot be opened is left out with a note. Each notebook's
 ```console
 $ yajna serve --socket ~/.local/state/yajna/serve.sock
 ```
+
+[The node](node.md) does the same, always on, with a home page across every notebook and
+a loopback port for a browser.

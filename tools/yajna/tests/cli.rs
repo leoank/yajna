@@ -8837,3 +8837,96 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
     assert_eq!(review["title"], "From the app", "{review}");
     assert_eq!(review["ref"], phs.as_str(), "{review}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_port() {
+    use std::io::{BufRead, Read, Write};
+    // a notebook with a project, its active phase, a log line, an agent at work and a
+    // page waiting for a signature; running a command registers it (ADR-0032)
+    let lab = vault();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    let phs = lab.path(&lab.run(&["new", "phase", "Phase 1: speed", "--project", "PRJ-0001"]));
+    let phs = phs.file_name().unwrap().to_string_lossy()[..19].to_string();
+    git(&lab.root, &["init", "-q", "-b", "main"]);
+    git(&lab.root, &["add", "-A"]);
+    git(&lab.root, &["commit", "-q", "-m", "the project"]);
+    assert_eq!(lab.run(&["phase", "start", &phs]).code, 0);
+    assert_eq!(lab.run(&["log", "fed the cells"]).code, 0);
+    assert_eq!(lab.run_with(&["new", "agent", "speed it up"], None, &agent).code, 0);
+    let exp = lab.path(&lab.run_with(&["new", "experiment", "Faster?", "--project", "PRJ-0001"], None, &agent));
+    // a conclusion drafted by the agent: what [review] sign asks a human for
+    let text = lab
+        .read(&exp)
+        .replace("status: planned  ", "status: concluded")
+        .replace("outcome: null  ", "outcome: positive")
+        .replacen("\n---\n", "\nreview: pending\n---\n", 1);
+    fs::write(&exp, text).unwrap();
+    let exp_id = exp.file_name().unwrap().to_string_lossy()[..19].to_string();
+    git(&lab.root, &["add", "-A"]);
+    git(&lab.root, &["commit", "-q", "-m", "lab"]);
+
+    let socket = lab.root.join("n.sock");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["node", "run", "--port", "0", "--socket"])
+        .arg(&socket)
+        .env_remove("YAJNA_AUTHOR")
+        .env("YAJNA_CACHE", lab.root.join(".cache"))
+        .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
+        .env("XDG_CONFIG_HOME", lab.root.join(".cache/config"))
+        .env("XDG_DATA_HOME", lab.root.join(".cache/data"))
+        .env("YAJNA_REMEMBER_TEMP", "1")
+        .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let addr = std::io::BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .map(|l| l.unwrap())
+        .find_map(|l| l.strip_prefix("node on http://").map(|r| r.split('/').next().unwrap().to_string()))
+        .unwrap();
+    let token = fs::read_to_string(lab.root.join(".cache/state/yajna/node.token")).unwrap().trim().to_string();
+    let origin = format!("http://{addr}");
+    let (_, info) = api_json(&addr, "/api/info");
+    let (_, home) = api_json(&addr, "/api/home");
+    let (_, waiting) = api_json(&addr, "/api/home/waiting");
+    let (root_status, _, root_body) = http_req(&addr, "/", &[]);
+    let (n_status, n_info) = api_json(&addr, "/n/yajna/api/info");
+    let body = format!(r#"{{"ids":["{exp_id}"]}}"#);
+    let refused = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", &origin)], &body);
+    let signed = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", &origin), ("X-Yajna-Token", &token)], &body);
+    // on the owner's socket: everything, no token
+    let mut s = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+    s.write_all(b"GET /api/info HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+    let mut on_socket = String::new();
+    s.read_to_string(&mut on_socket).unwrap();
+    child.kill().unwrap();
+    let _ = child.wait();
+
+    // the port reads, and says so; the socket is the owner's
+    assert_eq!((info["node"].clone(), info["review"].clone()), (true.into(), false.into()), "{info}");
+    assert!(on_socket.contains(r#""local":true"#) && on_socket.contains(r#""review":true"#), "{on_socket}");
+    assert!(root_status.contains("200") && String::from_utf8_lossy(&root_body).contains("<div id=\"root\">"), "{root_status}");
+    assert!(n_status.contains("200") && n_info["notebook"] == "yajna" && n_info["review"] == false, "{n_info}");
+    // the home page: the project with its phase, the log line, the agent's session
+    let project = &home["projects"][0];
+    assert_eq!(project["id"], "PRJ-0001", "{home}");
+    assert_eq!(project["phase"]["id"], phs.as_str(), "{home}");
+    assert_eq!(project["url"], "/n/yajna/p/PRJ-0001", "{home}");
+    assert!(home["recent"]["log"].as_array().unwrap().iter().any(|l| l["text"] == "fed the cells"), "{home}");
+    assert!(home["agents"]["sessions"].as_array().unwrap().iter().any(|s| s["title"] == "speed it up"), "{home}");
+    assert_eq!(waiting["waiting"][0]["pages"], 1, "{waiting}");
+    // a write on the port needs the token
+    assert_eq!(refused.0, 403, "{}", refused.1);
+    assert_eq!(signed.0, 200, "{}", signed.1);
+    assert!(lab.read(&exp).contains("review: approved"));
+    // the address with the token, for a browser here
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["node", "url"])
+        .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), format!("http://127.0.0.1:7464/?token={token}\n"));
+}

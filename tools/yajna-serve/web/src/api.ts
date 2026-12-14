@@ -14,7 +14,8 @@ export class ApiError extends Error {
 export async function getJson<T>(url: string, root = base): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${root}${url}`);
+    // a node's port tells a viewer without the token that it only reads (ADR-0049)
+    res = await fetch(`${root}${url}`, token ? { headers: { 'x-yajna-token': token } } : undefined);
   } catch {
     netState.set(false);
     throw new ApiError(0, 'The server could not be reached.');
@@ -172,6 +173,8 @@ export interface Info {
   local?: boolean;
   /** log lines, todos and new pages can be written here (ADR-0045) */
   write?: boolean;
+  /** served by a node at its root (ADR-0049): the home page across every notebook */
+  node?: boolean;
 }
 
 export interface Worktree {

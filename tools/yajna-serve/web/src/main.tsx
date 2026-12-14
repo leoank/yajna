@@ -3,7 +3,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { queryClient, takeToken } from './api';
+import { queryClient, takeToken, useInfo } from './api';
+import { NodeHome } from './home';
 import { RouterProvider, useRoute } from './router';
 import { Changes } from './changes';
 import { Files } from './files';
@@ -13,9 +14,11 @@ import { Collection, LogScreen, Missing, Overview, PageView, Reviews, Tasks } fr
 
 function App() {
   const r = useRoute();
+  const { data: info } = useInfo();
   switch (r.name) {
     case 'home':
-      return <Overview />;
+      // a node's root: every notebook on the machine (ADR-0049)
+      return !info ? null : info.node ? <NodeHome /> : <Overview />;
     case 'page':
       return <PageView key={r.id} id={r.id} />;
     case 'collection':

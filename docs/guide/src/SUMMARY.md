@@ -25,6 +25,7 @@
 - [Tasks and queries](guides/queries.md)
 - [The static site](guides/site.md)
 - [Files](guides/files.md)
+- [The node](guides/node.md)
 - [Docs and Google Docs](guides/docs-and-sync.md)
 - [Exporting and importing](guides/export-import.md)
 - [Working in parallel](guides/parallel.md)

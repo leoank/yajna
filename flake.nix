@@ -71,6 +71,13 @@
         '';
       });
 
+      # The node as a user service (ADR-0049): `imports = [ yajna.homeManagerModules.node ];`
+      # then `services.yajna-node.enable = true;` in a home-manager configuration.
+      homeManagerModules = rec {
+        node = import ./nix/node.nix self;
+        default = node;
+      };
+
       # `nix run .#web` from the repo root: rebuild the web app's committed bundle.
       apps = forAll (pkgs: {
         # `nix run .#web`: rebuild the web app's committed bundle.
@@ -135,6 +142,29 @@
         docs = self.packages.${pkgs.system}.docs;
         # the protocol framework's tests, including the IR against its JSON schema
         yajna-protocol = self.packages.${pkgs.system}.yajna-protocol;
+        # the node's module evaluates to a service that runs `yajna node run`, with home-manager's
+        # options stubbed: launchd on macOS, systemd on Linux
+        node-module =
+          let
+            lib = nixpkgs.lib;
+            stubs = {
+              options.launchd.agents = lib.mkOption { type = lib.types.attrsOf lib.types.anything; default = { }; };
+              options.systemd.user.services = lib.mkOption { type = lib.types.attrsOf lib.types.anything; default = { }; };
+              options.home.homeDirectory = lib.mkOption { type = lib.types.str; default = "/home/test"; };
+            };
+            ev = lib.evalModules {
+              modules = [ self.homeManagerModules.node stubs { services.yajna-node.enable = true; services.yajna-node.port = 7999; } ];
+              specialArgs = { inherit pkgs; };
+            };
+            got = if pkgs.stdenv.hostPlatform.isDarwin
+              then lib.concatStringsSep " " ev.config.launchd.agents.yajna-node.config.ProgramArguments
+              else ev.config.systemd.user.services.yajna-node.Service.ExecStart;
+          in
+          pkgs.runCommand "yajna-node-module" { } ''
+            echo ${lib.escapeShellArg got} | grep -q 'bin/yajna.* node run --port 7999$' \
+              || { echo "unexpected: ${got}" >&2; exit 1; }
+            touch $out
+          '';
         # the review tests drive the CLI and git against a scratch repo
         yajna-nvim = pkgs.runCommand "yajna-nvim-tests" {
           nativeBuildInputs = [ pkgs.neovim pkgs.git self.packages.${pkgs.system}.yajna ];

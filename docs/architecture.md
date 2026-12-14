@@ -848,10 +848,19 @@ through its hub, over the link its node daemon already holds. The service append
 creates pages, never commits in a working tree, and allocates counter IDs under a lock the
 CLI takes too. Whether a central git remote is still wanted is left to phase 3.
 
+Since ADR-0049 (2026-12-14) that service is yajna's own node, `yajna node run`: always on
+as a launchd agent or systemd user unit from the flake's `homeManagerModules.node`, on the
+same socket and on a loopback port where reading is open and writing takes the node's token,
+with a home page across every notebook on the machine. Machines without saarthi have one
+too, and saarthi moves onto it in place of the yajna it embeds. A yajna hub that serves every
+machine's notebooks by talking to their nodes comes later, after an experiment on how it
+reaches them.
+
 Phone capture has a zero-build first version: `neusis` already ships a `claude-remote`
 module that keeps a `claude --remote-control` session alive for the iOS app. Pointed at this
 repo, the Claude app on the phone can run `yajna log "..."` and commit. A native capture app
-is a Phase 4 item, justified only once voice and photo capture are a daily need.
+is saarthi's, justified only once voice and photo capture are a daily need (phase 4 was
+dropped on 2026-12-14; its server-side parts went to phase 3).
 
 ## 9. Nix
 

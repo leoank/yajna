@@ -341,6 +341,12 @@ pub enum Cmd {
         #[arg(long)]
         author: Option<String>,
     },
+    /// this machine's node (ADR-0049): every registered notebook, always on, on the owner's
+    /// unix socket and a loopback port, with a home page across them
+    Node {
+        #[command(subcommand)]
+        action: NodeAction,
+    },
     /// decision records an agent proposed (`Status: proposed` in docs/decisions/, and in
     /// each code project's), and accepting them
     Adr {
@@ -642,6 +648,27 @@ pub enum PhaseAction {
         /// show the phases it would make and stop
         #[arg(long)]
         dry_run: bool,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum NodeAction {
+    /// serve until stopped; what the launchd agent or systemd unit runs
+    Run {
+        /// the unix socket (default: serve.sock in yajna's state directory)
+        #[arg(long)]
+        socket: Option<PathBuf>,
+        /// the loopback port (reading needs nothing, writing the token `node url` gives)
+        #[arg(long, default_value_t = crate::node::PORT)]
+        port: u16,
+        /// the socket only, no port
+        #[arg(long)]
+        no_port: bool,
+    },
+    /// the node's address with its token, for a browser on this machine
+    Url {
+        #[arg(long, default_value_t = crate::node::PORT)]
+        port: u16,
     },
 }
 

@@ -233,6 +233,28 @@ pub fn cmd_serve_socket(_socket: &Path) -> Res<i32> {
     Err("yajna serve --socket needs unix sockets, which this system does not have; use --port".to_string())
 }
 
+/// Every notebook in the registry, ready to serve, and their namespaces and checkouts; one
+/// that cannot be opened is left out with a note.
+pub(crate) fn registered_notebooks() -> (Vec<yajna_serve::Notebook>, Vec<(String, PathBuf)>) {
+    let mut notebooks = Vec::new();
+    let mut served = Vec::new();
+    for (namespace, path) in crate::anywhere::registered().unwrap_or_default() {
+        let opened = Vault::open(path.clone()).and_then(|v| {
+            let cfg = notebook_config(&v, site_dir(&v), false, None)?;
+            Ok((v.shape().to_string(), cfg))
+        });
+        match opened {
+            Ok((shape, config)) => {
+                println!("notebook: {namespace} -> {}", path.display());
+                served.push((namespace.clone(), path.clone()));
+                notebooks.push(yajna_serve::Notebook { namespace, path, shape, config });
+            }
+            Err(e) => eprintln!("note: {namespace} left out ({}): {e}", path.display()),
+        }
+    }
+    (notebooks, served)
+}
+
 #[cfg(unix)]
 pub fn cmd_serve_socket(socket: &Path) -> Res<i32> {
     let socket = PathBuf::from(expand(&socket.to_string_lossy()));
