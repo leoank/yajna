@@ -132,6 +132,12 @@
           yajna --root tools/yajna-protocol/examples/lab validate
           touch $out
         '';
+        # this repo's own copy of the skill (`yajna skill`) is the plugin's, which the CLI embeds
+        skill-current = pkgs.runCommand "yajna-skill-current" { } ''
+          cmp ${./.claude/skills/yajna/SKILL.md} ${./plugins/yajna/skills/yajna/SKILL.md} \
+            || { echo ".claude/skills/yajna/SKILL.md is stale: run yajna skill" >&2; exit 1; }
+          touch $out
+        '';
         # the committed bundle of the web app is what its source builds to
         web-bundle = pkgs.runCommand "yajna-web-bundle" { } ''
           diff -r ${self.packages.${pkgs.system}.yajna-web} ${./tools/yajna-serve/web/dist} \

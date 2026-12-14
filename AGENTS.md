@@ -30,7 +30,9 @@ then runs the checked-out source through `cargo run`, so edits take effect immed
 - `plugins/yajna/` is the Claude Code plugin, and `.claude-plugin/marketplace.json` makes
   this repo its marketplace. `skills/yajna/SKILL.md` in it is the agent skill for notebook
   repos, also embedded in the binary and written by `yajna skill` and `yajna init`; it
-  restates `docs/conventions.md` for an agent, so change both together. `commands/` are
+  restates `docs/conventions.md` for an agent, so change both together. This repo keeps
+  its own copy in `.claude/skills/yajna/` (written by `yajna skill`); run `yajna skill`
+  after changing the skill, or `checks.skill-current` fails. `commands/` are
   the `/yajna:project` family. `claude plugin validate --strict plugins/yajna` and
   `claude plugin validate .` must pass. `version` in `plugin.json` is the CLI's
   (`tools/yajna/Cargo.toml`), bumped with it every round, so the plugin says which CLI
