@@ -8949,15 +8949,41 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
 #[test]
 fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     use std::io::BufRead;
-    // EXP-20261214-g3c206's prototype: the node dials the hub, the hub relays /m/<node>/
+    // ADR-0050: the node dials the hub, the hub relays /m/<node>/ to it, checking every
+    // request against the client's per-notebook grants
     let lab = vault();
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    let state = lab.root.join("hub-state");
+    let st = state.to_string_lossy().to_string();
+    let token = |args: &[&str]| -> String {
+        let mut all = vec!["hub", "token", "new"];
+        all.extend(args);
+        all.extend(["--state", &st]);
+        let out = Command::new(env!("CARGO_BIN_EXE_yajna")).args(&all).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    let rogue = token(&["node", "rogue"]);
+    let spark = token(&["node", "spark"]);
+    let phone = token(&["client", "phone", "--grant", "rogue:yajna:read", "--grant", "spark:*:read"]);
+    let tablet = token(&["client", "tablet", "--grant", "rogue:other:read"]);
+    assert!(rogue.starts_with("yn_") && phone.starts_with("yc_") && phone.len() == 67, "{phone}");
+    // only hashes are kept
+    let kept = fs::read_to_string(state.join("tokens.json")).unwrap();
+    assert!(!kept.contains(&phone) && !kept.contains(&rogue), "{kept}");
+    // a client needs a grant, a node takes none, and a node's name is taken once
+    let refused = |args: &[&str]| {
+        let mut all = vec!["hub", "token", "new"];
+        all.extend(args);
+        all.extend(["--state", &st]);
+        !Command::new(env!("CARGO_BIN_EXE_yajna")).args(&all).output().unwrap().status.success()
+    };
+    assert!(refused(&["client", "laptop"]) && refused(&["node", "rogue"]) && refused(&["node", "x", "--grant", "a:b:read"]));
+
     let dir = lab.root.join("hub");
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("nodes"), "rogue nodetoken0123456789abcdef0123456789ab\nspark sparktoken0123456789abcdef0123456789\n").unwrap();
-    fs::write(dir.join("node-token"), "nodetoken0123456789abcdef0123456789ab\n").unwrap();
-    fs::write(dir.join("spark-token"), "sparktoken0123456789abcdef0123456789\n").unwrap();
-    fs::write(dir.join("clients"), "clienttoken0123456789abcdef0123456789\n").unwrap();
+    fs::write(dir.join("node-token"), format!("{rogue}\n")).unwrap();
+    fs::write(dir.join("spark-token"), format!("{spark}\n")).unwrap();
     let spawn = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_yajna"))
             .args(args)
@@ -8971,7 +8997,7 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
             .unwrap()
     };
     let d = |f: &str| dir.join(f).to_string_lossy().to_string();
-    let mut hub = spawn(&["hub", "run", "--listen", "127.0.0.1:0", "--node-tokens", &d("nodes"), "--client-tokens", &d("clients")]);
+    let mut hub = spawn(&["hub", "run", "--listen", "127.0.0.1:0", "--state", &st]);
     let addr = std::io::BufReader::new(hub.stdout.take().unwrap())
         .lines()
         .map(|l| l.unwrap())
@@ -8982,25 +9008,43 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     // a node whose machine reaches the hub only through a program, as `sandhi connect` on a
     // spark: its proxy command's stdin and stdout are the connection
     let spark_socket = lab.root.join("s.sock");
-    let mut spark = spawn(&["node", "run", "--no-port", "--socket", &spark_socket.to_string_lossy(), "--hub", &format!("http://{addr}"), "--hub-token-file", &d("spark-token"), "--hub-proxy-command", "nc %h %p"]);
-    let client = "Authorization: Bearer clienttoken0123456789abcdef0123456789";
+    let mut spark_node = spawn(&["node", "run", "--no-port", "--socket", &spark_socket.to_string_lossy(), "--hub", &format!("http://{addr}"), "--hub-token-file", &d("spark-token"), "--hub-proxy-command", "nc %h %p"]);
+    let as_phone = format!("Authorization: Bearer {phone}");
+    let as_tablet = format!("Authorization: Bearer {tablet}");
+    let phone = as_phone.as_str();
+    let tablet = as_tablet.as_str();
     // the nodes link within a few seconds
     let mut linked = false;
     for _ in 0..50 {
-        let (_, _, body) = http_req(&addr, "/api/hub/nodes", &[client]);
-        let body = String::from_utf8_lossy(&body).to_string();
-        if body.contains("rogue") && body.contains("spark") {
+        let (_, _, body) = http_req(&addr, "/api/hub/nodes", &[phone]);
+        let nodes: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+        if nodes["nodes"] == serde_json::json!(["rogue", "spark"]) {
             linked = true;
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    let (info_status, _, info) = http_req(&addr, "/m/rogue/api/info", &[client]);
+    let (info_status, _, info) = http_req(&addr, "/m/rogue/api/info", &[phone]);
     let (no_token, _, _) = http_req(&addr, "/m/rogue/api/info", &[]);
-    let (_, _, ticks) = http_req(&addr, "/m/rogue/api/hub/tick?n=3&ms=10", &[client]);
-    let (_, _, bytes) = http_req(&addr, "/m/rogue/api/hub/bytes?n=200000", &[client]);
-    let (unknown, _, _) = http_req(&addr, "/m/nobody/api/info", &[client]);
-    let (spark_status, _, _) = http_req(&addr, "/m/spark/api/info", &[client]);
+    let (_, _, ticks) = http_req(&addr, "/m/rogue/api/hub/tick?n=3&ms=10", &[phone]);
+    let (_, _, bytes) = http_req(&addr, "/m/rogue/api/hub/bytes?n=200000", &[phone]);
+    let (unknown, _, _) = http_req(&addr, "/m/nobody/api/info", &[phone]);
+    let (spark_status, _, _) = http_req(&addr, "/m/spark/api/info", &[phone]);
+    // grants: the phone reads yajna on rogue but writes nothing; the tablet may see only a
+    // notebook rogue does not have
+    let (granted, _, _) = http_req(&addr, "/m/rogue/n/yajna/api/notebook", &[phone]);
+    let (written, _) = http(&addr, "POST", "/m/rogue/n/yajna/api/log", &[("Content-Type", "application/json"), ("Authorization", &format!("Bearer {}", &phone[22..]))], r#"{"id":"w1","text":"x"}"#);
+    let (other, _, _) = http_req(&addr, "/m/rogue/n/yajna/api/notebook", &[tablet]);
+    let (_, _, phone_home) = http_req(&addr, "/m/rogue/api/home", &[phone]);
+    let (_, _, tablet_home) = http_req(&addr, "/m/rogue/api/home", &[tablet]);
+    let (_, _, tablet_nodes) = http_req(&addr, "/api/hub/nodes", &[tablet]);
+    // revoking the phone ends its requests at once
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna")).args(["hub", "token", "list", "--state", &st]).output().unwrap();
+    let list = String::from_utf8_lossy(&out.stdout).to_string();
+    let phone_id = list.lines().find(|l| l.contains(" phone ")).unwrap().split_whitespace().next().unwrap().to_string();
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna")).args(["hub", "token", "revoke", &phone_id, "--state", &st]).output().unwrap();
+    assert!(out.status.success());
+    let (revoked, _, _) = http_req(&addr, "/m/rogue/api/info", &[phone]);
     // the hub restarted a few seconds apart, three times: the node is back within 5 s each
     // time, its backoff reset by every link it made (RUN-20261214-mqpdce)
     let mut back = Vec::new();
@@ -9008,14 +9052,14 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         hub.kill().unwrap();
         let _ = hub.wait();
         std::thread::sleep(std::time::Duration::from_secs(2));
-        hub = spawn(&["hub", "run", "--listen", &addr, "--node-tokens", &d("nodes"), "--client-tokens", &d("clients")]);
+        hub = spawn(&["hub", "run", "--listen", &addr, "--state", &st]);
         let t0 = std::time::Instant::now();
         while t0.elapsed() < std::time::Duration::from_secs(40) {
             if std::net::TcpStream::connect(&addr).is_err() {
                 std::thread::sleep(std::time::Duration::from_millis(100));
                 continue;
             }
-            let (status, _, _) = http_req(&addr, "/m/rogue/api/info", &[client]);
+            let (status, _, _) = http_req(&addr, "/m/rogue/api/info", &[tablet]);
             if status.contains("200") {
                 break;
             }
@@ -9023,19 +9067,26 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         }
         back.push(t0.elapsed());
     }
-    node.kill().unwrap();
-    let _ = node.wait();
-    spark.kill().unwrap();
-    let _ = spark.wait();
-    hub.kill().unwrap();
-    let _ = hub.wait();
-    assert!(linked, "the node never linked");
-    assert!(info_status.contains("200") && String::from_utf8_lossy(&info).contains(r#""node":true"#), "{info_status}");
+    for c in [&mut node, &mut spark_node, &mut hub] {
+        c.kill().unwrap();
+        let _ = c.wait();
+    }
+    assert!(linked, "the nodes never linked");
+    assert!(info_status.contains("200") && String::from_utf8_lossy(&info).contains(r#""node":true"#), "{info_status} {}", String::from_utf8_lossy(&info));
     assert!(no_token.contains("401"), "{no_token}");
     assert_eq!(String::from_utf8_lossy(&ticks).matches("data: ").count(), 3);
     // the answer comes chunked: its payload, without the chunk framing
     assert_eq!(bytes.iter().filter(|b| **b == b'y').count(), 200000);
-    assert!(unknown.contains("502"), "{unknown}");
+    assert!(unknown.contains("403"), "{unknown}");
     assert!(spark_status.contains("200"), "{spark_status}");
+    assert!(granted.contains("200"), "{granted}");
+    assert_eq!(written, 403);
+    assert!(other.contains("403"), "{other}");
+    let projects = |b: &[u8]| String::from_utf8_lossy(b).matches(r#""id":"PRJ-0001""#).count();
+    assert_eq!(projects(&phone_home), 1, "{}", String::from_utf8_lossy(&phone_home));
+    assert_eq!(projects(&tablet_home), 0, "{}", String::from_utf8_lossy(&tablet_home));
+    let tablet_nodes: serde_json::Value = serde_json::from_slice(&tablet_nodes).unwrap();
+    assert_eq!(tablet_nodes["nodes"], serde_json::json!(["rogue"]), "{tablet_nodes}");
+    assert!(revoked.contains("401"), "{revoked}");
     assert!(back.iter().all(|t| *t < std::time::Duration::from_secs(5)), "{back:?}");
 }

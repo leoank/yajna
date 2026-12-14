@@ -691,15 +691,44 @@ pub enum NodeAction {
 pub enum HubAction {
     /// serve until stopped: nodes link to it, clients reach a node at /m/<node>/
     Run {
-        /// where to listen; sandhi forwards the hub's port here
+        /// where to listen; sandhi forwards the hub's port here (ADR-0050)
         #[arg(long, default_value = "127.0.0.1:7465")]
         listen: std::net::SocketAddr,
-        /// the nodes: a file of `<name> <token>` lines
+        /// the hub's state directory, with its tokens (default: hub/ in yajna's state directory)
         #[arg(long)]
-        node_tokens: PathBuf,
-        /// the clients: a file of tokens, one per line
+        state: Option<PathBuf>,
+    },
+    /// the hub's tokens: one per node and one per client device, kept as their SHA-256
+    Token {
+        #[command(subcommand)]
+        action: HubTokenAction,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum HubTokenAction {
+    /// issue a token, printed this once: `node <name>`, or `client <device> --grant …`
+    New {
+        /// `node` or `client`
+        kind: String,
+        /// the node's name, or the client device's
+        name: String,
+        /// a client's grant, `<node>:<notebook>:<read|write>`, `*` for every node or notebook
+        #[arg(long = "grant")]
+        grants: Vec<String>,
         #[arg(long)]
-        client_tokens: PathBuf,
+        state: Option<PathBuf>,
+    },
+    /// every token: its id, kind, name, grants, and whether it is revoked
+    List {
+        #[arg(long)]
+        state: Option<PathBuf>,
+    },
+    /// revoke a token by its id: a node's link and a client's requests end at once
+    Revoke {
+        id: String,
+        #[arg(long)]
+        state: Option<PathBuf>,
     },
 }
 

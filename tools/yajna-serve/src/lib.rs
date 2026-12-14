@@ -619,11 +619,11 @@ async fn web_root(State(app): State<App>) -> Response {
 }
 
 /// The web app's page, for every route of it: the app reads the route from the address.
-async fn web_index() -> Response {
+pub(crate) async fn web_index() -> Response {
     embedded(Web::get("index.html"), "index.html")
 }
 
-async fn web_asset(Path(name): Path<String>) -> Response {
+pub(crate) async fn web_asset(Path(name): Path<String>) -> Response {
     embedded(Web::get(&format!("assets/{name}")), &name)
 }
 

@@ -274,24 +274,58 @@ fn read_secret(path: &Path) -> Res<String> {
     Ok(t)
 }
 
-/// `yajna hub run` (ADR-0049, the prototype of EXP-20261214-g3c206).
+fn hub_state(given: &Option<PathBuf>) -> PathBuf {
+    given.clone().unwrap_or_else(|| crate::anywhere::state_dir().join("hub"))
+}
+
+/// `yajna hub …` (ADR-0050).
 pub fn hub(action: &crate::cli::HubAction) -> Res<i32> {
-    let crate::cli::HubAction::Run { listen, node_tokens, client_tokens } = action;
-    let text = |p: &Path| fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
-    let mut nodes = std::collections::HashMap::new();
-    for l in text(node_tokens)?.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
-        let Some((name, token)) = l.trim().split_once(char::is_whitespace) else {
-            return Err(format!("{}: `<name> <token>` per line", node_tokens.display()));
-        };
-        nodes.insert(token.trim().to_string(), name.to_string());
+    use crate::cli::{HubAction, HubTokenAction};
+    match action {
+        HubAction::Run { listen, state } => {
+            let cfg = yajna_serve::hub::HubConfig {
+                listen: *listen,
+                state: hub_state(state),
+                version: env!("CARGO_PKG_VERSION").to_string(),
+            };
+            yajna_serve::hub::run_hub(cfg, |addr| println!("hub on http://{addr}/"))?;
+            Ok(0)
+        }
+        HubAction::Token { action: HubTokenAction::New { kind, name, grants, state } } => {
+            let grants = grants
+                .iter()
+                .map(|g| yajna_serve::hub::Grant::parse(g))
+                .collect::<Result<Vec<_>, _>>()?;
+            if kind == "client" && grants.is_empty() {
+                return Err("a client needs at least one --grant <node>:<notebook>:<read|write>".to_string());
+            }
+            if kind == "node" && !grants.is_empty() {
+                return Err("a node takes no grants: it answers what the hub sends it".to_string());
+            }
+            let now = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
+            let (token, r) = yajna_serve::hub::issue_token(&hub_state(state), kind, name, grants, &now)?;
+            println!("{token}");
+            eprintln!("{} {} {} issued; this is the only time the token is shown", r.id, r.kind, r.name);
+            Ok(0)
+        }
+        HubAction::Token { action: HubTokenAction::List { state } } => {
+            for r in yajna_serve::hub::read_tokens(&hub_state(state))? {
+                let grants: Vec<String> = r.grants.iter().map(|g| format!("{}:{}:{}", g.node, g.notebook, g.access)).collect();
+                println!(
+                    "{}  {:<6} {:<16} {}{}",
+                    r.id,
+                    r.kind,
+                    r.name,
+                    grants.join(" "),
+                    if r.revoked { "  (revoked)" } else { "" }
+                );
+            }
+            Ok(0)
+        }
+        HubAction::Token { action: HubTokenAction::Revoke { id, state } } => {
+            let r = yajna_serve::hub::revoke_token(&hub_state(state), id)?;
+            println!("{} {} {}: revoked", r.id, r.kind, r.name);
+            Ok(0)
+        }
     }
-    let clients: Vec<String> = text(client_tokens)?
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(str::to_string)
-        .collect();
-    let cfg = yajna_serve::hub::HubConfig { listen: *listen, nodes, clients };
-    yajna_serve::hub::run_hub(cfg, |addr| println!("hub on http://{addr}/"))?;
-    Ok(0)
 }

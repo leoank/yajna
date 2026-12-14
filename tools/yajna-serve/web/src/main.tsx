@@ -4,7 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient, takeToken, useInfo } from './api';
-import { NodeHome } from './home';
+import { HubHome, NodeHome } from './home';
 import { RouterProvider, useRoute } from './router';
 import { Changes } from './changes';
 import { Files } from './files';
@@ -18,7 +18,7 @@ function App() {
   switch (r.name) {
     case 'home':
       // a node's root: every notebook on the machine (ADR-0049)
-      return !info ? null : info.node ? <NodeHome /> : <Overview />;
+      return !info ? null : info.hub ? <HubHome /> : info.node ? <NodeHome /> : <Overview />;
     case 'page':
       return <PageView key={r.id} id={r.id} />;
     case 'collection':

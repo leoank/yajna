@@ -5,6 +5,7 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from './api';
+import { base } from './base';
 import { Empty, Sk } from './ui';
 
 interface HomeData {
@@ -30,6 +31,9 @@ interface Waiting {
   waiting: { notebook: string; merge: number; sign: number; read: number; pages: number; decisions: number; url: string }[];
 }
 
+/** A node's own path, from wherever the node is served: its root, or `/m/<node>` on a hub. */
+const at = (url: string) => `${base}${url}`;
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // a log line's links read as plain IDs here
 const plain = (t: string) => t.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, id, label) => label ?? id);
@@ -47,7 +51,7 @@ export function NodeHome() {
         <h1 className="title">This machine</h1>
         <div className="sub" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {d ? d.notebooks.map((n) => (
-            <a key={n.namespace} className="chip" href={n.url}>
+            <a key={n.namespace} className="chip" href={at(n.url)}>
               {n.namespace}
             </a>
           )) : <Sk w={240} />}
@@ -70,7 +74,7 @@ export function NodeHome() {
               w.read && `${plural(w.read, 'review')} to read`,
             ].filter(Boolean);
             return (
-              <a key={w.notebook} className="row" href={w.url}>
+              <a key={w.notebook} className="row" href={at(w.url)}>
                 <span className="id">{w.notebook}</span>
                 <span className="grow">{parts.join(' · ')}</span>
               </a>
@@ -85,7 +89,7 @@ export function NodeHome() {
       ) : (
         <div className="grid">
           {d.projects.map((p) => (
-            <a key={`${p.notebook}/${p.id}`} className="card pad" href={p.url} style={{ color: 'inherit', textDecoration: 'none', display: 'grid', gap: 6 }}>
+            <a key={`${p.notebook}/${p.id}`} className="card pad" href={at(p.url)} style={{ color: 'inherit', textDecoration: 'none', display: 'grid', gap: 6 }}>
               <div className="muted" style={{ fontSize: 12 }}>
                 {p.notebook} · {p.id} · {p.status}
               </div>
@@ -116,7 +120,7 @@ export function NodeHome() {
       ) : (
         <div className="card rows">
           {d.agents.sessions.slice(0, 10).map((s) => (
-            <a key={`${s.notebook}/${s.id}`} className="row" href={s.url}>
+            <a key={`${s.notebook}/${s.id}`} className="row" href={at(s.url)}>
               <span className="grow">
                 <div className="t">{s.title}</div>
                 <div className="n2">{[s.notebook, s.author, s.started].filter(Boolean).join(' · ')}</div>
@@ -124,7 +128,7 @@ export function NodeHome() {
             </a>
           ))}
           {d.agents.worktrees.map((w) => (
-            <a key={w.path} className="row" href={`/n/${w.notebook}/changes`}>
+            <a key={w.path} className="row" href={at(`/n/${w.notebook}/changes`)}>
               <span className="grow">
                 <div className="t">{w.branch}</div>
                 <div className="n2">{w.notebook} · {plural(w.changed, 'uncommitted file')}</div>
@@ -155,6 +159,51 @@ export function NodeHome() {
                 <div className="n2">{c.notebook} · {c.date.slice(0, 16).replace('T', ' ')} · {c.author}</div>
               </span>
             </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface HubNodes {
+  nodes: string[];
+  client: string;
+  grants: { node: string; notebook: string; access: string }[];
+}
+
+/** The hub's home page (ADR-0050): the nodes this device may reach, each with what it may
+ * see there. */
+export function HubHome() {
+  const q = useQuery({ queryKey: ['hub-nodes'], queryFn: () => getJson<HubNodes>('/api/hub/nodes'), refetchInterval: 15_000, retry: false });
+  useEffect(() => {
+    document.title = 'All machines · yajna';
+  }, []);
+  const grantsOn = (node: string) =>
+    (q.data?.grants ?? []).filter((g) => g.node === '*' || g.node === node).map((g) => `${g.notebook === '*' ? 'every notebook' : g.notebook} (${g.access})`);
+  return (
+    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '20px 16px 48px' }}>
+      <div className="page-head">
+        <h1 className="title">All machines</h1>
+        <div className="sub">{q.data ? `As ${q.data.client}.` : ''}</div>
+      </div>
+      {q.error ? (
+        <div className="card">
+          <Empty>This hub needs a client token: open the address with <code>?token=</code> that <code>yajna hub token new client</code> printed.</Empty>
+        </div>
+      ) : !q.data ? (
+        <div className="card pad"><Sk w="60%" /></div>
+      ) : !q.data.nodes.length ? (
+        <div className="card"><Empty>No machine you may reach is linked to this hub.</Empty></div>
+      ) : (
+        <div className="card rows">
+          {q.data.nodes.map((n) => (
+            <a key={n} className="row" href={`m/${encodeURIComponent(n)}/`}>
+              <span className="grow">
+                <div className="t">{n}</div>
+                <div className="n2">{grantsOn(n).join(' · ')}</div>
+              </span>
+            </a>
           ))}
         </div>
       )}

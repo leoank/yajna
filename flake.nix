@@ -12,7 +12,7 @@
         # The yajna CLI (ADR-0017): one static binary with schema/ and templates/ embedded.
         yajna = pkgs.rustPlatform.buildRustPackage {
           pname = "yajna";
-          version = "0.53.2";
+          version = "0.54.0";
           src = self;
           # the workspace: the CLI and the yajna-serve library it links (ADR-0027)
           sourceRoot = "source/tools";
@@ -76,6 +76,8 @@
       # then `services.yajna-node.enable = true;` in a home-manager configuration.
       homeManagerModules = rec {
         node = import ./nix/node.nix self;
+        # the hub (ADR-0050): `services.yajna-hub.enable = true;` on ghost001
+        hub = import ./nix/hub.nix self;
         default = node;
       };
 
@@ -158,18 +160,23 @@
               options.launchd.agents = lib.mkOption { type = lib.types.attrsOf lib.types.anything; default = { }; };
               options.systemd.user.services = lib.mkOption { type = lib.types.attrsOf lib.types.anything; default = { }; };
               options.home.homeDirectory = lib.mkOption { type = lib.types.str; default = "/home/test"; };
+              options.assertions = lib.mkOption { type = lib.types.listOf lib.types.anything; default = [ ]; };
             };
-            ev = lib.evalModules {
-              modules = [ self.homeManagerModules.node stubs { services.yajna-node.enable = true; services.yajna-node.port = 7999; } ];
-              specialArgs = { inherit pkgs; };
-            };
-            got = if pkgs.stdenv.hostPlatform.isDarwin
-              then lib.concatStringsSep " " ev.config.launchd.agents.yajna-node.config.ProgramArguments
-              else ev.config.systemd.user.services.yajna-node.Service.ExecStart;
+            eval = m: c: lib.evalModules { modules = [ m stubs c ]; specialArgs = { inherit pkgs; }; };
+            command = ev: unit: if pkgs.stdenv.hostPlatform.isDarwin
+              then lib.concatStringsSep " " ev.config.launchd.agents.${unit}.config.ProgramArguments
+              else ev.config.systemd.user.services.${unit}.Service.ExecStart;
+            # the node linked to a hub through `sandhi connect` (ADR-0050), and the hub
+            node = command (eval self.homeManagerModules.node {
+              services.yajna-node = { enable = true; port = 7999; hub.url = "http://h:7465"; hub.tokenFile = "/run/t"; hub.proxyCommand = "sandhi connect %h %p"; };
+            }) "yajna-node";
+            hub = command (eval self.homeManagerModules.hub { services.yajna-hub.enable = true; }) "yajna-hub";
           in
           pkgs.runCommand "yajna-node-module" { } ''
-            echo ${lib.escapeShellArg got} | grep -q 'bin/yajna.* node run --port 7999$' \
-              || { echo "unexpected: ${got}" >&2; exit 1; }
+            echo ${lib.escapeShellArg node} | grep -Eq "bin/yajna.* node run --port 7999 --hub http://h:7465 --hub-token-file /run/t --hub-proxy-command '?sandhi connect %h %p'?$" \
+              || { echo "unexpected node: ${node}" >&2; exit 1; }
+            echo ${lib.escapeShellArg hub} | grep -q 'bin/yajna.* hub run --listen 127.0.0.1:7465$' \
+              || { echo "unexpected hub: ${hub}" >&2; exit 1; }
             touch $out
           '';
         # the review tests drive the CLI and git against a scratch repo

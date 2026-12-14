@@ -38,7 +38,7 @@ The prototype in 0.53 measured, over sandhi's relayed paths of about 90 ms:
    - A node reaches it through sandhi's TUN where there is one. Elsewhere, such as a
      spark's proot home, it uses `--hub-proxy-command 'sandhi connect %h %p'`.
    - yajna has no network code of its own beyond HTTP over a stream.
-3. **Who is who, as in saarthi's ADR-0082.**
+3. **Who is who, as in saarthi's ADR-0082** (`yajna hub token new|list|revoke`).
    - Each node has its own token, and so does each client device. A token is 32 random
      bytes with a prefix, `yn_` for a node and `yc_` for a client. It is shown once and
      stored as its SHA-256, compared in constant time, and revocable.
@@ -55,10 +55,15 @@ The prototype in 0.53 measured, over sandhi's relayed paths of about 90 ms:
    - The node trusts what reaches it over its link. The hub decides, as in saarthi's
      ADR-0081, but per notebook rather than per node.
 5. **Large answers do not hold up small ones.**
-   - The hub limits how much of one answer is in flight (its HTTP/2 stream window), so a
-     small request on the same path waits for at most one window.
-   - The hub never relays a node's request back to the same machine. A client on the node's
-     own machine is told to use the node's port, so the hairpin does not happen.
+   - The hub gives each answer's stream a 256 KiB HTTP/2 window (`ANSWER_WINDOW`). At the
+     relayed paths' 1 MB/s, a small request on the same link then waits behind about
+     0.25 s of answer at most.
+   - Measured with the built hub (RUN-20261214-rpmx34): on the hairpin, a small request
+     behind 1 MB now takes 0.57 s instead of 2.5 s, and 1 MB moves at 1.02 MB/s instead of
+     0.39.
+   - Sending a client on a node's own machine to the node's port instead is not possible
+     here: sandhi's forward hides who calls, so the hub cannot tell where a client is. The
+     guide says to use the node's port on its own machine.
 6. **What stays out for now:**
    - binary request bodies beyond the open message's text body (uploads), which will move
      on the answer request's reverse direction;

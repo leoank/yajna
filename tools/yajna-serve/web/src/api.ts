@@ -175,6 +175,9 @@ export interface Info {
   write?: boolean;
   /** served by a node at its root (ADR-0049): the home page across every notebook */
   node?: boolean;
+  /** served by the hub at its root (ADR-0050): every node this client may reach */
+  hub?: boolean;
+  client?: string | null;
 }
 
 export interface Worktree {

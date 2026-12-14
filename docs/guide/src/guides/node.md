@@ -55,11 +55,50 @@ On macOS its output goes to `~/Library/Logs/yajna-node.log`. On Linux, `journalc
 A node is optional. The CLI, agents and git work the same with it stopped; it holds
 caches, never the only copy of anything.
 
-## Later: a hub
+## The hub
 
-A hub will serve the notebooks of every machine you have, by talking to each machine's
-node (ADR-0049). A prototype is being measured (EXP-20261214-g3c206): `yajna hub run`
-takes nodes' links on one port, and `yajna node run --hub http://<hub>:7465
---hub-token-file <file>` dials it and holds the link; a client with a hub token reaches a
-node at `/m/<node>/`. The network between them is sandhi's. Per-notebook rules, and the
-design itself, come after the measurements.
+A hub serves every machine's notebooks in one place (ADR-0050). Each machine's node dials it
+and holds one link, so no machine opens a port to the network, and the hub relays a
+browser's request for `/m/<node>/…` down that link. sandhi carries the link: the hub listens
+on loopback on ghost001, where sandhi forwards `sandhi-ghost001.tail73031.ts.net:7465` to it.
+
+On the hub's machine, issue a token for each node and for each device that will read:
+
+```console
+$ yajna hub token new node rogue
+yn_5c1f…
+$ yajna hub token new client phone --grant rogue:manthan:write --grant 'lgspark1:*:read'
+yc_9a07…
+$ yajna hub token list
+3f1a09bc  node   rogue
+8d22e410  client phone            rogue:manthan:write lgspark1:*:read
+$ yajna hub token revoke 8d22e410
+```
+
+A token is shown once; the hub keeps only its SHA-256, in `tokens.json` in its state
+directory, and reads it again when it changes, so an issue or a revocation takes effect at
+once. A grant is `<node>:<notebook>:<read|write>`, with `*` for every node or notebook:
+- a notebook's own pages and API need a grant on it, and a write needs `write`;
+- the node's home page and its list of notebooks show only the notebooks granted;
+- a write outside one notebook needs `<node>:*:write`.
+
+Each node gets its token and dials the hub:
+
+```console
+$ yajna node run --hub http://sandhi-ghost001.tail73031.ts.net:7465 --hub-token-file ~/.config/yajna/hub-token
+$ yajna node run --hub http://sandhi-ghost001.tail73031.ts.net:7465 --hub-token-file … \
+    --hub-proxy-command 'sandhi connect %h %p'    # where sandhi has no TUN, as on a spark
+```
+
+A browser opens `http://<hub>/?token=<client token>` once and keeps the token in a cookie:
+*All machines* lists the nodes it may reach, each opening that node's home page under
+`/m/<node>/`.
+
+The flake's `homeManagerModules.hub` runs the hub (`services.yajna-hub.enable = true;`), and
+the node's module takes `services.yajna-node.hub.{url, tokenFile, proxyCommand}`.
+
+What a relay costs was measured before it was built (EXP-20261214-g3c206):
+- one round trip between hub and node per request;
+- events unbuffered;
+- the network's own rate;
+- back within 2 s of either end restarting.
