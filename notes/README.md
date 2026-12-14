@@ -43,7 +43,6 @@ items with the rest.
 - [ ] [[PHS-20261106-2m7qaq]] Phase 2: data and runs (Xet-format stores, ART pages, experiment and autoresearch commands)
 - [ ] [[PHS-20261106-2m7q13]] Phase 2b: bench planning (run sheets, inventory, schedules)
 - [ ] [[PHS-20261106-2m7r6j]] Phase 3: the server and agents over HTTP and MCP
-- [ ] [[PHS-20261106-2m7rq5]] Phase 4: apps and monitoring
 - [ ] [[PHS-20261117-fysmxe]] Protocol framework: protocols as code (Phase 0, core and render)
 - [x] [[PHS-20261118-evfb8n]] Git changes and every worktree in yajna serve
 - [x] [[PHS-20261118-j1skx5]] Actions in the changes view: stage, commit, and comments that reach the session
