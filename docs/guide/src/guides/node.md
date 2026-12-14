@@ -58,4 +58,8 @@ caches, never the only copy of anything.
 ## Later: a hub
 
 A hub will serve the notebooks of every machine you have, by talking to each machine's
-node. How it reaches the nodes and how they know it is still to be measured (ADR-0049).
+node (ADR-0049). A prototype is being measured (EXP-20261214-g3c206): `yajna hub run`
+takes nodes' links on one port, and `yajna node run --hub http://<hub>:7465
+--hub-token-file <file>` dials it and holds the link; a client with a hub token reaches a
+node at `/m/<node>/`. The network between them is sandhi's. Per-notebook rules, and the
+design itself, come after the measurements.

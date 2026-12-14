@@ -8944,3 +8944,65 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&out.stdout), format!("http://127.0.0.1:7464/?token={token}\n"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
+    use std::io::BufRead;
+    // EXP-20261214-g3c206's prototype: the node dials the hub, the hub relays /m/<node>/
+    let lab = vault();
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    let dir = lab.root.join("hub");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("nodes"), "rogue nodetoken0123456789abcdef0123456789ab\n").unwrap();
+    fs::write(dir.join("node-token"), "nodetoken0123456789abcdef0123456789ab\n").unwrap();
+    fs::write(dir.join("clients"), "clienttoken0123456789abcdef0123456789\n").unwrap();
+    let spawn = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .args(args)
+            .env("YAJNA_CACHE", lab.root.join(".cache"))
+            .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
+            .env("XDG_CONFIG_HOME", lab.root.join(".cache/config"))
+            .env("YAJNA_REMEMBER_TEMP", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let d = |f: &str| dir.join(f).to_string_lossy().to_string();
+    let mut hub = spawn(&["hub", "run", "--listen", "127.0.0.1:0", "--node-tokens", &d("nodes"), "--client-tokens", &d("clients")]);
+    let addr = std::io::BufReader::new(hub.stdout.take().unwrap())
+        .lines()
+        .map(|l| l.unwrap())
+        .find_map(|l| l.strip_prefix("hub on http://").map(|r| r.trim_end_matches('/').to_string()))
+        .unwrap();
+    let socket = lab.root.join("n.sock");
+    let mut node = spawn(&["node", "run", "--no-port", "--socket", &socket.to_string_lossy(), "--hub", &format!("http://{addr}"), "--hub-token-file", &d("node-token")]);
+    let client = "Authorization: Bearer clienttoken0123456789abcdef0123456789";
+    // the node links within a few seconds
+    let mut linked = false;
+    for _ in 0..50 {
+        let (_, _, body) = http_req(&addr, "/api/hub/nodes", &[client]);
+        if String::from_utf8_lossy(&body).contains("rogue") {
+            linked = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let (info_status, _, info) = http_req(&addr, "/m/rogue/api/info", &[client]);
+    let (no_token, _, _) = http_req(&addr, "/m/rogue/api/info", &[]);
+    let (_, _, ticks) = http_req(&addr, "/m/rogue/api/hub/tick?n=3&ms=10", &[client]);
+    let (_, _, bytes) = http_req(&addr, "/m/rogue/api/hub/bytes?n=200000", &[client]);
+    let (unknown, _, _) = http_req(&addr, "/m/nobody/api/info", &[client]);
+    node.kill().unwrap();
+    let _ = node.wait();
+    hub.kill().unwrap();
+    let _ = hub.wait();
+    assert!(linked, "the node never linked");
+    assert!(info_status.contains("200") && String::from_utf8_lossy(&info).contains(r#""node":true"#), "{info_status}");
+    assert!(no_token.contains("401"), "{no_token}");
+    assert_eq!(String::from_utf8_lossy(&ticks).matches("data: ").count(), 3);
+    // the answer comes chunked: its payload, without the chunk framing
+    assert_eq!(bytes.iter().filter(|b| **b == b'y').count(), 200000);
+    assert!(unknown.contains("502"), "{unknown}");
+}

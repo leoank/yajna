@@ -7,7 +7,12 @@ license = "MIT"
 publish = false
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "json", "query"] }
+# the hub's link (ADR-0049, EXP-20261214-g3c206): a node dials the hub over HTTP/2
+http-body = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http2"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 form_urlencoded = "1"
 globset = "0.4"
 libc = "0.2"

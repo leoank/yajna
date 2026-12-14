@@ -82,6 +82,9 @@ fn run() -> Result<i32, String> {
         return serve::cmd_serve_socket(socket);
     }
     // a node serves every registered notebook, wherever it is started (ADR-0049)
+    if let Some(cli::Cmd::Hub { action }) = &args.cmd {
+        return node::hub(action);
+    }
     if let Some(cli::Cmd::Node { action }) = &args.cmd {
         if let Some(vault) = root.clone().and_then(|r| Vault::open(r).ok()) {
             anywhere::remember(&vault);

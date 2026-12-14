@@ -347,6 +347,11 @@ pub enum Cmd {
         #[command(subcommand)]
         action: NodeAction,
     },
+    /// the hub (ADR-0049): every machine's notebooks, through the link each node holds to it
+    Hub {
+        #[command(subcommand)]
+        action: HubAction,
+    },
     /// decision records an agent proposed (`Status: proposed` in docs/decisions/, and in
     /// each code project's), and accepting them
     Adr {
@@ -664,11 +669,33 @@ pub enum NodeAction {
         /// the socket only, no port
         #[arg(long)]
         no_port: bool,
+        /// a hub to dial and hold a link to, `http://<host>:<port>` (ADR-0049)
+        #[arg(long, requires = "hub_token_file")]
+        hub: Option<String>,
+        /// the file with this node's token for the hub
+        #[arg(long)]
+        hub_token_file: Option<PathBuf>,
     },
     /// the node's address with its token, for a browser on this machine
     Url {
         #[arg(long, default_value_t = crate::node::PORT)]
         port: u16,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum HubAction {
+    /// serve until stopped: nodes link to it, clients reach a node at /m/<node>/
+    Run {
+        /// where to listen; sandhi forwards the hub's port here
+        #[arg(long, default_value = "127.0.0.1:7465")]
+        listen: std::net::SocketAddr,
+        /// the nodes: a file of `<name> <token>` lines
+        #[arg(long)]
+        node_tokens: PathBuf,
+        /// the clients: a file of tokens, one per line
+        #[arg(long)]
+        client_tokens: PathBuf,
     },
 }
 

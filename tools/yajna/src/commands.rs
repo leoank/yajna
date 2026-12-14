@@ -113,6 +113,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         Cmd::Approve { ids, author } => crate::review::approve_pages(vault, ids, author.as_deref()),
         Cmd::Adr { action } => adr(vault, action),
         Cmd::Node { action } => crate::node::run(action),
+        Cmd::Hub { action } => crate::node::hub(action),
         Cmd::Export {
             ids,
             all,

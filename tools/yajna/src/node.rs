@@ -54,8 +54,12 @@ fn getrandom(buf: &mut [u8]) -> Res<()> {
 pub fn run(action: &crate::cli::NodeAction) -> Res<i32> {
     use crate::cli::NodeAction;
     match action {
-        NodeAction::Run { socket, port, no_port } => {
-            cmd_run(socket.as_deref(), (!no_port).then_some(*port))
+        NodeAction::Run { socket, port, no_port, hub, hub_token_file } => {
+            let hub = match (hub, hub_token_file) {
+                (Some(h), Some(f)) => Some((h.clone(), read_secret(f)?)),
+                _ => None,
+            };
+            cmd_run(socket.as_deref(), (!no_port).then_some(*port), hub)
         }
         NodeAction::Url { port } => cmd_url(*port),
     }
@@ -68,13 +72,13 @@ pub fn cmd_url(port: u16) -> Res<i32> {
 }
 
 #[cfg(not(unix))]
-pub fn cmd_run(_socket: Option<&Path>, _port: Option<u16>) -> Res<i32> {
+pub fn cmd_run(_socket: Option<&Path>, _port: Option<u16>, _hub: Option<(String, String)>) -> Res<i32> {
     Err("yajna node needs unix sockets, which this system does not have".to_string())
 }
 
 /// `yajna node run`: serve every registered notebook until stopped.
 #[cfg(unix)]
-pub fn cmd_run(socket: Option<&Path>, port: Option<u16>) -> Res<i32> {
+pub fn cmd_run(socket: Option<&Path>, port: Option<u16>, hub: Option<(String, String)>) -> Res<i32> {
     let socket = socket
         .map(|s| PathBuf::from(crate::serve::expand(&s.to_string_lossy())))
         .unwrap_or_else(default_socket);
@@ -89,6 +93,7 @@ pub fn cmd_run(socket: Option<&Path>, port: Option<u16>) -> Res<i32> {
         token: token()?,
         home,
         version: env!("CARGO_PKG_VERSION").to_string(),
+        hub,
     };
     yajna_serve::run_node(node, notebooks, move |addr| {
         println!("node on {}", socket.display());
@@ -256,4 +261,36 @@ fn dirty_worktrees(root: &Path, ns: &str) -> Vec<Value> {
         }
     }
     out
+}
+
+/// A token from a file: its first line, trimmed.
+fn read_secret(path: &Path) -> Res<String> {
+    let t = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let t = t.lines().next().unwrap_or("").trim().to_string();
+    if t.is_empty() {
+        return Err(format!("{}: no token in it", path.display()));
+    }
+    Ok(t)
+}
+
+/// `yajna hub run` (ADR-0049, the prototype of EXP-20261214-g3c206).
+pub fn hub(action: &crate::cli::HubAction) -> Res<i32> {
+    let crate::cli::HubAction::Run { listen, node_tokens, client_tokens } = action;
+    let text = |p: &Path| fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
+    let mut nodes = std::collections::HashMap::new();
+    for l in text(node_tokens)?.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+        let Some((name, token)) = l.trim().split_once(char::is_whitespace) else {
+            return Err(format!("{}: `<name> <token>` per line", node_tokens.display()));
+        };
+        nodes.insert(token.trim().to_string(), name.to_string());
+    }
+    let clients: Vec<String> = text(client_tokens)?
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    let cfg = yajna_serve::hub::HubConfig { listen: *listen, nodes, clients };
+    yajna_serve::hub::run_hub(cfg, |addr| println!("hub on http://{addr}/"))?;
+    Ok(0)
 }

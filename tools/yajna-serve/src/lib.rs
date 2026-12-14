@@ -18,6 +18,7 @@
 
 pub mod files;
 pub mod git;
+pub mod hub;
 pub mod live;
 pub mod pages;
 pub(crate) mod projects;
@@ -102,6 +103,8 @@ pub struct NodeConfig {
     pub token: String,
     pub home: Home,
     pub version: String,
+    /// a hub to dial and hold a link to, with this node's token for it (ADR-0049)
+    pub hub: Option<(String, String)>,
 }
 
 /// One notebook of a server on a unix socket (ADR-0036).
@@ -259,6 +262,9 @@ pub fn run_node(
         .map_err(|e| format!("runtime: {e}"))?;
     rt.block_on(async {
         let router = many(notebooks, Some(node.home), node.version);
+        if let Some((hub, token)) = node.hub {
+            tokio::spawn(hub::hold_link(hub, token, router.clone()));
+        }
         let socket = bind_socket(&node.socket).await?;
         let tcp = match node.port {
             Some(port) => Some(
@@ -414,6 +420,10 @@ fn many(notebooks: Vec<Notebook>, home: Option<Home>, version: String) -> Router
                     }
                 }),
             )
+            // a stream of n events, one every ms, for timing what reaches a client through a
+            // hub (EXP-20261214-g3c206)
+            .route("/api/hub/tick", get(tick))
+            .route("/api/hub/bytes", get(bytes))
             .route("/api/home", get(home_part(home.clone(), "")))
             .route("/api/home/waiting", get(home_part(home, "waiting")));
     }
@@ -445,6 +455,51 @@ fn many(notebooks: Vec<Notebook>, home: Option<Home>, version: String) -> Router
             let by_name = by_name.clone();
             async move { dispatch(&by_name, req).await }
         })
+}
+
+#[derive(serde::Deserialize)]
+struct Tick {
+    n: Option<u32>,
+    ms: Option<u64>,
+}
+
+/// `GET /api/hub/tick?n=20&ms=200`: server-sent events `data: <i>`, one every `ms`.
+#[cfg_attr(not(unix), allow(dead_code))]
+async fn tick(axum::extract::Query(t): axum::extract::Query<Tick>) -> Response {
+    let (n, ms) = (t.n.unwrap_or(20).min(1000), t.ms.unwrap_or(200).min(10_000));
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::convert::Infallible>>(4);
+    tokio::spawn(async move {
+        for i in 0..n {
+            if tx.send(Ok(format!("data: {i}\n\n").into())).await.is_err() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+        }
+    });
+    let mut res = Response::new(Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx)));
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
+    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    res
+}
+
+#[derive(serde::Deserialize)]
+struct Bytes_ {
+    n: Option<usize>,
+}
+
+/// `GET /api/hub/bytes?n=1048576`: n bytes in 64 KiB pieces, for timing a large answer
+/// through a hub (EXP-20261214-g3c206).
+#[cfg_attr(not(unix), allow(dead_code))]
+async fn bytes(axum::extract::Query(b): axum::extract::Query<Bytes_>) -> Response {
+    let n = b.n.unwrap_or(1 << 20).min(64 << 20);
+    let piece = axum::body::Bytes::from(vec![b'y'; 64 << 10]);
+    let pieces = (0..n.div_ceil(64 << 10)).map(move |i| {
+        let len = (n - i * (64 << 10)).min(64 << 10);
+        Ok::<_, std::convert::Infallible>(piece.slice(..len))
+    });
+    let mut res = Response::new(Body::from_stream(tokio_stream::iter(pieces)));
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+    res
 }
 
 /// A handler answering one part of the node's home page.
