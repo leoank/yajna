@@ -76,3 +76,15 @@ and on a loopback port, and the user-service modules live in yajna for neusis to
   refreshes every 30 s, and the waiting counts every 60 s.
 - **The app sends the token on reads too,** so a node's port can tell a viewer with the
   token from one without.
+
+## Amendment, 2026-12-14: the port needs the token for reading too
+saarthi's ADR-0052 kept its services off loopback because other users of a shared machine
+can reach a loopback port. The node's open reads would have shown every notebook to them
+on a shared Linux machine. Every request on the port now needs the token:
+- in `X-Yajna-Token`;
+- or as `?token=` on a GET, which sets an HttpOnly, SameSite=Strict `yajna_node` cookie so
+  that a reload keeps working;
+- or in that cookie.
+
+A write must also carry an `Origin` naming the host. Without the token, the port answers
+401. The socket is unchanged.

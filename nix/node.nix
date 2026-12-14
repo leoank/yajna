@@ -23,7 +23,7 @@ in
     port = lib.mkOption {
       type = lib.types.nullOr lib.types.port;
       default = 7464;
-      description = "The loopback port, read-only without the token `yajna node url` prints; null for the socket only.";
+      description = "The loopback port; every request needs the token `yajna node url` prints. null for the socket only.";
     };
     socket = lib.mkOption {
       type = lib.types.nullOr lib.types.str;

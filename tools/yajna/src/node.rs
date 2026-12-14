@@ -93,7 +93,7 @@ pub fn cmd_run(socket: Option<&Path>, port: Option<u16>) -> Res<i32> {
     yajna_serve::run_node(node, notebooks, move |addr| {
         println!("node on {}", socket.display());
         if let Some(a) = addr {
-            println!("node on http://{a}/ (yajna node url gives the address that can write)");
+            println!("node on http://{a}/ (yajna node url gives the address with its token)");
         }
     })?;
     Ok(0)

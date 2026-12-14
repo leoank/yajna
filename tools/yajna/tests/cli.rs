@@ -8889,14 +8889,25 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
         .unwrap();
     let token = fs::read_to_string(lab.root.join(".cache/state/yajna/node.token")).unwrap().trim().to_string();
     let origin = format!("http://{addr}");
-    let (_, info) = api_json(&addr, "/api/info");
-    let (_, home) = api_json(&addr, "/api/home");
-    let (_, waiting) = api_json(&addr, "/api/home/waiting");
-    let (root_status, _, root_body) = http_req(&addr, "/", &[]);
-    let (n_status, n_info) = api_json(&addr, "/n/yajna/api/info");
+    // without the token the port answers nothing: another user of the machine could reach it
+    let (no_token, _, _) = http_req(&addr, "/api/home", &[]);
+    // the address `node url` prints sets the cookie; with it, everything reads
+    let (by_link, link_headers, root_body) = http_req(&addr, &format!("/?token={token}"), &[]);
+    let cookie = format!("Cookie: yajna_node={token}");
+    let get = |path: &str| -> serde_json::Value {
+        let (status, _, body) = http_req(&addr, path, &[&cookie]);
+        assert!(status.contains("200"), "{path}: {status}");
+        serde_json::from_slice(&body).unwrap()
+    };
+    let info = get("/api/info");
+    let home = get("/api/home");
+    let waiting = get("/api/home/waiting");
+    let n_info = get("/n/yajna/api/info");
     let body = format!(r#"{{"ids":["{exp_id}"]}}"#);
+    let by_cookie = ("Cookie", format!("yajna_node={token}"));
+    let foreign = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", "http://evil.example"), (by_cookie.0, &by_cookie.1)], &body);
     let refused = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", &origin)], &body);
-    let signed = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", &origin), ("X-Yajna-Token", &token)], &body);
+    let signed = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", &origin), (by_cookie.0, &by_cookie.1)], &body);
     // on the owner's socket: everything, no token
     let mut s = std::os::unix::net::UnixStream::connect(&socket).unwrap();
     s.write_all(b"GET /api/info HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
@@ -8905,11 +8916,14 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
     child.kill().unwrap();
     let _ = child.wait();
 
-    // the port reads, and says so; the socket is the owner's
-    assert_eq!((info["node"].clone(), info["review"].clone()), (true.into(), false.into()), "{info}");
+    // the port needs the token, the link sets it as a cookie; the socket is the owner's
+    assert!(no_token.contains("401"), "{no_token}");
+    assert!(by_link.contains("200") && String::from_utf8_lossy(&root_body).contains("<div id=\"root\">"), "{by_link}");
+    assert!(link_headers.contains(&format!("set-cookie: yajna_node={token}; path=/; httponly; samesite=strict")), "{link_headers}");
+    assert_eq!(info["node"], true, "{info}");
     assert!(on_socket.contains(r#""local":true"#) && on_socket.contains(r#""review":true"#), "{on_socket}");
-    assert!(root_status.contains("200") && String::from_utf8_lossy(&root_body).contains("<div id=\"root\">"), "{root_status}");
-    assert!(n_status.contains("200") && n_info["notebook"] == "yajna" && n_info["review"] == false, "{n_info}");
+    assert_eq!(n_info["notebook"], "yajna", "{n_info}");
+    assert_eq!(foreign.0, 403, "{}", foreign.1);
     // the home page: the project with its phase, the log line, the agent's session
     let project = &home["projects"][0];
     assert_eq!(project["id"], "PRJ-0001", "{home}");
@@ -8919,7 +8933,7 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
     assert!(home["agents"]["sessions"].as_array().unwrap().iter().any(|s| s["title"] == "speed it up"), "{home}");
     assert_eq!(waiting["waiting"][0]["pages"], 1, "{waiting}");
     // a write on the port needs the token
-    assert_eq!(refused.0, 403, "{}", refused.1);
+    assert_eq!(refused.0, 401, "{}", refused.1);
     assert_eq!(signed.0, 200, "{}", signed.1);
     assert!(lab.read(&exp).contains("review: approved"));
     // the address with the token, for a browser here

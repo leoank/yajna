@@ -658,7 +658,7 @@ pub enum NodeAction {
         /// the unix socket (default: serve.sock in yajna's state directory)
         #[arg(long)]
         socket: Option<PathBuf>,
-        /// the loopback port (reading needs nothing, writing the token `node url` gives)
+        /// the loopback port (every request needs the token `node url` gives)
         #[arg(long, default_value_t = crate::node::PORT)]
         port: u16,
         /// the socket only, no port

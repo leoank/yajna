@@ -850,7 +850,7 @@ CLI takes too. Whether a central git remote is still wanted is left to phase 3.
 
 Since ADR-0049 (2026-12-14) that service is yajna's own node, `yajna node run`: always on
 as a launchd agent or systemd user unit from the flake's `homeManagerModules.node`, on the
-same socket and on a loopback port where reading is open and writing takes the node's token,
+same socket and on a loopback port where every request takes the node's token,
 with a home page across every notebook on the machine. Machines without saarthi have one
 too, and saarthi moves onto it in place of the yajna it embeds. A yajna hub that serves every
 machine's notebooks by talking to their nodes comes later, after an experiment on how it

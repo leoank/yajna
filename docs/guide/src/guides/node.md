@@ -21,8 +21,9 @@ two places:
   Only you can open it, so everything works there, writes included, with no token. Other
   programs on the machine use it, such as saarthi's node while it moves onto this one.
 - **A loopback port**, 7464 by default (`--port`; `--no-port` for the socket only), for a
-  browser on this machine. Reading needs nothing. Approving, commenting, staging and
-  writing log lines need the token, so open the address `yajna node url` prints:
+  browser on this machine. Other users of the machine can reach a loopback port too, so
+  every request needs the node's token, reading as much as writing. Open the address
+  `yajna node url` prints once; the browser keeps the token in a cookie from then on:
 
   ```console
   $ yajna node url
@@ -30,7 +31,7 @@ two places:
   ```
 
   The token is made once and kept in yajna's state directory, so the address stays the
-  same when the service restarts. Without it, the app shows no buttons that would fail.
+  same when the service restarts. Without it the port answers 401.
 
 ## Always on
 

@@ -94,7 +94,7 @@ pub struct Config {
 pub type Home = Arc<dyn Fn(&str) -> Result<serde_json::Value, String> + Send + Sync>;
 
 /// A node (ADR-0049): every notebook of the machine on the owner's unix socket, and on a
-/// loopback port where reading needs nothing and writing needs `token`.
+/// loopback port where every request needs `token` (ADR-0049, amended).
 pub struct NodeConfig {
     pub socket: PathBuf,
     /// `None`: the socket only
@@ -282,47 +282,68 @@ pub fn run_node(
     })
 }
 
-/// What the node's loopback port checks: the token a write must carry.
+/// What the node's loopback port checks: the token every request must carry.
 struct Front {
     token: String,
 }
 
-/// The node's port (ADR-0049): requests addressed to a loopback name only; reading needs
-/// nothing, a write needs the token and an `Origin` naming the host, as `--review` does;
-/// and `/api/info` tells a viewer without the token that it reads only, so the app shows no
-/// buttons that would be refused.
+/// The cookie a browser keeps the node's token in, once it opened `yajna node url`.
+const NODE_COOKIE: &str = "yajna_node";
+
+fn same(a: &str, b: &str) -> bool {
+    // compared in full whatever the first difference, so the time taken says nothing
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// The node's port (ADR-0049, amended): requests addressed to a loopback name only, and
+/// every one carrying the token. Other users of a shared machine can reach a loopback port,
+/// so reading needs it as much as writing (saarthi's ADR-0052 kept its services off loopback
+/// for this). A browser brings it once, as `?token=` from `yajna node url`, and keeps it in
+/// an HttpOnly, SameSite=Strict cookie; a write must also name this host as its `Origin`.
 async fn front_door(State(f): State<Arc<Front>>, req: Request, next: Next) -> Response {
     if !host_allowed(req.headers(), &[]) {
         return (StatusCode::FORBIDDEN, "the node's port answers to localhost only\n").into_response();
     }
-    let given = req.headers().get("x-yajna-token").and_then(|v| v.to_str().ok()).unwrap_or("");
-    let valid = given.len() == f.token.len()
-        && given.bytes().zip(f.token.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0;
+    let header = req.headers().get("x-yajna-token").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let cookie = req
+        .headers()
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| c.trim().strip_prefix(NODE_COOKIE).and_then(|r| r.strip_prefix('=')))
+        .unwrap_or("")
+        .to_string();
+    let query = req
+        .uri()
+        .query()
+        .into_iter()
+        .flat_map(|q| q.split('&'))
+        .find_map(|kv| kv.strip_prefix("token="))
+        .unwrap_or("")
+        .to_string();
     let reading = matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD);
+    let by_link = reading && same(&query, &f.token);
+    if !(same(header, &f.token) || same(&cookie, &f.token) || by_link) {
+        let msg = "this node needs its token: open the address yajna node url prints";
+        return (StatusCode::UNAUTHORIZED, axum::Json(serde_json::json!({ "error": msg }))).into_response();
+    }
     if !reading {
-        if let Err((status, msg)) = reviews::may_write(Some(&f.token), req.headers()) {
-            let msg = msg.replace("yajna serve --review", "yajna node url");
-            return (status, axum::Json(serde_json::json!({ "error": msg }))).into_response();
-        }
-        return next.run(req).await;
-    }
-    let info = req.uri().path().ends_with("/api/info");
-    let res = next.run(req).await;
-    if !info || valid {
-        return res;
-    }
-    let (parts, body) = res.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, 1 << 20).await else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    };
-    let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    for k in ["review", "write", "local"] {
-        if v.get(k).is_some() {
-            v[k] = false.into();
+        let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok());
+        let origin = req.headers().get(header::ORIGIN).and_then(|h| h.to_str().ok());
+        let ours = matches!((host, origin), (Some(h), Some(o)) if o == format!("http://{h}"));
+        if !ours {
+            let msg = "a write must come from the app this node serves";
+            return (StatusCode::FORBIDDEN, axum::Json(serde_json::json!({ "error": msg }))).into_response();
         }
     }
-    let mut res = Response::from_parts(parts, Body::from(v.to_string()));
-    res.headers_mut().remove(header::CONTENT_LENGTH);
+    let mut res = next.run(req).await;
+    if by_link && !same(&cookie, &f.token) {
+        let set = format!("{NODE_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict", f.token);
+        if let Ok(v) = HeaderValue::from_str(&set) {
+            res.headers_mut().append(header::SET_COOKIE, v);
+        }
+    }
     res
 }
 
