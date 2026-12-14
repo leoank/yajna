@@ -149,3 +149,4 @@ rejects a bare link here. Newest last.
 - [[EXP-20261106-3t4cyw]] is a store on another machine over plain ssh fast enough; yes once batched: push 2.4 times faster than scp to oppy on a slow link, 16k existence checks in 1.9 s; conclusion for ank to write
 - [[EXP-20261124-gq45yv]] Is opening every project worktree's index on each request fast enough for a merged overview and log in yajna serve?
 - [[EXP-20261128-qdp45p]] do concurrent `yajna new` share counter IDs or lose counters.yaml; yes, 20 of 20 trials unlocked, none with a lock on counters.yaml (ADR-0044); draft conclusion for ank
+- [[EXP-20261214-cqe8pw]] does a phase's set of commits capture its work better than since..until when work switches between phases; yes: ranges were 0.11 to 0.37 precise on yajna's own history, the page rule always right but 0.45 of the work, so commits are claimed (ADR-0047); draft conclusion for ank
