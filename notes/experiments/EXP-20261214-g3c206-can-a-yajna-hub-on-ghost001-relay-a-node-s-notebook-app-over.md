@@ -86,10 +86,12 @@ rejects a bare link here. Metric runs also land in results.tsv.
 - [[RUN-20261214-mq4q3h]] the baseline without a hub: 4 MB at 0.54–1.35 MB/s rogue→ghost001 over sandhi; the spark's leg not measured (host key)
 - [[RUN-20261214-mqpdce]] link cuts: a node restart back in 0.29 s; a hub restart up to 24 s, the backoff's bug
 - [[RUN-20261214-mzdjpc]] link cuts after the fix: a hub restart back in 1.2–1.75 s
+- [[RUN-20261214-rpmx34]] the hairpin with the built hub's 256 KiB answer window: a small GET behind 1 MB in 0.57 s (was 2.5 s), 1 MB at 1.02 MB/s (was 0.39)
 - [[RUN-20261214-jtkv87]] compute run, not yet described
 - [[RUN-20261214-mq4q3h]] compute run, not yet described
 - [[RUN-20261214-mqpdce]] compute run, not yet described
 - [[RUN-20261214-mzdjpc]] compute run, not yet described
+- [[RUN-20261214-rpmx34]] compute run, not yet described
 
 ## Conclusion
 Draft by agent:claude, for ank to approve.

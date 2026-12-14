@@ -1,0 +1,11 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+these 2 derivations will be built:
+  /nix/store/ysphsd0sk9mkhzw2h53h9bndll3vdrxd-cargo-vendor-dir.drv
+  /nix/store/fpbwdmqx5c129f69sidvymcbnx4bhxn7-yajna-0.54.0.drv
+building '/nix/store/ysphsd0sk9mkhzw2h53h9bndll3vdrxd-cargo-vendor-dir.drv'...
+building '/nix/store/fpbwdmqx5c129f69sidvymcbnx4bhxn7-yajna-0.54.0.drv'...
+small GET {'median': 267.4, 'p90': 271.2, 'max': 274.5}
+SSE first event {'median': 265.2, 'p90': 267.0, 'max': 269.0} gaps {'median': 201.9, 'p90': 202.9, 'max': 204.1}
+1 MB [1.02, 1.28, 0.96, 1.27, 0.82] MB/s; small GET during it {'median': 572.2, 'p90': 579.3, 'max': 580.1}
+===RESULT=== {"label": "via-hub-rogue-window", "small_ms": {"median": 267.4, "p90": 271.2, "max": 274.5}, "sse_first_ms": {"median": 265.2, "p90": 267.0, "max": 269.0}, "sse_gap_ms": {"median": 201.9, "p90": 202.9, "max": 204.1}, "mb_s_median": 1.02, "small_during_big_ms": {"median": 572.2, "p90": 579.3, "max": 580.1}}
