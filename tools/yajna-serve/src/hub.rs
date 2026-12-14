@@ -301,11 +301,11 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
 /// A node's side: dial the hub, hold the link, answer each open message from `router` (the
 /// node's own, as on its socket: the hub decides who may ask). Dials again after a failure,
 /// waiting 1 s, doubling to 30 s, and back to 1 s once a link has held.
-pub async fn hold_link(hub: String, token: String, router: Router) {
+pub async fn hold_link(hub: String, token: String, proxy: Option<String>, router: Router) {
     let mut wait = Duration::from_secs(1);
     loop {
         let started = std::time::Instant::now();
-        match link_once(&hub, &token, router.clone()).await {
+        match link_once(&hub, &token, proxy.as_deref(), router.clone()).await {
             Ok(()) => eprintln!("node: the link to {hub} ended"),
             Err(e) => eprintln!("node: the link to {hub}: {e}"),
         }
@@ -317,16 +317,65 @@ pub async fn hold_link(hub: String, token: String, router: Router) {
     }
 }
 
-async fn link_once(hub: &str, token: &str, router: Router) -> Result<(), String> {
+/// The connection to the hub: TCP, or a command's stdin and stdout (`proxy`, with `%h` and
+/// `%p` for the hub's host and port, as ssh's ProxyCommand), for a machine where the hub's
+/// name only resolves through a program, as `sandhi connect %h %p` on a spark without
+/// sandhi's TUN.
+async fn dial(authority: &str, proxy: Option<&str>) -> Result<Box<dyn Io>, String> {
+    let Some(cmd) = proxy else {
+        let tcp = tokio::net::TcpStream::connect(authority).await.map_err(|e| format!("dial {authority}: {e}"))?;
+        let _ = tcp.set_nodelay(true);
+        return Ok(Box::new(tcp));
+    };
+    let (host, port) = authority.rsplit_once(':').ok_or_else(|| format!("{authority}: no port"))?;
+    let line = cmd.replace("%h", host).replace("%p", port);
+    let mut child = tokio::process::Command::new("sh")
+        .args(["-c", &line])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("{line}: {e}"))?;
+    let (out, inp) = (child.stdout.take().ok_or("no stdout")?, child.stdin.take().ok_or("no stdin")?);
+    Ok(Box::new(Proxied { io: tokio::io::join(out, inp), _child: child }))
+}
+
+trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin> Io for T {}
+
+/// A proxy command's pipes as one stream, the command killed with it.
+struct Proxied {
+    io: tokio::io::Join<tokio::process::ChildStdout, tokio::process::ChildStdin>,
+    _child: tokio::process::Child,
+}
+
+impl tokio::io::AsyncRead for Proxied {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.io).poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for Proxied {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.io).poll_write(cx, buf)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.io).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.io).poll_shutdown(cx)
+    }
+}
+
+async fn link_once(hub: &str, token: &str, proxy: Option<&str>, router: Router) -> Result<(), String> {
     let authority = hub.trim_start_matches("http://").trim_end_matches('/').to_string();
-    let tcp = tokio::net::TcpStream::connect(&authority).await.map_err(|e| format!("dial {authority}: {e}"))?;
-    let _ = tcp.set_nodelay(true);
+    let io = dial(&authority, proxy).await?;
     let (send, conn) = hyper::client::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
         .timer(hyper_util::rt::TokioTimer::new())
         .keep_alive_interval(Duration::from_secs(15))
         .keep_alive_timeout(Duration::from_secs(10))
         .keep_alive_while_idle(true)
-        .handshake::<_, Body>(hyper_util::rt::TokioIo::new(tcp))
+        .handshake::<_, Body>(hyper_util::rt::TokioIo::new(io))
         .await
         .map_err(|e| format!("http/2 with {authority}: {e}"))?;
     tokio::spawn(async move {

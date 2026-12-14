@@ -675,6 +675,10 @@ pub enum NodeAction {
         /// the file with this node's token for the hub
         #[arg(long)]
         hub_token_file: Option<PathBuf>,
+        /// reach the hub through this command's stdin and stdout, `%h` and `%p` the hub's
+        /// host and port: `sandhi connect %h %p` where sandhi has no TUN
+        #[arg(long, requires = "hub")]
+        hub_proxy_command: Option<String>,
     },
     /// the node's address with its token, for a browser on this machine
     Url {

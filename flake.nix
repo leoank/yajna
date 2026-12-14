@@ -12,7 +12,7 @@
         # The yajna CLI (ADR-0017): one static binary with schema/ and templates/ embedded.
         yajna = pkgs.rustPlatform.buildRustPackage {
           pname = "yajna";
-          version = "0.53.0";
+          version = "0.53.1";
           src = self;
           # the workspace: the CLI and the yajna-serve library it links (ADR-0027)
           sourceRoot = "source/tools";
@@ -22,7 +22,8 @@
           nativeBuildInputs = [ pkgs.pkg-config ];
           buildInputs = [ pkgs.sqlite pkgs.zstd ];
           # the graduate test drives `git subtree`; the sync test renders citations with pandoc
-          nativeCheckInputs = [ pkgs.git pkgs.pandoc ];
+          # and the hub test reaches it through netcat, as a spark through `sandhi connect`
+          nativeCheckInputs = [ pkgs.git pkgs.pandoc pkgs.netcat ];
           # lib.getExe (home-manager, nix run) warns without it
           meta.mainProgram = "yajna";
         };

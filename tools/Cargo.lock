@@ -1967,6 +1967,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",
@@ -2513,7 +2514,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "yajna"
-version = "0.53.0"
+version = "0.53.1"
 dependencies = [
  "clap",
  "clap_complete",

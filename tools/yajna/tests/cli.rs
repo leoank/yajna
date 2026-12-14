@@ -8954,8 +8954,9 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
     let dir = lab.root.join("hub");
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("nodes"), "rogue nodetoken0123456789abcdef0123456789ab\n").unwrap();
+    fs::write(dir.join("nodes"), "rogue nodetoken0123456789abcdef0123456789ab\nspark sparktoken0123456789abcdef0123456789\n").unwrap();
     fs::write(dir.join("node-token"), "nodetoken0123456789abcdef0123456789ab\n").unwrap();
+    fs::write(dir.join("spark-token"), "sparktoken0123456789abcdef0123456789\n").unwrap();
     fs::write(dir.join("clients"), "clienttoken0123456789abcdef0123456789\n").unwrap();
     let spawn = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_yajna"))
@@ -8978,12 +8979,17 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         .unwrap();
     let socket = lab.root.join("n.sock");
     let mut node = spawn(&["node", "run", "--no-port", "--socket", &socket.to_string_lossy(), "--hub", &format!("http://{addr}"), "--hub-token-file", &d("node-token")]);
+    // a node whose machine reaches the hub only through a program, as `sandhi connect` on a
+    // spark: its proxy command's stdin and stdout are the connection
+    let spark_socket = lab.root.join("s.sock");
+    let mut spark = spawn(&["node", "run", "--no-port", "--socket", &spark_socket.to_string_lossy(), "--hub", &format!("http://{addr}"), "--hub-token-file", &d("spark-token"), "--hub-proxy-command", "nc %h %p"]);
     let client = "Authorization: Bearer clienttoken0123456789abcdef0123456789";
-    // the node links within a few seconds
+    // the nodes link within a few seconds
     let mut linked = false;
     for _ in 0..50 {
         let (_, _, body) = http_req(&addr, "/api/hub/nodes", &[client]);
-        if String::from_utf8_lossy(&body).contains("rogue") {
+        let body = String::from_utf8_lossy(&body).to_string();
+        if body.contains("rogue") && body.contains("spark") {
             linked = true;
             break;
         }
@@ -8994,8 +9000,11 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     let (_, _, ticks) = http_req(&addr, "/m/rogue/api/hub/tick?n=3&ms=10", &[client]);
     let (_, _, bytes) = http_req(&addr, "/m/rogue/api/hub/bytes?n=200000", &[client]);
     let (unknown, _, _) = http_req(&addr, "/m/nobody/api/info", &[client]);
+    let (spark_status, _, _) = http_req(&addr, "/m/spark/api/info", &[client]);
     node.kill().unwrap();
     let _ = node.wait();
+    spark.kill().unwrap();
+    let _ = spark.wait();
     hub.kill().unwrap();
     let _ = hub.wait();
     assert!(linked, "the node never linked");
@@ -9005,4 +9014,5 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     // the answer comes chunked: its payload, without the chunk framing
     assert_eq!(bytes.iter().filter(|b| **b == b'y').count(), 200000);
     assert!(unknown.contains("502"), "{unknown}");
+    assert!(spark_status.contains("200"), "{spark_status}");
 }

@@ -105,6 +105,8 @@ pub struct NodeConfig {
     pub version: String,
     /// a hub to dial and hold a link to, with this node's token for it (ADR-0049)
     pub hub: Option<(String, String)>,
+    /// a command whose stdin and stdout reach the hub, `%h` and `%p` its host and port
+    pub hub_proxy: Option<String>,
 }
 
 /// One notebook of a server on a unix socket (ADR-0036).
@@ -263,7 +265,7 @@ pub fn run_node(
     rt.block_on(async {
         let router = many(notebooks, Some(node.home), node.version);
         if let Some((hub, token)) = node.hub {
-            tokio::spawn(hub::hold_link(hub, token, router.clone()));
+            tokio::spawn(hub::hold_link(hub, token, node.hub_proxy, router.clone()));
         }
         let socket = bind_socket(&node.socket).await?;
         let tcp = match node.port {

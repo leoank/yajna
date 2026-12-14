@@ -54,12 +54,12 @@ fn getrandom(buf: &mut [u8]) -> Res<()> {
 pub fn run(action: &crate::cli::NodeAction) -> Res<i32> {
     use crate::cli::NodeAction;
     match action {
-        NodeAction::Run { socket, port, no_port, hub, hub_token_file } => {
+        NodeAction::Run { socket, port, no_port, hub, hub_token_file, hub_proxy_command } => {
             let hub = match (hub, hub_token_file) {
                 (Some(h), Some(f)) => Some((h.clone(), read_secret(f)?)),
                 _ => None,
             };
-            cmd_run(socket.as_deref(), (!no_port).then_some(*port), hub)
+            cmd_run(socket.as_deref(), (!no_port).then_some(*port), hub, hub_proxy_command.clone())
         }
         NodeAction::Url { port } => cmd_url(*port),
     }
@@ -72,13 +72,13 @@ pub fn cmd_url(port: u16) -> Res<i32> {
 }
 
 #[cfg(not(unix))]
-pub fn cmd_run(_socket: Option<&Path>, _port: Option<u16>, _hub: Option<(String, String)>) -> Res<i32> {
+pub fn cmd_run(_socket: Option<&Path>, _port: Option<u16>, _hub: Option<(String, String)>, _proxy: Option<String>) -> Res<i32> {
     Err("yajna node needs unix sockets, which this system does not have".to_string())
 }
 
 /// `yajna node run`: serve every registered notebook until stopped.
 #[cfg(unix)]
-pub fn cmd_run(socket: Option<&Path>, port: Option<u16>, hub: Option<(String, String)>) -> Res<i32> {
+pub fn cmd_run(socket: Option<&Path>, port: Option<u16>, hub: Option<(String, String)>, hub_proxy: Option<String>) -> Res<i32> {
     let socket = socket
         .map(|s| PathBuf::from(crate::serve::expand(&s.to_string_lossy())))
         .unwrap_or_else(default_socket);
@@ -94,6 +94,7 @@ pub fn cmd_run(socket: Option<&Path>, port: Option<u16>, hub: Option<(String, St
         home,
         version: env!("CARGO_PKG_VERSION").to_string(),
         hub,
+        hub_proxy,
     };
     yajna_serve::run_node(node, notebooks, move |addr| {
         println!("node on {}", socket.display());
