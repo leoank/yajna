@@ -64,6 +64,21 @@ pub trait Reviews: Send + Sync {
     fn inbox(&self) -> Result<Value, String> {
         Err("this server has no inbox".to_string())
     }
+    /// open a review of any target the CLI's `review open` takes (a phase, a page, a range,
+    /// a branch), with an optional title; the review as `get` gives it
+    fn open(&self, target: &str, _title: Option<&str>) -> Result<Value, WriteError> {
+        Err(WriteError::Refused(format!("{target}: this server does not open reviews")))
+    }
+    /// sign pages waiting for review (`yajna approve`), by the person at the viewer; the inbox
+    /// afterwards
+    fn approve_pages(&self, _ids: &[String]) -> Result<Value, WriteError> {
+        Err(WriteError::Refused("this server does not approve pages".to_string()))
+    }
+    /// accept proposed decision records (`yajna adr accept`), by the person at the viewer; the
+    /// inbox afterwards
+    fn accept_decisions(&self, _paths: &[String]) -> Result<Value, WriteError> {
+        Err(WriteError::Refused("this server does not accept decisions".to_string()))
+    }
 }
 
 /// Who may write: the token the server printed, and the server itself as the origin.
@@ -162,7 +177,18 @@ pub(crate) async fn file_handler(
     .await
 }
 
-/// `POST /api/reviews` `{branch}`: open a review of a branch (ADR-0040).
+/// A write's answer: its JSON, or the refusal with its status.
+async fn written(f: impl FnOnce() -> Result<Value, WriteError> + Send + 'static) -> Response {
+    match tokio::task::spawn_blocking(f).await {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(WriteError::Conflict(m))) => error(StatusCode::CONFLICT, m),
+        Ok(Err(WriteError::Refused(m))) => error(StatusCode::UNPROCESSABLE_ENTITY, m),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// `POST /api/reviews` `{branch}`: open a review of a branch, the one already open if there
+/// is one (ADR-0040); `{target, title?}`: open a review of anything `review open` takes.
 pub(crate) async fn open_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     if !app.local {
         if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
@@ -172,15 +198,57 @@ pub(crate) async fn open_handler(State(app): State<App>, headers: HeaderMap, Jso
     let Some(r) = app.reviews.clone() else {
         return no_reviews();
     };
-    let Some(branch) = body["branch"].as_str().filter(|b| !b.is_empty()).map(str::to_string) else {
-        return error(StatusCode::BAD_REQUEST, "which branch?");
-    };
-    match tokio::task::spawn_blocking(move || r.open_branch(&branch)).await {
-        Ok(Ok(v)) => Json(v).into_response(),
-        Ok(Err(WriteError::Conflict(m))) => error(StatusCode::CONFLICT, m),
-        Ok(Err(WriteError::Refused(m))) => error(StatusCode::UNPROCESSABLE_ENTITY, m),
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    let field = |k: &str| body[k].as_str().map(str::trim).filter(|b| !b.is_empty()).map(str::to_string);
+    if let Some(branch) = field("branch") {
+        return written(move || r.open_branch(&branch)).await;
     }
+    let Some(target) = field("target") else {
+        return error(StatusCode::BAD_REQUEST, "what is reviewed? a phase, a page, A..B or a branch");
+    };
+    let title = field("title");
+    written(move || r.open(&target, title.as_deref())).await
+}
+
+/// The strings of `body[key]`, an array.
+fn strings(body: &Value, key: &str) -> Vec<String> {
+    body[key]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+/// `POST /api/approve` `{ids}`: sign pages waiting for review.
+pub(crate) async fn approve_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if !app.local {
+        if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
+            return error(status, msg);
+        }
+    }
+    let Some(r) = app.reviews.clone() else {
+        return no_reviews();
+    };
+    let ids = strings(&body, "ids");
+    if ids.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "which pages?");
+    }
+    written(move || r.approve_pages(&ids)).await
+}
+
+/// `POST /api/decisions/accept` `{paths}`: accept proposed decision records.
+pub(crate) async fn accept_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if !app.local {
+        if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
+            return error(status, msg);
+        }
+    }
+    let Some(r) = app.reviews.clone() else {
+        return no_reviews();
+    };
+    let paths = strings(&body, "paths");
+    if paths.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "which decisions?");
+    }
+    written(move || r.accept_decisions(&paths)).await
 }
 
 pub(crate) async fn write_handler(

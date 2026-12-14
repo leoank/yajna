@@ -65,7 +65,8 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             project.as_deref(),
             about,
             author.as_deref(),
-        ),
+        )
+        .map(|_| 0),
         ReviewAction::About { review, ids } => said(add_about(vault, review, ids)),
         ReviewAction::List { open, target } => list(vault, *open, target.as_deref()),
         ReviewAction::Update { review, to } => update(vault, review, to.as_deref()),
@@ -1169,8 +1170,10 @@ pub(crate) fn start_item(vault: &Vault, project: &str, item: &[String]) -> Res<i
     Ok(0)
 }
 
+/// Open a review: its ID, and the lines that say where it is and what it covers. The server
+/// calls this, whose stdout nobody reads.
 #[allow(clippy::too_many_arguments)]
-fn open(
+fn open_said(
     vault: &Vault,
     target: &str,
     phase: Option<&str>,
@@ -1180,7 +1183,7 @@ fn open(
     project: Option<&str>,
     about: &[String],
     author: Option<&str>,
-) -> Res<i32> {
+) -> Res<(String, String)> {
     let mut r = resolve(vault, target, phase, base_branch)?;
     let about = known(vault, about)?;
     if !paths.is_empty() {
@@ -1239,14 +1242,14 @@ fn open(
     let path = dir.join(format!("{id}-{slug}.md"));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-    println!("{}", shown(vault, &home, &path));
+    let mut said = shown(vault, &home, &path);
     let mut stat = vec!["diff", "--stat", "--format=", &r.base, &r.head, "--"];
     stat.extend(r.paths.iter().map(String::as_str));
     let files = git(&vault.root, &stat)
         .map(|s| s.lines().last().unwrap_or("").trim().to_string())
         .unwrap_or_default();
-    println!(
-        "{} {}: {}..{}{}",
+    said.push_str(&format!(
+        "\n{} {}: {}..{}{}",
         r.kind,
         r.reference,
         short(&r.base),
@@ -1256,8 +1259,26 @@ fn open(
         } else {
             format!(", {files}")
         }
-    );
-    Ok(0)
+    ));
+    Ok((id, said))
+}
+
+/// `open`, saying what it opened.
+#[allow(clippy::too_many_arguments)]
+fn open(
+    vault: &Vault,
+    target: &str,
+    phase: Option<&str>,
+    base_branch: &str,
+    paths: &[String],
+    title: Option<&str>,
+    project: Option<&str>,
+    about: &[String],
+    author: Option<&str>,
+) -> Res<String> {
+    let (id, said) = open_said(vault, target, phase, base_branch, paths, title, project, about, author)?;
+    println!("{said}");
+    Ok(id)
 }
 
 /// After `phase start` or `phase done`: the phase's open review moves to where the phase
@@ -2631,6 +2652,20 @@ fn inbox(vault: &Vault, json: bool) -> Res<i32> {
     let items = data["reviews"].as_array().cloned().unwrap_or_default();
     let loose = data["pages"].as_array().cloned().unwrap_or_default();
     print_inbox(vault, &items, &loose);
+    let decisions = data["decisions"].as_array().cloned().unwrap_or_default();
+    if !decisions.is_empty() {
+        println!("\nDecisions proposed, waiting for you to accept them");
+        for d in &decisions {
+            println!(
+                "  {}  {}{}",
+                d["path"].as_str().unwrap_or(""),
+                d["title"].as_str().unwrap_or(""),
+                d["project"].as_str().map(|p| format!(" ({p})")).unwrap_or_default()
+            );
+        }
+        let paths: Vec<&str> = decisions.iter().filter_map(|d| d["path"].as_str()).collect();
+        println!("  yajna adr accept {}", paths.join(" "));
+    }
     Ok(0)
 }
 
@@ -2730,7 +2765,12 @@ pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
             })
         })
         .collect();
-    Ok(serde_json::json!({ "reviews": items, "pages": loose }))
+    // decision records an agent proposed: accepted by hand, not by a review
+    let decisions: Vec<serde_json::Value> = crate::adr::proposed(vault)
+        .into_iter()
+        .map(|a| serde_json::json!({ "path": a.path, "number": a.number, "title": a.title, "project": a.project, "date": a.date }))
+        .collect();
+    Ok(serde_json::json!({ "reviews": items, "pages": loose, "decisions": decisions }))
 }
 
 fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::Value]) {
@@ -2857,6 +2897,14 @@ fn sign(vault: &Vault, page: &Page, author: &str, review: Option<&str>) -> Res<(
 
 /// `yajna approve`: a human signs pages off directly, without a review.
 pub fn approve_pages(vault: &Vault, ids: &[String], author: Option<&str>) -> Res<i32> {
+    for id in sign_pages(vault, ids, author)? {
+        println!("{id}: review: approved");
+    }
+    Ok(0)
+}
+
+/// Sign the pages, every one checked before any is signed; their IDs.
+fn sign_pages(vault: &Vault, ids: &[String], author: Option<&str>) -> Res<Vec<String>> {
     let author = author_of(vault, author)?;
     human(&author, "approves a page")?;
     let pages: Vec<Page> = ids
@@ -2871,11 +2919,12 @@ pub fn approve_pages(vault: &Vault, ids: &[String], author: Option<&str>) -> Res
             ));
         }
     }
+    let mut out = Vec::new();
     for page in &pages {
         sign(vault, page, &author, None)?;
-        println!("{}: review: approved", page.id().unwrap_or(""));
+        out.push(page.id().unwrap_or("").to_string());
     }
-    Ok(0)
+    Ok(out)
 }
 
 fn merge(vault: &Vault, id: &str, force: bool, author: Option<&str>) -> Res<i32> {
@@ -3541,6 +3590,40 @@ impl yajna_serve::reviews::Reviews for Served {
         self.get(id).map_err(Refused)
     }
 
+    fn open(&self, target: &str, title: Option<&str>) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+        use yajna_serve::reviews::WriteError::Refused;
+        let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
+        let vault = Vault::open(self.root.clone()).map_err(Refused)?;
+        let by = viewer(&vault);
+        let (id, _) = open_said(&vault, target, None, "main", &[], title, None, &[], Some(&by)).map_err(Refused)?;
+        self.get(&id).map_err(Refused)
+    }
+
+    fn approve_pages(&self, ids: &[String]) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+        use yajna_serve::reviews::WriteError::Refused;
+        let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
+        let vault = Vault::open(self.root.clone()).map_err(Refused)?;
+        let by = viewer(&vault);
+        sign_pages(&vault, ids, Some(&by)).map_err(Refused)?;
+        inbox_data(&vault).map_err(Refused)
+    }
+
+    fn accept_decisions(&self, paths: &[String]) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+        use yajna_serve::reviews::WriteError::Refused;
+        let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
+        let vault = Vault::open(self.root.clone()).map_err(Refused)?;
+        let by = viewer(&vault);
+        // every one checked before any is accepted
+        let proposed: Vec<String> = crate::adr::proposed(&vault).into_iter().map(|a| a.path).collect();
+        if let Some(p) = paths.iter().find(|p| !proposed.contains(p)) {
+            return Err(Refused(format!("{p}: not a proposed decision of this notebook")));
+        }
+        for p in paths {
+            crate::adr::accept(&vault, p, &by).map_err(Refused)?;
+        }
+        inbox_data(&vault).map_err(Refused)
+    }
+
     fn open_branch(&self, branch: &str) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
@@ -3557,7 +3640,7 @@ impl yajna_serve::reviews::Reviews for Served {
             Some(id) => id,
             None => {
                 let by = viewer(&vault);
-                open(&vault, branch, None, "main", &[], None, None, &[], Some(&by)).map_err(Refused)?;
+                open_said(&vault, branch, None, "main", &[], None, None, &[], Some(&by)).map_err(Refused)?;
                 let vault = Vault::open(self.root.clone()).map_err(Refused)?;
                 unfinished(&vault).ok_or_else(|| Refused(format!("{branch}: opened, but not found after")))?
             }

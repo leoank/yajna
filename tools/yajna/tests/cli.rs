@@ -8765,3 +8765,75 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     let out = lab.run(&["validate"]);
     assert!(out.stdout.contains("commits: 0123456789abcdef0123456789abcdef01234567: not a commit here"), "{}", out.stdout);
 }
+
+#[test]
+fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_app() {
+    let lab = vault();
+    let root = lab.root.canonicalize().unwrap();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    assert_eq!(lab.run(&["new", "project", "Toy model", "--code"]).code, 0);
+    let dir = root.join("code/toy-model/docs/decisions");
+    let adr = |n: &str, title: &str| {
+        let name = format!("ADR-{n}-{}.md", title.to_lowercase().replace(' ', "-"));
+        fs::write(dir.join(&name), format!("# ADR-{n}: {title}\n\nStatus: proposed\nDate: 2026-12-14\n\n## Context\n")).unwrap();
+        let readme = lab.read(&dir.join("README.md"));
+        fs::write(dir.join("README.md"), format!("{readme}| [{n}]({name}) | {title} | proposed |\n")).unwrap();
+        format!("code/toy-model/docs/decisions/{name}")
+    };
+    let one = adr("0001", "Polars over pandas");
+    let two = adr("0002", "One flake per project");
+
+    // the CLI: listed, accepted by a human only, with who and when, and in the README
+    let out = lab.run(&["adr", "list"]);
+    assert!(out.stdout.contains(&one) && out.stdout.contains("PRJ-0001  Polars over pandas"), "{}", out.stdout);
+    let out = lab.run_with(&["adr", "accept", &one], None, &agent);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("only a human accepts a decision"), "{}", out.stderr);
+    let out = lab.run(&["adr", "accept", &one]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(lab.read(&root.join(&one)).contains("Status: accepted (tester, "), "{}", lab.read(&root.join(&one)));
+    assert!(lab.read(&dir.join("README.md")).contains("| Polars over pandas | accepted |"));
+    assert_eq!(lab.run(&["adr", "accept", &one]).code, 1);
+    // the inbox lists what is still proposed
+    let out = lab.run(&["review", "inbox"]);
+    assert!(out.stdout.contains("Decisions proposed") && out.stdout.contains(&format!("yajna adr accept {two}")), "{}", out.stdout);
+
+    // a page waiting for a signature, and a phase to review
+    let out = lab.run_with(&["new", "experiment", "Is it faster?", "--project", "PRJ-0001"], None, &agent);
+    let exp_path = lab.path(&out);
+    let exp = exp_path.file_name().unwrap().to_string_lossy()[..19].to_string();
+    fs::write(&exp_path, lab.read(&exp_path).replacen("\n---\n", "\nreview: pending\n---\n", 1)).unwrap();
+    let out = lab.run(&["new", "phase", "Phase 1", "--project", "PRJ-0001"]);
+    let phs = lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "lab"]);
+
+    let (mut child, addr, token) = serve_writable(&lab.root);
+    let origin = format!("http://{addr}");
+    let ok = [("Content-Type", "application/json"), ("Origin", origin.as_str()), ("X-Yajna-Token", token.as_str())];
+    let post = |path: &str, body: &str| http(&addr, "POST", path, &ok, body);
+    let (inbox_status, inbox) = api_json(&addr, "/api/inbox");
+    let (no_token, _) = http(&addr, "POST", "/api/approve", &[("Content-Type", "application/json")], &format!(r#"{{"ids":["{exp}"]}}"#));
+    let signed = post("/api/approve", &format!(r#"{{"ids":["{exp}"]}}"#));
+    let bogus = post("/api/decisions/accept", r#"{"paths":["notes/README.md"]}"#);
+    let accepted = post("/api/decisions/accept", &format!(r#"{{"paths":["{two}"]}}"#));
+    let opened = post("/api/reviews", &format!(r#"{{"target":"{phs}","title":"From the app"}}"#));
+    child.kill().unwrap();
+    let _ = child.wait();
+
+    assert!(inbox_status.contains("200"), "{inbox_status}");
+    assert_eq!(inbox["decisions"][0]["path"], two.as_str(), "{inbox}");
+    assert_eq!(no_token, 403);
+    assert_eq!(signed.0, 200, "{}", signed.1);
+    assert!(lab.read(&exp_path).contains("review: approved") && lab.read(&exp_path).contains("approval: {by: tester, "), "{}", lab.read(&exp_path));
+    assert_eq!(bogus.0, 422, "{}", bogus.1);
+    assert_eq!(accepted.0, 200, "{}", accepted.1);
+    let after: serde_json::Value = serde_json::from_str(&accepted.1).unwrap();
+    assert_eq!(after["decisions"], serde_json::json!([]), "{after}");
+    assert!(lab.read(&root.join(&two)).contains("Status: accepted (tester, "));
+    assert_eq!(opened.0, 200, "{}", opened.1);
+    let review: serde_json::Value = serde_json::from_str(&opened.1).unwrap();
+    assert_eq!(review["title"], "From the app", "{review}");
+    assert_eq!(review["ref"], phs.as_str(), "{review}");
+}

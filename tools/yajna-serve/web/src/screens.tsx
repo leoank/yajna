@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronRight, FileCode2, GitBranch, Info } from 'lucide-react';
 import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useOverview, usePage, useProjects, useWorktrees, type InboxReview, type Overview as OverviewData, type Page, type ProjectScope } from './api';
 import { at, scope } from './base';
-import { Link } from './router';
+import { Link, navigate } from './router';
 import { dirty, Shell } from './Shell';
 import { Empty, Failed, Folders, Html, Log, PageLink, PageRow, Sk, SkPage, SkRows, Status, typeLabel } from './ui';
 
@@ -272,6 +272,38 @@ function Runs({ p }: { p: Page }) {
   );
 }
 
+/** A page waiting for a human's signature (`review: pending`), signed from here where this
+ * viewer writes, as `yajna approve` signs it. */
+function Sign({ page }: { page: Page }) {
+  const qc = useQueryClient();
+  const { data: info } = useInfo();
+  const pending = page.fields.some((f) => f.key === 'review' && f.value === 'pending');
+  const sign = useMutation({
+    mutationFn: () => postJson('/api/approve', { ids: [page.id] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.page(page.id) });
+      void qc.invalidateQueries({ queryKey: keys.inbox });
+    },
+  });
+  if (!pending) return null;
+  return (
+    <div className="banner">
+      <Info size={15} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        {page.draft ? 'An agent concluded this; the conclusion is a draft until you approve it.' : 'This page waits for your signature.'}
+        {sign.error && <span style={{ color: 'var(--bad)' }}> {(sign.error as Error).message}</span>}
+      </span>
+      {info?.review ? (
+        <button className="btn primary" disabled={sign.isPending} onClick={() => sign.mutate()}>
+          <Check size={14} /> Approve
+        </button>
+      ) : (
+        <code style={{ fontSize: 12 }}>yajna approve {page.id}</code>
+      )}
+    </div>
+  );
+}
+
 export function PageView({ id }: { id: string }) {
   const { data: p, error, refetch, isPlaceholderData } = usePage(id);
   // the previous page stays while this one is read; it is dimmed, not mistaken for this one
@@ -324,6 +356,7 @@ export function PageView({ id }: { id: string }) {
               </span>
             </div>
           </div>
+          <Sign page={shown} />
           {ahead && aheadHome && (
             <div className="banner">
               <Info size={15} />
@@ -611,6 +644,7 @@ export function Reviews() {
           )}
         </div>
       </div>
+      <NewReview />
       <Inbox everyone={everyone} />
       {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows /> : !all.length ? <Empty>No reviews yet.</Empty> : (
         <div className="card rows">
@@ -632,6 +666,57 @@ export function Reviews() {
         </div>
       )}
     </Shell>
+  );
+}
+
+/** Open a review from here: of an active phase (picked), or of any page, range or branch
+ * `yajna review open` takes. */
+function NewReview() {
+  const qc = useQueryClient();
+  const { data: info } = useInfo();
+  const { data: phases } = useList('phase', undefined, { enabled: !!info?.review });
+  const [shown, setShown] = useState(false);
+  const [target, setTarget] = useState('');
+  const [title, setTitle] = useState('');
+  const open = useMutation({
+    mutationFn: () => postJson<{ id: string }>('/api/reviews', { target, title }),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: keys.reviews });
+      void qc.invalidateQueries({ queryKey: keys.inbox });
+      navigate(`reviews/${encodeURIComponent(r.id)}`);
+    },
+  });
+  if (!info?.review) return null;
+  // in a project's scope the server lists only its pages (ADR-0043)
+  const active = (phases ?? []).filter((p) => p.status === 'active');
+  if (!shown)
+    return (
+      <div style={{ margin: '0 0 14px' }}>
+        <button className="btn" onClick={() => setShown(true)}>New review</button>
+      </div>
+    );
+  return (
+    <div className="card pad" style={{ margin: '0 0 14px', display: 'grid', gap: 8 }}>
+      <div style={{ fontWeight: 600 }}>New review</div>
+      {active.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {active.map((p) => (
+            <button key={p.id} className={`chip${target === p.id ? ' run' : ''}`} onClick={() => setTarget(p.id)} title={p.id}>
+              {p.title}
+            </button>
+          ))}
+        </div>
+      )}
+      <input className="input" placeholder="PHS-…, a page ID, A..B or a branch" value={target} onChange={(e) => setTarget(e.target.value)} />
+      <input className="input" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+      {open.error && <div style={{ color: 'var(--bad)', fontSize: 12.5 }}>{(open.error as Error).message}</div>}
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <button className="btn" onClick={() => setShown(false)}>Cancel</button>
+        <button className="btn primary" disabled={!target.trim() || open.isPending} onClick={() => open.mutate()}>
+          Open
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -667,7 +752,11 @@ function Inbox({ everyone }: { everyone: boolean }) {
     },
   });
   const needed = (data?.pages ?? []).filter((p) => p.needed);
-  if (!data || (!reviews.length && !needed.length)) return null;
+  const decisions = (data?.decisions ?? []).filter((d) => !scope || everyone || d.project === pid);
+  const done = { onSuccess: () => setError(null), onError: (e: Error) => setError(e.message), onSettled: () => void qc.invalidateQueries({ queryKey: keys.inbox }) };
+  const signPages = useMutation({ mutationFn: (ids: string[]) => postJson('/api/approve', { ids }), ...done });
+  const accept = useMutation({ mutationFn: (paths: string[]) => postJson('/api/decisions/accept', { paths }), ...done });
+  if (!data || (!reviews.length && !needed.length && !decisions.length)) return null;
   const ready = reviews.filter((r) => r.approvable && r.group !== 'read');
   return (
     <div style={{ marginBottom: 22 }}>
@@ -721,15 +810,59 @@ function Inbox({ everyone }: { everyone: boolean }) {
         );
       })}
       {needed.length > 0 && (
-        <div className="card pad" style={{ fontSize: 13 }}>
-          <div style={{ marginBottom: 6 }}>Pages waiting for a signature that no open review covers:</div>
-          {needed.map((p) => (
-            <div key={p.id}>
-              <PageLink id={p.id}>{p.id}</PageLink> <span className="muted">{p.title}</span>
-            </div>
-          ))}
-          <div className="muted" style={{ marginTop: 6 }}>
-            Sign them with <code>yajna approve {needed.map((p) => p.id).join(' ')}</code>
+        <div style={{ marginBottom: 14 }}>
+          <div className="muted" style={{ fontSize: 12.5, margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ flex: 1 }}>
+              <b style={{ color: 'var(--text-2)' }}>To sign on their own</b> · Pages no open review covers.
+            </span>
+            {canWrite && needed.length > 1 && (
+              <button className="btn" disabled={signPages.isPending} onClick={() => signPages.mutate(needed.map((p) => p.id))}>
+                <Check size={14} /> Approve all {needed.length}
+              </button>
+            )}
+          </div>
+          <div className="card rows">
+            {needed.map((p) => (
+              <div className="row" key={p.id}>
+                <span className="grow">
+                  <PageLink id={p.id}>{p.id}</PageLink> <span className="muted">{p.title}</span>
+                </span>
+                {canWrite ? (
+                  <button className="btn" disabled={signPages.isPending} onClick={() => signPages.mutate([p.id])}>
+                    <Check size={14} /> Approve
+                  </button>
+                ) : (
+                  <code style={{ fontSize: 12 }}>yajna approve {p.id}</code>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {decisions.length > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <div className="muted" style={{ fontSize: 12.5, margin: '0 0 6px' }}>
+            <b style={{ color: 'var(--text-2)' }}>Decisions to accept</b> · Proposed by an agent; accepting marks them accepted, with you and the date.
+          </div>
+          <div className="card rows">
+            {decisions.map((d) => (
+              <div className="row" key={d.path} style={{ alignItems: 'flex-start' }}>
+                <Link className="grow" to={`files/${d.path}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                  <div className="t">
+                    <span className="id" style={{ marginRight: 8 }}>{d.number}</span>
+                    {d.title}
+                  </div>
+                  <div className="n2">{[d.project, d.date, d.path].filter(Boolean).join(' · ')}</div>
+                </Link>
+                {canWrite ? (
+                  <button className="btn" disabled={accept.isPending} onClick={() => accept.mutate([d.path])}>
+                    <Check size={14} /> Accept
+                  </button>
+                ) : (
+                  <code style={{ fontSize: 12 }}>yajna adr accept {d.path}</code>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       )}

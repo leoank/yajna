@@ -155,8 +155,9 @@ sign = ["conclusion", "protocol", "material"]   # the default; add "experiment" 
 
 `conclusion` is an experiment an agent concluded (`status: concluded` or an `outcome`).
 Everything else an agent does is recorded and checked, not signed. The inbox ends with
-the pending pages no open review covers and the `yajna approve` line for them; `--json`
-gives the same for a script or the app.
+the pending pages no open review covers and the `yajna approve` line for them, then the
+decisions an agent proposed (`Status: proposed` in a `docs/decisions/`) with the `yajna adr
+accept` line; `--json` gives the same for a script or the app.
 
 Before you read a review, another agent can pre-review it, with a fresh context, under its
 own handle. It raises threads, the author fixes or answers them, and it resolves the ones
@@ -183,7 +184,10 @@ yajna serve --review --open
 *Reviews* in the app's sidebar lists them, unfinished first (ADR-0041), under *Waiting for
 you*: the inbox, grouped and ordered as `yajna review inbox` orders it, with an *Approve*
 button on each review that is ready and *Approve the N ready* for every one ready to sign
-or merge (from `GET /api/inbox`). A review has three
+or merge (from `GET /api/inbox`). Pages no review covers have their own *Approve*, and
+proposed decisions an *Accept*; a page waiting for your signature also has *Approve* at its
+top. *New review* opens one from the app: pick an active phase, or type any target
+`yajna review open` takes. A review has three
 tabs: *Overview*, with the summary, the verdict buttons, the open threads and a comment on
 the whole review; *Threads*, every thread with its replies; and *Files*, the changed files,
 then what changed since the last round, each fix on its own, and what is *Not in the

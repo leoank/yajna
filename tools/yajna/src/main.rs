@@ -1,4 +1,5 @@
 mod adopt;
+mod adr;
 mod anywhere;
 mod checkrefs;
 mod cli;

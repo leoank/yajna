@@ -341,6 +341,12 @@ pub enum Cmd {
         #[arg(long)]
         author: Option<String>,
     },
+    /// decision records an agent proposed (`Status: proposed` in docs/decisions/, and in
+    /// each code project's), and accepting them
+    Adr {
+        #[command(subcommand)]
+        action: AdrAction,
+    },
     /// a project's phases: PHS pages, each listed on one line of the project's Progress
     Phase {
         #[command(subcommand)]
@@ -636,6 +642,24 @@ pub enum PhaseAction {
         /// show the phases it would make and stop
         #[arg(long)]
         dry_run: bool,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum AdrAction {
+    /// the proposed decision records, with their project
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// accept proposed decisions: `Status: accepted (<you>, <date>)` and `accepted` in the
+    /// README's row (a human only)
+    Accept {
+        /// their paths, relative to the notebook's root
+        #[arg(required = true)]
+        paths: Vec<String>,
+        #[arg(long)]
+        author: Option<String>,
     },
 }
 

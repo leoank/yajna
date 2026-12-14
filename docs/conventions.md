@@ -336,6 +336,12 @@ nix flake lock ./code/toy-model && nix flake lock .
 
 Both lock files travel with the commit.
 
+A decision an agent records goes in as `Status: proposed`, with its row in the README
+saying `proposed`; only a human accepts it (ADR-0048). `yajna adr list` shows the proposed
+ones in `docs/decisions/` and every code project's, `yajna review inbox` and the app list
+them, and `yajna adr accept <path>` (or *Accept* in the app) sets `Status: accepted (<who>,
+<date>)` and the row's status.
+
 ### Graduating a project
 
 When a code-bearing project is ready for its own repository (ADR-0018):

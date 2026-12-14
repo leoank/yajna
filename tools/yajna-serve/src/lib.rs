@@ -365,6 +365,8 @@ fn router(app: App) -> Router {
         .route("/project/{*rest}", any(projects::dispatch))
         .route("/api/reviews", get(reviews::list_handler).post(reviews::open_handler))
         .route("/api/inbox", get(reviews::inbox_handler))
+        .route("/api/approve", post(reviews::approve_handler))
+        .route("/api/decisions/accept", post(reviews::accept_handler))
         .route("/api/reviews/{id}", get(reviews::get_handler))
         .route("/api/reviews/{id}/file", get(reviews::file_handler))
         .route("/api/reviews/{id}/{action}", post(reviews::write_handler))

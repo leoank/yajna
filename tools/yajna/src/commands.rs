@@ -111,6 +111,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             cmd_validate(vault, against.as_deref(), since.as_deref())
         }
         Cmd::Approve { ids, author } => crate::review::approve_pages(vault, ids, author.as_deref()),
+        Cmd::Adr { action } => adr(vault, action),
         Cmd::Export {
             ids,
             all,
@@ -974,6 +975,36 @@ fn yaml_str(s: &str) -> String {
         s.to_string()
     } else {
         serde_json::to_string(s).unwrap_or_default()
+    }
+}
+
+fn adr(vault: &Vault, action: &crate::cli::AdrAction) -> Res<i32> {
+    use crate::cli::AdrAction;
+    match action {
+        AdrAction::List { json } => {
+            let all = crate::adr::proposed(vault);
+            if *json {
+                let v: Vec<serde_json::Value> = all
+                    .iter()
+                    .map(|a| serde_json::json!({ "path": a.path, "number": a.number, "title": a.title, "project": a.project, "date": a.date }))
+                    .collect();
+                println!("{}", serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?);
+            } else if all.is_empty() {
+                println!("no proposed decisions");
+            } else {
+                for a in &all {
+                    println!("{}  {}  {}", a.path, a.project.as_deref().unwrap_or("-"), a.title);
+                }
+            }
+            Ok(0)
+        }
+        AdrAction::Accept { paths, author } => {
+            let who = author.clone().unwrap_or_else(|| vault.default_author());
+            for p in paths {
+                println!("{}", crate::adr::accept(vault, p, &who)?);
+            }
+            Ok(0)
+        }
     }
 }
 

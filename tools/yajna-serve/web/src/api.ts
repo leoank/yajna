@@ -224,6 +224,8 @@ export interface Inbox {
   reviews: InboxReview[];
   /** pages with `review: pending` no open review covers; `needed` when [review] sign asks */
   pages: { id: string; type: string; title: string; needed: boolean }[];
+  /** decision records an agent proposed, waiting to be accepted (`yajna adr accept`) */
+  decisions?: { path: string; number: string; title: string; project: string | null; date: string | null }[];
 }
 
 // --- the queries -----------------------------------------------------------------------

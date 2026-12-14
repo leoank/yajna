@@ -94,7 +94,9 @@ one-line instructions under headings such as *Runs*.
   `code/<slug>/docs/architecture.md` and `code/<slug>/docs/decisions/` (in a `project`
   repo, `docs/` at the root). Keep the architecture current when the design changes, and
   record each decision, with the alternatives considered, as a new `ADR-xxxx-*.md` there
-  plus a row in its README; never rewrite an accepted one, supersede it.
+  plus a row in its README; never rewrite an accepted one, supersede it. A decision you
+  record is `Status: proposed` (its row `proposed` too) unless the human made it in this
+  conversation; only a human accepts one (`yajna adr accept <path>`, or the app's inbox).
 - **List children with one line each.** On a project page `- [[EXP-20261021-0k3m9x]] what it asks
   and what came of it`; on an experiment page `- [[RUN-20261016-k7f3x1]] what was tried and
   what it showed`. A bare `- [[ID]]` fails validation; the line is what the site shows

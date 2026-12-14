@@ -308,6 +308,12 @@ yajna phase claim PHS-… [<sha>…]               # commits as the phase's work
   /api/inbox`, the JSON of `yajna review inbox --json` with each review's `version`; where
   the viewer writes, *Approve* sends the review's ordinary `approve` write, and *Approve the
   N ready* sends one per review that is ready to sign or merge.
+- Since v0.52.0 (ADR-0048) the inbox also signs pages no open review covers (`POST
+  /api/approve {ids}`, as `yajna approve`) and accepts proposed decision records (`POST
+  /api/decisions/accept {paths}`, as `yajna adr accept`); a page with `review: pending`
+  has *Approve* at its top; *New review* opens a review of an active phase or of any target
+  `review open` takes (`POST /api/reviews {target, title}`). Each is written by the person
+  at the viewer, with the same token and origin checks as every other write.
 - `files/` gains a *reviews* list above the tree and a tab per review (`review:<ID>`): an
   overview (summary, verdict, every thread grouped by file, a general comment), then
   the changed files, each a side-by-side diff (`@codemirror/merge`, unchanged stretches
