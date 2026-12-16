@@ -6,7 +6,7 @@ use crate::index::{Entity, Index};
 use crate::vault::{Res, Vault};
 
 pub fn cmd_index(vault: &Vault) -> Res<i32> {
-    let ix = Index::build(vault, &crate::index::index_path(vault))?;
+    let ix = Index::open(vault, true)?;
     println!(
         "{}: {} entities, {} links, {} log entries, {} mentions, {} run results, {} tasks, {} citations",
         ix.path.display(),
@@ -51,8 +51,8 @@ pub fn line(e: &Entity) -> String {
 }
 
 pub fn cmd_show(vault: &Vault, id: &str) -> Res<i32> {
-    let id = &vault.canonical_id(id);
     let ix = Index::open(vault, false)?;
+    let id = &ix.canonical_id(id);
     let e = find(&ix, id)?;
     println!("{}", line(&e));
     println!("{:<10} {}", "path", e.path);
@@ -178,8 +178,8 @@ fn metrics_summary(ix: &Index, run: &Entity) -> String {
 }
 
 pub fn cmd_timeline(vault: &Vault, id: &str) -> Res<i32> {
-    let id = &vault.canonical_id(id);
     let ix = Index::open(vault, false)?;
+    let id = &ix.canonical_id(id);
     for ev in timeline(&ix, id)? {
         println!("{:<10} {:<5} {}", ev.date, ev.time, ev.text);
     }
@@ -201,7 +201,7 @@ pub fn tree(ix: &Index, project: &str) -> BTreeMap<String, Vec<Entity>> {
 pub fn cmd_tree(vault: &Vault, project: Option<&str>) -> Res<i32> {
     let ix = Index::open(vault, false)?;
     let project = match project {
-        Some(p) => vault.canonical_id(p),
+        Some(p) => ix.canonical_id(p),
         None if vault.is_project() => vault.single_project()?,
         None => return Err("a project is required: yajna tree PRJ-xxxx".to_string()),
     };
@@ -247,8 +247,8 @@ pub fn cmd_tree(vault: &Vault, project: Option<&str>) -> Res<i32> {
 }
 
 pub fn cmd_runs(vault: &Vault, experiment: &str, by: Option<&str>, desc: bool) -> Res<i32> {
-    let experiment = &vault.canonical_id(experiment);
     let ix = Index::open(vault, false)?;
+    let experiment = &ix.canonical_id(experiment);
     let e = find(&ix, experiment)?;
     if e.etype != "experiment" {
         return Err(format!("{experiment} is a {}, not an experiment", e.etype));

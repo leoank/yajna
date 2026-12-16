@@ -1199,6 +1199,165 @@ fn index_is_a_rebuilt_cache_of_a_valid_vault() {
     assert!(out.stderr.contains("problem"), "{}", out.stderr);
 }
 
+/// ADR-0052: the index kept per file, through any sequence of edits, equals one built from
+/// scratch: the whole rendered site, which reads every table. `YAJNA_PROPERTY_STEPS` runs
+/// longer sequences.
+#[test]
+fn the_index_kept_per_file_equals_one_built_from_scratch() {
+    let v = indexed_lab();
+    let steps: usize = std::env::var("YAJNA_PROPERTY_STEPS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let mut rng = fastrand::Rng::with_seed(52);
+    let notes = v.root.join("notes");
+    let render = |cache: &Path, out: &Path| -> std::collections::BTreeMap<String, String> {
+        let _ = fs::remove_dir_all(out);
+        let c = cache.to_string_lossy().to_string();
+        let o = out.to_string_lossy().to_string();
+        let r = v.run_with(&["site", "--out", &o], None, &[("YAJNA_CACHE", &c)]);
+        assert_eq!(r.code, 0, "{}", r.stderr);
+        walk(out)
+            .into_iter()
+            .map(|p| (p.strip_prefix(out).unwrap().to_string_lossy().to_string(), fs::read_to_string(&p).unwrap_or_default()))
+            .collect::<std::collections::BTreeMap<String, String>>()
+    };
+    let pages = || -> Vec<PathBuf> {
+        let mut p: Vec<PathBuf> = walk(&notes)
+            .into_iter()
+            .filter(|p| {
+                let s = p.to_string_lossy();
+                s.ends_with(".md") && ["/experiments/", "/materials/", "/protocols/", "/projects/", "/equipment/"].iter().any(|d| s.contains(d))
+            })
+            .collect();
+        p.sort();
+        p
+    };
+    let ids = ["PRJ-0001", "PRO-0001", "MAT-0001", "EXP-20261021-000001"];
+    let mut made: Vec<PathBuf> = Vec::new();
+    let mut ops = Vec::new();
+    for step in 0..steps {
+        let all = pages();
+        let page = all[rng.usize(..all.len())].clone();
+        let op = rng.usize(..10);
+        ops.push(op);
+        match op {
+            0 => {
+                let t = v.read(&page) + &format!("\nNotes of step {step}.\n");
+                fs::write(&page, t).unwrap();
+            }
+            1 => {
+                let t = v.read(&page) + &format!("\n- [ ] task of step {step}\n");
+                fs::write(&page, t).unwrap();
+            }
+            2 => {
+                let t = v.read(&page).replacen("- [ ]", "- [x]", 1);
+                fs::write(&page, t).unwrap();
+            }
+            3 => {
+                let t = v.read(&page) + &format!("\nSee [[{}]].\n", ids[rng.usize(..ids.len())]);
+                fs::write(&page, t).unwrap();
+            }
+            4 => {
+                let out = v.run(&["new", "equipment", &format!("Scope {step}")]);
+                assert_eq!(out.code, 0, "{}", out.stderr);
+                made.push(v.path(&out));
+            }
+            5 if !made.is_empty() => {
+                fs::remove_file(made.remove(rng.usize(..made.len()))).unwrap();
+            }
+            6 if !made.is_empty() => {
+                let i = rng.usize(..made.len());
+                let from = made[i].clone();
+                let name = from.file_name().unwrap().to_string_lossy().to_string();
+                let to = from.with_file_name(format!("{}-renamed-{step}.md", &name[..8]));
+                fs::rename(&from, &to).unwrap();
+                made[i] = to;
+            }
+            7 => {
+                // a rewrite of the same size within the same mtime: only the racy mark sees it
+                let t = v.read(&page) + "\nmark A\n";
+                fs::write(&page, &t).unwrap();
+                let f = fs::File::options().write(true).open(&page).unwrap();
+                let now = std::time::SystemTime::now();
+                f.set_modified(now).unwrap();
+                drop(f);
+                assert_eq!(v.run(&["show", "PRJ-0001"]).code, 0);
+                fs::write(&page, t.replace("mark A", "mark B")).unwrap();
+                let f = fs::File::options().write(true).open(&page).unwrap();
+                f.set_modified(now).unwrap();
+            }
+            8 => {
+                let out = v.run_with(&["log", &format!("step {step} with [[MAT-0001]]")], None, &[("YAJNA_AUTHOR", "agent:test")]);
+                assert_eq!(out.code, 0, "{}", out.stderr);
+            }
+            _ => {
+                let tsv = walk(&notes)
+                    .into_iter()
+                    .find(|p| p.file_name().map(|n| n == "results.tsv").unwrap_or(false))
+                    .expect("results.tsv");
+                let t = v.read(&tsv);
+                let last = t.lines().last().unwrap().to_string();
+                let row = last.replacen('\t', &format!("-{step}\t"), 1);
+                fs::write(&tsv, t + &row + "\n").unwrap();
+            }
+        }
+        let kept = render(&v.root.join(".cache"), &v.root.join(".site-kept"));
+        let fresh = render(&v.root.join(format!(".fresh-{step}")), &v.root.join(".site-fresh"));
+        let differ: Vec<&String> = kept
+            .keys()
+            .chain(fresh.keys())
+            .filter(|k| kept.get(*k) != fresh.get(*k))
+            .collect();
+        assert!(differ.is_empty(), "after ops {ops:?}: {differ:?}");
+        let _ = fs::remove_dir_all(v.root.join(format!(".fresh-{step}")));
+    }
+    // the sequence reached every kind of edit
+    assert!((0..10).all(|op| ops.contains(&op)), "{ops:?}");
+}
+
+/// ADR-0052: the worktrees of one notebook share one index file, each seeing its own pages.
+#[test]
+fn worktrees_of_one_notebook_share_one_index_file() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q"]);
+    git(&v.root, &["add", "-A", "notes", "references", "yajna.toml"]);
+    git(&v.root, &["commit", "-q", "-m", "lab"]);
+    let wt = v.root.join(".wt");
+    git(&v.root, &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()]);
+    // the index of the vault before it was in git is keyed by its path; count from here
+    for p in walk(&v.root.join(".cache")) {
+        if p.file_name().unwrap().to_string_lossy().starts_with("index-") {
+            fs::remove_file(p).unwrap();
+        }
+    }
+    let out = v.run(&["new", "equipment", "Only on main"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let show = |root: &Path, id: &str| {
+        Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .arg("--root")
+            .arg(root)
+            .args(["show", id])
+            .env("YAJNA_CACHE", v.root.join(".cache"))
+            .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z")
+            .output()
+            .unwrap()
+    };
+    assert!(show(&v.root, "EQP-0001").status.success());
+    let side = show(&wt, "EQP-0001");
+    assert!(!side.status.success(), "the side worktree has no EQP-0001");
+    let out = show(&wt, "PRJ-0001");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let files: Vec<PathBuf> = walk(&v.root.join(".cache"))
+        .into_iter()
+        .filter(|p| {
+            let n = p.file_name().unwrap().to_string_lossy().to_string();
+            n.starts_with("index-") && n.ends_with(".sqlite")
+        })
+        .collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+}
+
 #[test]
 fn show_timeline_tree_runs() {
     let v = indexed_lab();

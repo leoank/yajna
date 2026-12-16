@@ -492,13 +492,11 @@ pub fn problems(vault: &Vault, page: &Page) -> Vec<String> {
             }
         }
     }
-    for (what, sha) in commits {
-        if git(
-            &vault.root,
-            &["cat-file", "-e", &format!("{sha}^{{commit}}")],
-        )
-        .is_err()
-        {
+    // one process for all of them (ADR-0051)
+    let names: Vec<&str> = commits.iter().map(|(_, sha)| sha.as_str()).collect();
+    let found = History::open(&vault.root).resolve(&names);
+    for ((what, sha), id) in commits.iter().zip(found) {
+        if id.is_none() {
             out.push(format!("{what}: commit {sha} is not in this repository"));
         }
     }

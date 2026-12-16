@@ -1,6 +1,6 @@
 [package]
 name = "yajna"
-version = "0.55.0"
+version = "0.56.0"
 edition = "2021"
 description = "The yajna lab-notebook command: new, log, todo, review, result, tasks, ref, validate, index, timeline, tree, site, serve"
 license = "MIT"
@@ -27,6 +27,7 @@ rust-embed = "8"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_norway = "0.9"
+sha1 = "0.10"
 sha2 = "0.10"
 shlex = "1"
 toml = "1"

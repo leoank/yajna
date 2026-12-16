@@ -1,24 +1,35 @@
-//! The derived SQLite index (architecture 5.4, phase 1): markdown in, tables out. It is a
-//! cache, never the truth: it lives outside the repo and is rebuilt whenever a page is
-//! newer than it. Validation failures are build failures.
+//! The derived SQLite index (architecture 5.4; ADR-0052, `docs/index-by-content.md`):
+//! markdown in, tables out. It is a cache, never the truth: it lives outside the repo, one
+//! file per notebook in a repository, shared by its worktrees. What a file's bytes say is
+//! parsed once and kept under the file's git blob ID; each worktree has a manifest of its
+//! paths, and readers see the old tables as views of one worktree's manifest joined with
+//! the parsed rows. Whoever opens it brings it up to date with a `stat` walk and reads only
+//! the files that changed.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
+use sha1::{Digest, Sha1};
 
 use crate::refs;
 use crate::validate::{self, ids_in, parse_steps};
-use crate::vault::{is_path_field, rel, Res, Vault, LINK_RE, NS_ID_RE};
+use crate::vault::{is_path_field, rel, split_frontmatter, Res, Vault, LINK_RE, NS_ID_RE};
 
-/// Bumped whenever the tables change; an index built by another version is rebuilt.
-const SCHEMA: i64 = 2;
+/// The binary's version names the file: tables and parser change together, and a parse
+/// is never read by another version than the one that wrote it.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// An entry whose `stat` was taken less than this after its mtime may change again without
+/// its size or mtime changing (git's racy-clean problem); it is hashed again on the next
+/// walk (EXP-20261216-fjqymm).
+const RACY_NS: i64 = 1_000_000_000;
 
 static LOG_LINE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^- (\d\d:\d\d) (.*)$").unwrap());
@@ -30,23 +41,63 @@ static LISTED_RE: LazyLock<Regex> = LazyLock::new(|| {
 static TASK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*- \[( |x|X)\] (.+?)\s*$").unwrap());
 
+/// Rows keyed by `rid` are a pure function of a blob's bytes and its kind; `manifest` is
+/// the only thing an edit changes.
 const DDL: &str = "
-CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE entity(
-  id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT NOT NULL, status TEXT, kind TEXT,
-  outcome TEXT, project TEXT, experiment TEXT, created TEXT, author TEXT, tags TEXT,
-  path TEXT NOT NULL, meta TEXT NOT NULL, body TEXT NOT NULL);
-CREATE TABLE link(src TEXT NOT NULL, dst TEXT NOT NULL, ns TEXT, version TEXT, context TEXT NOT NULL, note TEXT);
-CREATE INDEX link_dst ON link(dst);
-CREATE TABLE log_entry(path TEXT NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL,
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
+CREATE TABLE IF NOT EXISTS blob(rid INTEGER PRIMARY KEY, hash TEXT NOT NULL, kind TEXT NOT NULL,
+  UNIQUE(hash, kind));
+CREATE TABLE IF NOT EXISTS page(rid INTEGER PRIMARY KEY, id TEXT NOT NULL, type TEXT NOT NULL,
+  title TEXT NOT NULL, status TEXT, kind TEXT, outcome TEXT, project TEXT, experiment TEXT,
+  created TEXT, author TEXT, tags TEXT, meta TEXT NOT NULL, body TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS page_id ON page(id);
+CREATE TABLE IF NOT EXISTS plink(rid INTEGER NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL,
+  ns TEXT, version TEXT, context TEXT NOT NULL, note TEXT);
+CREATE INDEX IF NOT EXISTS plink_rid ON plink(rid);
+CREATE INDEX IF NOT EXISTS plink_dst ON plink(dst);
+CREATE INDEX IF NOT EXISTS plink_src ON plink(src);
+CREATE TABLE IF NOT EXISTS plog(rid INTEGER NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL,
   author TEXT NOT NULL, time TEXT NOT NULL, text TEXT NOT NULL);
-CREATE TABLE mention(path TEXT NOT NULL, line INTEGER NOT NULL, id TEXT NOT NULL);
-CREATE INDEX mention_id ON mention(id);
-CREATE TABLE run_result(run TEXT NOT NULL, experiment TEXT NOT NULL, finished TEXT,
+CREATE INDEX IF NOT EXISTS plog_rid ON plog(rid, line);
+CREATE TABLE IF NOT EXISTS pmention(rid INTEGER NOT NULL, line INTEGER NOT NULL, id TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pmention_rid ON pmention(rid);
+CREATE INDEX IF NOT EXISTS pmention_id ON pmention(id);
+CREATE TABLE IF NOT EXISTS ptask(rid INTEGER NOT NULL, line INTEGER NOT NULL, id TEXT,
+  section TEXT, done INTEGER NOT NULL, text TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ptask_rid ON ptask(rid);
+CREATE TABLE IF NOT EXISTS pcitation(rid INTEGER NOT NULL, src TEXT NOT NULL, key TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pcitation_rid ON pcitation(rid);
+CREATE TABLE IF NOT EXISTS presult(rid INTEGER NOT NULL, run TEXT NOT NULL, finished TEXT,
   key TEXT NOT NULL, value TEXT NOT NULL, num REAL);
-CREATE TABLE task(path TEXT NOT NULL, line INTEGER NOT NULL, id TEXT, section TEXT,
-  done INTEGER NOT NULL, text TEXT NOT NULL);
-CREATE TABLE citation(src TEXT NOT NULL, key TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS presult_rid ON presult(rid);
+CREATE TABLE IF NOT EXISTS worktree(wt INTEGER PRIMARY KEY, root TEXT UNIQUE NOT NULL,
+  problems TEXT);
+CREATE TABLE IF NOT EXISTS manifest(wt INTEGER NOT NULL, path TEXT NOT NULL, rid INTEGER NOT NULL,
+  size INTEGER NOT NULL, mtime INTEGER NOT NULL, seen INTEGER NOT NULL, role TEXT NOT NULL,
+  owner TEXT, PRIMARY KEY (wt, path)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS manifest_rid ON manifest(rid, wt);
+";
+
+/// The tables readers know, as views of worktree `{wt}`; a `doc` is a page in a registered
+/// docs directory outside the vault, kept only when it is a yajna page.
+const VIEWS: &str = "
+CREATE TEMP VIEW entity AS SELECT p.id, p.type, p.title, p.status, p.kind, p.outcome,
+  p.project, p.experiment, p.created, p.author, p.tags, m.path, p.meta, p.body
+  FROM main.manifest m JOIN main.page p ON p.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW link AS SELECT l.src, l.dst, l.ns, l.version, l.context, l.note
+  FROM main.manifest m JOIN main.plink l ON l.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW log_entry AS SELECT m.path, e.line, e.date, e.author, e.time, e.text
+  FROM main.manifest m JOIN main.plog e ON e.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW mention AS SELECT m.path, x.line, x.id
+  FROM main.manifest m JOIN main.pmention x ON x.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW task AS SELECT m.path, t.line, t.id, t.section, t.done, t.text
+  FROM main.manifest m JOIN main.ptask t ON t.rid = m.rid
+  WHERE m.wt = {wt} AND m.role IN ('page', 'doc', 'tasks');
+CREATE TEMP VIEW citation AS SELECT c.src, c.key
+  FROM main.manifest m JOIN main.pcitation c ON c.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW run_result AS SELECT r.run, m.owner AS experiment, r.finished, r.key, r.value, r.num
+  FROM main.manifest m JOIN main.presult r ON r.rid = m.rid WHERE m.wt = {wt} AND m.role = 'results';
 ";
 
 pub struct Index {
@@ -55,7 +106,7 @@ pub struct Index {
 }
 
 /// Where the index for this repo lives: `$YAJNA_CACHE`, else `$XDG_CACHE_HOME/yajna`, else
-/// `~/.cache/yajna`, else the temp dir; the file is named by a hash of the root path.
+/// `~/.cache/yajna`, else the temp dir.
 pub fn cache_dir() -> PathBuf {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(p) = std::env::var("YAJNA_CACHE") {
@@ -76,10 +127,51 @@ pub fn cache_dir() -> PathBuf {
     std::env::temp_dir()
 }
 
-pub fn index_path(vault: &Vault) -> PathBuf {
+/// A name for this checkout alone, from a hash of its root: what the rendered site is kept
+/// under.
+pub fn checkout_path(vault: &Vault) -> PathBuf {
     let mut h = DefaultHasher::new();
     vault.root.hash(&mut h);
     cache_dir().join(format!("{:016x}.sqlite", h.finish()))
+}
+
+/// The index file of the notebook `vault` is a checkout of: named after its repository and
+/// its place inside it (`history::repo_key`), so every worktree shares it, or after its
+/// path outside git; and after this binary's version.
+pub fn index_path(vault: &Vault) -> PathBuf {
+    cache_dir().join(format!("index-{VERSION}-{:016x}.sqlite", notebook_key(vault)))
+}
+
+fn notebook_key(vault: &Vault) -> u64 {
+    crate::history::repo_key(&vault.root).unwrap_or_else(|| {
+        let mut h = DefaultHasher::new();
+        vault.root.canonicalize().unwrap_or_else(|_| vault.root.clone()).hash(&mut h);
+        h.finish()
+    })
+}
+
+/// Index files of this notebook written by other versions and unused for a day.
+fn remove_old_versions(vault: &Vault) {
+    let suffix = format!("-{:016x}.sqlite", notebook_key(vault));
+    let mine = index_path(vault);
+    let Ok(rd) = fs::read_dir(cache_dir()) else { return };
+    let day_ago = SystemTime::now() - Duration::from_secs(86_400);
+    for e in rd.flatten() {
+        let p = e.path();
+        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        if p == mine || !name.starts_with("index-") || !name.ends_with(&suffix) {
+            continue;
+        }
+        let used = ["", "-wal"]
+            .iter()
+            .filter_map(|x| fs::metadata(format!("{}{x}", p.display())).and_then(|m| m.modified()).ok())
+            .max();
+        if used.map(|t| t < day_ago).unwrap_or(false) {
+            for x in ["", "-wal", "-shm"] {
+                let _ = fs::remove_file(format!("{}{x}", p.display()));
+            }
+        }
+    }
 }
 
 pub fn newest(dir: &Path, newest_so_far: &mut SystemTime) {
@@ -96,254 +188,708 @@ pub fn newest(dir: &Path, newest_so_far: &mut SystemTime) {
     }
 }
 
-impl Index {
-    /// The index for `vault`, rebuilt when missing, older than any page, or from another
-    /// schema; `force` rebuilds regardless.
-    pub fn open(vault: &Vault, force: bool) -> Res<Index> {
-        let path = index_path(vault);
-        if !force && path.is_file() {
-            let built = path.metadata().and_then(|m| m.modified()).ok();
-            let mut latest = SystemTime::UNIX_EPOCH;
-            newest(&vault.notes, &mut latest);
-            if let Ok(m) = refs::bib_path(vault).metadata().and_then(|m| m.modified()) {
-                latest = latest.max(m);
-            }
-            if let Ok(m) = vault
-                .root
-                .join(crate::vault::CONFIG_NAME)
-                .metadata()
-                .and_then(|m| m.modified())
-            {
-                latest = latest.max(m);
-            }
-            if built.map(|b| b >= latest).unwrap_or(false) {
-                if let Ok(conn) = Connection::open(&path) {
-                    let schema: Option<i64> = conn
-                        .query_row("SELECT value FROM meta WHERE key = 'schema'", [], |r| {
-                            r.get::<_, String>(0)
-                        })
-                        .ok()
-                        .and_then(|s| s.parse().ok());
-                    if schema == Some(SCHEMA) {
-                        return Ok(Index { conn, path });
-                    }
-                }
-            }
+/// Git's blob ID of these bytes: what `git hash-object` prints, computed here.
+pub fn blob_id(bytes: &[u8]) -> String {
+    let mut h = Sha1::new();
+    h.update(format!("blob {}\0", bytes.len()).as_bytes());
+    h.update(bytes);
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn now_ns() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as i64)
+        .unwrap_or(0)
+}
+
+fn stat(p: &Path) -> Option<(i64, i64)> {
+    let m = fs::metadata(p).ok()?;
+    let mtime = m
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as i64)
+        .unwrap_or(0);
+    Some((m.len() as i64, mtime))
+}
+
+/// A file the index reads: its path relative to the vault root, what it is to the
+/// notebook, and its `stat`.
+struct Input {
+    rel: String,
+    abs: PathBuf,
+    role: &'static str,
+    owner: Option<String>,
+    size: i64,
+    mtime: i64,
+}
+
+impl Input {
+    /// How its bytes are parsed: the same bytes are a page, a task list or a results table
+    /// by where they are.
+    fn kind(&self) -> &'static str {
+        match self.role {
+            "tasks" => "tasks",
+            "results" => "results",
+            _ => "md",
         }
-        Self::build(vault, &path)
     }
+}
 
-    /// Validate, then write every table from scratch.
-    pub fn build(vault: &Vault, path: &Path) -> Res<Index> {
-        let (problems, _) = validate::validate(vault)?;
-        if !problems.is_empty() {
-            return Err(format!(
-                "{} problem(s); the index is built from a valid vault only:\n{}",
-                problems.len(),
-                problems.join("\n")
-            ));
-        }
-        let tmp = path.with_extension("sqlite.tmp");
-        let _ = fs::remove_file(&tmp);
-        let mut conn = Connection::open(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-        conn.execute_batch(DDL).map_err(|e| e.to_string())?;
-        let tx = conn.transaction().map_err(|e| e.to_string())?;
-        tx.execute(
-            "INSERT INTO meta VALUES ('schema', ?1), ('root', ?2), ('namespace', ?3)",
-            params![
-                SCHEMA.to_string(),
-                vault.root.to_string_lossy(),
-                vault.cfg.namespace.clone().unwrap_or_default()
-            ],
-        )
-        .map_err(|e| e.to_string())?;
-
-        for page in vault.pages()? {
-            let Some(meta) = &page.meta else { continue };
-            let ptype = meta.get("type").and_then(|v| v.as_str()).unwrap_or("");
-            let relpath = rel(&page.path, &vault.root).to_string();
-            if ptype == "log" {
-                // line numbers count from the top of the file, frontmatter included
-                let total = crate::vault::read_text(&page.path)
-                    .map(|t| t.lines().count())
-                    .unwrap_or(0);
-                let offset = total.saturating_sub(page.body.lines().count());
-                index_log(&tx, &relpath, meta, &page.body, offset)?;
+/// Every file the index reads, with one `stat` each: markdown and `results.tsv` under the
+/// vault, `notes/tasks.md` as the task list, and markdown in the registered docs
+/// directories outside it.
+fn inputs(vault: &Vault) -> Vec<Input> {
+    fn walk(dir: &Path, root: &Path, docs: bool, tasks: &Path, out: &mut Vec<Input>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            let Ok(m) = fs::metadata(&p) else { continue };
+            if m.is_dir() {
+                walk(&p, root, docs, tasks, out);
                 continue;
             }
-            // Reference notes have no ID; `@citekey` is their key in every table.
-            let id = match meta.get("id").and_then(|v| v.as_str()) {
-                Some(id) => id.to_string(),
-                None if ptype == "reference" => format!(
-                    "@{}",
-                    meta.get("citekey").and_then(|v| v.as_str()).unwrap_or("")
-                ),
-                None => continue,
+            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let (role, owner) = if p.extension().map(|e| e == "md").unwrap_or(false) {
+                (
+                    if docs {
+                        "doc"
+                    } else if p == tasks {
+                        "tasks"
+                    } else {
+                        "page"
+                    },
+                    None,
+                )
+            } else if !docs && name == "results.tsv" {
+                let experiment = p
+                    .parent()
+                    .and_then(|d| d.file_name())
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                ("results", Some(experiment))
+            } else {
+                continue;
             };
-            let s = |k: &str| meta.get(k).and_then(|v| v.as_str()).map(str::to_string);
-            let title = s("title").unwrap_or_else(|| id.clone());
-            let tags: Vec<String> = meta
-                .get("tags")
-                .and_then(|v| v.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|t| t.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-            tx.execute(
-                "INSERT INTO entity VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
-                params![
-                    id,
-                    ptype,
-                    title,
-                    s("status"),
-                    s("kind"),
-                    s("outcome"),
-                    s("project"),
-                    s("experiment"),
-                    s("created"),
-                    s("author"),
-                    tags.join(" "),
-                    relpath,
-                    Value::Object(meta.clone()).to_string(),
-                    page.body,
-                ],
-            )
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos() as i64)
+                .unwrap_or(0);
+            out.push(Input {
+                rel: rel(&p, root).to_string(),
+                abs: p,
+                role,
+                owner,
+                size: m.len() as i64,
+                mtime,
+            });
+        }
+    }
+    let mut out = Vec::new();
+    let tasks = vault.notes.join("tasks.md");
+    walk(&vault.notes, &vault.root, false, &tasks, &mut out);
+    for d in &vault.cfg.docs.dirs {
+        let dir = vault.root.join(d);
+        if !dir.starts_with(&vault.notes) {
+            walk(&dir, &vault.root, true, &tasks, &mut out);
+        }
+    }
+    out
+}
+
+/// A page's row: its ID, type and title, the optional columns (status, kind, outcome,
+/// project, experiment, created, author), its tags, frontmatter as JSON and body.
+struct PageRow {
+    id: String,
+    ptype: String,
+    title: String,
+    cols: Vec<Option<String>>,
+    tags: String,
+    meta: String,
+    body: String,
+}
+
+/// src, dst, namespace, version, context, the listed line's note.
+type LinkRow = (String, String, Option<String>, Option<String>, String, Option<String>);
+/// line, the page's ID, section, done, text.
+type TaskRow = (i64, Option<String>, Option<String>, bool, String);
+
+/// What one file's bytes say, before it is written.
+#[derive(Default)]
+struct Parsed {
+    page: Option<PageRow>,
+    links: Vec<LinkRow>,
+    logs: Vec<(i64, String, String, String, String)>,
+    mentions: Vec<(i64, String)>,
+    tasks: Vec<TaskRow>,
+    citations: Vec<(String, String)>,
+    results: Vec<(String, String, String, String, Option<f64>)>,
+}
+
+/// A change the walk found, to be written: the file's bytes as of `stat`, or `None` when
+/// only the entry's racy mark is cleared.
+struct Change {
+    input: Input,
+    seen: i64,
+    hash: String,
+    /// `None`: only the racy mark is cleared; `Some(None)`: the blob was parsed already.
+    parsed: Option<Option<Parsed>>,
+}
+
+impl Index {
+    /// The index for `vault`, brought up to date with the files: one `stat` walk, the files
+    /// that differ from this worktree's manifest read and written in one short
+    /// transaction. `force` reads every file again, as `yajna index` does. Until
+    /// validation is a query (ADR-0052, step 2), a vault with problems is refused, as before.
+    pub fn open(vault: &Vault, force: bool) -> Res<Index> {
+        let path = index_path(vault);
+        let conn = match Self::connect(&path) {
+            Ok(c) => c,
+            Err(_) => {
+                // unreadable: it is a cache, start it again
+                for x in ["", "-wal", "-shm"] {
+                    let _ = fs::remove_file(format!("{}{x}", path.display()));
+                }
+                Self::connect(&path)?
+            }
+        };
+        remove_old_versions(vault);
+        let root = vault.root.canonicalize().unwrap_or_else(|_| vault.root.clone());
+        let root = root.to_string_lossy().to_string();
+        conn.execute("INSERT OR IGNORE INTO worktree(root) VALUES (?1)", [&root])
             .map_err(|e| e.to_string())?;
-
-            // Links: frontmatter fields, body [[links]], protocol step attributes.
-            let page_type = meta.get("type").and_then(|v| v.as_str());
-            for (k, v) in meta {
-                if k == "id" || is_path_field(page_type, k) {
-                    continue;
-                }
-                let mut local = BTreeSet::new();
-                let mut ns = Vec::new();
-                ids_in(v, &mut local, &mut ns);
-                for dst in local {
-                    insert_link(&tx, &id, &dst, None, None, k)?;
-                }
-                for (n, dst) in ns {
-                    insert_link(&tx, &id, &dst, Some(&n), None, k)?;
-                }
-            }
-            let prose = crate::vault::without_code(&page.body);
-            // the one-line descriptions of listed links, by target
-            let mut notes: BTreeMap<String, String> = BTreeMap::new();
-            for m in LISTED_RE.captures_iter(&prose) {
-                let target = m[1].trim().split('@').next().unwrap_or("").to_string();
-                if !m[2].is_empty() {
-                    notes.insert(target, m[2].to_string());
-                }
-            }
-            for m in LINK_RE.captures_iter(&prose) {
-                let target = m[1].trim();
-                let (target, version) = match target.split_once('@') {
-                    Some((t, v)) => (t, Some(v)),
-                    None => (target, None),
-                };
-                let Some(c) = NS_ID_RE.captures(target) else {
-                    continue;
-                };
-                if c.get(0).map(|m| m.as_str()) != Some(target) {
-                    continue;
-                }
-                let ns = c.get(1).map(|m| m.as_str());
-                let note = notes.get(target).map(String::as_str);
-                insert_link_note(&tx, &id, &c[2], ns, version, "body", note)?;
-            }
-            if ptype == "protocol" {
-                let (steps, _) = parse_steps(&page.body);
-                for step in steps {
-                    let Some(attrs) = step.attrs else { continue };
-                    let mut local = BTreeSet::new();
-                    let mut ns = Vec::new();
-                    ids_in(&Value::Object(attrs), &mut local, &mut ns);
-                    for dst in local {
-                        insert_link(&tx, &id, &dst, None, None, &format!("step {}", step.number))?;
-                    }
-                }
-            }
-            for key in refs::citations(&prose) {
-                tx.execute("INSERT INTO citation VALUES (?1, ?2)", params![id, key])
-                    .map_err(|e| e.to_string())?;
-            }
-            index_tasks(&tx, &relpath, Some(&id), &page.body)?;
-        }
-        let tasks_file = vault.notes.join("tasks.md");
-        index_tasks(
-            &tx,
-            &rel(&tasks_file, &vault.root),
-            None,
-            &fs::read_to_string(&tasks_file).unwrap_or_default(),
-        )?;
-
-        // results.tsv sidecars: one row per run per metric.
-        let mut tsvs = Vec::new();
-        find_named(&vault.notes, "results.tsv", &mut tsvs);
-        for tsv in tsvs {
-            let experiment = tsv
-                .parent()
-                .and_then(|p| p.file_name())
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
-            let mut reader = csv::ReaderBuilder::new()
-                .delimiter(b'\t')
-                .flexible(true)
-                .from_path(&tsv)
-                .map_err(|e| format!("{}: {e}", tsv.display()))?;
-            let headers: Vec<String> = reader
-                .headers()
-                .map_err(|e| e.to_string())?
-                .iter()
-                .map(str::to_string)
-                .collect();
-            for rec in reader.records() {
-                let rec = rec.map_err(|e| e.to_string())?;
-                let cell = |name: &str| {
-                    headers
-                        .iter()
-                        .position(|h| h == name)
-                        .and_then(|i| rec.get(i))
-                        .unwrap_or("")
-                        .to_string()
-                };
-                let run = cell("run");
-                let finished = cell("finished");
-                for (i, h) in headers.iter().enumerate() {
-                    if h == "run" || h == "finished" {
-                        continue;
-                    }
-                    let value = rec.get(i).unwrap_or("");
-                    if value.is_empty() {
-                        continue;
-                    }
-                    tx.execute(
-                        "INSERT INTO run_result VALUES (?1,?2,?3,?4,?5,?6)",
-                        params![
-                            run,
-                            experiment,
-                            finished,
-                            h,
-                            value,
-                            value.parse::<f64>().ok()
-                        ],
-                    )
-                    .map_err(|e| e.to_string())?;
-                }
-            }
-        }
-        tx.commit().map_err(|e| e.to_string())?;
-        drop(conn);
-        fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let conn = Connection::open(path).map_err(|e| e.to_string())?;
-        Ok(Index {
-            conn,
-            path: path.to_path_buf(),
-        })
+        let wt: i64 = conn
+            .query_row("SELECT wt FROM worktree WHERE root = ?1", [&root], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        forget_lost_worktrees(&conn);
+        update(&conn, vault, wt, force)?;
+        conn.execute_batch(&VIEWS.replace("{wt}", &wt.to_string()))
+            .map_err(|e| e.to_string())?;
+        let ix = Index { conn, path };
+        ix.gate(vault, wt)?;
+        Ok(ix)
     }
 
+    fn connect(path: &Path) -> Res<Connection> {
+        let conn = Connection::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        conn.busy_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
+        conn.execute_batch(DDL).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(conn)
+    }
+
+    /// The validation gate of ADR-0019, kept until validation is a query: the verdict is
+    /// computed when the worktree's files changed and kept until they change again.
+    fn gate(&self, vault: &Vault, wt: i64) -> Res<()> {
+        let kept: Option<String> = self
+            .conn
+            .query_row("SELECT problems FROM worktree WHERE wt = ?1", [wt], |r| r.get(0))
+            .optional()
+            .map_err(|e| e.to_string())?
+            .flatten();
+        let problems = match kept {
+            Some(p) => p,
+            None => {
+                let (problems, _) = validate::validate(vault)?;
+                let p = problems.join("\n");
+                let _ = self
+                    .conn
+                    .execute("UPDATE worktree SET problems = ?2 WHERE wt = ?1", params![wt, p]);
+                p
+            }
+        };
+        if problems.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "{} problem(s); the index is built from a valid vault only:\n{problems}",
+            problems.lines().count()
+        ))
+    }
+}
+
+/// A docs directory's file is kept as `doc` or `ignored` by what it says; the walk sees `doc`.
+fn same_role(kept: &str, walked: &str) -> bool {
+    kept == walked || walked == "doc" && kept == "ignored"
+}
+
+/// Worktrees whose root is gone, with their manifests and what only they pointed at.
+fn forget_lost_worktrees(conn: &Connection) {
+    let roots: Vec<(i64, String)> = conn
+        .prepare("SELECT wt, root FROM worktree")
+        .and_then(|mut st| {
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map(|rows| rows.flatten().collect())
+        })
+        .unwrap_or_default();
+    let lost: Vec<i64> = roots
+        .into_iter()
+        .filter(|(_, root)| !Path::new(root).is_dir())
+        .map(|(wt, _)| wt)
+        .collect();
+    if lost.is_empty() {
+        return;
+    }
+    let Ok(()) = conn.execute_batch("BEGIN IMMEDIATE") else { return };
+    for wt in lost {
+        let _ = conn.execute("DELETE FROM manifest WHERE wt = ?1", [wt]);
+        let _ = conn.execute("DELETE FROM worktree WHERE wt = ?1", [wt]);
+    }
+    let _ = conn.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS orphan(rid INTEGER PRIMARY KEY);
+         DELETE FROM temp.orphan;
+         INSERT INTO temp.orphan SELECT rid FROM blob WHERE rid NOT IN (SELECT rid FROM manifest);",
+    );
+    let _ = collect_orphans(conn);
+    let _ = conn.execute_batch("COMMIT");
+}
+
+/// Rows of the blobs listed in `temp.orphan` that no manifest points at.
+fn collect_orphans(conn: &Connection) -> Res<()> {
+    conn.execute_batch(
+        "DELETE FROM temp.orphan WHERE rid IN (SELECT rid FROM main.manifest);
+         DELETE FROM page WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM plink WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM plog WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM pmention WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM ptask WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM pcitation WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM presult WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM blob WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM temp.orphan;",
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Brings worktree `wt`'s manifest up to date with the files (design section 5.1): stat,
+/// read, stat; parse outside the write lock; a third stat inside `BEGIN IMMEDIATE`; an
+/// entry seen within `RACY_NS` of its mtime is hashed again next time; an unchanged hash
+/// is not written.
+fn update(conn: &Connection, vault: &Vault, wt: i64, force: bool) -> Res<()> {
+    // path -> (rid, hash, size, mtime, seen, role)
+    let mut known: HashMap<String, (i64, String, i64, i64, i64, String)> = HashMap::new();
+    {
+        let mut st = conn
+            .prepare(
+                "SELECT m.path, m.rid, b.hash, m.size, m.mtime, m.seen, m.role
+                 FROM manifest m JOIN blob b ON b.rid = m.rid WHERE m.wt = ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = st
+            .query_map([wt], |r| {
+                Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows.flatten() {
+            known.insert(row.0, row.1);
+        }
+    }
+    let files = inputs(vault);
+    let present: BTreeSet<&str> = files.iter().map(|f| f.rel.as_str()).collect();
+    let gone: Vec<(String, i64)> = known
+        .iter()
+        .filter(|(p, _)| !present.contains(p.as_str()))
+        .map(|(p, k)| (p.clone(), k.0))
+        .collect();
+    let mut changes: Vec<Change> = Vec::new();
+    for f in files {
+        let entry = known.get(&f.rel);
+        if let Some((_, _, size, mtime, seen, role)) = entry {
+            let racy = *seen < *mtime + RACY_NS;
+            if !force && !racy && *size == f.size && *mtime == f.mtime && same_role(role, f.role) {
+                continue;
+            }
+        }
+        let seen = now_ns();
+        let Ok(bytes) = fs::read(&f.abs) else { continue };
+        // being written: the next walk looks again
+        if stat(&f.abs) != Some((f.size, f.mtime)) {
+            continue;
+        }
+        let hash = blob_id(&bytes);
+        if let Some((_, h, size, mtime, _, role)) = entry {
+            if *h == hash && *size == f.size && *mtime == f.mtime && same_role(role, f.role) && !force {
+                if seen >= f.mtime + RACY_NS {
+                    changes.push(Change { input: f, seen, hash, parsed: None });
+                }
+                continue;
+            }
+        }
+        let known_blob: bool = conn
+            .query_row(
+                "SELECT 1 FROM blob WHERE hash = ?1 AND kind = ?2",
+                params![hash, f.kind()],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .is_some();
+        // a blob already parsed is not parsed again; `None` inside marks that
+        let parsed = (!known_blob).then(|| parse(&f, &bytes));
+        changes.push(Change { input: f, seen, hash, parsed: Some(parsed) });
+    }
+    if changes.is_empty() && gone.is_empty() {
+        return Ok(());
+    }
+    conn.execute_batch(
+        "BEGIN IMMEDIATE;
+         CREATE TEMP TABLE IF NOT EXISTS orphan(rid INTEGER PRIMARY KEY);
+         DELETE FROM temp.orphan;",
+    )
+    .map_err(|e| e.to_string())?;
+    let result = write(conn, wt, &changes, &gone);
+    match result {
+        Ok(()) => conn.execute_batch("COMMIT").map_err(|e| e.to_string()),
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK");
+            Err(e)
+        }
+    }
+}
+
+fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)]) -> Res<()> {
+    let err = |e: rusqlite::Error| e.to_string();
+    let mut wrote = false;
+    for c in changes {
+        let f = &c.input;
+        // a slower writer must not put older bytes over a newer entry
+        if stat(&f.abs) != Some((f.size, f.mtime)) {
+            continue;
+        }
+        let Some(parsed) = &c.parsed else {
+            conn.execute(
+                "UPDATE manifest SET seen = ?3 WHERE wt = ?1 AND path = ?2 AND size = ?4 AND mtime = ?5",
+                params![wt, f.rel, c.seen, f.size, f.mtime],
+            )
+            .map_err(err)?;
+            continue;
+        };
+        let inserted = conn
+            .execute(
+                "INSERT OR IGNORE INTO blob(hash, kind) VALUES (?1, ?2)",
+                params![c.hash, f.kind()],
+            )
+            .map_err(err)?
+            == 1;
+        let rid: i64 = conn
+            .query_row(
+                "SELECT rid FROM blob WHERE hash = ?1 AND kind = ?2",
+                params![c.hash, f.kind()],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if inserted {
+            match parsed {
+                Some(p) => insert_parsed(conn, rid, p)?,
+                // collected by another writer since the walk looked: parse it now
+                None => {
+                    let bytes = fs::read(&f.abs).map_err(|e| format!("{}: {e}", f.abs.display()))?;
+                    insert_parsed(conn, rid, &parse(f, &bytes))?;
+                }
+            }
+        }
+        // a docs directory's markdown counts only when it is a yajna page
+        let role = if f.role == "doc" {
+            let ours: Option<(String, String)> = conn
+                .query_row("SELECT id, type FROM page WHERE rid = ?1", [rid], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+                .map_err(err)?;
+            match ours {
+                Some((id, t)) if !id.starts_with('@') && !t.is_empty() => "doc",
+                _ => "ignored",
+            }
+        } else {
+            f.role
+        };
+        let old: Option<i64> = conn
+            .query_row(
+                "SELECT rid FROM manifest WHERE wt = ?1 AND path = ?2",
+                params![wt, f.rel],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        conn.execute(
+            "INSERT OR REPLACE INTO manifest(wt, path, rid, size, mtime, seen, role, owner)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![wt, f.rel, rid, f.size, f.mtime, c.seen, role, f.owner],
+        )
+        .map_err(err)?;
+        if let Some(old) = old.filter(|o| *o != rid) {
+            conn.execute("INSERT OR IGNORE INTO temp.orphan VALUES (?1)", [old])
+                .map_err(err)?;
+        }
+        wrote = true;
+    }
+    for (path, rid) in gone {
+        // gone at the walk; still gone now?
+        let n = conn
+            .execute(
+                "DELETE FROM manifest WHERE wt = ?1 AND path = ?2 AND rid = ?3",
+                params![wt, path, rid],
+            )
+            .map_err(err)?;
+        if n > 0 {
+            conn.execute("INSERT OR IGNORE INTO temp.orphan VALUES (?1)", [rid])
+                .map_err(err)?;
+            wrote = true;
+        }
+    }
+    if wrote {
+        conn.execute("UPDATE worktree SET problems = NULL WHERE wt = ?1", [wt])
+            .map_err(err)?;
+    }
+    collect_orphans(conn)
+}
+
+fn insert_parsed(conn: &Connection, rid: i64, p: &Parsed) -> Res<()> {
+    let err = |e: rusqlite::Error| e.to_string();
+    if let Some(PageRow { id, ptype, title, cols, tags, meta, body }) = &p.page {
+        conn.execute(
+            "INSERT INTO page VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+            params![rid, id, ptype, title, cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], tags, meta, body],
+        )
+        .map_err(err)?;
+    }
+    for (src, dst, ns, version, context, note) in &p.links {
+        conn.execute(
+            "INSERT INTO plink VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            params![rid, src, dst, ns, version, context, note],
+        )
+        .map_err(err)?;
+    }
+    for (line, date, author, time, text) in &p.logs {
+        conn.execute(
+            "INSERT INTO plog VALUES (?1,?2,?3,?4,?5,?6)",
+            params![rid, line, date, author, time, text],
+        )
+        .map_err(err)?;
+    }
+    for (line, id) in &p.mentions {
+        conn.execute("INSERT INTO pmention VALUES (?1,?2,?3)", params![rid, line, id])
+            .map_err(err)?;
+    }
+    for (line, id, section, done, text) in &p.tasks {
+        conn.execute(
+            "INSERT INTO ptask VALUES (?1,?2,?3,?4,?5,?6)",
+            params![rid, line, id, section, *done as i64, text],
+        )
+        .map_err(err)?;
+    }
+    for (src, key) in &p.citations {
+        conn.execute("INSERT INTO pcitation VALUES (?1,?2,?3)", params![rid, src, key])
+            .map_err(err)?;
+    }
+    for (run, finished, key, value, num) in &p.results {
+        conn.execute(
+            "INSERT INTO presult VALUES (?1,?2,?3,?4,?5,?6)",
+            params![rid, run, finished, key, value, num],
+        )
+        .map_err(err)?;
+    }
+    Ok(())
+}
+
+/// What a file's bytes say, as rows; a function of the bytes and how they are read alone.
+fn parse(f: &Input, bytes: &[u8]) -> Parsed {
+    let mut out = Parsed::default();
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return out;
+    };
+    let text = if text.contains('\r') { text.replace("\r\n", "\n") } else { text.to_string() };
+    match f.kind() {
+        "tasks" => parse_tasks(&mut out, None, &text),
+        "results" => parse_results(&mut out, &text),
+        _ => parse_page(&mut out, &text),
+    }
+    out
+}
+
+fn parse_page(out: &mut Parsed, text: &str) {
+    let (meta, body) = split_frontmatter(text);
+    let Some(meta) = meta else { return };
+    let ptype = meta.get("type").and_then(|v| v.as_str()).unwrap_or("");
+    if ptype == "log" {
+        // line numbers count from the top of the file, frontmatter included
+        let offset = text.lines().count().saturating_sub(body.lines().count());
+        parse_log(out, &meta, &body, offset);
+        return;
+    }
+    // Reference notes have no ID; `@citekey` is their key in every table.
+    let id = match meta.get("id").and_then(|v| v.as_str()) {
+        Some(id) => id.to_string(),
+        None if ptype == "reference" => format!(
+            "@{}",
+            meta.get("citekey").and_then(|v| v.as_str()).unwrap_or("")
+        ),
+        None => return,
+    };
+    let s = |k: &str| meta.get(k).and_then(|v| v.as_str()).map(str::to_string);
+    let title = s("title").unwrap_or_else(|| id.clone());
+    let tags: Vec<String> = meta
+        .get("tags")
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    out.page = Some(PageRow {
+        id: id.clone(),
+        ptype: ptype.to_string(),
+        title,
+        cols: ["status", "kind", "outcome", "project", "experiment", "created", "author"]
+            .iter()
+            .map(|k| s(k))
+            .collect(),
+        tags: tags.join(" "),
+        meta: Value::Object(meta.clone()).to_string(),
+        body: body.clone(),
+    });
+
+    // Links: frontmatter fields, body [[links]], protocol step attributes.
+    let page_type = meta.get("type").and_then(|v| v.as_str());
+    for (k, v) in &meta {
+        if k == "id" || is_path_field(page_type, k) {
+            continue;
+        }
+        let mut local = BTreeSet::new();
+        let mut ns = Vec::new();
+        ids_in(v, &mut local, &mut ns);
+        for dst in local {
+            out.links.push((id.clone(), dst, None, None, k.clone(), None));
+        }
+        for (n, dst) in ns {
+            out.links.push((id.clone(), dst, Some(n), None, k.clone(), None));
+        }
+    }
+    let prose = crate::vault::without_code(&body);
+    // the one-line descriptions of listed links, by target
+    let mut notes: BTreeMap<String, String> = BTreeMap::new();
+    for m in LISTED_RE.captures_iter(&prose) {
+        let target = m[1].trim().split('@').next().unwrap_or("").to_string();
+        if !m[2].is_empty() {
+            notes.insert(target, m[2].to_string());
+        }
+    }
+    for m in LINK_RE.captures_iter(&prose) {
+        let target = m[1].trim();
+        let (target, version) = match target.split_once('@') {
+            Some((t, v)) => (t, Some(v.to_string())),
+            None => (target, None),
+        };
+        let Some(c) = NS_ID_RE.captures(target) else {
+            continue;
+        };
+        if c.get(0).map(|m| m.as_str()) != Some(target) {
+            continue;
+        }
+        let ns = c.get(1).map(|m| m.as_str().to_string());
+        let note = notes.get(target).cloned();
+        out.links.push((id.clone(), c[2].to_string(), ns, version, "body".into(), note));
+    }
+    if ptype == "protocol" {
+        let (steps, _) = parse_steps(&body);
+        for step in steps {
+            let Some(attrs) = step.attrs else { continue };
+            let mut local = BTreeSet::new();
+            let mut ns = Vec::new();
+            ids_in(&Value::Object(attrs), &mut local, &mut ns);
+            for dst in local {
+                out.links.push((id.clone(), dst, None, None, format!("step {}", step.number), None));
+            }
+        }
+    }
+    for key in refs::citations(&prose) {
+        out.citations.push((id.clone(), key));
+    }
+    parse_tasks(out, Some(&id), &body);
+}
+
+fn parse_log(out: &mut Parsed, meta: &serde_json::Map<String, Value>, body: &str, offset: usize) {
+    let date = meta
+        .get("date")
+        .map(|v| match v {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        })
+        .unwrap_or_default();
+    let author = meta
+        .get("author")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    for (i, line) in body.lines().enumerate() {
+        let Some(m) = LOG_LINE_RE.captures(line) else {
+            continue;
+        };
+        let lineno = (offset + i + 1) as i64;
+        out.logs.push((lineno, date.clone(), author.clone(), m[1].to_string(), m[2].to_string()));
+        let mut seen = BTreeSet::new();
+        for c in NS_ID_RE.captures_iter(&m[2]) {
+            if c.get(1).is_some() {
+                continue;
+            }
+            if seen.insert(c[2].to_string()) {
+                out.mentions.push((lineno, c[2].to_string()));
+            }
+        }
+    }
+}
+
+fn parse_tasks(out: &mut Parsed, id: Option<&str>, text: &str) {
+    let mut section: Option<String> = None;
+    for (i, line) in text.lines().enumerate() {
+        if line.starts_with('#') {
+            section = Some(line.trim_start_matches('#').trim().to_string());
+            continue;
+        }
+        let Some(m) = TASK_RE.captures(line) else {
+            continue;
+        };
+        out.tasks.push((
+            (i + 1) as i64,
+            id.map(str::to_string),
+            section.clone(),
+            m[1].eq_ignore_ascii_case("x"),
+            m[2].to_string(),
+        ));
+    }
+}
+
+/// A `results.tsv`: one row per run per metric.
+fn parse_results(out: &mut Parsed, text: &str) {
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(b'\t')
+        .flexible(true)
+        .from_reader(text.as_bytes());
+    let Ok(headers) = reader.headers().map(|h| h.iter().map(str::to_string).collect::<Vec<String>>()) else {
+        return;
+    };
+    for rec in reader.records().flatten() {
+        let cell = |name: &str| {
+            headers
+                .iter()
+                .position(|h| h == name)
+                .and_then(|i| rec.get(i))
+                .unwrap_or("")
+                .to_string()
+        };
+        let run = cell("run");
+        let finished = cell("finished");
+        for (i, h) in headers.iter().enumerate() {
+            if h == "run" || h == "finished" {
+                continue;
+            }
+            let value = rec.get(i).unwrap_or("");
+            if value.is_empty() {
+                continue;
+            }
+            out.results.push((run.clone(), finished.clone(), h.clone(), value.to_string(), value.parse::<f64>().ok()));
+        }
+    }
+}
+
+impl Index {
     pub fn count(&self, table: &str) -> i64 {
         self.conn
             .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
@@ -358,6 +904,30 @@ impl Index {
                 Entity::from_row,
             )
             .ok()
+    }
+
+    /// The page with this ID, or the one that had it before `yajna migrate-ids`: (its ID,
+    /// its path relative to the vault root).
+    pub fn path_of(&self, ident: &str) -> Option<(String, String)> {
+        self.conn
+            .query_row(
+                "SELECT id, path FROM entity WHERE id = ?1 ORDER BY path LIMIT 1",
+                [ident],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .or_else(|_| {
+                self.conn.query_row(
+                    "SELECT id, path FROM entity WHERE json_extract(meta, '$.previous_id') = ?1 ORDER BY path LIMIT 1",
+                    [ident],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+            })
+            .ok()
+    }
+
+    /// The current ID for `ident`: itself, or the ID of the page it was migrated to.
+    pub fn canonical_id(&self, ident: &str) -> String {
+        self.path_of(ident).map(|(id, _)| id).unwrap_or_else(|| ident.to_string())
     }
 
     pub fn entities(&self, where_sql: &str, args: &[&dyn rusqlite::ToSql]) -> Vec<Entity> {
@@ -590,115 +1160,3 @@ pub struct Task {
     pub text: String,
 }
 
-fn insert_link(
-    tx: &Connection,
-    src: &str,
-    dst: &str,
-    ns: Option<&str>,
-    version: Option<&str>,
-    context: &str,
-) -> Res<()> {
-    insert_link_note(tx, src, dst, ns, version, context, None)
-}
-
-fn insert_link_note(
-    tx: &Connection,
-    src: &str,
-    dst: &str,
-    ns: Option<&str>,
-    version: Option<&str>,
-    context: &str,
-    note: Option<&str>,
-) -> Res<()> {
-    tx.execute(
-        "INSERT INTO link VALUES (?1,?2,?3,?4,?5,?6)",
-        params![src, dst, ns, version, context, note],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-fn index_log(
-    tx: &Connection,
-    path: &str,
-    meta: &serde_json::Map<String, Value>,
-    body: &str,
-    offset: usize,
-) -> Res<()> {
-    let date = meta
-        .get("date")
-        .map(|v| match v {
-            Value::String(s) => s.clone(),
-            other => other.to_string(),
-        })
-        .unwrap_or_default();
-    let author = meta
-        .get("author")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    for (i, line) in body.lines().enumerate() {
-        let Some(m) = LOG_LINE_RE.captures(line) else {
-            continue;
-        };
-        let lineno = (offset + i + 1) as i64;
-        tx.execute(
-            "INSERT INTO log_entry VALUES (?1,?2,?3,?4,?5,?6)",
-            params![path, lineno, date, author, &m[1], &m[2]],
-        )
-        .map_err(|e| e.to_string())?;
-        let mut seen = BTreeSet::new();
-        for c in NS_ID_RE.captures_iter(&m[2]) {
-            if c.get(1).is_some() {
-                continue;
-            }
-            if seen.insert(c[2].to_string()) {
-                tx.execute(
-                    "INSERT INTO mention VALUES (?1,?2,?3)",
-                    params![path, lineno, &c[2]],
-                )
-                .map_err(|e| e.to_string())?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn index_tasks(tx: &Connection, path: &str, id: Option<&str>, text: &str) -> Res<()> {
-    let mut section: Option<String> = None;
-    for (i, line) in text.lines().enumerate() {
-        if line.starts_with('#') {
-            section = Some(line.trim_start_matches('#').trim().to_string());
-            continue;
-        }
-        let Some(m) = TASK_RE.captures(line) else {
-            continue;
-        };
-        tx.execute(
-            "INSERT INTO task VALUES (?1,?2,?3,?4,?5,?6)",
-            params![
-                path,
-                (i + 1) as i64,
-                id,
-                section,
-                m[1].eq_ignore_ascii_case("x") as i64,
-                &m[2]
-            ],
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-fn find_named(dir: &Path, name: &str, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            find_named(&p, name, out);
-        } else if p.file_name().map(|n| n == name).unwrap_or(false) {
-            out.push(p);
-        }
-    }
-}

@@ -629,6 +629,14 @@ impl Vault {
 
     /// The page with this ID, or the page that had it before `yajna migrate-ids`.
     pub fn find(&self, ident: &str) -> Res<Page> {
+        // from the index, which reads only what changed (ADR-0052); from every page while
+        // the index refuses an invalid vault
+        if let Ok(ix) = crate::index::Index::open(self, false) {
+            return match ix.path_of(ident) {
+                Some((_, path)) => self.read(&self.root.join(path)),
+                None => Err(format!("{ident}: not found in {}", self.notes.display())),
+            };
+        }
         if let Some(path) = self.index()?.get(ident) {
             return self.read(path);
         }
@@ -644,6 +652,9 @@ impl Vault {
 
     /// The current ID for `ident`: itself, or the date ID of the page it was migrated to.
     pub fn canonical_id(&self, ident: &str) -> String {
+        if let Ok(ix) = crate::index::Index::open(self, false) {
+            return ix.canonical_id(ident);
+        }
         if self.index().map(|i| i.contains_key(ident)).unwrap_or(false) {
             return ident.to_string();
         }

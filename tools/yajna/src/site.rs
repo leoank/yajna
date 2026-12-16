@@ -790,7 +790,7 @@ fn tasks_page(ix: &Index, site: &Site) -> String {
 }
 
 pub fn site_dir(vault: &Vault) -> PathBuf {
-    crate::index::index_path(vault).with_extension("site")
+    crate::index::checkout_path(vault).with_extension("site")
 }
 
 /// Write every page; returns the output directory and the page count.
