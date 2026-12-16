@@ -1,0 +1,13 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+built: counts in 1002 ms, FTS with the project in 1.2 s
+reader                          first   median      p95  budget  ok
+overview_maintained              0.55     0.02     0.06      50  yes
+search_common_fts_project       20.02    18.72    20.06      50  yes
+search_two_fts_project          23.75    22.75    24.41      50  yes
+search_common_newest             3.75     0.37     1.27      50  yes
+search_two_newest                2.03     0.46     1.39      50  yes
+membership_one                   0.65     0.21     0.48       5  yes
+log_scoped                       6.55     4.67     5.20      20  yes
+replace_maintained               1.83     0.89    10.50     100  yes
+replace: 50 replaces, 25 old hashes collected; counts equal the join's: True
+===RESULT=== {"all_within": true, "counts_equal_join": true, "collected": 25, "build_counts_ms": 1002, "build_fts_project_s": 1.2, "overview_maintained_median_ms": 0.02, "search_common_fts_project_median_ms": 18.72, "search_two_fts_project_median_ms": 22.75, "search_common_newest_median_ms": 0.37, "search_two_newest_median_ms": 0.46, "membership_one_median_ms": 0.21, "log_scoped_median_ms": 4.67, "replace_maintained_median_ms": 0.89, "overview_maintained_p95_ms": 0.06, "search_common_fts_project_p95_ms": 20.06, "search_two_fts_project_p95_ms": 24.41, "search_common_newest_p95_ms": 1.27, "search_two_newest_p95_ms": 1.39, "membership_one_p95_ms": 0.48, "log_scoped_p95_ms": 5.2, "replace_maintained_p95_ms": 10.5}

@@ -30,15 +30,15 @@ One item per piece of work, ticked when it lands; add items as the plan grows an
 done ones. The project page's *Progress* lists this phase on one line.
 
 - [x] Stage 0: the inbox fix as 0.54.1: `changed_pages` takes names from one `git diff-tree --stdin` per review, `covered()` once per review
-- [ ] Stage 1: experiment, the join (D2): content-keyed pages and seven manifests at 100 k pages, each reader under 50 ms, a replace under 100 ms
-- [ ] Stage 1: experiment, two writers (D1): the node's updater and CLI commands on one index in WAL, no lost update, no reader error, bounded waits
+- [x] Stage 1: experiment, the join (D2): content-keyed pages and seven manifests at 100 k pages, each reader under 50 ms, a replace under 100 ms
+- [x] Stage 1: experiment, two writers (D1): the node's updater and CLI commands on one index in WAL, no lost update, no reader error, bounded waits
 - [ ] Stage 1: experiment, the watcher at size (D3): 100 k files under FSEvents and inotify, missed events and delays, the reconcile interval
-- [ ] Stage 1: experiment, batched git (D5): one phase review at 1 M commits, cold and cached, processes and seconds
+- [x] Stage 1: experiment, batched git (D5): one phase review at 1 M commits, cold and cached, processes and seconds
 - [ ] Stage 2: D5, one git module with a typed surface, batched calls, facts remembered by object ID, no whole-history walks; ADR proposed
 - [ ] Stage 3: design document and ADR for the index by content (D1 to D4), superseding ADR-0019's rebuild-when-stale and validation gate
 - [ ] Stage 3: D1, D2, D3: parsed pages by blob ID, a manifest per worktree, update per file, a full rebuild equal to the incremental one (property test)
 - [ ] Stage 3: D4, validation as a query: per-page problems stored, cross-page checks as queries, `validate` output and exit code pinned against the old validator
-- [ ] Stage 4: D6, every list a query with a limit: tasks, inbox, search (FTS5), overview, log; changed API shapes listed for saarthi
+- [ ] Stage 4: D6, every list a query with a limit: tasks, inbox, search (FTS5, newest first, ranked on request), overview, log; changed API shapes listed for saarthi
 - [ ] Stage 4: D7, render on demand: `serve` and the node listen at once, `/{name}` rendered on first request, cached by what it shows; ADR proposed
 - [ ] Stage 5: D9, the node watches and serves each notebook's home and inbox summary from memory
 - [ ] Stage 6: D8, the experiment's one line moves into its frontmatter and project lists are derived; `yajna migrate`; ADR proposed
@@ -55,3 +55,8 @@ done ones. The project page's *Progress* lists this phase on one line.
   and the node computes the notebooks' inboxes in parallel. Inbox JSON byte-identical to
   0.54.0 on all eight notebooks. The rest of the 300 ms budget is stages 3 and 5: the
   slowest notebook is still a whole-tree read.
+- Stage 1: the join, two writers and batched git concluded as drafts ([[EXP-20261216-fbm01a]],
+  [[EXP-20261216-fjqymm]], [[EXP-20261216-fmvhvw]]); the watcher's FSEvents half run
+  ([[EXP-20261216-g2cy0z]]), its inotify half on curiosity. ank, 2026-12-16: search lists
+  newest first, with an option for ranked results (rank costs time linear in the matches
+  in scope, 19 ms at 13 k; newest first 0.4 ms).

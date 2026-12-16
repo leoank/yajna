@@ -1,0 +1,18 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+20000 experiments, 80000 runs, 5000 log files
+loaded 105002 files as worktree 0 in 20.3 s; six more in 1.8 s; 107102 parsed pages, 735194 manifest rows, 341 MB
+reader                  first   median      p95  budget  ok
+page_backlinks           0.26     0.03     0.04       5  yes
+overview               167.35   125.51   151.21      50  NO
+overview_types          55.83    51.71    54.62       -  yes
+overview_tasks          25.26    24.32    24.77       -  yes
+overview_projects       43.68    40.22    43.21       -  yes
+log_first                0.25     0.03     0.04      20  yes
+log_deep                12.81    12.08    12.40      20  yes
+search_rare              0.45     0.12     0.14      50  yes
+search_common           56.83    55.79    57.11      50  NO
+search_two              70.45    66.32    68.26      50  NO
+membership             211.61   199.71   213.16      50  NO
+replace                  1.84     0.49     1.84     100  yes
+replace: 50 replaces, 0 old hashes collected, max 10.7 ms
+===RESULT=== {"pages": 105002, "parsed_pages": 107102, "manifest_rows": 735194, "db_mb": 341, "load_s": 20.3, "all_within": false, "page_backlinks_median_ms": 0.03, "overview_median_ms": 125.51, "overview_types_median_ms": 51.71, "overview_tasks_median_ms": 24.32, "overview_projects_median_ms": 40.22, "log_first_median_ms": 0.03, "log_deep_median_ms": 12.08, "search_rare_median_ms": 0.12, "search_common_median_ms": 55.79, "search_two_median_ms": 66.32, "membership_median_ms": 199.71, "replace_median_ms": 0.49, "page_backlinks_p95_ms": 0.04, "overview_p95_ms": 151.21, "overview_types_p95_ms": 54.62, "overview_tasks_p95_ms": 24.77, "overview_projects_p95_ms": 43.21, "log_first_p95_ms": 0.04, "log_deep_p95_ms": 12.4, "search_rare_p95_ms": 0.14, "search_common_p95_ms": 57.11, "search_two_p95_ms": 68.26, "membership_p95_ms": 213.16, "replace_p95_ms": 1.84}

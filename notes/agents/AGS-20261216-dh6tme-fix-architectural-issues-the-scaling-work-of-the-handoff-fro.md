@@ -9,7 +9,7 @@ session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e
 host: rogue
 started: 2026-12-16T12:19+00:00
 finished: null
-created_entities: [PHS-20261216-dh6v39]
+created_entities: [PHS-20261216-dh6v39, EXP-20261216-fbm01a, RUN-20261216-fbt1h7, RUN-20261216-ffbyrd, EXP-20261216-fjqymm, RUN-20261216-fjqy7t, EXP-20261216-fmvhvw, RUN-20261216-fmvh9s, EXP-20261216-g2cy0z, RUN-20261216-g2cy6d]
 edited_entities: []
 outcome: pending          # done | failed | aborted | pending
 created: 2026-12-16
@@ -25,4 +25,12 @@ issues* with its tasks, then build, stage by stage.
   items, and started it (its review opened with it).
 - Stage 0, 0.54.1: `/api/home/waiting` 11.1 s to 0.57 s on rogue, inbox answers identical
   to 0.54.0 on every notebook; a test pins one `diff-tree` per review and at most two git
-  processes per further claimed commit. Not committed: waiting for ank.
+  processes per further claimed commit. Committed as 8d868d8 and claimed, with the report
+  (6e936c7) and its experiment (65a839a); pushed.
+- Stage 1, four experiments, each concluded as a draft for ank except the watcher:
+  [[EXP-20261216-fbm01a]] (D2's join holds for readers that reach few rows; counts kept per
+  worktree, the project inside FTS5 and membership per row for the aggregates),
+  [[EXP-20261216-fjqymm]] (two writers lose nothing with stat-read-stat and a racy mark),
+  [[EXP-20261216-fmvhvw]] (batched git: 5 processes, 83 ms cold at 1 M commits; 1 and 6 ms
+  cached), [[EXP-20261216-g2cy0z]] (FSEvents half: nothing missed but appends through an
+  open handle; inotify waits for ank to name an aarch64-linux machine).

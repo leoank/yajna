@@ -1,0 +1,362 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+2000 experiments, 8000 runs, 500 log files
+trial 1
+[rule] indexed 10502 files in 1.6 s
+[rule] arm: rule
+[rule] seconds: 60.0
+[rule] edits: {'rewrite': 4817, 'append': 2411, 'same_tick': 2372, 'create': 1254, 'delete': 1140}
+[rule] lost: 0
+[rule] wrong_hash: 0
+[rule] missing: 0
+[rule] extra: 0
+[rule] counts_equal: True
+[rule] orphan_pages: 0
+[rule] reader_errors: 0
+[rule] error_kinds: []
+[rule] torn_reads: 0
+[rule] reads: 9598782
+[rule] read_p50_ms: 0.01
+[rule] read_p99_ms: 0.02
+[rule] read_max_ms: 26.11
+[rule] write_txns: 1124
+[rule] lock_wait_p99_ms: 10.13
+[rule] lock_wait_max_ms: 22.6
+[rule] txn_p99_ms: 14.28
+[rule] txn_max_ms: 27.24
+[rule] passes: {'node': 350, 'cli0': 268, 'cli2': 273, 'cli1': 270}
+[rule] applied: 199718
+[rule] unsettled_reads: 4
+[rule] changed_in_txn: 193
+[rule] wal_max_mb: 4.7
+[rule] examples_wrong: []
+===RESULT=== {"arm": "rule", "seconds": 60.0, "edits": {"rewrite": 4817, "append": 2411, "same_tick": 2372, "create": 1254, "delete": 1140}, "lost": 0, "wrong_hash": 0, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 9598782, "read_p50_ms": 0.01, "read_p99_ms": 0.02, "read_max_ms": 26.11, "write_txns": 1124, "lock_wait_p99_ms": 10.13, "lock_wait_max_ms": 22.6, "txn_p99_ms": 14.28, "txn_max_ms": 27.24, "passes": {"node": 350, "cli0": 268, "cli2": 273, "cli1": 270}, "applied": 199718, "unsettled_reads": 4, "changed_in_txn": 193, "wal_max_mb": 4.7, "examples_wrong": []}
+trial 1
+[no_racy] indexed 10502 files in 1.7 s
+[no_racy] arm: no_racy
+[no_racy] seconds: 60.0
+[no_racy] edits: {'rewrite': 4804, 'append': 2403, 'same_tick': 2366, 'create': 1248, 'delete': 1138}
+[no_racy] lost: 0
+[no_racy] wrong_hash: 0
+[no_racy] missing: 0
+[no_racy] extra: 0
+[no_racy] counts_equal: True
+[no_racy] orphan_pages: 0
+[no_racy] reader_errors: 0
+[no_racy] error_kinds: []
+[no_racy] torn_reads: 0
+[no_racy] reads: 9523453
+[no_racy] read_p50_ms: 0.01
+[no_racy] read_p99_ms: 0.03
+[no_racy] read_max_ms: 17.91
+[no_racy] write_txns: 1170
+[no_racy] lock_wait_p99_ms: 3.81
+[no_racy] lock_wait_max_ms: 10.74
+[no_racy] txn_p99_ms: 4.54
+[no_racy] txn_max_ms: 35.44
+[no_racy] passes: {'cli1': 287, 'cli2': 288, 'cli0': 280, 'node': 372}
+[no_racy] applied: 30931
+[no_racy] unsettled_reads: 1
+[no_racy] changed_in_txn: 9
+[no_racy] wal_max_mb: 5.0
+[no_racy] examples_wrong: []
+===RESULT=== {"arm": "no_racy", "seconds": 60.0, "edits": {"rewrite": 4804, "append": 2403, "same_tick": 2366, "create": 1248, "delete": 1138}, "lost": 0, "wrong_hash": 0, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 9523453, "read_p50_ms": 0.01, "read_p99_ms": 0.03, "read_max_ms": 17.91, "write_txns": 1170, "lock_wait_p99_ms": 3.81, "lock_wait_max_ms": 10.74, "txn_p99_ms": 4.54, "txn_max_ms": 35.44, "passes": {"cli1": 287, "cli2": 288, "cli0": 280, "node": 372}, "applied": 30931, "unsettled_reads": 1, "changed_in_txn": 9, "wal_max_mb": 5.0, "examples_wrong": []}
+trial 1
+[no_txn_stat] indexed 10502 files in 1.6 s
+[no_txn_stat] arm: no_txn_stat
+[no_txn_stat] seconds: 60.0
+[no_txn_stat] edits: {'rewrite': 4805, 'append': 2403, 'same_tick': 2363, 'create': 1250, 'delete': 1137}
+[no_txn_stat] lost: 0
+[no_txn_stat] wrong_hash: 0
+[no_txn_stat] missing: 0
+[no_txn_stat] extra: 0
+[no_txn_stat] counts_equal: True
+[no_txn_stat] orphan_pages: 0
+[no_txn_stat] reader_errors: 0
+[no_txn_stat] error_kinds: []
+[no_txn_stat] torn_reads: 0
+[no_txn_stat] reads: 9308252
+[no_txn_stat] read_p50_ms: 0.01
+[no_txn_stat] read_p99_ms: 0.03
+[no_txn_stat] read_max_ms: 28.88
+[no_txn_stat] write_txns: 1142
+[no_txn_stat] lock_wait_p99_ms: 8.93
+[no_txn_stat] lock_wait_max_ms: 22.58
+[no_txn_stat] txn_p99_ms: 11.05
+[no_txn_stat] txn_max_ms: 24.69
+[no_txn_stat] passes: {'node': 356, 'cli2': 278, 'cli0': 271, 'cli1': 278}
+[no_txn_stat] applied: 202000
+[no_txn_stat] unsettled_reads: 9
+[no_txn_stat] changed_in_txn: 0
+[no_txn_stat] wal_max_mb: 5.2
+[no_txn_stat] examples_wrong: []
+===RESULT=== {"arm": "no_txn_stat", "seconds": 60.0, "edits": {"rewrite": 4805, "append": 2403, "same_tick": 2363, "create": 1250, "delete": 1137}, "lost": 0, "wrong_hash": 0, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 9308252, "read_p50_ms": 0.01, "read_p99_ms": 0.03, "read_max_ms": 28.88, "write_txns": 1142, "lock_wait_p99_ms": 8.93, "lock_wait_max_ms": 22.58, "txn_p99_ms": 11.05, "txn_max_ms": 24.69, "passes": {"node": 356, "cli2": 278, "cli0": 271, "cli1": 278}, "applied": 202000, "unsettled_reads": 9, "changed_in_txn": 0, "wal_max_mb": 5.2, "examples_wrong": []}
+trial 1
+[control] indexed 10502 files in 1.6 s
+[control] arm: control
+[control] seconds: 60.0
+[control] edits: {'rewrite': 4839, 'append': 2419, 'same_tick': 2380, 'create': 1261, 'delete': 1145}
+[control] lost: 1
+[control] wrong_hash: 1
+[control] missing: 0
+[control] extra: 0
+[control] counts_equal: True
+[control] orphan_pages: 0
+[control] reader_errors: 0
+[control] error_kinds: []
+[control] torn_reads: 0
+[control] reads: 9852967
+[control] read_p50_ms: 0.01
+[control] read_p99_ms: 0.02
+[control] read_max_ms: 5.67
+[control] write_txns: 1202
+[control] lock_wait_p99_ms: 1.34
+[control] lock_wait_max_ms: 3.83
+[control] txn_p99_ms: 3.5
+[control] txn_max_ms: 5.13
+[control] passes: {'cli0': 291, 'node': 384, 'cli2': 295, 'cli1': 293}
+[control] applied: 30847
+[control] unsettled_reads: 0
+[control] changed_in_txn: 0
+[control] wal_max_mb: 5.3
+[control] examples_wrong: ['runs/RUN-20200701-qkpz9i.md']
+===RESULT=== {"arm": "control", "seconds": 60.0, "edits": {"rewrite": 4839, "append": 2419, "same_tick": 2380, "create": 1261, "delete": 1145}, "lost": 1, "wrong_hash": 1, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 9852967, "read_p50_ms": 0.01, "read_p99_ms": 0.02, "read_max_ms": 5.67, "write_txns": 1202, "lock_wait_p99_ms": 1.34, "lock_wait_max_ms": 3.83, "txn_p99_ms": 3.5, "txn_max_ms": 5.13, "passes": {"cli0": 291, "node": 384, "cli2": 295, "cli1": 293}, "applied": 30847, "unsettled_reads": 0, "changed_in_txn": 0, "wal_max_mb": 5.3, "examples_wrong": ["runs/RUN-20200701-qkpz9i.md"]}
+trial 2
+[rule] indexed 10502 files in 1.4 s
+[rule] arm: rule
+[rule] seconds: 60.0
+[rule] edits: {'rewrite': 4839, 'append': 2416, 'same_tick': 2380, 'create': 1260, 'delete': 1145}
+[rule] lost: 0
+[rule] wrong_hash: 0
+[rule] missing: 0
+[rule] extra: 0
+[rule] counts_equal: True
+[rule] orphan_pages: 0
+[rule] reader_errors: 0
+[rule] error_kinds: []
+[rule] torn_reads: 0
+[rule] reads: 10038570
+[rule] read_p50_ms: 0.01
+[rule] read_p99_ms: 0.02
+[rule] read_max_ms: 6.27
+[rule] write_txns: 1129
+[rule] lock_wait_p99_ms: 10.09
+[rule] lock_wait_max_ms: 21.92
+[rule] txn_p99_ms: 14.1
+[rule] txn_max_ms: 25.59
+[rule] passes: {'node': 352, 'cli2': 275, 'cli1': 274, 'cli0': 268}
+[rule] applied: 200862
+[rule] unsettled_reads: 0
+[rule] changed_in_txn: 199
+[rule] wal_max_mb: 4.9
+[rule] examples_wrong: []
+===RESULT=== {"arm": "rule", "seconds": 60.0, "edits": {"rewrite": 4839, "append": 2416, "same_tick": 2380, "create": 1260, "delete": 1145}, "lost": 0, "wrong_hash": 0, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 10038570, "read_p50_ms": 0.01, "read_p99_ms": 0.02, "read_max_ms": 6.27, "write_txns": 1129, "lock_wait_p99_ms": 10.09, "lock_wait_max_ms": 21.92, "txn_p99_ms": 14.1, "txn_max_ms": 25.59, "passes": {"node": 352, "cli2": 275, "cli1": 274, "cli0": 268}, "applied": 200862, "unsettled_reads": 0, "changed_in_txn": 199, "wal_max_mb": 4.9, "examples_wrong": []}
+trial 2
+[no_racy] indexed 10502 files in 1.6 s
+[no_racy] arm: no_racy
+[no_racy] seconds: 60.0
+[no_racy] edits: {'rewrite': 4843, 'append': 2422, 'same_tick': 2385, 'create': 1262, 'delete': 1147}
+[no_racy] lost: 1
+[no_racy] wrong_hash: 1
+[no_racy] missing: 0
+[no_racy] extra: 0
+[no_racy] counts_equal: True
+[no_racy] orphan_pages: 0
+[no_racy] reader_errors: 0
+[no_racy] error_kinds: []
+[no_racy] torn_reads: 0
+[no_racy] reads: 9920171
+[no_racy] read_p50_ms: 0.01
+[no_racy] read_p99_ms: 0.02
+[no_racy] read_max_ms: 9.6
+[no_racy] write_txns: 1172
+[no_racy] lock_wait_p99_ms: 3.45
+[no_racy] lock_wait_max_ms: 3.96
+[no_racy] txn_p99_ms: 4.46
+[no_racy] txn_max_ms: 13.28
+[no_racy] passes: {'cli2': 287, 'cli0': 281, 'node': 373, 'cli1': 286}
+[no_racy] applied: 31012
+[no_racy] unsettled_reads: 4
+[no_racy] changed_in_txn: 8
+[no_racy] wal_max_mb: 5.6
+[no_racy] examples_wrong: ['runs/RUN-20200512-qn5h6y.md']
+===RESULT=== {"arm": "no_racy", "seconds": 60.0, "edits": {"rewrite": 4843, "append": 2422, "same_tick": 2385, "create": 1262, "delete": 1147}, "lost": 1, "wrong_hash": 1, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 9920171, "read_p50_ms": 0.01, "read_p99_ms": 0.02, "read_max_ms": 9.6, "write_txns": 1172, "lock_wait_p99_ms": 3.45, "lock_wait_max_ms": 3.96, "txn_p99_ms": 4.46, "txn_max_ms": 13.28, "passes": {"cli2": 287, "cli0": 281, "node": 373, "cli1": 286}, "applied": 31012, "unsettled_reads": 4, "changed_in_txn": 8, "wal_max_mb": 5.6, "examples_wrong": ["runs/RUN-20200512-qn5h6y.md"]}
+trial 2
+[no_txn_stat] indexed 10502 files in 1.6 s
+[no_txn_stat] arm: no_txn_stat
+[no_txn_stat] seconds: 60.0
+[no_txn_stat] edits: {'rewrite': 4866, 'append': 2439, 'same_tick': 2396, 'create': 1268, 'delete': 1157}
+[no_txn_stat] lost: 0
+[no_txn_stat] wrong_hash: 0
+[no_txn_stat] missing: 0
+[no_txn_stat] extra: 0
+[no_txn_stat] counts_equal: True
+[no_txn_stat] orphan_pages: 0
+[no_txn_stat] reader_errors: 0
+[no_txn_stat] error_kinds: []
+[no_txn_stat] torn_reads: 0
+[no_txn_stat] reads: 9894884
+[no_txn_stat] read_p50_ms: 0.01
+[no_txn_stat] read_p99_ms: 0.02
+[no_txn_stat] read_max_ms: 7.51
+[no_txn_stat] write_txns: 1166
+[no_txn_stat] lock_wait_p99_ms: 4.14
+[no_txn_stat] lock_wait_max_ms: 10.29
+[no_txn_stat] txn_p99_ms: 11.87
+[no_txn_stat] txn_max_ms: 16.86
+[no_txn_stat] passes: {'cli0': 276, 'node': 365, 'cli2': 282, 'cli1': 282}
+[no_txn_stat] applied: 207968
+[no_txn_stat] unsettled_reads: 1
+[no_txn_stat] changed_in_txn: 0
+[no_txn_stat] wal_max_mb: 5.0
+[no_txn_stat] examples_wrong: []
+===RESULT=== {"arm": "no_txn_stat", "seconds": 60.0, "edits": {"rewrite": 4866, "append": 2439, "same_tick": 2396, "create": 1268, "delete": 1157}, "lost": 0, "wrong_hash": 0, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 9894884, "read_p50_ms": 0.01, "read_p99_ms": 0.02, "read_max_ms": 7.51, "write_txns": 1166, "lock_wait_p99_ms": 4.14, "lock_wait_max_ms": 10.29, "txn_p99_ms": 11.87, "txn_max_ms": 16.86, "passes": {"cli0": 276, "node": 365, "cli2": 282, "cli1": 282}, "applied": 207968, "unsettled_reads": 1, "changed_in_txn": 0, "wal_max_mb": 5.0, "examples_wrong": []}
+trial 2
+[control] indexed 10502 files in 1.6 s
+[control] arm: control
+[control] seconds: 60.0
+[control] edits: {'rewrite': 4875, 'append': 2443, 'same_tick': 2397, 'create': 1268, 'delete': 1157}
+[control] lost: 1
+[control] wrong_hash: 1
+[control] missing: 0
+[control] extra: 0
+[control] counts_equal: True
+[control] orphan_pages: 0
+[control] reader_errors: 0
+[control] error_kinds: []
+[control] torn_reads: 0
+[control] reads: 10252778
+[control] read_p50_ms: 0.01
+[control] read_p99_ms: 0.02
+[control] read_max_ms: 7.76
+[control] write_txns: 1213
+[control] lock_wait_p99_ms: 1.33
+[control] lock_wait_max_ms: 3.83
+[control] txn_p99_ms: 3.26
+[control] txn_max_ms: 120.1
+[control] passes: {'cli2': 299, 'cli0': 293, 'node': 388, 'cli1': 294}
+[control] applied: 31229
+[control] unsettled_reads: 0
+[control] changed_in_txn: 0
+[control] wal_max_mb: 5.3
+[control] examples_wrong: ['runs/RUN-20991231-ed1001344.md']
+===RESULT=== {"arm": "control", "seconds": 60.0, "edits": {"rewrite": 4875, "append": 2443, "same_tick": 2397, "create": 1268, "delete": 1157}, "lost": 1, "wrong_hash": 1, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 10252778, "read_p50_ms": 0.01, "read_p99_ms": 0.02, "read_max_ms": 7.76, "write_txns": 1213, "lock_wait_p99_ms": 1.33, "lock_wait_max_ms": 3.83, "txn_p99_ms": 3.26, "txn_max_ms": 120.1, "passes": {"cli2": 299, "cli0": 293, "node": 388, "cli1": 294}, "applied": 31229, "unsettled_reads": 0, "changed_in_txn": 0, "wal_max_mb": 5.3, "examples_wrong": ["runs/RUN-20991231-ed1001344.md"]}
+trial 3
+[rule] indexed 10502 files in 1.5 s
+[rule] arm: rule
+[rule] seconds: 60.0
+[rule] edits: {'rewrite': 4859, 'append': 2435, 'same_tick': 2394, 'create': 1266, 'delete': 1156}
+[rule] lost: 0
+[rule] wrong_hash: 0
+[rule] missing: 0
+[rule] extra: 0
+[rule] counts_equal: True
+[rule] orphan_pages: 0
+[rule] reader_errors: 0
+[rule] error_kinds: []
+[rule] torn_reads: 0
+[rule] reads: 10444685
+[rule] read_p50_ms: 0.01
+[rule] read_p99_ms: 0.01
+[rule] read_max_ms: 6.94
+[rule] write_txns: 1175
+[rule] lock_wait_p99_ms: 10.09
+[rule] lock_wait_max_ms: 22.56
+[rule] txn_p99_ms: 13.38
+[rule] txn_max_ms: 26.39
+[rule] passes: {'cli0': 280, 'node': 366, 'cli2': 286, 'cli1': 284}
+[rule] applied: 209553
+[rule] unsettled_reads: 1
+[rule] changed_in_txn: 211
+[rule] wal_max_mb: 4.9
+[rule] examples_wrong: []
+===RESULT=== {"arm": "rule", "seconds": 60.0, "edits": {"rewrite": 4859, "append": 2435, "same_tick": 2394, "create": 1266, "delete": 1156}, "lost": 0, "wrong_hash": 0, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 10444685, "read_p50_ms": 0.01, "read_p99_ms": 0.01, "read_max_ms": 6.94, "write_txns": 1175, "lock_wait_p99_ms": 10.09, "lock_wait_max_ms": 22.56, "txn_p99_ms": 13.38, "txn_max_ms": 26.39, "passes": {"cli0": 280, "node": 366, "cli2": 286, "cli1": 284}, "applied": 209553, "unsettled_reads": 1, "changed_in_txn": 211, "wal_max_mb": 4.9, "examples_wrong": []}
+trial 3
+[no_racy] indexed 10502 files in 1.5 s
+[no_racy] arm: no_racy
+[no_racy] seconds: 60.0
+[no_racy] edits: {'rewrite': 4830, 'append': 2414, 'same_tick': 2377, 'create': 1258, 'delete': 1142}
+[no_racy] lost: 1
+[no_racy] wrong_hash: 1
+[no_racy] missing: 0
+[no_racy] extra: 0
+[no_racy] counts_equal: True
+[no_racy] orphan_pages: 0
+[no_racy] reader_errors: 0
+[no_racy] error_kinds: []
+[no_racy] torn_reads: 0
+[no_racy] reads: 10375835
+[no_racy] read_p50_ms: 0.01
+[no_racy] read_p99_ms: 0.01
+[no_racy] read_max_ms: 15.07
+[no_racy] write_txns: 1206
+[no_racy] lock_wait_p99_ms: 3.8
+[no_racy] lock_wait_max_ms: 10.03
+[no_racy] txn_p99_ms: 4.52
+[no_racy] txn_max_ms: 13.25
+[no_racy] passes: {'cli2': 296, 'cli0': 291, 'cli1': 293, 'node': 386}
+[no_racy] applied: 31132
+[no_racy] unsettled_reads: 2
+[no_racy] changed_in_txn: 2
+[no_racy] wal_max_mb: 5.2
+[no_racy] examples_wrong: ['runs/RUN-20210318-21sr9f.md']
+===RESULT=== {"arm": "no_racy", "seconds": 60.0, "edits": {"rewrite": 4830, "append": 2414, "same_tick": 2377, "create": 1258, "delete": 1142}, "lost": 1, "wrong_hash": 1, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 10375835, "read_p50_ms": 0.01, "read_p99_ms": 0.01, "read_max_ms": 15.07, "write_txns": 1206, "lock_wait_p99_ms": 3.8, "lock_wait_max_ms": 10.03, "txn_p99_ms": 4.52, "txn_max_ms": 13.25, "passes": {"cli2": 296, "cli0": 291, "cli1": 293, "node": 386}, "applied": 31132, "unsettled_reads": 2, "changed_in_txn": 2, "wal_max_mb": 5.2, "examples_wrong": ["runs/RUN-20210318-21sr9f.md"]}
+trial 3
+[no_txn_stat] indexed 10502 files in 1.6 s
+[no_txn_stat] arm: no_txn_stat
+[no_txn_stat] seconds: 60.0
+[no_txn_stat] edits: {'rewrite': 4814, 'append': 2405, 'same_tick': 2368, 'create': 1252, 'delete': 1139}
+[no_txn_stat] lost: 0
+[no_txn_stat] wrong_hash: 0
+[no_txn_stat] missing: 0
+[no_txn_stat] extra: 0
+[no_txn_stat] counts_equal: True
+[no_txn_stat] orphan_pages: 0
+[no_txn_stat] reader_errors: 0
+[no_txn_stat] error_kinds: []
+[no_txn_stat] torn_reads: 0
+[no_txn_stat] reads: 9889582
+[no_txn_stat] read_p50_ms: 0.01
+[no_txn_stat] read_p99_ms: 0.01
+[no_txn_stat] read_max_ms: 6.7
+[no_txn_stat] write_txns: 1167
+[no_txn_stat] lock_wait_p99_ms: 3.88
+[no_txn_stat] lock_wait_max_ms: 22.21
+[no_txn_stat] txn_p99_ms: 7.93
+[no_txn_stat] txn_max_ms: 24.34
+[no_txn_stat] passes: {'cli2': 281, 'cli0': 276, 'node': 364, 'cli1': 283}
+[no_txn_stat] applied: 206202
+[no_txn_stat] unsettled_reads: 1
+[no_txn_stat] changed_in_txn: 0
+[no_txn_stat] wal_max_mb: 5.1
+[no_txn_stat] examples_wrong: []
+===RESULT=== {"arm": "no_txn_stat", "seconds": 60.0, "edits": {"rewrite": 4814, "append": 2405, "same_tick": 2368, "create": 1252, "delete": 1139}, "lost": 0, "wrong_hash": 0, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 9889582, "read_p50_ms": 0.01, "read_p99_ms": 0.01, "read_max_ms": 6.7, "write_txns": 1167, "lock_wait_p99_ms": 3.88, "lock_wait_max_ms": 22.21, "txn_p99_ms": 7.93, "txn_max_ms": 24.34, "passes": {"cli2": 281, "cli0": 276, "node": 364, "cli1": 283}, "applied": 206202, "unsettled_reads": 1, "changed_in_txn": 0, "wal_max_mb": 5.1, "examples_wrong": []}
+trial 3
+[control] indexed 10502 files in 1.7 s
+[control] arm: control
+[control] seconds: 60.0
+[control] edits: {'rewrite': 4862, 'append': 2434, 'same_tick': 2394, 'create': 1266, 'delete': 1155}
+[control] lost: 3
+[control] wrong_hash: 3
+[control] missing: 0
+[control] extra: 0
+[control] counts_equal: True
+[control] orphan_pages: 0
+[control] reader_errors: 0
+[control] error_kinds: []
+[control] torn_reads: 0
+[control] reads: 10202434
+[control] read_p50_ms: 0.01
+[control] read_p99_ms: 0.02
+[control] read_max_ms: 10.09
+[control] write_txns: 1199
+[control] lock_wait_p99_ms: 1.44
+[control] lock_wait_max_ms: 3.92
+[control] txn_p99_ms: 4.26
+[control] txn_max_ms: 9.66
+[control] passes: {'cli1': 291, 'node': 383, 'cli2': 293, 'cli0': 289}
+[control] applied: 30973
+[control] unsettled_reads: 0
+[control] changed_in_txn: 0
+[control] wal_max_mb: 5.0
+[control] examples_wrong: ['runs/RUN-20991231-ed0000676.md', 'runs/RUN-20991231-ed0003167.md', 'runs/RUN-20991231-ed0004445.md']
+===RESULT=== {"arm": "control", "seconds": 60.0, "edits": {"rewrite": 4862, "append": 2434, "same_tick": 2394, "create": 1266, "delete": 1155}, "lost": 3, "wrong_hash": 3, "missing": 0, "extra": 0, "counts_equal": true, "orphan_pages": 0, "reader_errors": 0, "error_kinds": [], "torn_reads": 0, "reads": 10202434, "read_p50_ms": 0.01, "read_p99_ms": 0.02, "read_max_ms": 10.09, "write_txns": 1199, "lock_wait_p99_ms": 1.44, "lock_wait_max_ms": 3.92, "txn_p99_ms": 4.26, "txn_max_ms": 9.66, "passes": {"cli1": 291, "node": 383, "cli2": 293, "cli0": 289}, "applied": 30973, "unsettled_reads": 0, "changed_in_txn": 0, "wal_max_mb": 5.0, "examples_wrong": ["runs/RUN-20991231-ed0000676.md", "runs/RUN-20991231-ed0003167.md", "runs/RUN-20991231-ed0004445.md"]}

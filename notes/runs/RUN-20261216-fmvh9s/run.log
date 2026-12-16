@@ -1,0 +1,25 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+yajna 0.54.1
+git version 2.56.0
+c1000	0.54.1 inbox	1601.1 ms	47 processes	rev-parse 22 merge-base 20 rev-list 2 worktree 1 log 1 diff-tree 1
+c1000	cold	60.7 ms	5 processes	rev-parse cat-file rev-list log diff-tree
+c1000	warm	6.3 ms	1 processes	rev-parse
+c1000	answers equal yajna's	0.0 ms	0 processes	order True, changed pages True, 41 commits, 2 pages
+c1000	after one claimed commit	23.7 ms	3 processes	rev-parse rev-list diff-tree; order True, changed pages True
+c1000	commit-graph write	59.8 ms	1 processes	
+c1000	0.54.1 inbox (commit-graph)	1673.3 ms	49 processes	rev-parse 23 merge-base 21 rev-list 2 worktree 1 log 1 diff-tree 1
+c1000	cold (commit-graph)	59.9 ms	5 processes	rev-parse cat-file rev-list log diff-tree
+c1000	warm (commit-graph)	6.1 ms	1 processes	rev-parse
+c1000	answers equal yajna's (commit-graph)	0.0 ms	0 processes	order True, changed pages True, 43 commits, 3 pages
+===RESULT=== {"label": "c1000", "baseline_ms": 1601.1, "baseline_processes": 47, "cold_ms": 60.7, "cold_processes": 5, "warm_ms": 6.33, "warm_processes": 1, "equal": true, "incremental_ms": 23.7, "incremental_processes": 3, "incremental_equal": true, "baseline_ms (commit-graph)": 1673.3, "baseline_processes (commit-graph)": 49, "cold_ms (commit-graph)": 59.9, "cold_processes (commit-graph)": 5, "warm_ms (commit-graph)": 6.13, "warm_processes (commit-graph)": 1, "equal (commit-graph)": true}
+c1000000	0.54.1 inbox	3013.3 ms	47 processes	rev-parse 22 merge-base 20 rev-list 2 worktree 1 log 1 diff-tree 1
+c1000000	cold	83.3 ms	5 processes	rev-parse cat-file rev-list log diff-tree
+c1000000	warm	5.6 ms	1 processes	rev-parse
+c1000000	answers equal yajna's	0.0 ms	0 processes	order True, changed pages True, 41 commits, 2 pages
+c1000000	after one claimed commit	33.1 ms	3 processes	rev-parse rev-list diff-tree; order True, changed pages True
+c1000000	commit-graph write	112619.6 ms	1 processes	
+c1000000	0.54.1 inbox (commit-graph)	3007.7 ms	49 processes	rev-parse 23 merge-base 21 rev-list 2 worktree 1 log 1 diff-tree 1
+c1000000	cold (commit-graph)	86.6 ms	5 processes	rev-parse cat-file rev-list log diff-tree
+c1000000	warm (commit-graph)	5.9 ms	1 processes	rev-parse
+c1000000	answers equal yajna's (commit-graph)	0.0 ms	0 processes	order True, changed pages True, 43 commits, 3 pages
+===RESULT=== {"label": "c1000000", "baseline_ms": 3013.3, "baseline_processes": 47, "cold_ms": 83.3, "cold_processes": 5, "warm_ms": 5.65, "warm_processes": 1, "equal": true, "incremental_ms": 33.1, "incremental_processes": 3, "incremental_equal": true, "baseline_ms (commit-graph)": 3007.7, "baseline_processes (commit-graph)": 49, "cold_ms (commit-graph)": 86.6, "cold_processes (commit-graph)": 5, "warm_ms (commit-graph)": 5.95, "warm_processes (commit-graph)": 1, "equal (commit-graph)": true}

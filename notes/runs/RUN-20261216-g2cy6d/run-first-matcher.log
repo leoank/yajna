@@ -1,0 +1,10 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+Darwin rogue 25.5.0 Darwin Kernel Version 25.5.0: Tue Jun  9 22:26:15 PDT 2026; root:xnu-12377.121.10~1/RELEASE_ARM64_T6031 arm64 arm Darwin
+20000 experiments, 80000 runs, 5000 log files
+watching 105002 files on Darwin arm64, ready in 0.001 s
+scenario               changes  missed   events rescans    p50 ms    p99 ms    max ms
+editor saves              2000      11     7191       0      10.6      11.6      12.3
+checkout other            6686       0    20338       0     625.7    1032.0    1063.7
+checkout back             6686       0    20375       0     621.7    1036.7    1045.4
+appends to an open file: 0 of 100 seen before the next append; 0 events while open, 1 after the close
+===RESULT=== {"os": "Darwin", "machine": "arm64", "ready_s": 0.001, "files": 105002, "saves": {"changes": 2000, "missed": 11, "events": 7191, "rescans": 0, "delay_p50_ms": 10.6, "delay_p99_ms": 11.6, "delay_max_ms": 12.3, "missed_examples": ["notes/runs/RUN-20290214-x9mz7e.md", "notes/runs/RUN-20300507-qkzr85.md", "notes/runs/RUN-20230224-l0wqxj.md"]}, "checkout_other": {"changes": 6686, "missed": 0, "events": 20338, "rescans": 0, "delay_p50_ms": 625.7, "delay_p99_ms": 1032.0, "delay_max_ms": 1063.7, "missed_examples": [], "checkout_s": 1.07, "last_after_end_ms": -49.0}, "checkout_back": {"changes": 6686, "missed": 0, "events": 20375, "rescans": 0, "delay_p50_ms": 621.7, "delay_p99_ms": 1036.7, "delay_max_ms": 1045.4, "missed_examples": [], "checkout_s": 1.07, "last_after_end_ms": -57.7}, "appends": {"appends": 100, "seen_before_next": 0, "events_while_open": 0, "events_after_close": 1, "close_delay_ms": 306.9}}
