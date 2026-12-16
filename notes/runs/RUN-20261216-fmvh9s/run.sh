@@ -2,7 +2,8 @@
 # EXP-20261216-fmvhvw: batched git for a phase review. The notebooks of RUN-20261216-c0e34y
 # (history.py through git fast-import, then a phase with 20 claimed code commits, 20 notes
 # commits and its review), built by the same steps; batched.py measures the yajna on PATH
-# (0.54.1) as the baseline and the batched prototype, without and with a commit-graph.
+# as the baseline (YAJNA_BINS, paths of the binaries to time; default the yajna on PATH) and
+# the batched prototype, without and with a commit-graph.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=${BENCH_TMP:-$(mktemp -d)}

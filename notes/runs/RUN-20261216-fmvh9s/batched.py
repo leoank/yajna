@@ -12,6 +12,9 @@ root, label = sys.argv[1], sys.argv[2]
 page = "notes/phases/" + os.listdir(f"{root}/notes/phases")[0]
 pid = os.path.basename(page)[:19]
 cache_path = os.path.join(root, "..", f"batched-cache-{label}.json")
+# the yajna binaries timed as the baseline, each by path: inside `nix develop`, `yajna` on
+# PATH is a wrapper that runs `cargo run` (about 1.2 s a call), so it is not timed
+BINS = os.environ.get("YAJNA_BINS", "yajna").split()
 env = dict(os.environ, YAJNA_AUTHOR="ank")
 calls = []
 
@@ -113,7 +116,7 @@ def save(c):
 
 
 def yajna_order():
-    out = subprocess.run(["yajna", "phase", "log", pid], cwd=root, env=env, capture_output=True, text=True).stdout
+    out = subprocess.run([BINS[-1], "phase", "log", pid], cwd=root, env=env, capture_output=True, text=True).stdout
     return [l.split()[0] for l in out.splitlines() if l.strip()]
 
 
@@ -126,11 +129,11 @@ def truth_changed(ordered):
     return sorted(pages)
 
 
-def baseline():
+def baseline(binary):
     """0.54.1's inbox: median of five after a warm-up, and its git processes through a shim."""
     def once():
         t = time.perf_counter()
-        subprocess.run(["yajna", "review", "inbox"], cwd=root, env=env, capture_output=True)
+        subprocess.run([binary, "review", "inbox"], cwd=root, env=env, capture_output=True)
         return (time.perf_counter() - t) * 1000
     once()
     ms = statistics.median(once() for _ in range(5))
@@ -140,7 +143,7 @@ def baseline():
     log = os.path.join(shim, "calls")
     open(os.path.join(shim, "git"), "w").write(f'#!/bin/sh\necho "$3" >> {log}\nexec {real} "$@"\n')
     os.chmod(os.path.join(shim, "git"), 0o755)
-    subprocess.run(["yajna", "review", "inbox"], cwd=root, env=dict(env, PATH=shim + ":" + env["PATH"]), capture_output=True)
+    subprocess.run([binary, "review", "inbox"], cwd=root, env=dict(env, PATH=shim + ":" + env["PATH"]), capture_output=True)
     kinds = {}
     for l in open(log):
         kinds[l.strip()] = kinds.get(l.strip(), 0) + 1
@@ -156,8 +159,11 @@ res = {}
 
 
 def measure(tag):
-    b_ms, b_n, kinds = baseline()
-    row(f"0.54.1 inbox{tag}", b_ms, b_n, " ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda x: -x[1])))
+    for binary in BINS:
+        version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.split()[-1]
+        b_ms, b_n, kinds = baseline(binary)
+        row(f"{version} inbox{tag}", b_ms, b_n, " ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda x: -x[1])))
+        res.update({f"inbox_{version}_ms{tag}": round(b_ms, 1), f"inbox_{version}_processes{tag}": b_n})
     colds = []
     for _ in range(6):
         if os.path.exists(cache_path):
@@ -176,8 +182,7 @@ def measure(tag):
     order_ok = [c[:7] for c in got["ordered"]] == [c[:7] for c in yajna_order()]
     changed_ok = got["changed"] == truth_changed(got["ordered"])
     row(f"answers equal yajna's{tag}", 0, 0, f"order {order_ok}, changed pages {changed_ok}, {len(got['ordered'])} commits, {len(got['changed'])} pages")
-    res.update({f"baseline_ms{tag}": round(b_ms, 1), f"baseline_processes{tag}": b_n,
-                f"cold_ms{tag}": round(statistics.median(colds[1:]), 1), f"cold_processes{tag}": len(cs),
+    res.update({f"cold_ms{tag}": round(statistics.median(colds[1:]), 1), f"cold_processes{tag}": len(cs),
                 f"warm_ms{tag}": round(statistics.median(warms), 2), f"warm_processes{tag}": len(wc),
                 f"equal{tag}": order_ok and changed_ok})
 

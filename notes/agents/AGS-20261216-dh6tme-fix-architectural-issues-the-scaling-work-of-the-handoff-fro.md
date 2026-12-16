@@ -9,7 +9,7 @@ session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e
 host: rogue
 started: 2026-12-16T12:19+00:00
 finished: null
-created_entities: [PHS-20261216-dh6v39, EXP-20261216-fbm01a, RUN-20261216-fbt1h7, RUN-20261216-ffbyrd, EXP-20261216-fjqymm, RUN-20261216-fjqy7t, EXP-20261216-fmvhvw, RUN-20261216-fmvh9s, EXP-20261216-g2cy0z, RUN-20261216-g2cy6d, RUN-20261216-hf3jzc]
+created_entities: [PHS-20261216-dh6v39, EXP-20261216-fbm01a, RUN-20261216-fbt1h7, RUN-20261216-ffbyrd, EXP-20261216-fjqymm, RUN-20261216-fjqy7t, EXP-20261216-fmvhvw, RUN-20261216-fmvh9s, EXP-20261216-g2cy0z, RUN-20261216-g2cy6d, RUN-20261216-hf3jzc, RUN-20261216-j5nhnt]
 edited_entities: []
 outcome: pending          # done | failed | aborted | pending
 created: 2026-12-16
@@ -34,3 +34,9 @@ issues* with its tasks, then build, stage by stage.
   [[EXP-20261216-fmvhvw]] (batched git: 5 processes, 83 ms cold at 1 M commits; 1 and 6 ms
   cached), [[EXP-20261216-g2cy0z]] (FSEvents half: nothing missed but appends through an
   open handle; inotify on curiosity, [[RUN-20261216-hf3jzc]]: nothing missed, appends seen).
+- Stage 2 as 0.55.0: ADR-0051 proposed, the `history` module, `phase_commits`,
+  `segments`, a review's window and the approved-head filter on it; two tests (the inbox
+  asks git nothing again when nothing moved, and no more after eight more claims; a
+  claimed merge signs its pages). [[RUN-20261216-j5nhnt]] measured it. Found while
+  measuring: the dev shell's `yajna` is a `cargo run` wrapper, which inflated the 0.54.1
+  times in [[RUN-20261216-fmvh9s]]; corrected there.

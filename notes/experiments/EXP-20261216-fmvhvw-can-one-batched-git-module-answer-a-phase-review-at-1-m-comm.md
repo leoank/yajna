@@ -71,8 +71,10 @@ names the call that is, and whether a commit-graph or a cache fixes it.
 One line per run after its link, what was tried and what it showed; `yajna validate`
 rejects a bare link here. Metric runs also land in results.tsv.
 
-- [[RUN-20261216-fmvh9s]] a phase review's git facts at 1 M commits: cold 5 processes and 83 ms, from the cache 1 process and 6 ms, after one more claimed commit 3 processes and 33 ms, answers equal yajna's; 0.54.1's inbox 47 processes and 3.0 s; a commit-graph changes neither
+- [[RUN-20261216-fmvh9s]] a phase review's git facts at 1 M commits: cold 5 processes and 83 ms, from the cache 1 process and 6 ms, after one more claimed commit 3 processes and 33 ms, answers equal yajna's; 0.54.1's inbox 47 processes (its times there went through `cargo run`; see the correction); a commit-graph changes neither
+- [[RUN-20261216-j5nhnt]] D5 as built in 0.55.0: the inbox at 1 M commits in 26.5 ms and 3 processes against the release 0.54.1's 1 452 ms and 47, the same commits and order
 - [[RUN-20261216-fmvh9s]] compute run, not yet described
+- [[RUN-20261216-j5nhnt]] compute run, not yet described
 
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
@@ -81,8 +83,9 @@ Draft (agent:claude): H1 holds. Bounded by the phase's span, a review's git fact
 same at 1 M commits as at 1 k: 5 processes and 83 ms cold (61 ms at 1 k), 1 process and
 6 ms from a cache keyed by HEAD and the claims, and 3 processes and 33 ms after one more
 claimed commit, with the commits, their order and the changed pages equal to 0.54.1's.
-The 0.54.1 inbox took 47 processes and 3.0 s on the same notebook (1.6 s at 1 k, most of
-it yajna's own work around two calls per claim). A commit-graph is not needed. Stage 2
+The 0.54.1 inbox took 47 processes and 1.45 s on the same notebook (0.29 s at 1 k;
+corrected from 3.0 and 1.6 s, which timed the dev shell's `cargo run` wrapper), and 0.55.0,
+which builds this, 3 processes and 26.5 ms ([[RUN-20261216-j5nhnt]]). A commit-graph is not needed. Stage 2
 builds D5 as prototyped: resolve claims with one `cat-file --batch-check`, walk
 `HEAD ^since` once for order and reachability, list the page's own commits with one
 path-limited `log` over the same range, read files and patch with one `diff-tree --stdin`,

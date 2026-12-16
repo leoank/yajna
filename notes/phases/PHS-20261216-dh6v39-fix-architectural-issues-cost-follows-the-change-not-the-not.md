@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: 103014a384c5cf417df6020302c681b7a957cf55
 until: null               # the commit it finished at: yajna phase done
-commits: [8d868d89d718a56792ea85134a9af11546046f8c]
+commits: [8d868d89d718a56792ea85134a9af11546046f8c, 6657f4cd36fd7ed298d06dda9d647344e08f2600]
 created: 2026-12-16
 author: agent:claude
 tags: [scale, serve, index, git]
@@ -34,7 +34,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Stage 1: experiment, two writers (D1): the node's updater and CLI commands on one index in WAL, no lost update, no reader error, bounded waits
 - [x] Stage 1: experiment, the watcher at size (D3): 100 k files under FSEvents and inotify, missed events and delays, the reconcile interval
 - [x] Stage 1: experiment, batched git (D5): one phase review at 1 M commits, cold and cached, processes and seconds
-- [ ] Stage 2: D5, one git module with a typed surface, batched calls, facts remembered by object ID, no whole-history walks; ADR proposed
+- [x] Stage 2: D5, one git module with a typed surface, batched calls, facts remembered by object ID, no whole-history walks; ADR proposed
 - [ ] Stage 3: design document and ADR for the index by content (D1 to D4), superseding ADR-0019's rebuild-when-stale and validation gate
 - [ ] Stage 3: D1, D2, D3: parsed pages by blob ID, a manifest per worktree, update per file, a full rebuild equal to the incremental one (property test)
 - [ ] Stage 3: D4, validation as a query: per-page problems stored, cross-page checks as queries, `validate` output and exit code pinned against the old validator
@@ -60,3 +60,9 @@ done ones. The project page's *Progress* lists this phase on one line.
   ([[EXP-20261216-g2cy0z]]), and its inotify half on curiosity: stage 1 done. ank, 2026-12-16: search lists
   newest first, with an option for ranked results (rank costs time linear in the matches
   in scope, 19 ms at 13 k; newest first 0.4 ms).
+- Stage 2 (0.55.0, ADR-0051 proposed): a `history` module asks git in batches bounded by
+  the phase's `since` and keeps answers by object ID in one cache file per repository. The
+  inbox at 1 M commits 1 452 ms and 47 processes to 26.5 ms and 3 ([[RUN-20261216-j5nhnt]]);
+  on rogue's eight notebooks the inbox, every phase log and every open review's diff are
+  byte-identical to 0.54.1's, cold and warm. Also fixes 0.54.1 leaving out the files of a
+  claimed merge commit (`diff-tree --first-parent` without `-m` says nothing about a merge).

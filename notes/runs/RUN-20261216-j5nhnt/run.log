@@ -1,0 +1,29 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+yajna 0.55.0
+git version 2.56.0
+c1000	0.54.1 inbox	291.8 ms	47 processes	rev-parse 22 merge-base 20 rev-list 2 worktree 1 log 1 diff-tree 1
+c1000	0.55.0 inbox	23.5 ms	3 processes	rev-parse 2 worktree 1
+c1000	cold	52.2 ms	5 processes	rev-parse cat-file rev-list log diff-tree
+c1000	warm	4.9 ms	1 processes	rev-parse
+c1000	answers equal yajna's	0.0 ms	0 processes	order True, changed pages True, 41 commits, 2 pages
+c1000	after one claimed commit	23.1 ms	3 processes	rev-parse rev-list diff-tree; order True, changed pages True
+c1000	commit-graph write	55.0 ms	1 processes	
+c1000	0.54.1 inbox (commit-graph)	283.8 ms	49 processes	rev-parse 23 merge-base 21 rev-list 2 worktree 1 log 1 diff-tree 1
+c1000	0.55.0 inbox (commit-graph)	23.5 ms	3 processes	rev-parse 2 worktree 1
+c1000	cold (commit-graph)	49.6 ms	5 processes	rev-parse cat-file rev-list log diff-tree
+c1000	warm (commit-graph)	5.4 ms	1 processes	rev-parse
+c1000	answers equal yajna's (commit-graph)	0.0 ms	0 processes	order True, changed pages True, 43 commits, 3 pages
+===RESULT=== {"label": "c1000", "inbox_0.54.1_ms": 291.8, "inbox_0.54.1_processes": 47, "inbox_0.55.0_ms": 23.5, "inbox_0.55.0_processes": 3, "cold_ms": 52.2, "cold_processes": 5, "warm_ms": 4.91, "warm_processes": 1, "equal": true, "incremental_ms": 23.1, "incremental_processes": 3, "incremental_equal": true, "inbox_0.54.1_ms (commit-graph)": 283.8, "inbox_0.54.1_processes (commit-graph)": 49, "inbox_0.55.0_ms (commit-graph)": 23.5, "inbox_0.55.0_processes (commit-graph)": 3, "cold_ms (commit-graph)": 49.6, "cold_processes (commit-graph)": 5, "warm_ms (commit-graph)": 5.36, "warm_processes (commit-graph)": 1, "equal (commit-graph)": true}
+c1000000	0.54.1 inbox	1452.2 ms	47 processes	rev-parse 22 merge-base 20 rev-list 2 worktree 1 log 1 diff-tree 1
+c1000000	0.55.0 inbox	26.5 ms	3 processes	rev-parse 2 worktree 1
+c1000000	cold	74.5 ms	5 processes	rev-parse cat-file rev-list log diff-tree
+c1000000	warm	5.1 ms	1 processes	rev-parse
+c1000000	answers equal yajna's	0.0 ms	0 processes	order True, changed pages True, 41 commits, 2 pages
+c1000000	after one claimed commit	32.4 ms	3 processes	rev-parse rev-list diff-tree; order True, changed pages True
+c1000000	commit-graph write	110236.4 ms	1 processes	
+c1000000	0.54.1 inbox (commit-graph)	1431.6 ms	49 processes	rev-parse 23 merge-base 21 rev-list 2 worktree 1 log 1 diff-tree 1
+c1000000	0.55.0 inbox (commit-graph)	26.6 ms	3 processes	rev-parse 2 worktree 1
+c1000000	cold (commit-graph)	69.4 ms	5 processes	rev-parse cat-file rev-list log diff-tree
+c1000000	warm (commit-graph)	5.0 ms	1 processes	rev-parse
+c1000000	answers equal yajna's (commit-graph)	0.0 ms	0 processes	order True, changed pages True, 43 commits, 3 pages
+===RESULT=== {"label": "c1000000", "inbox_0.54.1_ms": 1452.2, "inbox_0.54.1_processes": 47, "inbox_0.55.0_ms": 26.5, "inbox_0.55.0_processes": 3, "cold_ms": 74.5, "cold_processes": 5, "warm_ms": 5.11, "warm_processes": 1, "equal": true, "incremental_ms": 32.4, "incremental_processes": 3, "incremental_equal": true, "inbox_0.54.1_ms (commit-graph)": 1431.6, "inbox_0.54.1_processes (commit-graph)": 49, "inbox_0.55.0_ms (commit-graph)": 26.6, "inbox_0.55.0_processes (commit-graph)": 3, "cold_ms (commit-graph)": 69.4, "cold_processes (commit-graph)": 5, "warm_ms (commit-graph)": 5.04, "warm_processes (commit-graph)": 1, "equal (commit-graph)": true}
