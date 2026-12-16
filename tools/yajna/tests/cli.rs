@@ -8629,6 +8629,98 @@ fn review_sign_policy_decides_what_waits_for_a_human() {
 }
 
 #[test]
+fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
+    // what a phase's review covers comes from one `git diff-tree --stdin`, not a few
+    // processes per commit and per file asked twice (the report of 2026-12-16): each
+    // further claimed commit costs the inbox at most its two checks, and a page changed
+    // and restored within the phase is not signed, as its review shows it no diff
+    let lab = vault();
+    let root = lab.root.canonicalize().unwrap();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    let commit = |msg: &str| {
+        git(&root, &["add", "-A", "notes"]);
+        git(&root, &["commit", "-q", "-m", msg]);
+        git(&root, &["rev-parse", "HEAD"]).trim().to_string()
+    };
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    git(&root, &["init", "-q", "-b", "main"]);
+    let id_of = |out: &Out| out.stdout.lines().last().unwrap().rsplit('/').next().unwrap()[..19].to_string();
+    let phs = id_of(&lab.run(&["new", "phase", "Phase A", "--project", "PRJ-0001"]));
+    // two concluded experiments waiting for a signature
+    let pending = |title: &str| {
+        let out = lab.run_with(&["new", "experiment", title, "--project", "PRJ-0001"], None, &agent);
+        let path = lab.path(&out);
+        let text = lab
+            .read(&path)
+            .replace("status: planned  ", "status: concluded")
+            .replace("outcome: null  ", "outcome: positive")
+            .replacen("\n---\n", "\nreview: pending\n---\n", 1);
+        fs::write(&path, &text).unwrap();
+        (path.file_name().unwrap().to_string_lossy()[..19].to_string(), path, text)
+    };
+    let (kept, kept_path, kept_text) = pending("Is it kept?");
+    let (restored, restored_path, restored_text) = pending("Is it restored?");
+    commit("lab");
+    let out = lab.run_with(&["phase", "start", &phs], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let line = out.stdout.lines().find(|l| l.contains("/reviews/REV-")).expect(&out.stdout);
+    let rev = line.trim().rsplit('/').next().unwrap()[..19].to_string();
+    commit("start");
+
+    let dir = root.join("notes/projects/PRJ-0001-toy-model");
+    let mut n = 0;
+    let mut step = |extra: &dyn Fn()| {
+        n += 1;
+        fs::write(dir.join(format!("f{n}.md")), format!("work {n}\n")).unwrap();
+        extra();
+        commit(&format!("work {n}"));
+        let out = lab.run_with(&["phase", "claim", &phs], None, &agent);
+        assert_eq!(out.code, 0, "{}", out.stderr);
+        commit(&format!("notes {n}"));
+    };
+    step(&|| fs::write(&kept_path, format!("{kept_text}\nMore.\n")).unwrap());
+    step(&|| fs::write(&restored_path, format!("{restored_text}\nFor a while.\n")).unwrap());
+    step(&|| fs::write(&restored_path, &restored_text).unwrap());
+    assert_eq!(lab.run(&["review", "update", &rev]).code, 0);
+    commit("review");
+
+    // git, counted: a wrapper first on PATH
+    let shim = tempfile::tempdir().unwrap();
+    let calls = shim.path().join("calls");
+    let real = String::from_utf8(Command::new("sh").args(["-c", "command -v git"]).output().unwrap().stdout).unwrap();
+    fs::write(
+        shim.path().join("git"),
+        format!("#!/bin/sh\necho \"$*\" >> {}\nexec {} \"$@\"\n", calls.display(), real.trim()),
+    )
+    .unwrap();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut fs::metadata(shim.path().join("git")).unwrap().permissions(), 0o755);
+    fs::set_permissions(shim.path().join("git"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", shim.path().display(), std::env::var("PATH").unwrap());
+    let inbox = || {
+        let _ = fs::remove_file(&calls);
+        let out = lab.run_with(&["review", "inbox", "--json"], None, &[("PATH", path.as_str())]);
+        assert_eq!(out.code, 0, "{}", out.stderr);
+        let spawned = fs::read_to_string(&calls).unwrap_or_default().lines().count();
+        (serde_json::from_str::<serde_json::Value>(&out.stdout).unwrap(), spawned)
+    };
+    let (json, before) = inbox();
+    let signs = json["reviews"].as_array().unwrap().iter().find(|r| r["id"] == rev.as_str()).unwrap()["signs"].to_string();
+    assert!(signs.contains(&kept), "{json}");
+    assert!(!signs.contains(&restored), "{json}");
+    let diff_trees = fs::read_to_string(&calls).unwrap().lines().filter(|l| l.contains("diff-tree")).count();
+    assert_eq!(diff_trees, 1, "{}", fs::read_to_string(&calls).unwrap());
+
+    // eight more claimed commits, each with its own file, and the review moved to them
+    for _ in 0..8 {
+        step(&|| {});
+    }
+    assert_eq!(lab.run(&["review", "update", &rev]).code, 0);
+    commit("review moved");
+    let (_, after) = inbox();
+    assert!(after - before <= 2 * 8, "{before} git processes, then {after} with eight more claimed commits");
+}
+
+#[test]
 fn a_phase_is_its_commits_and_its_review_reads_them() {
     // ADR-0047: two phases worked on in turn; each one's work is the commits that change
     // its page and those it claims, and its review reads those, not since..until

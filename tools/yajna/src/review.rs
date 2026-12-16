@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::cli::ReviewAction;
-use crate::parallel::git;
+use crate::parallel::{git, git_with_input};
 use crate::vault::{date_of, rel, slugify, Page, Res, Vault, ID_FULL_RE};
 use crate::yamlfmt::title_scalar;
 
@@ -1402,8 +1402,9 @@ fn set_phase(home: &Vault, page: &Page) -> Option<Page> {
         return None;
     }
     let phase = home.find(&reference).ok()?;
-    (phase.field("type") == Some("phase") && phase_commits(&home.root, &phase).is_some())
-        .then_some(phase)
+    // a page with `commits:` is reviewed by its commits (`phase_commits`), without asking git
+    let by_commits = phase.meta.as_ref().is_some_and(|m| m.contains_key("commits"));
+    (phase.field("type") == Some("phase") && by_commits).then_some(phase)
 }
 
 /// The commits a review of a phase by its commits reads: the phase's, after `from`, up to
@@ -2489,6 +2490,43 @@ pub(crate) fn covered(home: &Vault, page: &Page) -> Vec<String> {
     out
 }
 
+/// The files a review by commits shows (`segments`), from one `git diff-tree --stdin` over
+/// `commits` (oldest first), each against its first parent: every file they change, less
+/// one whose changes chain from commit to commit and end where they began, which
+/// `segments` shows as one empty diff and so leaves out.
+fn set_names(root: &Path, commits: &[String], paths: &[String]) -> String {
+    if commits.is_empty() {
+        return String::new();
+    }
+    let mut args = vec![
+        "diff-tree", "--stdin", "--raw", "--no-abbrev", "-r", "--root", "--first-parent",
+        "--no-renames", "--relative", "--",
+    ];
+    args.extend(paths.iter().map(String::as_str));
+    let Ok(out) = git_with_input(root, &args, &(commits.join("\n") + "\n")) else {
+        return String::new();
+    };
+    // `<commit>` lines, each followed by `:<mode> <mode> <old> <new> <status>\t<path>`
+    let mut blobs: std::collections::BTreeMap<String, Vec<(String, String)>> = Default::default();
+    for line in out.lines() {
+        let Some((meta, path)) = line.strip_prefix(':').and_then(|l| l.split_once('\t')) else {
+            continue;
+        };
+        let f: Vec<&str> = meta.split(' ').collect();
+        if let [_, _, old, new, _] = f.as_slice() {
+            blobs.entry(path.to_string()).or_default().push((old.to_string(), new.to_string()));
+        }
+    }
+    blobs
+        .into_iter()
+        .filter(|(_, b)| {
+            let chained = b.windows(2).all(|w| w[0].1 == w[1].0);
+            !(chained && b[0].0 == b[b.len() - 1].1)
+        })
+        .map(|(path, _)| path + "\n")
+        .collect()
+}
+
 /// The IDs of the pages whose files a review's diff (`base..head` in its paths) changes.
 pub(crate) fn changed_pages(home: &Vault, page: &Page) -> Vec<String> {
     let (Some(base), Some(head)) = (page.field("base"), page.field("head")) else {
@@ -2497,10 +2535,7 @@ pub(crate) fn changed_pages(home: &Vault, page: &Page) -> Vec<String> {
     let paths = strings(page, "paths");
     // a phase's review by its commits: the files its commits change, not other work between
     let names: String = match review_set(home, page, base, head) {
-        Some(commits) => segments(&home.root, &commits, &paths, None)
-            .into_iter()
-            .map(|s| s.path + "\n")
-            .collect(),
+        Some(commits) => set_names(&home.root, &commits, &paths),
         None => {
             let mut args = vec!["diff", "--name-only", "--no-renames", "--relative", base, head, "--"];
             args.extend(paths.iter().map(String::as_str));
@@ -2674,6 +2709,9 @@ fn inbox(vault: &Vault, json: bool) -> Res<i32> {
 pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
     let mut items = Vec::new();
     let mut covered_ids = std::collections::BTreeSet::new();
+    // each checkout's pages, read once for all its reviews rather than once per page they
+    // cover (`Vault::find` reads them all to find one)
+    let mut pages_of: std::collections::HashMap<PathBuf, Vec<Page>> = Default::default();
     for (root, page) in all_reviews(vault) {
         let status = page.field("status").unwrap_or("");
         if !matches!(status, "open" | "changes_requested") {
@@ -2683,17 +2721,28 @@ pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
             continue;
         };
         let (kind, reference) = target_of(&page);
+        // what its diff covers: for a phase or a branch, git's answer, so asked once
+        let cov = covered(&home, &page);
         // the pending pages approving it signs that [review] sign asks a human for
-        let signs: Vec<String> = covered(&home, &page)
-            .into_iter()
+        let pages = pages_of.entry(root.clone()).or_insert_with(|| home.pages().unwrap_or_default());
+        // as `Vault::find`: by ID, else by the ID a page had before `migrate-ids`
+        let find = |id: &str| {
+            pages
+                .iter()
+                .find(|p| p.id() == Some(id))
+                .or_else(|| pages.iter().find(|p| p.field("previous_id") == Some(id)))
+        };
+        let signs: Vec<String> = cov
+            .iter()
             .filter(|pid| {
-                home.find(pid).is_ok_and(|p| {
+                find(pid).is_some_and(|p| {
                     p.field("review") == Some("pending")
-                        && crate::conventions::needs_signature(&home.cfg.review, &p)
+                        && crate::conventions::needs_signature(&home.cfg.review, p)
                 })
             })
+            .cloned()
             .collect();
-        covered_ids.extend(covered(&home, &page));
+        covered_ids.extend(cov);
         let threads = parse(&page.body).0;
         let count = |s: &str| threads.iter().filter(|t| t.state == s).count();
         let head = page.field("head").unwrap_or("").to_string();

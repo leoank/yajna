@@ -184,12 +184,19 @@ pub(crate) fn home(served: &[(String, PathBuf)]) -> Res<Value> {
 
 /// What waits for the human in each notebook, counted as the inbox groups it.
 pub(crate) fn waiting(served: &[(String, PathBuf)]) -> Res<Value> {
+    // each notebook's inbox on its own thread: the answer waits for the slowest, not the sum
+    let inboxes: Vec<Option<Value>> = std::thread::scope(|s| {
+        let handles: Vec<_> = served
+            .iter()
+            .map(|(_, path)| s.spawn(move || Vault::open(path.clone()).ok().and_then(|v| crate::review::inbox_data(&v).ok())))
+            .collect();
+        handles.into_iter().map(|h| h.join().ok().flatten()).collect()
+    });
     let mut waiting = Vec::new();
-    for (ns, path) in served {
-        let Ok(vault) = Vault::open(path.clone()) else { continue };
+    for ((ns, _), inbox) in served.iter().zip(inboxes) {
         let url = |rest: &str| format!("/n/{ns}/{rest}");
         // what waits, counted as the inbox groups it
-        if let Ok(inbox) = crate::review::inbox_data(&vault) {
+        if let Some(inbox) = inbox {
             let count = |g: &str| {
                 inbox["reviews"].as_array().map_or(0, |a| a.iter().filter(|r| r["group"] == g).count())
             };
