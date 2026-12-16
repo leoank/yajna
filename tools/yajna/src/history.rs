@@ -38,22 +38,24 @@ pub(crate) struct History {
     db: Connection,
 }
 
-/// The repository's git common directory, from the files alone: `.git` is it, or a file
-/// naming a worktree's directory whose `commondir` names it.
-fn common_dir(root: &Path) -> Option<PathBuf> {
+/// The repository's git common directory and the top of the checkout `root` is in, from the
+/// files alone: `.git` is the common directory, or a file naming a worktree's directory
+/// whose `commondir` names it.
+fn checkout(root: &Path) -> Option<(PathBuf, PathBuf)> {
     let mut dir = root.canonicalize().ok()?;
     loop {
         let dot = dir.join(".git");
         if dot.is_dir() {
-            return Some(dot);
+            return Some((dot, dir));
         }
         if let Ok(text) = std::fs::read_to_string(&dot) {
             let gitdir = PathBuf::from(text.strip_prefix("gitdir:")?.trim());
             let gitdir = if gitdir.is_absolute() { gitdir } else { dir.join(gitdir) };
-            return Some(match std::fs::read_to_string(gitdir.join("commondir")) {
+            let common = match std::fs::read_to_string(gitdir.join("commondir")) {
                 Ok(c) => gitdir.join(c.trim()).canonicalize().unwrap_or(gitdir),
                 Err(_) => gitdir,
-            });
+            };
+            return Some((common, dir));
         }
         if !dir.pop() {
             return None;
@@ -61,19 +63,25 @@ fn common_dir(root: &Path) -> Option<PathBuf> {
     }
 }
 
+/// A key for `root` within its repository, the same in every worktree of it: the common
+/// directory and `root`'s path inside its checkout. `None` outside git.
+pub(crate) fn repo_key(root: &Path) -> Option<u64> {
+    let (common, top) = checkout(root)?;
+    let mut h = DefaultHasher::new();
+    common.hash(&mut h);
+    root.canonicalize().ok()?.strip_prefix(&top).ok().map(Path::to_path_buf).hash(&mut h);
+    Some(h.finish())
+}
+
 impl History {
     /// The history of the repository `root` is in, its answers kept in the cache directory
     /// under the repository's common directory and `root` within it, so every worktree of
     /// one repository shares them; in memory when that file cannot be opened.
     pub(crate) fn open(root: &Path) -> History {
-        let db = common_dir(root)
-            .and_then(|common| {
-                let mut h = DefaultHasher::new();
-                common.hash(&mut h);
-                // paths are relative to root; a root deeper in its checkout names other paths
-                let top = common.parent().map(Path::to_path_buf).unwrap_or_default();
-                root.canonicalize().ok()?.strip_prefix(&top).ok().map(Path::to_path_buf).hash(&mut h);
-                let path = crate::index::cache_dir().join(format!("git-{:016x}.sqlite", h.finish()));
+        // paths are relative to root; a root deeper in its checkout names other paths
+        let db = repo_key(root)
+            .and_then(|key| {
+                let path = crate::index::cache_dir().join(format!("git-{key:016x}.sqlite"));
                 Connection::open(path).ok()
             })
             .filter(|c| c.busy_timeout(std::time::Duration::from_secs(5)).is_ok() && c.execute_batch(DDL).is_ok())
