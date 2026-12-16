@@ -103,8 +103,7 @@ impl Vault {
             .env("XDG_CONFIG_HOME", self.root.join(".cache/config"))
             .env("XDG_DATA_HOME", self.root.join(".cache/data"))
             // reproducible date IDs: EXP-20261021-000001 of the counter days is EXP-20261021-000001 here
-            .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z")
-            .env("YAJNA_VALIDATE_PIN", "1");
+            .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z");
         for (k, v) in env {
             cmd.env(k, v);
         }

@@ -456,15 +456,6 @@ pub(crate) fn section_end(lines: &[impl AsRef<str>], start: usize) -> usize {
     lines.len()
 }
 
-/// Problems with a review page beyond its schema: threads, and commits that do not exist.
-pub fn problems(vault: &Vault, page: &Page) -> Vec<String> {
-    let total = crate::vault::read_text(&page.path)
-        .map(|t| t.lines().count())
-        .unwrap_or(page.body.lines().count());
-    let (out, commits) = checks(page, total);
-    missing_commits(vault, out, &commits)
-}
-
 /// What a review page's content says is wrong (its threads), and the commits it names,
 /// which only the repository can check: a function of the page's text alone, which has
 /// `total` lines.
@@ -499,18 +490,6 @@ pub fn checks(page: &Page, total: usize) -> (Vec<String>, Vec<(String, String)>)
         }
     }
     (out, commits)
-}
-
-/// `out` with a line for each of `commits` the repository does not have, when its history
-/// is there to ask (not CI's shallow clone).
-pub fn missing_commits(vault: &Vault, mut out: Vec<String>, commits: &[(String, String)]) -> Vec<String> {
-    let unknown = unknown_commits(vault, commits.iter().map(|(_, sha)| sha.as_str()));
-    for (what, sha) in commits {
-        if unknown.contains(sha) {
-            out.push(format!("{what}: commit {sha} is not in this repository"));
-        }
-    }
-    out
 }
 
 /// The names among `names` that name no commit here, asked of git in one process (ADR-0051);

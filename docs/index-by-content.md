@@ -1,6 +1,6 @@
 # The index by content
 
-Status: design v0.2, 2026-12-16, proposed; steps 1 to 3 built (0.56.0, 0.57.0), section 12
+Status: design v0.2, 2026-12-16, proposed; steps 1 to 4 built (0.56.0 to 0.57.1), section 12
 says where the build departed from the design. Stage 3 of PHS-20261216-dh6v39.
 Decisions: ADR-0052 (proposed; supersedes ADR-0019's rebuild-when-stale and validation
 gate, amends ADR-0043). Chosen by ank: `docs/reports/2026-12-16-scaling-handoff.md`, D1
@@ -312,8 +312,10 @@ Where steps 1 to 3 differ from the sections above:
   run's and phase's commits in one `cat-file --batch-check`.
 - **The pin is a test harness switch, not golden files.** Every `yajna validate`, `site`
   and `export` in the CLI tests runs both validators (`YAJNA_VALIDATE_PIN`) and fails on a
-  difference; on rogue's eight notebooks the outputs are also identical to 0.54.1's. The
-  old walk is kept as `validate::validate_files` until step 4 removes it with the switch.
+  difference; on rogue's eight notebooks the outputs are also identical to 0.54.1's. Step 4
+  (0.57.1) removed the old walk and the switch once the pin had held through steps 2 and 3;
+  the tests' own assertions on `validate`'s lines remain. `index::newest` stays: the
+  rendered site still asks it whether to render again.
 - **A page's problems** come from `validate::page_problems`, the same two passes for one
   page, with the other pages asked of the index; `GET /api/pages/{id}` carries them as
   `problems` and the app shows them above the page's details.
