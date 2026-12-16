@@ -190,6 +190,22 @@ function ProjectHome({ data }: { data: OverviewData }) {
   );
 }
 
+function Problems({ p }: { p: Page }) {
+  if (!p.problems?.length) return null;
+  return (
+    <div className="card pad problems" style={{ marginBottom: 22 }}>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>
+        {p.problems.length === 1 ? '1 problem' : `${p.problems.length} problems`} (yajna validate)
+      </div>
+      <ul>
+        {p.problems.map((m, i) => (
+          <li key={i}>{m}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Fields({ p }: { p: Page }) {
   const value = (f: Page['fields'][number]) => {
     if (f.file)
@@ -384,6 +400,7 @@ export function PageView({ id }: { id: string }) {
             </div>
           ) : (
             <>
+              <Problems p={shown} />
               <Fields p={shown} />
               {shown.phases && shown.phases.length > 0 && (
                 <>

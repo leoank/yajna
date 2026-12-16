@@ -406,9 +406,15 @@ embeddings, and a scheduled reindex (`qmd-reindex` module, hourly). That changes
 | **Small SQLite index built by `yajna index` for structured queries (recommended, Phase 1)** | `qmd` answers "find pages about X". It does not answer "all runs of EXP-0007 ordered by metric" or "materials consumed by runs in September". A thin indexer over frontmatter and `[[links]]` does, and it is what the site and the experiment tree render from. |
 | Postgres | Only if the server ever has concurrent writers. SQLite can be swapped because nothing depends on it being the truth. |
 
-The indexer parses every markdown file, validates frontmatter against the schema, resolves
-`[[links]]`, and emits tables: `entity`, `link`, `log_entry`, `mention`, `run_result`.
-Validation failures are build failures. The same indexer runs in CI via `nix flake check`.
+The indexer parses each markdown file once per content, keyed by its git blob ID, and keeps
+the rows (frontmatter, links, log lines, tasks, results, what validation needs of the page)
+in one file per notebook that every worktree shares; each worktree has a manifest of its
+paths, and readers see `entity`, `link`, `log_entry`, `mention`, `run_result`, `task` and
+`citation` as views of it. Whoever opens it brings it up to date with a `stat` walk and
+reads only the files that changed. An invalid page is indexed with its problems; `yajna
+validate` reports them from the index, with the same output as before, and CI fails on
+them via `nix flake check` (ADR-0052, `docs/index-by-content.md`; this replaces "validation
+failures are build failures" of ADR-0019).
 
 ### 5.5 Existing tools
 
@@ -592,8 +598,9 @@ Components, in the order they will exist:
    repo of either shape and on machines without Nix (ADR-0017). The CLI is what agents
    call before there is a server.
 3. **Search.** `qmd` pointed at `notes/`, via the existing `qmd-reindex` module. No code.
-4. **Indexer.** Library plus command. Markdown in, SQLite out. Owns link resolution and
-   schema validation. Everything downstream reads SQLite, never markdown directly.
+4. **Indexer.** Library plus command. Markdown in, SQLite out, kept per file by content
+   (ADR-0052). Owns link resolution and schema validation. Everything downstream reads
+   SQLite, never markdown directly.
    Beside it, what reviews ask of git (a phase's commits, what each changed, their
    parents) goes through one module, `history`, in batches and never over the whole
    history, and is kept by object ID in a second cache file per repository that is never

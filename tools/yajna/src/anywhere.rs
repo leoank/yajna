@@ -1360,13 +1360,20 @@ pub fn tasks_problems(vault: &Vault) -> Vec<String> {
     let Ok(text) = fs::read_to_string(&path) else {
         return Vec::new();
     };
-    let projects: Vec<String> = vault
-        .pages()
-        .unwrap_or_default()
-        .iter()
-        .filter(|p| p.field("type") == Some("project"))
-        .filter_map(|p| p.id().map(str::to_string))
-        .collect();
+    let projects: Vec<String> = match crate::index::Index::open(vault, false) {
+        Ok(ix) => ix
+            .entities("WHERE type = 'project'", &[])
+            .into_iter()
+            .map(|e| e.id)
+            .collect(),
+        Err(_) => vault
+            .pages()
+            .unwrap_or_default()
+            .iter()
+            .filter(|p| p.field("type") == Some("project"))
+            .filter_map(|p| p.id().map(str::to_string))
+            .collect(),
+    };
     let f = rel(&path, &vault.root);
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {

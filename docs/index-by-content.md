@@ -1,6 +1,7 @@
 # The index by content
 
-Status: design v0.1, 2026-12-16, proposed; not built. Stage 3 of PHS-20261216-dh6v39.
+Status: design v0.2, 2026-12-16, proposed; steps 1 to 3 built (0.56.0, 0.57.0), section 12
+says where the build departed from the design. Stage 3 of PHS-20261216-dh6v39.
 Decisions: ADR-0052 (proposed; supersedes ADR-0019's rebuild-when-stale and validation
 gate, amends ADR-0043). Chosen by ank: `docs/reports/2026-12-16-scaling-handoff.md`, D1
 and D4; recommended there and checked here: D2 and D3. Experiments: section 11.
@@ -287,3 +288,33 @@ Each step leaves every test green. Measured at the end with the report's runs fo
 - EXP-20261216-fjqymm (two writers, D1): run RUN-20261216-fjqy7t.
 - EXP-20261216-g2cy0z (the watcher, D3; stage 5): runs RUN-20261216-g2cy6d and
   RUN-20261216-hf3jzc.
+
+## 12. As built
+
+Where steps 1 to 3 differ from the sections above:
+
+- **The file name carries a schema number** as well as the version
+  (`index-<version>-s<schema>-<key>.sqlite`), so two builds of one unreleased version do not
+  read each other's rows.
+- **Frontmatter and body live in one table for every markdown file** (`ptext`, with the
+  page's kept `Checks`), including log pages and files without frontmatter; `page` keeps the
+  columns readers filter on. `Index::pages` gives them back in `Vault::pages`' order, so
+  `validate` and the conventions read the index instead of the files.
+- **No `path_problem` table.** The checks that compare a path with its content, and the
+  cross-page ones, run in `validate` over the rows: one pass over frontmatter already
+  parsed, with every page's content-only problems precomputed. That keeps the old output
+  order by construction and needs no recomputation when `yajna.toml` changes. At 100 k
+  pages `yajna validate` takes 3.5 s.
+- **The conventions moved too.** `conventions::check`, which `yajna validate` runs after
+  the form checks, held the report's quadratic (5.4): it re-parsed the project page per
+  experiment, scanned every page per experiment, and ran one git process per compute
+  run's commit. It now reads the index, parses each page's links once, and resolves every
+  run's and phase's commits in one `cat-file --batch-check`.
+- **The pin is a test harness switch, not golden files.** Every `yajna validate`, `site`
+  and `export` in the CLI tests runs both validators (`YAJNA_VALIDATE_PIN`) and fails on a
+  difference; on rogue's eight notebooks the outputs are also identical to 0.54.1's. The
+  old walk is kept as `validate::validate_files` until step 4 removes it with the switch.
+- **A page's problems** come from `validate::page_problems`, the same two passes for one
+  page, with the other pages asked of the index; `GET /api/pages/{id}` carries them as
+  `problems` and the app shows them above the page's details.
+

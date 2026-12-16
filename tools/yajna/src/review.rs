@@ -2,7 +2,7 @@
 //! commit range, a page, a run, an experiment or a project phase; threads anchored to
 //! lines, replies appended, agents address and a human resolves.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -458,11 +458,20 @@ pub(crate) fn section_end(lines: &[impl AsRef<str>], start: usize) -> usize {
 
 /// Problems with a review page beyond its schema: threads, and commits that do not exist.
 pub fn problems(vault: &Vault, page: &Page) -> Vec<String> {
-    let (threads, mut out) = parse(&page.body);
+    let total = crate::vault::read_text(&page.path)
+        .map(|t| t.lines().count())
+        .unwrap_or(page.body.lines().count());
+    let (out, commits) = checks(page, total);
+    missing_commits(vault, out, &commits)
+}
+
+/// What a review page's content says is wrong (its threads), and the commits it names,
+/// which only the repository can check: a function of the page's text alone, which has
+/// `total` lines.
+pub fn checks(page: &Page, total: usize) -> (Vec<String>, Vec<(String, String)>) {
+    let (threads, out) = parse(&page.body);
     // line numbers in messages count from the top of the file
-    let offset = crate::vault::read_text(&page.path)
-        .map(|t| t.lines().count() - page.body.lines().count())
-        .unwrap_or(0);
+    let offset = total.saturating_sub(page.body.lines().count());
     let shift = |m: String| match m.strip_prefix("line ").and_then(|r| r.split_once(':')) {
         Some((n, rest)) => match n.parse::<usize>() {
             Ok(n) => format!("line {}:{rest}", n + offset),
@@ -470,10 +479,7 @@ pub fn problems(vault: &Vault, page: &Page) -> Vec<String> {
         },
         None => m,
     };
-    out = out.into_iter().map(shift).collect();
-    if !history_available(&vault.root) {
-        return out;
-    }
+    let out = out.into_iter().map(shift).collect();
     let mut commits: Vec<(String, String)> = ["base", "head"]
         .iter()
         .filter_map(|k| Some((k.to_string(), page.field(k)?.to_string())))
@@ -492,15 +498,35 @@ pub fn problems(vault: &Vault, page: &Page) -> Vec<String> {
             }
         }
     }
-    // one process for all of them (ADR-0051)
-    let names: Vec<&str> = commits.iter().map(|(_, sha)| sha.as_str()).collect();
-    let found = History::open(&vault.root).resolve(&names);
-    for ((what, sha), id) in commits.iter().zip(found) {
-        if id.is_none() {
+    (out, commits)
+}
+
+/// `out` with a line for each of `commits` the repository does not have, when its history
+/// is there to ask (not CI's shallow clone).
+pub fn missing_commits(vault: &Vault, mut out: Vec<String>, commits: &[(String, String)]) -> Vec<String> {
+    let unknown = unknown_commits(vault, commits.iter().map(|(_, sha)| sha.as_str()));
+    for (what, sha) in commits {
+        if unknown.contains(sha) {
             out.push(format!("{what}: commit {sha} is not in this repository"));
         }
     }
     out
+}
+
+/// The names among `names` that name no commit here, asked of git in one process (ADR-0051);
+/// none when the history is not there to ask (CI's shallow clone).
+pub fn unknown_commits<'a>(vault: &Vault, names: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
+    let names: Vec<&str> = names.collect();
+    if names.is_empty() || !history_available(&vault.root) {
+        return BTreeSet::new();
+    }
+    let found = History::open(&vault.root).resolve(&names);
+    names
+        .into_iter()
+        .zip(found)
+        .filter(|(_, id)| id.is_none())
+        .map(|(n, _)| n.to_string())
+        .collect()
 }
 
 /// Whether commits can be checked: a git checkout with its history (not CI's shallow clone).

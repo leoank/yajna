@@ -137,6 +137,8 @@ export interface Page extends Summary {
   dir?: string | null;
   html: string;
   fields: { key: string; value: string; ids: string[]; file: string | null }[];
+  /** What `yajna validate` says is wrong with the page; an invalid page is shown, not hidden. */
+  problems?: string[];
   phases?: (Summary & { items: { done: number; total: number } })[];
   experiments?: Summary[];
   tree?: string;

@@ -40,12 +40,40 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
             return Err(format!("--since {s}: expected YYYY-MM-DD"));
         }
     }
-    let pages = vault.pages()?;
+    // from the index, which reads only what changed (ADR-0052)
+    let ix = crate::index::Index::open(vault, false)?;
+    let pages: Vec<Page> = ix.pages(vault).into_iter().map(|(p, _)| p).collect();
+    let history = crate::review::history_available(&vault.root);
+    // every commit runs and phases name, asked of git at once
+    let named: Vec<&str> = pages
+        .iter()
+        .flat_map(|p| {
+            let run = (p.field("type") == Some("run") && p.field("kind") == Some("compute"))
+                .then(|| p.field("commit"))
+                .flatten();
+            let phase = if p.field("type") == Some("phase") { list_strs(p, "commits") } else { Vec::new() };
+            run.into_iter().chain(phase)
+        })
+        .filter(|c| *c != "unknown")
+        .collect();
+    let unknown = if history {
+        crate::review::unknown_commits(vault, named.iter().copied())
+    } else {
+        BTreeSet::new()
+    };
     let mut c = Checks {
         vault,
         since,
         today: date_of(&vault.now()),
-        history: crate::review::history_available(&vault.root),
+        history,
+        in_git: vault.root.join(".git").exists() || git(&vault.root, &["rev-parse", "--git-dir"]).is_ok(),
+        unknown,
+        links: BTreeMap::new(),
+        experiments_run: pages
+            .iter()
+            .filter(|p| p.field("type") == Some("run"))
+            .filter_map(|p| p.field("experiment").map(str::to_string))
+            .collect(),
         out: Vec::new(),
     };
     let by_id: BTreeMap<&str, &Page> = pages.iter().filter_map(|p| Some((p.id()?, p))).collect();
@@ -65,7 +93,7 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
             "log" => c.log(page),
             "agent_session" => c.session(page, &by_id),
             "run" => c.run(page, &by_id),
-            "experiment" => c.experiment(page, &pages, &by_id),
+            "experiment" => c.experiment(page, &by_id),
             "review" => c.review(page),
             "phase" => c.phase(page),
             _ => {}
@@ -92,7 +120,24 @@ struct Checks<'a> {
     today: String,
     /// whether commits can be resolved: a checkout with its history, not a shallow clone
     history: bool,
+    /// whether the vault is in a git checkout at all
+    in_git: bool,
+    /// the commits named that name no commit here
+    unknown: BTreeSet<String>,
+    /// the links of a page, by its path: parsed once, not once per child
+    links: BTreeMap<std::path::PathBuf, BTreeSet<String>>,
+    /// experiments that have a run
+    experiments_run: BTreeSet<String>,
     out: Vec<String>,
+}
+
+fn list_strs<'p>(page: &'p Page, key: &str) -> Vec<&'p str> {
+    page.meta
+        .as_ref()
+        .and_then(|m| m.get(key))
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default()
 }
 
 fn day(v: &str) -> &str {
@@ -163,6 +208,10 @@ impl Checks<'_> {
     fn add(&mut self, path: &Path, msg: impl AsRef<str>) {
         self.out
             .push(format!("{}: {}", rel(path, &self.vault.root), msg.as_ref()));
+    }
+
+    fn links_of(&mut self, page: &Page) -> &BTreeSet<String> {
+        self.links.entry(page.path.clone()).or_insert_with(|| links(&page.body))
     }
 
     fn after_since(&self, date: &str) -> bool {
@@ -338,8 +387,7 @@ impl Checks<'_> {
     fn run(&mut self, page: &Page, by_id: &BTreeMap<&str, &Page>) {
         let id = page.id().unwrap_or("");
         if page.field("kind") == Some("compute") {
-            let in_git = self.vault.root.join(".git").exists()
-                || git(&self.vault.root, &["rev-parse", "--git-dir"]).is_ok();
+            let in_git = self.in_git;
             match str_of(page, "commit").as_deref() {
                 None if in_git && page.field("status") == Some("done") => self.add(
                     &page.path,
@@ -350,7 +398,7 @@ impl Checks<'_> {
                     "commit: unknown needs the reason under Notes",
                 ),
                 Some("unknown") | None => {}
-                Some(c) if self.history => {
+                Some(c) if self.history && self.unknown.contains(c) => {
                     if let Err(e) = crate::review::rev(&self.vault.root, c) {
                         self.add(&page.path, format!("commit {e}"));
                     }
@@ -374,7 +422,7 @@ impl Checks<'_> {
         }
         // listed on its experiment's page
         if let Some(exp) = page.field("experiment").and_then(|e| by_id.get(e)) {
-            if !links(&exp.body).iter().any(|l| l == id) {
+            if !self.links_of(exp).contains(id) {
                 self.add(
                     &exp.path,
                     format!(
@@ -385,7 +433,7 @@ impl Checks<'_> {
         }
     }
 
-    fn experiment(&mut self, page: &Page, pages: &[Page], by_id: &BTreeMap<&str, &Page>) {
+    fn experiment(&mut self, page: &Page, by_id: &BTreeMap<&str, &Page>) {
         let id = page.id().unwrap_or("");
         if page.field("status") == Some("concluded") {
             if str_of(page, "outcome").is_none() {
@@ -397,9 +445,7 @@ impl Checks<'_> {
             }
         }
         // filled in before its first run
-        let has_run = pages
-            .iter()
-            .any(|p| p.field("type") == Some("run") && p.field("experiment") == Some(id));
+        let has_run = self.experiments_run.contains(id);
         if has_run {
             for name in [
                 "Question",
@@ -417,7 +463,7 @@ impl Checks<'_> {
             }
         }
         if let Some(prj) = page.field("project").and_then(|p| by_id.get(p)) {
-            if !links(&prj.body).iter().any(|l| l == id) {
+            if !self.links_of(prj).contains(id) {
                 self.add(
                     &prj.path,
                     format!("{id} is not listed on its project's page (- [[{id}]] what it asks)"),
@@ -439,6 +485,9 @@ impl Checks<'_> {
             .cloned()
             .unwrap_or_default();
         for c in claimed.iter().filter_map(|v| v.as_str()) {
+            if !self.unknown.contains(c) {
+                continue;
+            }
             if let Err(e) = crate::review::rev(&self.vault.root, c) {
                 self.add(&page.path, format!("commits: {e}"));
             }

@@ -103,7 +103,8 @@ impl Vault {
             .env("XDG_CONFIG_HOME", self.root.join(".cache/config"))
             .env("XDG_DATA_HOME", self.root.join(".cache/data"))
             // reproducible date IDs: EXP-20261021-000001 of the counter days is EXP-20261021-000001 here
-            .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z");
+            .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z")
+            .env("YAJNA_VALIDATE_PIN", "1");
         for (k, v) in env {
             cmd.env(k, v);
         }
@@ -1161,7 +1162,7 @@ fn indexed_lab() -> Vault {
 }
 
 #[test]
-fn index_is_a_rebuilt_cache_of_a_valid_vault() {
+fn the_index_follows_the_files_and_indexes_an_invalid_vault() {
     let v = indexed_lab();
     let out = v.run(&["index"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
@@ -1188,15 +1189,27 @@ fn index_is_a_rebuilt_cache_of_a_valid_vault() {
         db.metadata().unwrap().modified().unwrap() > built,
         "index rebuilt"
     );
-    // an invalid vault has no index
+    // an invalid vault is indexed too (ADR-0052): its pages answer, `validate` and the site
+    // say what is wrong
     fs::write(
         v.root.join("notes/equipment/EQP-0001-spinning-disk.md"),
         "---\nid: EQP-0001\ntype: equipment\n---\n",
     )
     .unwrap();
     let out = v.run(&["index"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = v.run(&["show", "EQP-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = v.run(&["show", "MAT-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = v.run(&["validate"]);
     assert_eq!(out.code, 1);
-    assert!(out.stderr.contains("problem"), "{}", out.stderr);
+    assert!(out.stdout.contains("EQP-0001-spinning-disk.md: "), "{}", out.stdout);
+    let site = v.root.join(".site");
+    let out = v.run(&["site", "--out", site.to_str().unwrap()]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stderr.contains("problem(s); the site is rendered with them"), "{}", out.stderr);
+    assert!(site.join("EQP-0001.html").is_file());
 }
 
 /// ADR-0052: the index kept per file, through any sequence of edits, equals one built from
@@ -1744,6 +1757,8 @@ fn git_lab() -> Vault {
         0
     );
     git(&v.root, &["init", "-q", "-b", "main"]);
+    // the test's cache lives in the vault's root; it is never part of the history
+    fs::write(v.root.join(".gitignore"), "/.cache/\n").unwrap();
     git(&v.root, &["add", "-A"]);
     git(&v.root, &["commit", "-q", "-m", "lab"]);
     v
@@ -3914,6 +3929,14 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
     let (_, tasks) = api_json(&addr, "/api/tasks?done=true");
     assert!(tasks.is_array());
     assert!(http_req(&addr, "/api/pages/EXP-19990101-000000", &[]).0.contains("404"));
+    // a page with problems is served with them (ADR-0052); a valid one has none
+    assert_eq!(e["problems"].as_array().map(Vec::len), Some(0), "{e}");
+    let mat = v.root.join("notes/materials/MAT-0001-strain-xyz.md");
+    fs::write(&mat, v.read(&mat) + "\nSee [[PRO-0099]].\n").unwrap();
+    let (status, m) = api_json(&addr, "/api/pages/MAT-0001");
+    assert!(status.contains("200"), "{status} {m}");
+    assert_eq!(m["problems"], serde_json::json!(["link to unknown id PRO-0099"]), "{m}");
+    fs::write(&mat, v.read(&mat).replace("\nSee [[PRO-0099]].\n", "")).unwrap();
     // search: every word in a page, the ID first when asked by it, a passage as plain
     // text, and the log lines with the words
     let (_, s) = api_json(&addr, "/api/search?q=escrt");

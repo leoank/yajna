@@ -836,6 +836,14 @@ pub fn cmd_site(vault: &Vault, out: Option<&Path>) -> Res<i32> {
         .unwrap_or_else(|| site_dir(vault));
     let n = render(vault, &out, &FileLinks::default())?;
     println!("{}: {n} page(s)", out.display());
+    // an invalid vault is rendered too (ADR-0052); its problems are said, not hidden
+    let (problems, _) = crate::validate::validate(vault)?;
+    for p in &problems {
+        eprintln!("{p}");
+    }
+    if !problems.is_empty() {
+        eprintln!("{} problem(s); the site is rendered with them", problems.len());
+    }
     Ok(0)
 }
 
@@ -1320,10 +1328,12 @@ impl yajna_serve::pages::Pages for ServedPages {
     }
 
     fn page(&self, id: &str) -> Result<Option<Value>, String> {
-        let (_, ix) = self.index()?;
+        let (vault, ix) = self.index()?;
         let Some(e) = ix.entity(id) else { return Ok(None) };
         let mut v = summary(&e);
         v["path"] = e.path.clone().into();
+        // what `validate` says is wrong with it, shown on the page (ADR-0052)
+        v["problems"] = crate::validate::page_problems(&vault, &ix, id).into();
         v["html"] = markdown_for_viewer(Some(&ix), &e.body).into();
         // where the files view has the page's directory, which its relative images and
         // links are relative to

@@ -25,6 +25,9 @@ use crate::vault::{is_path_field, rel, split_frontmatter, Res, Vault, LINK_RE, N
 /// The binary's version names the file: tables and parser change together, and a parse
 /// is never read by another version than the one that wrote it.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Bumped with the tables or the parser between releases, so a build of the same version
+/// does not read another build's rows.
+const SCHEMA: u32 = 2;
 
 /// An entry whose `stat` was taken less than this after its mtime may change again without
 /// its size or mtime changing (git's racy-clean problem); it is hashed again on the next
@@ -50,7 +53,7 @@ CREATE TABLE IF NOT EXISTS blob(rid INTEGER PRIMARY KEY, hash TEXT NOT NULL, kin
   UNIQUE(hash, kind));
 CREATE TABLE IF NOT EXISTS page(rid INTEGER PRIMARY KEY, id TEXT NOT NULL, type TEXT NOT NULL,
   title TEXT NOT NULL, status TEXT, kind TEXT, outcome TEXT, project TEXT, experiment TEXT,
-  created TEXT, author TEXT, tags TEXT, meta TEXT NOT NULL, body TEXT NOT NULL);
+  created TEXT, author TEXT, tags TEXT);
 CREATE INDEX IF NOT EXISTS page_id ON page(id);
 CREATE TABLE IF NOT EXISTS plink(rid INTEGER NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL,
   ns TEXT, version TEXT, context TEXT NOT NULL, note TEXT);
@@ -71,8 +74,8 @@ CREATE INDEX IF NOT EXISTS pcitation_rid ON pcitation(rid);
 CREATE TABLE IF NOT EXISTS presult(rid INTEGER NOT NULL, run TEXT NOT NULL, finished TEXT,
   key TEXT NOT NULL, value TEXT NOT NULL, num REAL);
 CREATE INDEX IF NOT EXISTS presult_rid ON presult(rid);
-CREATE TABLE IF NOT EXISTS worktree(wt INTEGER PRIMARY KEY, root TEXT UNIQUE NOT NULL,
-  problems TEXT);
+CREATE TABLE IF NOT EXISTS ptext(rid INTEGER PRIMARY KEY, meta TEXT, body TEXT NOT NULL, checks TEXT);
+CREATE TABLE IF NOT EXISTS worktree(wt INTEGER PRIMARY KEY, root TEXT UNIQUE NOT NULL);
 CREATE TABLE IF NOT EXISTS manifest(wt INTEGER NOT NULL, path TEXT NOT NULL, rid INTEGER NOT NULL,
   size INTEGER NOT NULL, mtime INTEGER NOT NULL, seen INTEGER NOT NULL, role TEXT NOT NULL,
   owner TEXT, PRIMARY KEY (wt, path)) WITHOUT ROWID;
@@ -83,8 +86,9 @@ CREATE INDEX IF NOT EXISTS manifest_rid ON manifest(rid, wt);
 /// docs directory outside the vault, kept only when it is a yajna page.
 const VIEWS: &str = "
 CREATE TEMP VIEW entity AS SELECT p.id, p.type, p.title, p.status, p.kind, p.outcome,
-  p.project, p.experiment, p.created, p.author, p.tags, m.path, p.meta, p.body
-  FROM main.manifest m JOIN main.page p ON p.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+  p.project, p.experiment, p.created, p.author, p.tags, m.path, x.meta, x.body
+  FROM main.manifest m JOIN main.page p ON p.rid = m.rid JOIN main.ptext x ON x.rid = m.rid
+  WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW link AS SELECT l.src, l.dst, l.ns, l.version, l.context, l.note
   FROM main.manifest m JOIN main.plink l ON l.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW log_entry AS SELECT m.path, e.line, e.date, e.author, e.time, e.text
@@ -96,6 +100,8 @@ CREATE TEMP VIEW task AS SELECT m.path, t.line, t.id, t.section, t.done, t.text
   WHERE m.wt = {wt} AND m.role IN ('page', 'doc', 'tasks');
 CREATE TEMP VIEW citation AS SELECT c.src, c.key
   FROM main.manifest m JOIN main.pcitation c ON c.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW page_text AS SELECT m.path, x.meta, x.body, x.checks
+  FROM main.manifest m JOIN main.ptext x ON x.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW run_result AS SELECT r.run, m.owner AS experiment, r.finished, r.key, r.value, r.num
   FROM main.manifest m JOIN main.presult r ON r.rid = m.rid WHERE m.wt = {wt} AND m.role = 'results';
 ";
@@ -139,7 +145,7 @@ pub fn checkout_path(vault: &Vault) -> PathBuf {
 /// its place inside it (`history::repo_key`), so every worktree shares it, or after its
 /// path outside git; and after this binary's version.
 pub fn index_path(vault: &Vault) -> PathBuf {
-    cache_dir().join(format!("index-{VERSION}-{:016x}.sqlite", notebook_key(vault)))
+    cache_dir().join(format!("index-{VERSION}-s{SCHEMA}-{:016x}.sqlite", notebook_key(vault)))
 }
 
 fn notebook_key(vault: &Vault) -> u64 {
@@ -301,15 +307,14 @@ fn inputs(vault: &Vault) -> Vec<Input> {
 }
 
 /// A page's row: its ID, type and title, the optional columns (status, kind, outcome,
-/// project, experiment, created, author), its tags, frontmatter as JSON and body.
+/// project, experiment, created, author) and its tags; its frontmatter and body are in
+/// `ptext`.
 struct PageRow {
     id: String,
     ptype: String,
     title: String,
     cols: Vec<Option<String>>,
     tags: String,
-    meta: String,
-    body: String,
 }
 
 /// src, dst, namespace, version, context, the listed line's note.
@@ -321,6 +326,8 @@ type TaskRow = (i64, Option<String>, Option<String>, bool, String);
 #[derive(Default)]
 struct Parsed {
     page: Option<PageRow>,
+    /// any markdown: its frontmatter as JSON, its body, and what `validate` keeps of it
+    text: Option<(Option<String>, String, Option<String>)>,
     links: Vec<LinkRow>,
     logs: Vec<(i64, String, String, String, String)>,
     mentions: Vec<(i64, String)>,
@@ -342,8 +349,8 @@ struct Change {
 impl Index {
     /// The index for `vault`, brought up to date with the files: one `stat` walk, the files
     /// that differ from this worktree's manifest read and written in one short
-    /// transaction. `force` reads every file again, as `yajna index` does. Until
-    /// validation is a query (ADR-0052, step 2), a vault with problems is refused, as before.
+    /// transaction. `force` reads every file again, as `yajna index` does. A page with
+    /// problems is indexed like any other (ADR-0052); `validate` reports them.
     pub fn open(vault: &Vault, force: bool) -> Res<Index> {
         let path = index_path(vault);
         let conn = match Self::connect(&path) {
@@ -368,9 +375,7 @@ impl Index {
         update(&conn, vault, wt, force)?;
         conn.execute_batch(&VIEWS.replace("{wt}", &wt.to_string()))
             .map_err(|e| e.to_string())?;
-        let ix = Index { conn, path };
-        ix.gate(vault, wt)?;
-        Ok(ix)
+        Ok(Index { conn, path })
     }
 
     fn connect(path: &Path) -> Res<Connection> {
@@ -380,34 +385,6 @@ impl Index {
         Ok(conn)
     }
 
-    /// The validation gate of ADR-0019, kept until validation is a query: the verdict is
-    /// computed when the worktree's files changed and kept until they change again.
-    fn gate(&self, vault: &Vault, wt: i64) -> Res<()> {
-        let kept: Option<String> = self
-            .conn
-            .query_row("SELECT problems FROM worktree WHERE wt = ?1", [wt], |r| r.get(0))
-            .optional()
-            .map_err(|e| e.to_string())?
-            .flatten();
-        let problems = match kept {
-            Some(p) => p,
-            None => {
-                let (problems, _) = validate::validate(vault)?;
-                let p = problems.join("\n");
-                let _ = self
-                    .conn
-                    .execute("UPDATE worktree SET problems = ?2 WHERE wt = ?1", params![wt, p]);
-                p
-            }
-        };
-        if problems.is_empty() {
-            return Ok(());
-        }
-        Err(format!(
-            "{} problem(s); the index is built from a valid vault only:\n{problems}",
-            problems.lines().count()
-        ))
-    }
 }
 
 /// A docs directory's file is kept as `doc` or `ignored` by what it says; the walk sees `doc`.
@@ -457,6 +434,7 @@ fn collect_orphans(conn: &Connection) -> Res<()> {
          DELETE FROM ptask WHERE rid IN (SELECT rid FROM temp.orphan);
          DELETE FROM pcitation WHERE rid IN (SELECT rid FROM temp.orphan);
          DELETE FROM presult WHERE rid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM ptext WHERE rid IN (SELECT rid FROM temp.orphan);
          DELETE FROM blob WHERE rid IN (SELECT rid FROM temp.orphan);
          DELETE FROM temp.orphan;",
     )
@@ -551,7 +529,6 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, force: bool) -> Res<()> {
 
 fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)]) -> Res<()> {
     let err = |e: rusqlite::Error| e.to_string();
-    let mut wrote = false;
     for c in changes {
         let f = &c.input;
         // a slower writer must not put older bytes over a newer entry
@@ -621,7 +598,6 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)])
             conn.execute("INSERT OR IGNORE INTO temp.orphan VALUES (?1)", [old])
                 .map_err(err)?;
         }
-        wrote = true;
     }
     for (path, rid) in gone {
         // gone at the walk; still gone now?
@@ -634,24 +610,23 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)])
         if n > 0 {
             conn.execute("INSERT OR IGNORE INTO temp.orphan VALUES (?1)", [rid])
                 .map_err(err)?;
-            wrote = true;
-        }
-    }
-    if wrote {
-        conn.execute("UPDATE worktree SET problems = NULL WHERE wt = ?1", [wt])
-            .map_err(err)?;
+            }
     }
     collect_orphans(conn)
 }
 
 fn insert_parsed(conn: &Connection, rid: i64, p: &Parsed) -> Res<()> {
     let err = |e: rusqlite::Error| e.to_string();
-    if let Some(PageRow { id, ptype, title, cols, tags, meta, body }) = &p.page {
+    if let Some(PageRow { id, ptype, title, cols, tags }) = &p.page {
         conn.execute(
-            "INSERT INTO page VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
-            params![rid, id, ptype, title, cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], tags, meta, body],
+            "INSERT INTO page VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+            params![rid, id, ptype, title, cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], tags],
         )
         .map_err(err)?;
+    }
+    if let Some((meta, body, checks)) = &p.text {
+        conn.execute("INSERT INTO ptext VALUES (?1,?2,?3,?4)", params![rid, meta, body, checks])
+            .map_err(err)?;
     }
     for (src, dst, ns, version, context, note) in &p.links {
         conn.execute(
@@ -709,7 +684,16 @@ fn parse(f: &Input, bytes: &[u8]) -> Parsed {
 
 fn parse_page(out: &mut Parsed, text: &str) {
     let (meta, body) = split_frontmatter(text);
-    let Some(meta) = meta else { return };
+    let Some(meta) = meta else {
+        out.text = Some((None, body, None));
+        return;
+    };
+    let checks = validate::checks(&meta, &body, text.lines().count());
+    out.text = Some((
+        Some(Value::Object(meta.clone()).to_string()),
+        body.clone(),
+        Some(serde_json::to_string(&checks).unwrap_or_default()),
+    ));
     let ptype = meta.get("type").and_then(|v| v.as_str()).unwrap_or("");
     if ptype == "log" {
         // line numbers count from the top of the file, frontmatter included
@@ -742,8 +726,6 @@ fn parse_page(out: &mut Parsed, text: &str) {
             .map(|k| s(k))
             .collect(),
         tags: tags.join(" "),
-        meta: Value::Object(meta.clone()).to_string(),
-        body: body.clone(),
     });
 
     // Links: frontmatter fields, body [[links]], protocol step attributes.
@@ -928,6 +910,60 @@ impl Index {
     /// The current ID for `ident`: itself, or the ID of the page it was migrated to.
     pub fn canonical_id(&self, ident: &str) -> String {
         self.path_of(ident).map(|(id, _)| id).unwrap_or_else(|| ident.to_string())
+    }
+
+    /// Every markdown page of the worktree with what `validate` keeps of it, in the order
+    /// `Vault::pages` gives: the vault's, then the docs directories', each by path.
+    pub fn pages(&self, vault: &Vault) -> Vec<(crate::vault::Page, Option<validate::Checks>)> {
+        let Ok(mut st) = self.conn.prepare("SELECT path, meta, body, checks FROM page_text") else {
+            return Vec::new();
+        };
+        let mut rows: Vec<(String, Option<String>, String, Option<String>)> = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default();
+        let notes = rel(&vault.notes, &vault.root).to_string();
+        let under = format!("{notes}/");
+        rows.sort_by_cached_key(|(p, ..)| {
+            let outside = !(notes.is_empty() || p.starts_with(&under));
+            (outside, p.split('/').map(str::to_string).collect::<Vec<_>>())
+        });
+        rows.into_iter()
+            .map(|(p, meta, body, checks)| {
+                let meta = meta.and_then(|m| match serde_json::from_str(&m) {
+                    Ok(Value::Object(m)) => Some(m),
+                    _ => None,
+                });
+                let page = crate::vault::Page { path: vault.root.join(p), meta, body };
+                (page, checks.and_then(|c| serde_json::from_str(&c).ok()))
+            })
+            .collect()
+    }
+
+    /// The frontmatter and kept checks of the page with this ID: (path, frontmatter, checks).
+    pub fn page_checks(&self, id: &str) -> Option<(String, serde_json::Map<String, Value>, validate::Checks)> {
+        let (path, meta, checks): (String, String, String) = self
+            .conn
+            .query_row(
+                "SELECT t.path, t.meta, t.checks FROM entity e JOIN page_text t ON t.path = e.path
+                 WHERE e.id = ?1 ORDER BY e.path LIMIT 1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .ok()?;
+        let Value::Object(meta) = serde_json::from_str(&meta).ok()? else { return None };
+        Some((path, meta, serde_json::from_str(&checks).ok()?))
+    }
+
+    /// Another page with this ID than the one at `path`, the first by path.
+    pub fn other_path(&self, id: &str, path: &str) -> Option<String> {
+        self.conn
+            .query_row(
+                "SELECT path FROM entity WHERE id = ?1 AND path <> ?2 ORDER BY path LIMIT 1",
+                [id, path],
+                |r| r.get(0),
+            )
+            .ok()
     }
 
     pub fn entities(&self, where_sql: &str, args: &[&dyn rusqlite::ToSql]) -> Vec<Entity> {
