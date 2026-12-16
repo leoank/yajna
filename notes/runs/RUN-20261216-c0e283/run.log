@@ -1,0 +1,46 @@
+yajna 0.54.0
+200 experiments, 800 runs, 50 log files
+generated 1000 in 1 s; 4.1M of notes
+p1000	cli tasks (reads every page)	0.0553	5
+p1000	cli show <id> (index open, warm)	0.0410	5
+p1000	cli validate	0.1499	5
+p1000	cli show <id> after one page changed (index rebuild)	0.1724	5
+p1000	serve start (eager site render)	2.1472	1
+p1000	GET /api/info	0.0003	5
+p1000	GET /api/pages/<id>	0.0082	5
+p1000	GET /api/notebook	0.0148	5
+p1000	GET /api/log?limit=100	0.0028	5
+p1000	GET /api/search?q=kinase	0.0083	5
+p1000	GET /api/tasks	0.1297	5
+p1000	GET /api/inbox	0.1103	5
+p1000	GET /api/pages/<id> after one page changed	0.1417	5
+2000 experiments, 8000 runs, 500 log files
+generated 10000 in 5 s;  41M of notes
+p10000	cli tasks (reads every page)	0.6388	5
+p10000	cli show <id> (index open, warm)	0.3961	5
+p10000	cli validate	2.6132	5
+p10000	cli show <id> after one page changed (index rebuild)	1.7657	5
+p10000	serve start (eager site render)	28.7785	1
+p10000	GET /api/info	0.0002	5
+p10000	GET /api/pages/<id>	0.0392	5
+p10000	GET /api/notebook	0.2297	5
+p10000	GET /api/log?limit=100	0.0301	5
+p10000	GET /api/search?q=kinase	0.0842	5
+p10000	GET /api/tasks	1.3673	5
+p10000	GET /api/inbox	1.1397	5
+p10000	GET /api/pages/<id> after one page changed	1.4872	5
+20000 experiments, 80000 runs, 5000 log files
+generated 100000 in 59 s; 411M of notes
+p100000	cli tasks (reads every page)	7.4456	5
+p100000	cli show <id> (index open, warm)	20.5134	1
+p100000	cli validate	213.2751	1
+p100000	cli show <id> after one page changed (index rebuild)	31.2000	1
+p100000	serve start (eager site render)	1108.4453	1
+p100000	GET /api/info	0.0002	5
+p100000	GET /api/pages/<id>	0.3235	5
+p100000	GET /api/notebook	2.4304	5
+p100000	GET /api/log?limit=100	0.2862	5
+p100000	GET /api/search?q=kinase	0.7975	5
+p100000	GET /api/tasks	13.3125	5
+p100000	GET /api/inbox	12.8838	5
+p100000	GET /api/pages/<id> after one page changed	16.3041	5

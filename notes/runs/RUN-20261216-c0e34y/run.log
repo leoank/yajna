@@ -1,0 +1,56 @@
+yajna 0.54.0
+git version 2.54.0
+history of 1000 commits in 0 s; 768K of .git
+c1000	git rev-list --topo-order HEAD	0.0086	5
+c1000	git log -- <phase page> since..HEAD	0.0106	5
+c1000	git log -- <phase page> whole history	0.0117	5
+c1000	cli review inbox	3.0410	5
+c1000	cli phase log	0.5542	5
+c1000	cli review show --diff	2.0288	5
+c1000	git processes per inbox	472	1
+c1000	git commit-graph write --changed-paths	0.0508	1
+c1000	git rev-list --topo-order HEAD (commit-graph)	0.0078	5
+c1000	git log -- <phase page> since..HEAD (commit-graph)	0.0088	5
+c1000	git log -- <phase page> whole history (commit-graph)	0.0088	5
+c1000	cli review inbox (commit-graph)	2.9740	5
+c1000	cli phase log (commit-graph)	0.5450	5
+c1000	cli review show --diff (commit-graph)	2.0200	5
+c1000	git processes per inbox (commit-graph)	472	1
+c1000	GET /api/inbox (commit-graph)	2.9478	5
+c1000	GET /api/reviews/<id> (commit-graph)	1.8877	5
+history of 100000 commits in 54 s; 139M of .git
+c100000	git rev-list --topo-order HEAD	0.0742	5
+c100000	git log -- <phase page> since..HEAD	0.0130	5
+c100000	git log -- <phase page> whole history	0.1433	5
+c100000	cli review inbox	3.5448	5
+c100000	cli phase log	0.6535	5
+c100000	cli review show --diff	2.3468	5
+c100000	git processes per inbox	472	1
+c100000	git commit-graph write --changed-paths	10.5932	1
+c100000	git rev-list --topo-order HEAD (commit-graph)	0.0751	5
+c100000	git log -- <phase page> since..HEAD (commit-graph)	0.0105	5
+c100000	git log -- <phase page> whole history (commit-graph)	0.0330	5
+c100000	cli review inbox (commit-graph)	3.4818	5
+c100000	cli phase log (commit-graph)	0.6533	5
+c100000	cli review show --diff (commit-graph)	2.2826	5
+c100000	git processes per inbox (commit-graph)	472	1
+c100000	GET /api/inbox (commit-graph)	3.4897	5
+c100000	GET /api/reviews/<id> (commit-graph)	2.1701	5
+history of 1000000 commits in 565 s; 1.2G of .git
+c1000000	git rev-list --topo-order HEAD	1.1158	5
+c1000000	git log -- <phase page> since..HEAD	0.0104	5
+c1000000	git log -- <phase page> whole history	2.4156	5
+c1000000	cli review inbox	8.1729	5
+c1000000	cli phase log	1.6765	5
+c1000000	cli review show --diff	4.8259	5
+c1000000	git processes per inbox	472	1
+c1000000	git commit-graph write --changed-paths	114.8421	1
+c1000000	git rev-list --topo-order HEAD (commit-graph)	0.9688	5
+c1000000	git log -- <phase page> since..HEAD (commit-graph)	0.0093	5
+c1000000	git log -- <phase page> whole history (commit-graph)	0.6120	5
+c1000000	cli review inbox (commit-graph)	7.7642	5
+c1000000	cli phase log (commit-graph)	1.8611	5
+c1000000	cli review show --diff (commit-graph)	4.8352	5
+c1000000	git processes per inbox (commit-graph)	472	1
+c1000000	GET /api/inbox (commit-graph)	7.7685	5
+c1000000	GET /api/reviews/<id> (commit-graph)	4.2900	5
