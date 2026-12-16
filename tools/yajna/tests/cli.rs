@@ -8709,15 +8709,77 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
     assert!(!signs.contains(&restored), "{json}");
     let diff_trees = fs::read_to_string(&calls).unwrap().lines().filter(|l| l.contains("diff-tree")).count();
     assert_eq!(diff_trees, 1, "{}", fs::read_to_string(&calls).unwrap());
+    // asked again with nothing moved, what git said is kept by object ID (ADR-0051): no
+    // walk and no diff runs again
+    let (again_json, again) = inbox();
+    assert_eq!(again_json, json);
+    let asked = fs::read_to_string(&calls).unwrap();
+    assert!(!asked.contains("diff-tree") && !asked.contains("rev-list"), "{again} processes:\n{asked}");
+    assert!(again < before, "{before} git processes, then {again} with nothing moved");
 
-    // eight more claimed commits, each with its own file, and the review moved to them
+    // eight more claimed commits, each with its own file, and the review moved to them:
+    // no more processes than the first time, whatever the number of claims
     for _ in 0..8 {
         step(&|| {});
     }
     assert_eq!(lab.run(&["review", "update", &rev]).code, 0);
     commit("review moved");
     let (_, after) = inbox();
-    assert!(after - before <= 2 * 8, "{before} git processes, then {after} with eight more claimed commits");
+    assert!(after <= before, "{before} git processes, then {after} with eight more claimed commits:\n{}", fs::read_to_string(&calls).unwrap());
+}
+
+#[test]
+fn a_claimed_merge_commit_signs_the_pages_it_brings_in() {
+    // a merge a phase claims is its change against its first parent, as `git diff c^ c`
+    // shows it: 0.54.1 asked `diff-tree --first-parent` without `-m`, which says nothing
+    // about a merge, and left its pages unsigned
+    let lab = vault();
+    let root = lab.root.canonicalize().unwrap();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    let commit = |msg: &str| {
+        git(&root, &["add", "-A", "notes"]);
+        git(&root, &["commit", "-q", "-m", msg]);
+    };
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    git(&root, &["init", "-q", "-b", "main"]);
+    let id_of = |out: &Out| out.stdout.lines().last().unwrap().rsplit('/').next().unwrap()[..19].to_string();
+    let phs = id_of(&lab.run(&["new", "phase", "Phase A", "--project", "PRJ-0001"]));
+    let out = lab.run_with(&["new", "experiment", "Is it merged?", "--project", "PRJ-0001"], None, &agent);
+    let path = lab.path(&out);
+    let exp = path.file_name().unwrap().to_string_lossy()[..19].to_string();
+    let text = lab
+        .read(&path)
+        .replace("status: planned  ", "status: concluded")
+        .replace("outcome: null  ", "outcome: positive")
+        .replacen("\n---\n", "\nreview: pending\n---\n", 1);
+    fs::write(&path, &text).unwrap();
+    commit("lab");
+    let out = lab.run_with(&["phase", "start", &phs], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let rev = out.stdout.lines().find(|l| l.contains("/reviews/REV-")).expect(&out.stdout).trim().rsplit('/').next().unwrap()[..19].to_string();
+    commit("start");
+
+    // the experiment changes on a side branch; main moves on; the merge brings it in
+    git(&root, &["checkout", "-q", "-b", "side"]);
+    fs::write(&path, format!("{text}\nFrom the side.\n")).unwrap();
+    commit("side");
+    git(&root, &["checkout", "-q", "main"]);
+    fs::write(root.join("notes/projects/PRJ-0001-toy-model/other.md"), "other\n").unwrap();
+    commit("main moves");
+    git(&root, &["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
+    let out = lab.run_with(&["phase", "claim", &phs], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    commit("claim the merge");
+    assert_eq!(lab.run(&["review", "update", &rev]).code, 0);
+    commit("review");
+
+    let out = lab.run(&["review", "inbox", "--json"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let json: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    let signs = json["reviews"].as_array().unwrap().iter().find(|r| r["id"] == rev.as_str()).unwrap()["signs"].to_string();
+    assert!(signs.contains(&exp), "{json}");
+    let out = lab.run(&["review", "show", &rev, "--diff"]);
+    assert!(out.stdout.contains("From the side."), "{}", out.stdout);
 }
 
 #[test]

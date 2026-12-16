@@ -594,6 +594,10 @@ Components, in the order they will exist:
 3. **Search.** `qmd` pointed at `notes/`, via the existing `qmd-reindex` module. No code.
 4. **Indexer.** Library plus command. Markdown in, SQLite out. Owns link resolution and
    schema validation. Everything downstream reads SQLite, never markdown directly.
+   Beside it, what reviews ask of git (a phase's commits, what each changed, their
+   parents) goes through one module, `history`, in batches and never over the whole
+   history, and is kept by object ID in a second cache file per repository that is never
+   invalidated (ADR-0051).
 5. **Static site.** Rendered from the index: project pages, experiment timelines, the
    AutoGo-style experiment tree (themes as rows, outcome as color, `influenced_by` as dotted
    edges), material usage, search box backed by `qmd`. No backend needed.

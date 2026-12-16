@@ -9,6 +9,7 @@ mod conventions;
 mod data;
 mod export;
 mod import;
+mod history;
 mod index;
 mod init;
 mod mirror;

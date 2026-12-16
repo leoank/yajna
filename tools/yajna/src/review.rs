@@ -2,6 +2,7 @@
 //! commit range, a page, a run, an experiment or a project phase; threads anchored to
 //! lines, replies appended, agents address and a human resolves.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -9,7 +10,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::cli::ReviewAction;
-use crate::parallel::{git, git_with_input};
+use crate::history::{Change, History, NO_BLOB};
+use crate::parallel::git;
 use crate::vault::{date_of, rel, slugify, Page, Res, Vault, ID_FULL_RE};
 use crate::yamlfmt::title_scalar;
 
@@ -1080,10 +1082,29 @@ fn resolve_phase_page(vault: &Vault, page: &Page) -> Res<Resolved> {
             .filter_map(|(_, p)| Some((p.id()?.to_string(), p.field("head")?.to_string())))
             .max()
             .map(|(_, head)| head);
-        let fresh: Vec<&String> = all
-            .iter()
-            .filter(|c| approved.as_deref().is_none_or(|h| !is_ancestor(root, c, h)))
-            .collect();
+        // what the approved head already holds: one walk from it, bounded by the phase's
+        // start, instead of a merge-base per commit (ADR-0051)
+        let held: std::collections::HashSet<String> = match approved.as_deref() {
+            Some(a) => {
+                let h = History::open(root);
+                let since = page.field("since").and_then(|s| full_id(&h, s));
+                match full_id(&h, a) {
+                    Some(a) => {
+                        let walked = h.walk(&a, &since.iter().cloned().collect::<Vec<_>>());
+                        let mut held: std::collections::HashSet<String> = walked.into_iter().collect();
+                        // claims from before the phase started are below the approved head too
+                        // when it is past the start, as an approved head always is
+                        let older: Vec<String> =
+                            all.iter().filter(|c| !held.contains(*c) && is_ancestor(root, c, &a)).cloned().collect();
+                        held.extend(older);
+                        held
+                    }
+                    None => Default::default(),
+                }
+            }
+            None => Default::default(),
+        };
+        let fresh: Vec<&String> = all.iter().filter(|c| !held.contains(*c)).collect();
         match (fresh.first(), fresh.last()) {
             // a repository's first commit has no parent to start from: it is the base
             (Some(newest), Some(oldest)) => match parent_of(root, oldest) {
@@ -1354,45 +1375,55 @@ fn is_ancestor(root: &Path, a: &str, b: &str) -> bool {
 /// The work of a phase whose page has `commits:` (ADR-0047): the commits that changed its
 /// page since it started (`since`, when it has one) and those it claims, reachable from
 /// HEAD, newest first. `None` for a page without
-/// the field, whose work is still its `since..until`.
+/// the field, whose work is still its `since..until`. Every walk stops at `since`, or for a
+/// claim older than that at the claim (ADR-0051).
 pub(crate) fn phase_commits(root: &Path, page: &Page) -> Option<Vec<String>> {
     page.meta.as_ref()?.get("commits")?;
+    let h = History::open(root);
     let file = rel(&page.path, root).to_string();
+    let Some(head) = h.head() else { return Some(Vec::new()) };
+    let claims = strings(page, "commits");
+    let since = page.field("since").and_then(|s| full_id(&h, s));
     // changes to the page before the phase started are its planning, not its work
-    let range = match page.field("since").and_then(|s| rev(root, s).ok()) {
-        Some(since) => format!("{since}..HEAD"),
-        None => "HEAD".to_string(),
-    };
-    let mut set: std::collections::BTreeSet<String> = git(
-        root,
-        // not --follow: a new phase page looks like a copy of its siblings, made from the
-        // same template, and would take in their commits
-        &["log", "--no-merges", "--format=%H", &range, "--", &file],
-    )
-    .unwrap_or_default()
-    .lines()
-    .map(str::to_string)
-    .collect();
-    for c in strings(page, "commits") {
-        if let Ok(full) = rev(root, &c) {
-            if is_ancestor(root, &full, "HEAD") {
-                set.insert(full);
-            }
+    let window = h.walk(&head, &since.iter().cloned().collect::<Vec<_>>());
+    let inwin: std::collections::HashSet<&str> = window.iter().map(String::as_str).collect();
+    let parents = h.parents(&window);
+    // the page's own commits: not --follow, since a new phase page looks like a copy of
+    // its siblings, made from the same template, and would take in their commits
+    let changes = h.changes(&window);
+    let mut set: std::collections::HashSet<String> = window
+        .iter()
+        .filter(|c| parents.get(*c).is_none_or(|p| p.len() < 2))
+        .filter(|c| changes.get(*c).is_some_and(|ch| ch.iter().any(|x| x.path == file)))
+        .cloned()
+        .collect();
+    let mut older = Vec::new();
+    for c in claims.iter().filter_map(|c| full_id(&h, c)) {
+        if inwin.contains(c.as_str()) {
+            set.insert(c);
+        } else {
+            older.push(c);
         }
-    }
-    if set.is_empty() {
-        return Some(Vec::new());
     }
     // newest first in the history's order, not by date: commits made in the same second
     // keep their order
-    Some(
-        git(root, &["rev-list", "--topo-order", "HEAD"])
-            .unwrap_or_default()
-            .lines()
-            .filter(|c| set.contains(*c))
-            .map(str::to_string)
-            .collect(),
-    )
+    let mut out: Vec<String> = window.iter().filter(|c| set.contains(*c)).cloned().collect();
+    if let (Some(since), false) = (&since, older.is_empty()) {
+        // claims from before the phase started: a walk from its start down to the oldest
+        // of them orders them and proves they are reachable
+        let below: Vec<String> = h.parents(&older).into_values().flatten().collect();
+        let before: std::collections::HashSet<&String> = older.iter().collect();
+        out.extend(h.walk(since, &below).into_iter().filter(|c| before.contains(c)));
+    }
+    Some(out)
+}
+
+/// A commit's full ID from a name, without asking git when it already is one.
+fn full_id(h: &History, name: &str) -> Option<String> {
+    if name.len() == 40 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Some(name.to_ascii_lowercase());
+    }
+    h.resolve(&[name]).pop().flatten()
 }
 
 /// The phase page a review reviews by its commits, when it is one.
@@ -1415,11 +1446,11 @@ fn review_set(home: &Vault, page: &Page, from: &str, to: &str) -> Option<Vec<Str
     let window: std::collections::HashSet<String> = if from == to {
         Default::default()
     } else {
-        git(&home.root, &["rev-list", &format!("{from}..{to}")])
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_string)
-            .collect()
+        let h = History::open(&home.root);
+        match (full_id(&h, from), full_id(&h, to)) {
+            (Some(f), Some(t)) => h.walk(&t, &[f]).into_iter().collect(),
+            _ => Default::default(),
+        }
     };
     Some(all.into_iter().rev().filter(|c| window.contains(c)).collect())
 }
@@ -1435,49 +1466,87 @@ struct Segment {
 }
 
 fn parent_of(root: &Path, c: &str) -> String {
-    git(root, &["rev-parse", &format!("{c}^")]).unwrap_or_else(|_| EMPTY_TREE.to_string())
+    let h = History::open(root);
+    match full_id(&h, c) {
+        Some(c) => h.parents(std::slice::from_ref(&c)).remove(&c).and_then(|p| p.into_iter().next()),
+        None => None,
+    }
+    .unwrap_or_else(|| EMPTY_TREE.to_string())
+}
+
+/// Whether `path` is under one of a review's `paths` (directories or files; all when none).
+fn in_paths(path: &str, paths: &[String]) -> bool {
+    paths.is_empty()
+        || paths.iter().any(|p| {
+            let p = p.trim_end_matches('/');
+            p.is_empty() || p == "." || path == p || path.starts_with(&format!("{p}/"))
+        })
 }
 
 /// The files `commits` (oldest first) change in `paths`, each as one diff where that is
-/// the phase's work alone, else one diff per commit (ADR-0047).
+/// the phase's work alone, else one diff per commit (ADR-0047). From the changes kept by
+/// object ID (ADR-0051): a file is the phase's work alone when no other commit between its
+/// first parent and its last commit changed it.
 fn segments(root: &Path, commits: &[String], paths: &[String], own: Option<&Path>) -> Vec<Segment> {
-    let mut by_file: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    let h = History::open(root);
+    let changes = h.changes(commits);
+    let parents = h.parents(commits);
+    let parent = |c: &String| {
+        parents.get(c).and_then(|p| p.first().cloned()).unwrap_or_else(|| EMPTY_TREE.to_string())
+    };
+    let mut by_file: std::collections::BTreeMap<String, Vec<(String, Change)>> = Default::default();
     for c in commits {
-        let parent = parent_of(root, c);
-        let mut args = vec!["diff", "--name-only", "--no-renames", "--relative", &parent, c, "--"];
-        args.extend(paths.iter().map(String::as_str));
-        for f in git(root, &args).unwrap_or_default().lines() {
-            if own != Some(Path::new(f)) {
-                by_file.entry(f.to_string()).or_default().push(c.clone());
+        for x in changes.get(c).into_iter().flatten() {
+            if in_paths(&x.path, paths) && own != Some(Path::new(&x.path)) {
+                by_file.entry(x.path.clone()).or_default().push((c.clone(), x.clone()));
             }
         }
     }
-    let status = |from: &str, to: &str, f: &str| {
-        git(root, &["diff", "--name-status", "--no-renames", "--relative", from, to, "--", f])
-            .ok()
-            .and_then(|s| s.lines().next().map(|l| l[..1].to_string()))
+    let letter = |old: &str, new: &str| match (old == NO_BLOB, new == NO_BLOB) {
+        (true, _) => "A",
+        (_, true) => "D",
+        _ => "M",
     };
+    // one walk over the whole span; without merges in it, a file's range is a slice of it
+    let span = match (commits.first(), commits.last()) {
+        (Some(oldest), Some(newest)) => {
+            let below = parent(oldest);
+            h.walk(newest, &if below == EMPTY_TREE { vec![] } else { vec![below] })
+        }
+        _ => Vec::new(),
+    };
+    let span_parents = h.parents(&span);
+    let linear = span_parents.values().all(|p| p.len() < 2);
+    let at: HashMap<&str, usize> = span.iter().enumerate().map(|(i, c)| (c.as_str(), i)).collect();
     let mut out = Vec::new();
     for (f, mine) in by_file {
         let (first, last) = (&mine[0], &mine[mine.len() - 1]);
-        let from = parent_of(root, first);
-        let range = if from == EMPTY_TREE { last.clone() } else { format!("{from}..{last}") };
-        let others = git(root, &["rev-list", "--no-merges", &range, "--", &f])
-            .unwrap_or_default()
-            .lines()
-            .any(|c| !mine.iter().any(|m| m == c));
-        if !others {
-            if let Some(s) = status(&from, last, &f) {
-                let commit = (mine.len() == 1).then(|| last.clone());
-                out.push(Segment { path: f, status: s, from, to: last.clone(), commit });
+        let from = parent(&first.0);
+        let between: Vec<String> = match (linear, at.get(last.0.as_str()), at.get(first.0.as_str())) {
+            (true, Some(&i), Some(&j)) if i <= j => span[i..=j].to_vec(),
+            _ if from == EMPTY_TREE => h.walk(&last.0, &[]),
+            _ => h.walk(&last.0, std::slice::from_ref(&from)),
+        };
+        let between_parents = h.parents(&between);
+        let between_changes = h.changes(&between);
+        let others = between.iter().any(|c| {
+            !mine.iter().any(|(m, _)| m == c)
+                && between_parents.get(c).is_none_or(|p| p.len() < 2)
+                && between_changes.get(c).is_some_and(|ch| ch.iter().any(|x| x.path == f))
+        });
+        let chained = mine.windows(2).all(|w| w[0].1.new == w[1].1.old);
+        if !others && chained {
+            // one diff from before the first to the last: nothing to show when it ends
+            // where it began
+            if first.1.old != last.1.new {
+                let commit = (mine.len() == 1).then(|| last.0.clone());
+                let status = letter(&first.1.old, &last.1.new).to_string();
+                out.push(Segment { path: f, status, from, to: last.0.clone(), commit });
             }
             continue;
         }
-        for c in &mine {
-            let from = parent_of(root, c);
-            if let Some(s) = status(&from, c, &f) {
-                out.push(Segment { path: f.clone(), status: s, from, to: c.clone(), commit: Some(c.clone()) });
-            }
+        for (c, x) in &mine {
+            out.push(Segment { path: f.clone(), status: x.status.clone(), from: parent(c), to: c.clone(), commit: Some(c.clone()) });
         }
     }
     out
@@ -2498,23 +2567,11 @@ fn set_names(root: &Path, commits: &[String], paths: &[String]) -> String {
     if commits.is_empty() {
         return String::new();
     }
-    let mut args = vec![
-        "diff-tree", "--stdin", "--raw", "--no-abbrev", "-r", "--root", "--first-parent",
-        "--no-renames", "--relative", "--",
-    ];
-    args.extend(paths.iter().map(String::as_str));
-    let Ok(out) = git_with_input(root, &args, &(commits.join("\n") + "\n")) else {
-        return String::new();
-    };
-    // `<commit>` lines, each followed by `:<mode> <mode> <old> <new> <status>\t<path>`
+    let changes = History::open(root).changes(commits);
     let mut blobs: std::collections::BTreeMap<String, Vec<(String, String)>> = Default::default();
-    for line in out.lines() {
-        let Some((meta, path)) = line.strip_prefix(':').and_then(|l| l.split_once('\t')) else {
-            continue;
-        };
-        let f: Vec<&str> = meta.split(' ').collect();
-        if let [_, _, old, new, _] = f.as_slice() {
-            blobs.entry(path.to_string()).or_default().push((old.to_string(), new.to_string()));
+    for c in commits {
+        for x in changes.get(c).into_iter().flatten().filter(|x| in_paths(&x.path, paths)) {
+            blobs.entry(x.path.clone()).or_default().push((x.old.clone(), x.new.clone()));
         }
     }
     blobs
