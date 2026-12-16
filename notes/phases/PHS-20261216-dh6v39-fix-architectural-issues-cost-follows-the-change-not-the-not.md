@@ -32,7 +32,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Stage 0: the inbox fix as 0.54.1: `changed_pages` takes names from one `git diff-tree --stdin` per review, `covered()` once per review
 - [x] Stage 1: experiment, the join (D2): content-keyed pages and seven manifests at 100 k pages, each reader under 50 ms, a replace under 100 ms
 - [x] Stage 1: experiment, two writers (D1): the node's updater and CLI commands on one index in WAL, no lost update, no reader error, bounded waits
-- [ ] Stage 1: experiment, the watcher at size (D3): 100 k files under FSEvents and inotify, missed events and delays, the reconcile interval
+- [x] Stage 1: experiment, the watcher at size (D3): 100 k files under FSEvents and inotify, missed events and delays, the reconcile interval
 - [x] Stage 1: experiment, batched git (D5): one phase review at 1 M commits, cold and cached, processes and seconds
 - [ ] Stage 2: D5, one git module with a typed surface, batched calls, facts remembered by object ID, no whole-history walks; ADR proposed
 - [ ] Stage 3: design document and ADR for the index by content (D1 to D4), superseding ADR-0019's rebuild-when-stale and validation gate
@@ -57,6 +57,6 @@ done ones. The project page's *Progress* lists this phase on one line.
   slowest notebook is still a whole-tree read.
 - Stage 1: the join, two writers and batched git concluded as drafts ([[EXP-20261216-fbm01a]],
   [[EXP-20261216-fjqymm]], [[EXP-20261216-fmvhvw]]); the watcher's FSEvents half run
-  ([[EXP-20261216-g2cy0z]]), its inotify half on curiosity. ank, 2026-12-16: search lists
+  ([[EXP-20261216-g2cy0z]]), and its inotify half on curiosity: stage 1 done. ank, 2026-12-16: search lists
   newest first, with an option for ranked results (rank costs time linear in the matches
   in scope, 19 ms at 13 k; newest first 0.4 ms).

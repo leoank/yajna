@@ -1,0 +1,9 @@
+Linux curiosity 7.0.14 #1-NixOS SMP PREEMPT_DYNAMIC Sun Apr 12 20:48:06 UTC 2026 aarch64 GNU/Linux
+20000 experiments, 80000 runs, 5000 log files
+watching 105002 files on Linux aarch64, ready in 0.122 s
+scenario               changes  missed   events rescans    p50 ms    p99 ms    max ms
+editor saves              2000       0    12941       0      -0.3       0.5       3.3
+checkout other            6686       0    33430       0     215.9     352.0     356.5
+checkout back             6686       0    35381       0     154.3     268.2     270.3
+appends to an open file: 99 of 100 seen before the next append; 101 events while open, 1 after the close
+===RESULT=== {"os": "Linux", "machine": "aarch64", "ready_s": 0.122, "files": 105002, "saves": {"changes": 2000, "missed": 0, "events": 12941, "rescans": 0, "delay_p50_ms": -0.3, "delay_p99_ms": 0.5, "delay_max_ms": 3.3, "missed_examples": [], "before_done": 1528}, "checkout_other": {"changes": 6686, "missed": 0, "events": 33430, "rescans": 0, "delay_p50_ms": 215.9, "delay_p99_ms": 352.0, "delay_max_ms": 356.5, "missed_examples": [], "before_done": 0, "checkout_s": 0.4, "last_after_end_ms": -66.2}, "checkout_back": {"changes": 6686, "missed": 0, "events": 35381, "rescans": 0, "delay_p50_ms": 154.3, "delay_p99_ms": 268.2, "delay_max_ms": 270.3, "missed_examples": [], "before_done": 0, "checkout_s": 0.37, "last_after_end_ms": -135.9}, "appends": {"appends": 100, "seen_before_next": 99, "events_while_open": 101, "events_after_close": 1, "close_delay_ms": 0.5}}

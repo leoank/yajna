@@ -9,7 +9,7 @@ session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e
 host: rogue
 started: 2026-12-16T12:19+00:00
 finished: null
-created_entities: [PHS-20261216-dh6v39, EXP-20261216-fbm01a, RUN-20261216-fbt1h7, RUN-20261216-ffbyrd, EXP-20261216-fjqymm, RUN-20261216-fjqy7t, EXP-20261216-fmvhvw, RUN-20261216-fmvh9s, EXP-20261216-g2cy0z, RUN-20261216-g2cy6d]
+created_entities: [PHS-20261216-dh6v39, EXP-20261216-fbm01a, RUN-20261216-fbt1h7, RUN-20261216-ffbyrd, EXP-20261216-fjqymm, RUN-20261216-fjqy7t, EXP-20261216-fmvhvw, RUN-20261216-fmvh9s, EXP-20261216-g2cy0z, RUN-20261216-g2cy6d, RUN-20261216-hf3jzc]
 edited_entities: []
 outcome: pending          # done | failed | aborted | pending
 created: 2026-12-16
@@ -33,4 +33,4 @@ issues* with its tasks, then build, stage by stage.
   [[EXP-20261216-fjqymm]] (two writers lose nothing with stat-read-stat and a racy mark),
   [[EXP-20261216-fmvhvw]] (batched git: 5 processes, 83 ms cold at 1 M commits; 1 and 6 ms
   cached), [[EXP-20261216-g2cy0z]] (FSEvents half: nothing missed but appends through an
-  open handle; inotify waits for ank to name an aarch64-linux machine).
+  open handle; inotify on curiosity, [[RUN-20261216-hf3jzc]]: nothing missed, appends seen).
