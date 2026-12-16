@@ -40,3 +40,7 @@ issues* with its tasks, then build, stage by stage.
   claimed merge signs its pages). [[RUN-20261216-j5nhnt]] measured it. Found while
   measuring: the dev shell's `yajna` is a `cargo run` wrapper, which inflated the 0.54.1
   times in [[RUN-20261216-fmvh9s]]; corrected there.
+- Stage 3, on paper first: `docs/index-by-content.md` and ADR-0052 (proposed), from D1 to
+  D4 and the stage 1 results; asked ank which commands should refuse an invalid vault and
+  whether SHA-256 may replace D2's git blob ID as the key.
+  ank answered: only `export` refuses; the key is git's blob ID, with the `sha1` crate.

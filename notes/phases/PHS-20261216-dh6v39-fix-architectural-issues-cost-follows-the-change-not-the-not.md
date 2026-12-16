@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: 103014a384c5cf417df6020302c681b7a957cf55
 until: null               # the commit it finished at: yajna phase done
-commits: [8d868d89d718a56792ea85134a9af11546046f8c, 6657f4cd36fd7ed298d06dda9d647344e08f2600]
+commits: [8d868d89d718a56792ea85134a9af11546046f8c, 6657f4cd36fd7ed298d06dda9d647344e08f2600, 776dbb0f5cd8a13352ba1b9b90a45a32eb8e336a, 27896760cad0aae975fd58a17f30670c0803d8c2]
 created: 2026-12-16
 author: agent:claude
 tags: [scale, serve, index, git]
@@ -35,7 +35,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Stage 1: experiment, the watcher at size (D3): 100 k files under FSEvents and inotify, missed events and delays, the reconcile interval
 - [x] Stage 1: experiment, batched git (D5): one phase review at 1 M commits, cold and cached, processes and seconds
 - [x] Stage 2: D5, one git module with a typed surface, batched calls, facts remembered by object ID, no whole-history walks; ADR proposed
-- [ ] Stage 3: design document and ADR for the index by content (D1 to D4), superseding ADR-0019's rebuild-when-stale and validation gate
+- [x] Stage 3: design document and ADR for the index by content (D1 to D4), superseding ADR-0019's rebuild-when-stale and validation gate
 - [ ] Stage 3: D1, D2, D3: parsed pages by blob ID, a manifest per worktree, update per file, a full rebuild equal to the incremental one (property test)
 - [ ] Stage 3: D4, validation as a query: per-page problems stored, cross-page checks as queries, `validate` output and exit code pinned against the old validator
 - [ ] Stage 4: D6, every list a query with a limit: tasks, inbox, search (FTS5, newest first, ranked on request), overview, log; changed API shapes listed for saarthi
@@ -66,3 +66,18 @@ done ones. The project page's *Progress* lists this phase on one line.
   on rogue's eight notebooks the inbox, every phase log and every open review's diff are
   byte-identical to 0.54.1's, cold and warm. Also fixes 0.54.1 leaving out the files of a
   claimed merge commit (`diff-tree --first-parent` without `-m` says nothing about a merge).
+- Stage 3 design: `docs/index-by-content.md` and ADR-0052 (proposed). One file per notebook
+  per repository, named by the binary's version; parsed content by the hash of the bytes; a
+  manifest per worktree with the old tables as views; the walk with the racy rule; problems
+  stored and queried. ank, 2026-12-16: only `export` refuses an invalid vault; the key is
+  git's blob ID after all (computed in-process with the `sha1` crate), so a later walk can
+  take keys from git's index.
+- Stage 3 step 1 (0.56.0, not committed): the index by content behind `Index::open`, one
+  file per notebook shared by its worktrees, the old tables as views, the walk with the
+  racy rule; the gate kept until step 2. The rendered site, `index`, `tasks` and `validate`
+  are identical to 0.54.1's on all eight notebooks. A property test (30 random edits, each
+  compared with a fresh build) fails within four steps with the racy mark off. At 100 k
+  pages `show` warm 12.5 s to 0.6 s (it resolved IDs by parsing every page;
+  `Vault::find` and `canonical_id` now ask the index); after an edit 52 s to 14 s, the
+  rest being the gate's full validation. Found: stage 2's git cache was keyed per
+  worktree directory, so worktrees did not share it; fixed with one `repo_key`.
