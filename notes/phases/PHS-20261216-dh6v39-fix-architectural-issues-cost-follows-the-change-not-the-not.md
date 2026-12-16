@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: 103014a384c5cf417df6020302c681b7a957cf55
 until: null               # the commit it finished at: yajna phase done
-commits: [8d868d89d718a56792ea85134a9af11546046f8c, 6657f4cd36fd7ed298d06dda9d647344e08f2600, 776dbb0f5cd8a13352ba1b9b90a45a32eb8e336a, 27896760cad0aae975fd58a17f30670c0803d8c2]
+commits: [8d868d89d718a56792ea85134a9af11546046f8c, 6657f4cd36fd7ed298d06dda9d647344e08f2600, 776dbb0f5cd8a13352ba1b9b90a45a32eb8e336a, 27896760cad0aae975fd58a17f30670c0803d8c2, b3b8a46cc5b7c7380143cf50e67a8c0b22291a3c, 5c90cff88d37c226c9111c7d75f509f63cdd65df]
 created: 2026-12-16
 author: agent:claude
 tags: [scale, serve, index, git]
@@ -36,8 +36,8 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Stage 1: experiment, batched git (D5): one phase review at 1 M commits, cold and cached, processes and seconds
 - [x] Stage 2: D5, one git module with a typed surface, batched calls, facts remembered by object ID, no whole-history walks; ADR proposed
 - [x] Stage 3: design document and ADR for the index by content (D1 to D4), superseding ADR-0019's rebuild-when-stale and validation gate
-- [ ] Stage 3: D1, D2, D3: parsed pages by blob ID, a manifest per worktree, update per file, a full rebuild equal to the incremental one (property test)
-- [ ] Stage 3: D4, validation as a query: per-page problems stored, cross-page checks as queries, `validate` output and exit code pinned against the old validator
+- [x] Stage 3: D1, D2, D3: parsed pages by blob ID, a manifest per worktree, update per file, a full rebuild equal to the incremental one (property test)
+- [x] Stage 3: D4, validation as a query: per-page problems stored, cross-page checks as queries, `validate` output and exit code pinned against the old validator
 - [ ] Stage 4: D6, every list a query with a limit: tasks, inbox, search (FTS5, newest first, ranked on request), overview, log; changed API shapes listed for saarthi
 - [ ] Stage 4: D7, render on demand: `serve` and the node listen at once, `/{name}` rendered on first request, cached by what it shows; ADR proposed
 - [ ] Stage 5: D9, the node watches and serves each notebook's home and inbox summary from memory
@@ -81,3 +81,14 @@ done ones. The project page's *Progress* lists this phase on one line.
   `Vault::find` and `canonical_id` now ask the index); after an edit 52 s to 14 s, the
   rest being the gate's full validation. Found: stage 2's git cache was keyed per
   worktree directory, so worktrees did not share it; fixed with one `repo_key`.
+- Stage 3 steps 2 and 3 (0.57.0, not committed): validation from the index, the gate
+  dropped. Each page's content-only problems are computed when it is parsed and kept with
+  its frontmatter and body; `validate` adds the path, cross-page and world checks over those
+  rows in the old order, and so does `conventions::check`, which held the report's
+  quadratic. Every `validate` in the CLI tests runs old and new and fails on a difference;
+  the eight notebooks are identical to 0.54.1's. At 100 k pages `yajna validate` 256 s
+  (0.54.1) to 3.5 s; `show` after an edit 0.7 s. An invalid vault is indexed: `show` and
+  the app answer, `site` renders and prints the problems, `/api/pages/{id}` carries
+  `problems` and the app shows them. Step 4 (removing the old validator) is left.
+- Stage 3 step 4 (0.57.1): the old validator removed; stage 3 done. Committed as 776dbb0,
+  b3b8a46 and the step 4 commit, all claimed.
