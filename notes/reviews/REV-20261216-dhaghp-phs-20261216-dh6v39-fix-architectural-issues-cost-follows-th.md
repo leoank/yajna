@@ -1,0 +1,22 @@
+---
+id: REV-20261216-dhaghp
+type: review
+schema_version: 1
+title: "PHS-20261216-dh6v39 Fix architectural issues: cost follows the change, not the notebook"
+project: PRJ-0001
+target:
+  kind: phase               # branch | range | page | run | experiment | phase
+  ref: PHS-20261216-dh6v39
+base: 6e936c7e62cf8bbaf7ca1bc4b0887bf0065563e7
+head: 8d868d89d718a56792ea85134a9af11546046f8c
+rounds: [103014a384c5cf417df6020302c681b7a957cf55]
+paths: []
+about: []             # the pages it is about: experiments, runs, a project
+status: open              # open | changes_requested | approved | merged | closed
+created: 2026-12-16
+author: agent:claude
+---
+
+## Summary
+
+## Threads

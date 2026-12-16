@@ -48,6 +48,7 @@ items with the rest.
 - [x] [[PHS-20261118-j1skx5]] Actions in the changes view: stage, commit, and comments that reach the session
 - [x] [[PHS-20261118-k4kfg6]] One web app for the notebook: pages, files and changes in one design (ADR-0041)
 - [x] [[PHS-20261124-gpczmk]] Project scope in yajna serve: pick a project, not a worktree (ADR-0043)
+- [ ] [[PHS-20261216-dh6v39]] Fix architectural issues: cost follows the change, not the notebook
 
 ## Open questions
 - The experiment tree takes its theme from an experiment's first tag. Is that enough, or
