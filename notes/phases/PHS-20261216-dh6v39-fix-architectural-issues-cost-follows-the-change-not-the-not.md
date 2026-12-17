@@ -42,7 +42,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Stage 4: D7, render on demand: `serve` and the node listen at once, `/{name}` rendered on first request, cached by what it shows; ADR proposed
 - [x] Stage 5: D9, the node watches and serves each notebook's home and inbox summary from memory
 - [x] Stage 6: D8, the experiment's one line moves into its frontmatter and project lists are derived; `yajna migrate`; ADR proposed
-- [ ] Acceptance: the report's runs extended (node running, after one edit), at 100 k pages and 1 M commits, and one run at 1 M pages
+- [x] Acceptance: the report's runs extended (node running, after one edit), at 100 k pages and 1 M commits, and one run at 1 M pages
 
 ## Notes
 - Stage 0 (0.54.1): `/api/home/waiting` on rogue's eight notebooks 11.1 s to 0.57 s. Three
@@ -120,3 +120,13 @@ done ones. The project page's *Progress* lists this phase on one line.
   lines (dry run: this notebook's four experiments of stage 1, manthan's PRJ-0005 and
   PRJ-0006). Running it on a notebook is the human's call. Also found and fixed during
   stage 6: a deadlock in stage 5's keeper (df1f220, pushed).
+- Acceptance ([[EXP-20261217-cj6z69]], concluded as a draft, outcome negative): with a
+  server keeping the notebook every screen meets 0.3 s warm and 1 s after an edit at 100 k
+  pages and 1 M commits except opening a review (0.5 s at every history size); the node's
+  home 0.012 s on rogue's notebooks; the CLI walks (0.4 s per command at 100 k pages, the
+  accepted floor; 300 ms with a node needs D3 step 2). At 1 M pages (on curiosity) a page
+  0.18 s, after an edit 0.6 s, but newest-first lists and search 2.5 to 3.9 s. Fixed on
+  the way and pushed: 934a16f (Linux watcher; node start), b483e4b (inbox, tree, validate),
+  889f8aa (flaky sync test), da783f4 (the package built without tests from tools/ only),
+  975d585 (the inbox's decisions). Left open: a review's 0.5 s, `yajna tasks`, the
+  newest-first sort at 1 M pages, D3 step 2.

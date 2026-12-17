@@ -1,0 +1,64 @@
+yajna 0.64.0
+git version 2.54.0
+history of 1000 commits in 0 s; 768K of .git
+c1000	cli review inbox	0.0290	5
+c1000	cli phase log	0.3010	5
+c1000	cli review show --diff	0.5956	5
+c1000	cli review inbox after one page changed	0.0362	5
+c1000	git processes per cli inbox (warm)	3	1
+c1000	serve first inbox (first walk, git cache cold)	0.0620	1
+c1000	GET /api/inbox	0.0442	5
+c1000	GET /api/reviews/<id>	0.4857	5
+c1000	GET /api/reviews	0.0133	5
+c1000	GET /api/notebook	0.0055	5
+c1000	GET /api/pages/<phase>	0.0102	5
+c1000	GET /api/log	0.0071	5
+c1000	GET /api/inbox after one page changed	0.0286	5
+c1000	GET /api/reviews/<id> after one page changed	0.4820	5
+c1000	GET /api/pages/<phase> after one page changed	0.0128	5
+history of 100000 commits in 55 s; 127M of .git
+c100000	cli review inbox	0.0293	5
+c100000	cli phase log	0.3166	5
+c100000	cli review show --diff	0.6567	5
+c100000	cli review inbox after one page changed	0.0390	5
+c100000	git processes per cli inbox (warm)	3	1
+c100000	serve first inbox (first walk, git cache cold)	0.1054	1
+c100000	GET /api/inbox	0.0449	5
+c100000	GET /api/reviews/<id>	0.5135	5
+c100000	GET /api/reviews	0.0229	5
+c100000	GET /api/notebook	0.0107	5
+c100000	GET /api/pages/<phase>	0.0110	5
+c100000	GET /api/log	0.0113	5
+c100000	GET /api/inbox after one page changed	0.0448	5
+c100000	GET /api/reviews/<id> after one page changed	0.5250	5
+c100000	GET /api/pages/<phase> after one page changed	0.0226	5
+fatal: sha1 file '.git/objects/pack/tmp_pack_ltucpY' write error. Out of diskspace
+error: can't write crash report .git/fast_import_crash_76896: No space left on device
+warning: die() called many times. Recursion error or racy threaded death!
+fatal: sha1 file '.git/objects/pack/tmp_pack_ltucpY' write error. Out of diskspace
+Traceback (most recent call last):
+  File "/Users/ank/workspace/chaos/yajna/main/notes/runs/RUN-20261217-cjg0zh/../RUN-20261216-c0e34y/history.py", line 18, in <module>
+    w(f"M 100644 inline src/f{k % 2000}.c\ndata {len(data)}\n{data}\n")
+    ~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+BrokenPipeError: [Errno 32] Broken pipe
+Exception ignored on flushing sys.stdout:
+BrokenPipeError: [Errno 32] Broken pipe
+== 1 M step re-run at 12:12 after the disk filled in the first attempt
+yajna 0.64.0
+git version 2.54.0
+history of 1000000 commits in 574 s; 1.2G of .git
+c1000000	cli review inbox	0.0713	5
+c1000000	cli phase log	0.8443	5
+c1000000	cli review show --diff	1.5221	5
+c1000000	cli review inbox after one page changed	0.0407	5
+c1000000	git processes per cli inbox (warm)	3	1
+c1000000	serve first inbox (first walk, git cache cold)	0.0695	1
+c1000000	GET /api/inbox	0.0471	5
+c1000000	GET /api/reviews/<id>	0.5451	5
+c1000000	GET /api/reviews	0.0235	5
+c1000000	GET /api/notebook	0.0111	5
+c1000000	GET /api/pages/<phase>	0.0113	5
+c1000000	GET /api/log	0.0109	5
+c1000000	GET /api/inbox after one page changed	0.0474	5
+c1000000	GET /api/reviews/<id> after one page changed	0.5369	5
+c1000000	GET /api/pages/<phase> after one page changed	0.0216	5

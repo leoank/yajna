@@ -4,10 +4,10 @@ type: experiment
 schema_version: 1
 title: "Does yajna meet the scaling acceptance: every screen and query command under 300 ms warm and 1 s after an edit at 100 k pages and 1 M commits, with a server running?"
 asks: does PHS-20261216-dh6v39 meet the handoff's acceptance at 100 k pages and 1 M commits, and what is still linear at 1 M pages
-found: null               # what came of it, written when it is concluded
+found: "every server screen under 0.3 s warm and 0.1 s after an edit at 100 k pages and 1 M commits but opening a review (0.5 s); the CLI walks (0.4 s); at 1 M pages the newest-first lists and search are linear (2.5 to 3.9 s)"
 project: PRJ-0001
-status: active           # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded           # planned | active | paused | concluded | abandoned
+outcome: negative             # null | positive | negative | inconclusive | infra
 influenced_by: [EXP-20261216-c00qxp]
 created: 2026-12-17
 author: agent:claude
@@ -61,8 +61,30 @@ at 100 k pages (RUN A) and 1 M commits (RUN B), and `/api/home/waiting` is under
 (RUN C). H2 is judged against 0.3 s too and reported either way. RUN D does not gate.
 
 ## Runs
-Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
-results.tsv. Notes on the runs as a whole go here.
+Listed from each run's `asks:` and `found:` (ADR-0056). RUN-20261217-e7h6sf is RUN A again
+on the build with what RUN A found fixed. RUN D ran on curiosity, rogue's disk having no
+room; everything else on rogue.
 
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
+
+Draft (agent:claude): H1 does not hold in full: once what the runs found was fixed, every
+server screen meets both budgets but one, opening a review (0.5 s); H2 holds as
+predicted. With `serve` (or the node) keeping the
+notebook, at 100 k pages every screen answers under 0.3 s warm (the overview 0.011 s, a
+page 0.036 s, 80 k runs 0.12 to 0.19 s, search 0.18 s newest first and 0.22 to 0.30 s
+ranked, the inbox 0.056 s after 975d585) and under 0.08 s after an edit
+([[RUN-20261217-cjg0nc]], [[RUN-20261217-e7h6sf]]); at 1 M commits the inbox 0.047 s,
+flat from 1 k ([[RUN-20261217-cjg0zh]]); the node's `/api/home/waiting` on rogue's eight
+notebooks 0.012 s ([[RUN-20261217-cjg0n7]]). The exception: opening one review takes
+0.5 s at every history size, its own work rather than the history's. The CLI, which
+walks the vault, takes 0.4 s per command at 100 k pages (H2: the accepted floor without
+a node; meeting 300 ms with a node needs D3's step 2, left out), and three commands are
+still linear: `yajna tasks` 7 s, `validate` 2.7 s, and the CLI's phase log and review diff
+grow with the history (0.84 s and 1.5 s at 1 M commits). At 1 M pages
+([[RUN-20261217-cjg0gv]], on curiosity) the server still listens at once and answers a
+page in 0.18 s and after an edit in 0.6 s, but the newest-first lists and search (2.5 to
+3.9 s) sort every matching row and are the next thing linear in pages. The runs found
+and fixed along the way: the inbox read every page twice (21 s) and the decisions once
+more, `tree` was quadratic (143 s), stage 6's line check was quadratic, and on Linux the
+watcher made every request walk.

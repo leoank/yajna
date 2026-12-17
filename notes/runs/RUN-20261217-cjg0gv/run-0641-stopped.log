@@ -1,0 +1,6 @@
+yajna 0.64.1
+200000 experiments, 800000 runs, 50000 log files
+generated 1000000 in 223 s; 4.1G of notes
+p1000000	cli index (first build)	141.0987	1
+p1000000	cli show <id>	3.4163	5
+p1000000	cli timeline <id>	4.0759	5

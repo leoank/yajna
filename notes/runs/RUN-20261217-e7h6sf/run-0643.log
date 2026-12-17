@@ -1,0 +1,29 @@
+yajna 0.64.3
+20000 experiments, 80000 runs, 5000 log files
+generated 100000 in 2688 s; 411M of notes
+p100000	cli index (first build)	74.9822	1
+p100000	cli show <id>	0.3962	5
+p100000	cli timeline <id>	0.4017	5
+p100000	cli tree PRJ-0001	2.3556	5
+p100000	cli runs <exp>	0.6695	5
+p100000	cli tasks	13.0501	5
+p100000	cli validate	4.6144	5
+p100000	cli show <id> after one page changed	0.7861	5
+p100000	serve start (listening)	0.0131	1
+p100000	serve first page (waits for the first walk)	0.7818	1
+p100000	GET /api/notebook	0.0257	5
+p100000	GET /api/pages/<id>	0.0334	5
+p100000	GET /<id>.html	0.0114	5
+p100000	GET /api/pages?type=run	0.2793	5
+p100000	GET /api/pages?type=experiment&project=PRJ-0001	0.4904	5
+p100000	GET /api/log	0.0628	5
+p100000	GET /api/search?q=kinase	0.6555	5
+p100000	GET /api/search?q=kinase&order=rank	0.5536	5
+p100000	GET /api/search?in=log&q=kinase	0.0127	5
+p100000	GET /api/tasks	0.0961	5
+p100000	GET /api/reviews	0.0479	5
+p100000	GET /api/inbox	0.0564	5
+p100000	GET /index.html	0.0126	5
+p100000	GET /api/pages/<edited> after one page changed	0.0521	5
+p100000	GET /api/notebook after one page changed	0.0492	5
+p100000	GET /<edited>.html after one page changed	0.0764	5
