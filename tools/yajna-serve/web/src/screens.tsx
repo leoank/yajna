@@ -4,7 +4,7 @@
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronRight, FileCode2, GitBranch, Info } from 'lucide-react';
-import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useLog, useTasks, useOverview, usePage, useProjects, useWorktrees, type InboxReview, type Overview as OverviewData, type Page, type ProjectScope } from './api';
+import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useLog, useReviews, useTasks, useOverview, usePage, useProjects, useWorktrees, type InboxReview, type Overview as OverviewData, type Page, type ProjectScope } from './api';
 import { at, scope } from './base';
 import { Link, navigate } from './router';
 import { dirty, Shell } from './Shell';
@@ -637,7 +637,8 @@ export function Tasks() {
 }
 
 export function Reviews() {
-  const { data, error, refetch } = useQuery({ queryKey: keys.reviews, queryFn: fetchers.reviews });
+  const { data: windows, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useReviews();
+  const data = windows?.pages.flatMap((w) => w.items);
   const [everyone, setEveryone] = useState(false);
   const order = (s: string) => (s === 'open' || s === 'changes_requested' ? 0 : 1);
   // in a project's scope, the reviews of its branches (ADR-0043)
@@ -681,6 +682,7 @@ export function Reviews() {
           ))}
         </div>
       )}
+      <More more={hasNextPage} busy={isFetchingNextPage} load={() => void fetchNextPage()} label="More" />
     </Shell>
   );
 }

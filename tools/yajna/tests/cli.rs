@@ -5621,8 +5621,10 @@ fn serve_review_writes_only_with_the_token_and_never_over_a_change() {
         status == 200 && body.contains("\"review\":true"),
         "{status} {body}"
     );
+    // a window of reviews, unfinished first (ADR-0053)
     let (status, body) = http(&addr, "GET", "/api/reviews", &[], "");
-    assert!(status == 200 && body.contains(&id), "{status} {body}");
+    let list: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(status == 200 && list["items"][0]["id"] == id.as_str() && list["total"] == 1 && list["next"].is_null(), "{status} {body}");
     let (_, body) = http(&addr, "GET", &format!("/api/reviews/{id}"), &[], "");
     assert!(body.contains("\"quote\":[\"b = 2\"]"), "{body}");
     let v = version(&body);

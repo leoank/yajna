@@ -557,7 +557,20 @@ fn all_reviews(vault: &Vault) -> Vec<(PathBuf, Page)> {
         let Ok(v) = Vault::open(root.clone()) else {
             continue;
         };
-        for page in v.pages().unwrap_or_default() {
+        // from each worktree's index (ADR-0052), not by reading every page
+        let pages: Vec<Page> = match crate::index::Index::open(&v, false) {
+            Ok(ix) => ix
+                .entities("WHERE type = 'review'", &[])
+                .into_iter()
+                .map(|e| Page {
+                    path: v.root.join(&e.path),
+                    meta: e.meta.as_object().cloned(),
+                    body: e.body,
+                })
+                .collect(),
+            Err(_) => v.pages().unwrap_or_default(),
+        };
+        for page in pages {
             if page.field("type") != Some("review") {
                 continue;
             }
@@ -3405,10 +3418,10 @@ impl yajna_serve::reviews::Reviews for Served {
         Ok(serde_json::Value::Array(out))
     }
 
-    fn list(&self) -> Result<serde_json::Value, String> {
+    fn list(&self, w: &yajna_serve::pages::Window) -> Result<serde_json::Value, String> {
         let vault = Vault::open(self.root.clone())?;
         let here = vault.root.canonicalize().ok();
-        let out: Vec<serde_json::Value> = all_reviews(&vault)
+        let mut out: Vec<serde_json::Value> = all_reviews(&vault)
             .into_iter()
             .map(|(root, page)| {
                 let (kind, reference) = target_of(&page);
@@ -3425,7 +3438,29 @@ impl yajna_serve::reviews::Reviews for Served {
                 })
             })
             .collect();
-        Ok(serde_json::Value::Array(out))
+        // unfinished first, then the newest; a window of them (ADR-0053)
+        let key = |r: &serde_json::Value| {
+            let done = !matches!(r["status"].as_str(), Some("open" | "changes_requested"));
+            (done, std::cmp::Reverse(r["id"].as_str().unwrap_or("").to_string()))
+        };
+        out.sort_by_key(key);
+        let total = out.len();
+        let after: Option<(bool, String)> = w
+            .cursor
+            .as_deref()
+            .and_then(|c| c.split_once(':'))
+            .map(|(d, id)| (d == "1", id.to_string()));
+        let start = after
+            .map(|(d, id)| out.iter().position(|r| key(r) > (d, std::cmp::Reverse(id.clone()))).unwrap_or(total))
+            .unwrap_or(0);
+        let items: Vec<serde_json::Value> = out.into_iter().skip(start).take(w.limit).collect();
+        let next = (start + items.len() < total)
+            .then(|| items.last().map(|r| {
+                let (d, std::cmp::Reverse(id)) = key(r);
+                format!("{}:{id}", d as u8)
+            }))
+            .flatten();
+        Ok(serde_json::json!({ "items": items, "next": next, "total": total }))
     }
 
     fn get(&self, id: &str) -> Result<serde_json::Value, String> {

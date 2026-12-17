@@ -28,8 +28,9 @@ pub enum WriteError {
 /// The notebook side of reviews, implemented by the CLI. Every method runs on a blocking
 /// thread.
 pub trait Reviews: Send + Sync {
-    /// the reviews of every worktree: a JSON array
-    fn list(&self) -> Result<Value, String>;
+    /// the reviews of every worktree, unfinished first, then the newest: a window of them,
+    /// `{items, next, total}` (ADR-0053)
+    fn list(&self, w: &crate::pages::Window) -> Result<Value, String>;
     /// one review with its threads, changed files and `version`
     fn get(&self, id: &str) -> Result<Value, String>;
     /// a changed file at the review's base (`old`, when renamed) and head, or `between` two
@@ -131,11 +132,18 @@ async fn blocking(f: impl FnOnce() -> Result<Value, String> + Send + 'static) ->
     }
 }
 
-pub(crate) async fn list_handler(State(app): State<App>) -> Response {
+#[derive(serde::Deserialize)]
+pub(crate) struct ListQuery {
+    limit: Option<usize>,
+    cursor: Option<String>,
+}
+
+pub(crate) async fn list_handler(State(app): State<App>, Query(q): Query<ListQuery>) -> Response {
     let Some(r) = app.reviews.clone() else {
         return no_reviews();
     };
-    blocking(move || r.list()).await
+    let w = crate::pages::Window::new(q.limit, q.cursor);
+    blocking(move || r.list(&w)).await
 }
 
 pub(crate) async fn inbox_handler(State(app): State<App>) -> Response {
@@ -284,7 +292,7 @@ mod tests {
     struct Fake;
 
     impl Reviews for Fake {
-        fn list(&self) -> Result<Value, String> {
+        fn list(&self, _: &crate::pages::Window) -> Result<Value, String> {
             Ok(serde_json::json!([]))
         }
         fn get(&self, id: &str) -> Result<Value, String> {

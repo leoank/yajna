@@ -279,7 +279,7 @@ export const fetchers = {
     getJson<ListWindow<Summary>>(`/api/pages?${type ? `type=${q(type)}` : ''}${project ? `&project=${q(project)}` : ''}${cursor ? `&cursor=${q(cursor)}` : ''}`),
   log: (cursor?: string) => getJson<ListWindow<LogLine>>(`/api/log?limit=100${cursor ? `&cursor=${q(cursor)}` : ''}`),
   tasks: (done: boolean, cursor?: string) => getJson<ListWindow<Task>>(`/api/tasks?done=${done}${cursor ? `&cursor=${q(cursor)}` : ''}`),
-  reviews: () => getJson<ReviewSummary[]>('/api/reviews'),
+  reviews: (cursor?: string) => getJson<ListWindow<ReviewSummary>>(`/api/reviews${cursor ? `?cursor=${q(cursor)}` : ''}`),
   inbox: () => getJson<Inbox>('/api/inbox'),
   // pages and log lines are two lists (ADR-0053), read together for the search screen
   search: async (text: string, limit: number): Promise<SearchResult> => {
@@ -329,6 +329,13 @@ export const useList = (type?: string, project?: string, o: { enabled?: boolean 
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
     ...o,
+  });
+export const useReviews = () =>
+  useInfiniteQuery({
+    queryKey: keys.reviews,
+    queryFn: ({ pageParam }) => fetchers.reviews(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
   });
 export const useLog = () =>
   useInfiniteQuery({
