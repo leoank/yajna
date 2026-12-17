@@ -13,7 +13,12 @@
         yajna = pkgs.rustPlatform.buildRustPackage {
           pname = "yajna";
           version = "0.64.2";
-          src = self;
+          # only what the binary is built from: a commit to the notebook, the docs or anything
+          # else in the repo does not rebuild it (the tests read templates/ and the plugin too)
+          src = nixpkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = nixpkgs.lib.fileset.unions [ ./tools ./schema ./templates ./plugins ];
+          };
           # the workspace: the CLI and the yajna-serve library it links (ADR-0027)
           sourceRoot = "source/tools";
           cargoLock.lockFile = ./tools/Cargo.lock;
@@ -24,6 +29,9 @@
           # the graduate test drives `git subtree`; the sync test renders citations with pandoc
           # and the hub test reaches it through netcat, as a spark through `sandhi connect`
           nativeCheckInputs = [ pkgs.git pkgs.pandoc pkgs.netcat ];
+          # the tests run in checks.yajna (`nix flake check`, CI), not in every build that
+          # installs the binary
+          doCheck = false;
           # lib.getExe (home-manager, nix run) warns without it
           meta.mainProgram = "yajna";
         };
@@ -123,8 +131,9 @@
         });
 
       checks = forAll (pkgs: {
-        # buildRustPackage runs `cargo test` over the workspace: the CLI's and the server's tests.
-        yajna = self.packages.${pkgs.system}.yajna;
+        # the package with its check phase on: `cargo test` over the workspace, the CLI's and the
+        # server's tests
+        yajna = self.packages.${pkgs.system}.yajna.overrideAttrs { doCheck = true; };
         # this repo is a project-shaped yajna repo: its own notebook must validate
         notes = pkgs.runCommand "yajna-notes" {
           nativeBuildInputs = [ self.packages.${pkgs.system}.yajna ];
