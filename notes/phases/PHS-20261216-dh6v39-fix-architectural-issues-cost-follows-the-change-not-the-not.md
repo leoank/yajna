@@ -41,7 +41,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Stage 4: D6, every list a query with a limit: tasks, inbox, search (FTS5, newest first, ranked on request), overview, log; changed API shapes listed for saarthi
 - [x] Stage 4: D7, render on demand: `serve` and the node listen at once, `/{name}` rendered on first request, cached by what it shows; ADR proposed
 - [x] Stage 5: D9, the node watches and serves each notebook's home and inbox summary from memory
-- [ ] Stage 6: D8, the experiment's one line moves into its frontmatter and project lists are derived; `yajna migrate`; ADR proposed
+- [x] Stage 6: D8, the experiment's one line moves into its frontmatter and project lists are derived; `yajna migrate`; ADR proposed
 - [ ] Acceptance: the report's runs extended (node running, after one edit), at 100 k pages and 1 M commits, and one run at 1 M pages
 
 ## Notes
@@ -112,3 +112,11 @@ done ones. The project page's *Progress* lists this phase on one line.
   0.9 s). The CLI still walks (D3 step 2 left out, said in the ADR).
 - Stage 6, ank 2026-12-17: an experiment's line becomes two fields, `asks:` (written by
   `yajna new`) and `found:` (written at its conclusion); runs follow the same way.
+- Stage 6 (0.64.0, c26cf69; ADR-0056 proposed): an experiment's and a run's line is
+  their own `asks:` and `found:`; `yajna new` no longer lists experiments and runs on their
+  parents, `yajna result` and a reproduction write a run's `found:`, lists everywhere are
+  derived (a notebook not yet migrated still shows its parents' lines), a concluded
+  experiment without `found:` fails validation, and `yajna migrate-lines` moves existing
+  lines (dry run: this notebook's four experiments of stage 1, manthan's PRJ-0005 and
+  PRJ-0006). Running it on a notebook is the human's call. Also found and fixed during
+  stage 6: a deadlock in stage 5's keeper (df1f220, pushed).
