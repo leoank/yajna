@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: 103014a384c5cf417df6020302c681b7a957cf55
 until: null               # the commit it finished at: yajna phase done
-commits: [8d868d89d718a56792ea85134a9af11546046f8c, 6657f4cd36fd7ed298d06dda9d647344e08f2600, 776dbb0f5cd8a13352ba1b9b90a45a32eb8e336a, 27896760cad0aae975fd58a17f30670c0803d8c2, b3b8a46cc5b7c7380143cf50e67a8c0b22291a3c, 5c90cff88d37c226c9111c7d75f509f63cdd65df, 7d9ec6c0229c6be8a6cc6304a526bf5662df7afb, a4e5ea712abd6e40af32afea5599018c40445f19, 3c4650be2e8582ad6bac94ad90e8f0cddb347dcf, ecd72cf4a407a97fc3fbfde48aa7eea705db603f, 949ecd964ceab86cce78accd7524be81af1c8e43]
+commits: [8d868d89d718a56792ea85134a9af11546046f8c, 6657f4cd36fd7ed298d06dda9d647344e08f2600, 776dbb0f5cd8a13352ba1b9b90a45a32eb8e336a, 27896760cad0aae975fd58a17f30670c0803d8c2, b3b8a46cc5b7c7380143cf50e67a8c0b22291a3c, 5c90cff88d37c226c9111c7d75f509f63cdd65df, 7d9ec6c0229c6be8a6cc6304a526bf5662df7afb, a4e5ea712abd6e40af32afea5599018c40445f19, 3c4650be2e8582ad6bac94ad90e8f0cddb347dcf, ecd72cf4a407a97fc3fbfde48aa7eea705db603f, 949ecd964ceab86cce78accd7524be81af1c8e43, fa983c9801ee7f57d6ec1a51807e27f857269ad4]
 created: 2026-12-16
 author: agent:claude
 tags: [scale, serve, index, git]
@@ -40,7 +40,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Stage 3: D4, validation as a query: per-page problems stored, cross-page checks as queries, `validate` output and exit code pinned against the old validator
 - [x] Stage 4: D6, every list a query with a limit: tasks, inbox, search (FTS5, newest first, ranked on request), overview, log; changed API shapes listed for saarthi
 - [x] Stage 4: D7, render on demand: `serve` and the node listen at once, `/{name}` rendered on first request, cached by what it shows; ADR proposed
-- [ ] Stage 5: D9, the node watches and serves each notebook's home and inbox summary from memory
+- [x] Stage 5: D9, the node watches and serves each notebook's home and inbox summary from memory
 - [ ] Stage 6: D8, the experiment's one line moves into its frontmatter and project lists are derived; `yajna migrate`; ADR proposed
 - [ ] Acceptance: the report's runs extended (node running, after one edit), at 100 k pages and 1 M commits, and one run at 1 M pages
 
@@ -102,3 +102,13 @@ done ones. The project page's *Progress* lists this phase on one line.
   worktree's manifest (0.22 s each), fixed with `+m.wt` in the views. Left: a project's
   scoped overview still decides membership for every page (labs only), and newest-first
   search sorts every match of a common word.
+- Stage 5 (0.63.0, fa983c9; ADR-0055 proposed): a notebook `serve` or the node serves
+  is kept by a file watcher, updates take only the reported paths, a walk reconciles at the
+  start and every 5 minutes, and each request waits for a cookie's event (watchman's sync
+  cookie, in yajna's cache) so it sees every earlier change. The node's home is kept per
+  notebook: from the index by generation, from git every 30 s in the background. At 100 k
+  pages with `serve` running: the overview 0.02 s, a page 0.03 s, tasks 0.04 s, 80 k runs
+  0.13 s, search 0.19 s and 0.24 s ranked, a page after an edit 0.045 s (stage 4: 0.4 to
+  0.9 s). The CLI still walks (D3 step 2 left out, said in the ADR).
+- Stage 6, ank 2026-12-17: an experiment's line becomes two fields, `asks:` (written by
+  `yajna new`) and `found:` (written at its conclusion); runs follow the same way.
