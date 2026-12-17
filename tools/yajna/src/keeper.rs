@@ -19,7 +19,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use notify::{Event, RecursiveMode, Watcher};
+use notify::event::{MetadataKind, ModifyKind};
+use notify::{Event, EventKind, RecursiveMode, Watcher};
 
 use crate::vault::Vault;
 
@@ -162,6 +163,14 @@ fn note(k: &Shared, root: &Path, res: notify::Result<Event>) {
             return;
         }
     };
+    // inotify reports reading too (opening a directory, reading a file): a walk would
+    // otherwise ask for the next one, forever
+    if matches!(
+        ev.kind,
+        EventKind::Access(_) | EventKind::Modify(ModifyKind::Metadata(MetadataKind::AccessTime))
+    ) {
+        return;
+    }
     if ev.need_rescan() {
         s.walk = true;
         return;

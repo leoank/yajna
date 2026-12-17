@@ -125,10 +125,15 @@ fn token() -> Res<String> {
 /// served beside the pages.
 fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<yajna_serve::Config> {
     // its index kept current by a watcher, so a request does not walk the vault (ADR-0055);
-    // without one, every request walks, as a CLI command does
-    if let Err(e) = crate::keeper::keep(vault) {
-        eprintln!("note: {e}; each request walks the notebook instead");
-    }
+    // set up off the start's path (registering watches takes a while on a busy machine), and
+    // until it is, and without one, a request walks, as a CLI command does
+    let kept = vault.root.clone();
+    std::thread::spawn(move || {
+        let watched = Vault::open(kept).and_then(|v| crate::keeper::keep(&v));
+        if let Err(e) = watched {
+            eprintln!("note: {e}; each request walks the notebook instead");
+        }
+    });
     let roots = roots(vault)?;
     let links = Arc::new(FileLinks {
         repo: vault.root.clone(),

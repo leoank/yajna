@@ -3943,6 +3943,18 @@ fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
         let (status, _) = api_json(&addr, "/api/pages/PRJ-0001");
         assert!(status.contains("200"), "{status}");
     }
+    // the watcher is set up in the background: a request before it is ready walks; once it
+    // is, nothing walks until something needs it
+    let kept = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut before = walks();
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let _ = api_json(&addr, "/api/pages/PRJ-0001");
+        if walks() == before || std::time::Instant::now() > kept {
+            break;
+        }
+        before = walks();
+    }
     // an edit, seen by the very next request
     let mat = v.root.join("notes/materials/MAT-0001-strain-xyz.md");
     fs::write(&mat, v.read(&mat).replace("title: Strain xyz", "title: Strain xyz, edited")).unwrap();
@@ -3954,14 +3966,14 @@ fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
     assert!(status.contains("200"), "{status}");
     fs::remove_file(v.path(&eqp)).unwrap();
     assert!(api_json(&addr, "/api/pages/EQP-0001").0.contains("404"));
-    assert_eq!(walks(), 1, "{}", fs::read_to_string(&trace).unwrap_or_default());
+    assert_eq!(walks(), before, "{}", fs::read_to_string(&trace).unwrap_or_default());
     // a directory made with a page in it: walked
     let dir = v.root.join("notes/equipment/moved");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("EQP-0009-scope.md"), "---\nid: EQP-0009\ntype: equipment\ntitle: Scope\n---\n").unwrap();
     let (status, e) = api_json(&addr, "/api/pages/EQP-0009");
     assert!(status.contains("200"), "{status} {e}");
-    assert!(walks() >= 2, "{}", fs::read_to_string(&trace).unwrap_or_default());
+    assert!(walks() > before, "{}", fs::read_to_string(&trace).unwrap_or_default());
     child.kill().unwrap();
     let _ = child.wait();
 }
@@ -9464,9 +9476,11 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     let as_tablet = format!("Authorization: Bearer {tablet}");
     let phone = as_phone.as_str();
     let tablet = as_tablet.as_str();
-    // the nodes link within a few seconds
+    // the nodes link within a few seconds; a loaded machine (a sandboxed build running the
+    // tests in parallel) is given longer
     let mut linked = false;
-    for _ in 0..50 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::time::Instant::now() < deadline {
         let (_, _, body) = http_req(&addr, "/api/hub/nodes", &[phone]);
         let nodes: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
         if nodes["nodes"] == serde_json::json!(["rogue", "spark"]) {
