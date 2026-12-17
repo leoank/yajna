@@ -2,9 +2,11 @@
 //! owner's unix socket and on a loopback port, with a home page across all of them: every
 //! project, what waits for the human, recent activity and the agents at work.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
@@ -83,6 +85,13 @@ pub fn cmd_run(socket: Option<&Path>, port: Option<u16>, hub: Option<(String, St
         .map(|s| PathBuf::from(crate::serve::expand(&s.to_string_lossy())))
         .unwrap_or_else(default_socket);
     let (notebooks, served) = crate::serve::registered_notebooks();
+    // what git says of each notebook (commits, worktrees at work, the inbox), recomputed in
+    // the background, all notebooks at once; requests read the last (D9, ADR-0055)
+    let refreshed = served.clone();
+    std::thread::spawn(move || loop {
+        refresh_git(&refreshed);
+        std::thread::sleep(GIT_EVERY);
+    });
     let home: yajna_serve::Home = Arc::new(move |part: &str| match part {
         "waiting" => waiting(&served),
         _ => home(&served),
@@ -105,67 +114,161 @@ pub fn cmd_run(socket: Option<&Path>, port: Option<u16>, hub: Option<(String, St
     Ok(0)
 }
 
-/// The home page's data across the notebooks served: `(namespace, checkout)`.
-pub(crate) fn home(served: &[(String, PathBuf)]) -> Res<Value> {
-    let mut notebooks = Vec::new();
-    let mut projects = Vec::new();
-    let mut log = Vec::new();
-    let mut commits = Vec::new();
-    let mut sessions = Vec::new();
-    let mut worktrees = Vec::new();
-    for (ns, path) in served {
-        let Ok(vault) = Vault::open(path.clone()) else { continue };
-        let today = vault.now().date();
-        let url = |rest: &str| format!("/n/{ns}/{rest}");
-        notebooks.push(json!({ "namespace": ns, "shape": vault.shape(), "url": url("") }));
-        let pages = vault.pages().unwrap_or_default();
-        for p in pages.iter().filter(|p| p.field("type") == Some("project")) {
-            let Some(id) = p.id() else { continue };
-            let status = p.field("status").unwrap_or("");
-            if matches!(status, "archived" | "moved") {
-                continue;
-            }
-            let phase = pages
-                .iter()
-                .filter(|q| q.field("type") == Some("phase") && q.field("project") == Some(id))
-                .find(|q| q.field("status") == Some("active"))
-                .map(|q| {
-                    let items = crate::review::progress(&q.body);
-                    json!({
-                        "id": q.id(), "title": q.field("title"),
-                        "done": items.iter().filter(|i| i.done).count(), "total": items.len(),
-                        "url": url(&format!("p/{}", q.id().unwrap_or(""))),
-                    })
-                });
-            projects.push(json!({
-                "notebook": ns, "id": id, "title": p.field("title"), "status": status,
-                "phase": phase, "url": url(&format!("p/{id}")),
-            }));
-        }
-        log.extend(log_lines(&vault, ns, 30));
-        if let Ok(out) = git(&vault.root, &["log", "-n", "15", "--no-merges", "--date=iso-strict", "--format=%H%x1f%ad%x1f%an%x1f%s"]) {
-            for l in out.lines() {
-                let f: Vec<&str> = l.split('\u{1f}').collect();
-                if let [sha, date, author, subject] = f.as_slice() {
-                    commits.push(json!({ "notebook": ns, "commit": sha, "date": date, "author": author, "subject": subject }));
+/// How often what git says of each notebook is asked again.
+const GIT_EVERY: Duration = Duration::from_secs(30);
+
+/// A notebook's part of the home page from its index, kept under the worktree's generation.
+static FROM_INDEX: LazyLock<Mutex<HashMap<String, (i64, Value)>>> = LazyLock::new(Default::default);
+/// A notebook's part of the home page from git and its inbox's counts, kept until the
+/// background refresh replaces them, or the index's generation moves.
+static FROM_GIT: LazyLock<Mutex<HashMap<String, (i64, Value)>>> = LazyLock::new(Default::default);
+
+/// What git says of every notebook served, each on its own thread.
+fn refresh_git(served: &[(String, PathBuf)]) {
+    std::thread::scope(|s| {
+        for (ns, path) in served {
+            s.spawn(move || {
+                let Ok(vault) = Vault::open(path.clone()) else { return };
+                let generation = crate::index::Index::open(&vault, false).map(|ix| ix.generation()).unwrap_or(-1);
+                let v = git_part(&vault, ns);
+                if let Ok(mut m) = FROM_GIT.lock() {
+                    m.insert(ns.clone(), (generation, v));
                 }
+            });
+        }
+    });
+}
+
+/// A notebook's recent commits, its worktrees with changes and what waits in its inbox.
+fn git_part(vault: &Vault, ns: &str) -> Value {
+    let mut commits = Vec::new();
+    if let Ok(out) = git(&vault.root, &["log", "-n", "15", "--no-merges", "--date=iso-strict", "--format=%H%x1f%ad%x1f%an%x1f%s"]) {
+        for l in out.lines() {
+            let f: Vec<&str> = l.split('\u{1f}').collect();
+            if let [sha, date, author, subject] = f.as_slice() {
+                commits.push(json!({ "notebook": ns, "commit": sha, "date": date, "author": author, "subject": subject }));
             }
         }
-        // agents at work: sessions not finished, started in the last two weeks
-        for p in pages.iter().filter(|p| p.field("type") == Some("agent_session")) {
-            let open = matches!(p.field("outcome"), None | Some("pending"));
-            let recent = p
-                .field("created")
-                .and_then(|d| d.parse::<jiff::civil::Date>().ok())
-                .is_some_and(|d| (today - d).get_days() <= 14);
-            if open && recent {
-                sessions.push(json!({
-                    "notebook": ns, "id": p.id(), "title": p.field("title"), "author": p.field("author"),
-                    "started": p.field("started").or(p.field("created")), "url": url(&format!("p/{}", p.id().unwrap_or(""))),
-                }));
-            }
+    }
+    let waiting = crate::review::inbox_data(vault).ok().map(|inbox| {
+        let count = |g: &str| inbox["reviews"].as_array().map_or(0, |a| a.iter().filter(|r| r["group"] == g).count());
+        json!({
+            "merge": count("merge"), "sign": count("sign"), "read": count("read"),
+            "pages": inbox["pages"].as_array().map_or(0, |a| a.iter().filter(|p| p["needed"] == true).count()),
+            "decisions": inbox["decisions"].as_array().map_or(0, Vec::len),
+        })
+    });
+    json!({ "commits": commits, "worktrees": dirty_worktrees(&vault.root, ns), "waiting": waiting })
+}
+
+/// A notebook's git part, computed now when none is kept or the index moved since.
+fn git_of(vault: &Vault, ns: &str, generation: i64) -> Value {
+    if let Some((g, v)) = FROM_GIT.lock().ok().and_then(|m| m.get(ns).cloned()) {
+        if g == generation {
+            return v;
         }
-        worktrees.extend(dirty_worktrees(&vault.root, ns));
+    }
+    let v = git_part(vault, ns);
+    if let Ok(mut m) = FROM_GIT.lock() {
+        m.insert(ns.to_string(), (generation, v.clone()));
+    }
+    v
+}
+
+/// A notebook's projects with their active phases, its agents' open sessions of the last two
+/// weeks and its newest log lines, from its index.
+fn index_part(vault: &Vault, ix: &crate::index::Index, ns: &str) -> Value {
+    let url = |rest: &str| format!("/n/{ns}/{rest}");
+    let mut projects = Vec::new();
+    for p in ix.entities("WHERE type = 'project'", &[]) {
+        let status = p.status.clone().unwrap_or_default();
+        if matches!(status.as_str(), "archived" | "moved") {
+            continue;
+        }
+        let phase = ix
+            .entities_window("WHERE type = 'phase' AND project = ?1 AND status = 'active'", &[&p.id], None, 1)
+            .first()
+            .map(|q| {
+                let items = crate::review::progress(&q.body);
+                json!({
+                    "id": q.id, "title": q.title,
+                    "done": items.iter().filter(|i| i.done).count(), "total": items.len(),
+                    "url": url(&format!("p/{}", q.id)),
+                })
+            });
+        projects.push(json!({
+            "notebook": ns, "id": p.id, "title": p.title, "status": status,
+            "phase": phase, "url": url(&format!("p/{}", p.id)),
+        }));
+    }
+    let today = vault.now().date();
+    let since = (today - jiff::Span::new().days(14)).to_string();
+    let sessions: Vec<Value> = ix
+        .entities(
+            "WHERE type = 'agent_session' AND (outcome IS NULL OR outcome = 'pending') AND created >= ?1",
+            &[&since],
+        )
+        .iter()
+        .map(|p| {
+            json!({
+                "notebook": ns, "id": p.id, "title": p.title, "author": p.author,
+                "started": p.meta.get("started").and_then(Value::as_str).or(p.created.as_deref()),
+                "url": url(&format!("p/{}", p.id)),
+            })
+        })
+        .collect();
+    let log: Vec<Value> = ix
+        .log_window(None, 30)
+        .iter()
+        .map(|l| json!({ "notebook": ns, "date": l.date, "time": l.time, "author": l.author, "text": l.text }))
+        .collect();
+    json!({ "projects": projects, "sessions": sessions, "log": log })
+}
+
+/// A notebook's index part and generation, computed when the index moved since it was kept.
+fn part_of(vault: &Vault, ns: &str) -> Option<(i64, Value)> {
+    let ix = crate::index::Index::open(vault, false).ok()?;
+    let generation = ix.generation();
+    if let Some((g, v)) = FROM_INDEX.lock().ok().and_then(|m| m.get(ns).cloned()) {
+        if g == generation {
+            return Some((g, v));
+        }
+    }
+    let v = index_part(vault, &ix, ns);
+    if let Ok(mut m) = FROM_INDEX.lock() {
+        m.insert(ns.to_string(), (generation, v.clone()));
+    }
+    Some((generation, v))
+}
+
+/// The home page's data across the notebooks served: `(namespace, checkout)`; each
+/// notebook's part from what is kept for it (D9), its own thread when one must be computed.
+pub(crate) fn home(served: &[(String, PathBuf)]) -> Res<Value> {
+    let parts: Vec<Option<(String, Value, Value, Value)>> = std::thread::scope(|s| {
+        let handles: Vec<_> = served
+            .iter()
+            .map(|(ns, path)| {
+                s.spawn(move || {
+                    let vault = Vault::open(path.clone()).ok()?;
+                    let shape = json!({ "namespace": ns, "shape": vault.shape(), "url": format!("/n/{ns}/") });
+                    let (generation, ix) = part_of(&vault, ns)?;
+                    let g = git_of(&vault, ns, generation);
+                    Some((ns.clone(), shape, ix, g))
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().ok().flatten()).collect()
+    });
+    let (mut notebooks, mut projects, mut log, mut commits, mut sessions, mut worktrees) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (_, shape, ix, g) in parts.into_iter().flatten() {
+        notebooks.push(shape);
+        let take = |v: &Value, k: &str| v[k].as_array().cloned().unwrap_or_default();
+        projects.extend(take(&ix, "projects"));
+        sessions.extend(take(&ix, "sessions"));
+        log.extend(take(&ix, "log"));
+        commits.extend(take(&g, "commits"));
+        worktrees.extend(take(&g, "worktrees"));
     }
     // newest first across notebooks
     let key = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
@@ -182,78 +285,34 @@ pub(crate) fn home(served: &[(String, PathBuf)]) -> Res<Value> {
     }))
 }
 
-/// What waits for the human in each notebook, counted as the inbox groups it.
+/// What waits for the human in each notebook, counted as the inbox groups it; from what is
+/// kept for each notebook (D9).
 pub(crate) fn waiting(served: &[(String, PathBuf)]) -> Res<Value> {
-    // each notebook's inbox on its own thread: the answer waits for the slowest, not the sum
-    let inboxes: Vec<Option<Value>> = std::thread::scope(|s| {
+    let counts: Vec<Option<Value>> = std::thread::scope(|s| {
         let handles: Vec<_> = served
             .iter()
-            .map(|(_, path)| s.spawn(move || Vault::open(path.clone()).ok().and_then(|v| crate::review::inbox_data(&v).ok())))
+            .map(|(ns, path)| {
+                s.spawn(move || {
+                    let vault = Vault::open(path.clone()).ok()?;
+                    let generation = crate::index::Index::open(&vault, false).ok()?.generation();
+                    Some(git_of(&vault, ns, generation)["waiting"].clone())
+                })
+            })
             .collect();
         handles.into_iter().map(|h| h.join().ok().flatten()).collect()
     });
     let mut waiting = Vec::new();
-    for ((ns, _), inbox) in served.iter().zip(inboxes) {
-        let url = |rest: &str| format!("/n/{ns}/{rest}");
-        // what waits, counted as the inbox groups it
-        if let Some(inbox) = inbox {
-            let count = |g: &str| {
-                inbox["reviews"].as_array().map_or(0, |a| a.iter().filter(|r| r["group"] == g).count())
-            };
-            let pages_needed = inbox["pages"].as_array().map_or(0, |a| a.iter().filter(|p| p["needed"] == true).count());
-            let decisions = inbox["decisions"].as_array().map_or(0, Vec::len);
-            let (merge, sign, read) = (count("merge"), count("sign"), count("read"));
-            if merge + sign + read + pages_needed + decisions > 0 {
-                waiting.push(json!({
-                    "notebook": ns, "merge": merge, "sign": sign, "read": read,
-                    "pages": pages_needed, "decisions": decisions, "url": url("reviews"),
-                }));
-            }
+    for ((ns, _), c) in served.iter().zip(counts) {
+        let Some(c) = c.filter(|c| c.is_object()) else { continue };
+        let n = |k: &str| c[k].as_u64().unwrap_or(0);
+        if n("merge") + n("sign") + n("read") + n("pages") + n("decisions") > 0 {
+            waiting.push(json!({
+                "notebook": ns, "merge": n("merge"), "sign": n("sign"), "read": n("read"),
+                "pages": n("pages"), "decisions": n("decisions"), "url": format!("/n/{ns}/reviews"),
+            }));
         }
     }
     Ok(json!({ "waiting": waiting }))
-}
-
-/// The newest log lines of a notebook: `- HH:MM text` in `notes/log/<year>/<date>.<author>.md`.
-fn log_lines(vault: &Vault, ns: &str, keep: usize) -> Vec<Value> {
-    let mut files: Vec<PathBuf> = fs::read_dir(vault.notes.join("log"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|y| fs::read_dir(y.path()).ok())
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "md"))
-        .collect();
-    // file names start with the date: the newest days first
-    files.sort_by_key(|p| std::cmp::Reverse(p.file_name().map(|n| n.to_os_string())));
-    let mut out = Vec::new();
-    for f in files {
-        // `<date>.md` is the notebook's owner's, `<date>.<author>.md` anyone else's; the
-        // frontmatter says whose it is either way
-        let name = f.file_stem().unwrap_or_default().to_string_lossy().to_string();
-        let date = name.split('.').next().unwrap_or("").to_string();
-        let Ok(text) = fs::read_to_string(&f) else { continue };
-        let author = text
-            .lines()
-            .take_while(|l| !l.is_empty())
-            .find_map(|l| l.strip_prefix("author:"))
-            .map(|a| a.trim().to_string())
-            .or_else(|| name.split_once('.').map(|(_, a)| a.to_string()))
-            .unwrap_or_else(|| vault.author.clone());
-        for l in text.lines() {
-            let Some(rest) = l.strip_prefix("- ") else { continue };
-            let Some((time, said)) = rest.split_once(' ') else { continue };
-            if time.len() == 5 && time.as_bytes()[2] == b':' {
-                out.push(json!({ "notebook": ns, "date": date, "time": time, "author": author, "text": said }));
-            }
-        }
-        if out.len() >= keep * 3 {
-            break;
-        }
-    }
-    out
 }
 
 /// Worktrees of the checkout with uncommitted changes: what agents are working on now.

@@ -124,6 +124,11 @@ fn token() -> Res<String> {
 /// its pages scoped to `project` when one is given (ADR-0043). `out` holds any other file
 /// served beside the pages.
 fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<yajna_serve::Config> {
+    // its index kept current by a watcher, so a request does not walk the vault (ADR-0055);
+    // without one, every request walks, as a CLI command does
+    if let Err(e) = crate::keeper::keep(vault) {
+        eprintln!("note: {e}; each request walks the notebook instead");
+    }
     let roots = roots(vault)?;
     let links = Arc::new(FileLinks {
         repo: vault.root.clone(),

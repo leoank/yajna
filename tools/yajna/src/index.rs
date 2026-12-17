@@ -257,42 +257,7 @@ fn inputs(vault: &Vault) -> Vec<Input> {
                 walk(&p, root, docs, tasks, out);
                 continue;
             }
-            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let (role, owner) = if p.extension().map(|e| e == "md").unwrap_or(false) {
-                (
-                    if docs {
-                        "doc"
-                    } else if p == tasks {
-                        "tasks"
-                    } else {
-                        "page"
-                    },
-                    None,
-                )
-            } else if !docs && name == "results.tsv" {
-                let experiment = p
-                    .parent()
-                    .and_then(|d| d.file_name())
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default();
-                ("results", Some(experiment))
-            } else {
-                continue;
-            };
-            let mtime = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_nanos() as i64)
-                .unwrap_or(0);
-            out.push(Input {
-                rel: rel(&p, root).to_string(),
-                abs: p,
-                role,
-                owner,
-                size: m.len() as i64,
-                mtime,
-            });
+            out.extend(input_of(p, &m, root, docs, tasks));
         }
     }
     let mut out = Vec::new();
@@ -324,6 +289,82 @@ struct PageRow {
 type LinkRow = (String, String, Option<String>, Option<String>, String, Option<String>);
 /// line, the page's ID, section, done, text.
 type TaskRow = (i64, Option<String>, Option<String>, bool, String);
+
+/// The file at `p` as the index reads it, when it is one: markdown (a page, the task list,
+/// or a docs directory's page) or a `results.tsv` under the vault.
+fn input_of(p: PathBuf, m: &fs::Metadata, root: &Path, docs: bool, tasks: &Path) -> Option<Input> {
+    let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let (role, owner) = if p.extension().map(|e| e == "md").unwrap_or(false) {
+        (
+            if docs {
+                "doc"
+            } else if p == tasks {
+                "tasks"
+            } else {
+                "page"
+            },
+            None,
+        )
+    } else if !docs && name == "results.tsv" {
+        let experiment = p
+            .parent()
+            .and_then(|d| d.file_name())
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        ("results", Some(experiment))
+    } else {
+        return None;
+    };
+    let mtime = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos() as i64)
+        .unwrap_or(0);
+    Some(Input {
+        rel: rel(&p, root).to_string(),
+        abs: p,
+        role,
+        owner,
+        size: m.len() as i64,
+        mtime,
+    })
+}
+
+/// The files `rels` (relative to the vault root) as the index reads them: those that exist
+/// and are inputs.
+fn inputs_at(vault: &Vault, rels: &BTreeSet<String>) -> Vec<Input> {
+    let tasks = vault.notes.join("tasks.md");
+    let docs: Vec<PathBuf> = vault
+        .cfg
+        .docs
+        .dirs
+        .iter()
+        .map(|d| vault.root.join(d))
+        .filter(|d| !d.starts_with(&vault.notes))
+        .collect();
+    rels.iter()
+        .filter_map(|r| {
+            let p = vault.root.join(r);
+            let in_docs = if p.starts_with(&vault.notes) {
+                false
+            } else if docs.iter().any(|d| p.starts_with(d)) {
+                true
+            } else {
+                return None;
+            };
+            let m = fs::metadata(&p).ok().filter(|m| m.is_file())?;
+            input_of(p, &m, &vault.root, in_docs, &tasks)
+        })
+        .collect()
+}
+
+/// What an update looks at: every file (a walk; `force` reads them all again), or only these
+/// paths, relative to the vault root (what a watcher reported).
+pub(crate) enum Scope<'a> {
+    Walk { force: bool },
+    Paths(&'a BTreeSet<String>),
+}
 
 /// What one file's bytes say, before it is written.
 #[derive(Default)]
@@ -375,7 +416,37 @@ impl Index {
             .query_row("SELECT wt FROM worktree WHERE root = ?1", [&root], |r| r.get(0))
             .map_err(|e| e.to_string())?;
         forget_lost_worktrees(&conn);
-        update(&conn, vault, wt, force)?;
+        // a served notebook's watcher says what changed; anything else walks (D3)
+        match (force, crate::keeper::take(&vault.root)) {
+            (false, Some(crate::keeper::Taken::Paths(paths))) => {
+                if !paths.is_empty() {
+                    match update(&conn, vault, wt, Scope::Paths(&paths)) {
+                        Ok(skipped) => crate::keeper::again(&vault.root, skipped),
+                        Err(e) => {
+                            crate::keeper::walk_next(&vault.root);
+                            return Err(e);
+                        }
+                    }
+                }
+            }
+            (_, taken) => {
+                let done = update(&conn, vault, wt, Scope::Walk { force });
+                let walked = matches!(taken, Some(crate::keeper::Taken::Walk));
+                if walked {
+                    crate::keeper::walked(&vault.root);
+                }
+                match done {
+                    Ok(skipped) if taken.is_some() => crate::keeper::again(&vault.root, skipped),
+                    Ok(_) => {}
+                    Err(e) => {
+                        if taken.is_some() {
+                            crate::keeper::walk_next(&vault.root);
+                        }
+                        return Err(e);
+                    }
+                }
+            }
+        }
         conn.execute_batch(&VIEWS.replace("{wt}", &wt.to_string()))
             .map_err(|e| e.to_string())?;
         let ix = Index { conn, path, wt };
@@ -455,32 +526,62 @@ fn collect_orphans(conn: &Connection) -> Res<()> {
 /// read, stat; parse outside the write lock; a third stat inside `BEGIN IMMEDIATE`; an
 /// entry seen within `RACY_NS` of its mtime is hashed again next time; an unchanged hash
 /// is not written.
-fn update(conn: &Connection, vault: &Vault, wt: i64, force: bool) -> Res<()> {
-    // path -> (rid, hash, size, mtime, seen, role)
-    let mut known: HashMap<String, (i64, String, i64, i64, i64, String)> = HashMap::new();
-    {
-        let mut st = conn
-            .prepare(
-                "SELECT m.path, m.rid, b.hash, m.size, m.mtime, m.seen, m.role
-                 FROM manifest m JOIN blob b ON b.rid = m.rid WHERE m.wt = ?1",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = st
-            .query_map([wt], |r| {
-                Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
-            })
-            .map_err(|e| e.to_string())?;
-        for row in rows.flatten() {
-            known.insert(row.0, row.1);
+/// A manifest entry as an update finds it: (rid, hash, size, mtime, seen, role).
+type Kept = (i64, String, i64, i64, i64, String);
+
+fn update(conn: &Connection, vault: &Vault, wt: i64, scope: Scope) -> Res<Vec<String>> {
+    let force = matches!(scope, Scope::Walk { force: true });
+    // what each update looked at, for the tests: `walk`, or `paths <n>`
+    if let Some(f) = std::env::var_os("YAJNA_TRACE_INDEX") {
+        use std::io::Write;
+        let line = match &scope {
+            Scope::Walk { .. } => "walk".to_string(),
+            Scope::Paths(p) => format!("paths {}", p.len()),
+        };
+        if let Ok(mut out) = fs::OpenOptions::new().create(true).append(true).open(f) {
+            let _ = writeln!(out, "{line}");
         }
     }
-    let files = inputs(vault);
+    let mut known: HashMap<String, Kept> = HashMap::new();
+    {
+        let sql = "SELECT m.path, m.rid, b.hash, m.size, m.mtime, m.seen, m.role
+                 FROM manifest m JOIN blob b ON b.rid = m.rid WHERE m.wt = ?1";
+        let mut st = conn
+            .prepare(&match scope {
+                Scope::Walk { .. } => sql.to_string(),
+                Scope::Paths(_) => format!("{sql} AND m.path = ?2"),
+            })
+            .map_err(|e| e.to_string())?;
+        let row = |r: &rusqlite::Row| -> rusqlite::Result<(String, Kept)> {
+            Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
+        };
+        match scope {
+            Scope::Walk { .. } => {
+                for r in st.query_map([wt], row).map_err(|e| e.to_string())?.flatten() {
+                    known.insert(r.0, r.1);
+                }
+            }
+            Scope::Paths(rels) => {
+                for p in rels {
+                    for r in st.query_map(params![wt, p], row).map_err(|e| e.to_string())?.flatten() {
+                        known.insert(r.0, r.1);
+                    }
+                }
+            }
+        }
+    }
+    let files = match scope {
+        Scope::Walk { .. } => inputs(vault),
+        Scope::Paths(rels) => inputs_at(vault, rels),
+    };
     let present: BTreeSet<&str> = files.iter().map(|f| f.rel.as_str()).collect();
     let gone: Vec<(String, i64)> = known
         .iter()
         .filter(|(p, _)| !present.contains(p.as_str()))
         .map(|(p, k)| (p.clone(), k.0))
         .collect();
+    // files being written while looked at: whoever reported them looks again
+    let mut skipped: Vec<String> = Vec::new();
     let mut changes: Vec<Change> = Vec::new();
     for f in files {
         let entry = known.get(&f.rel);
@@ -491,9 +592,13 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, force: bool) -> Res<()> {
             }
         }
         let seen = now_ns();
-        let Ok(bytes) = fs::read(&f.abs) else { continue };
+        let Ok(bytes) = fs::read(&f.abs) else {
+            skipped.push(f.rel.clone());
+            continue;
+        };
         // being written: the next walk looks again
         if stat(&f.abs) != Some((f.size, f.mtime)) {
+            skipped.push(f.rel.clone());
             continue;
         }
         let hash = blob_id(&bytes);
@@ -519,7 +624,7 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, force: bool) -> Res<()> {
         changes.push(Change { input: f, seen, hash, parsed: Some(parsed) });
     }
     if changes.is_empty() && gone.is_empty() {
-        return Ok(());
+        return Ok(skipped);
     }
     conn.execute_batch(
         "BEGIN IMMEDIATE;
@@ -527,9 +632,9 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, force: bool) -> Res<()> {
          DELETE FROM temp.orphan;",
     )
     .map_err(|e| e.to_string())?;
-    let result = write(conn, wt, &changes, &gone);
+    let result = write(conn, wt, &changes, &gone, &mut skipped);
     match result {
-        Ok(()) => conn.execute_batch("COMMIT").map_err(|e| e.to_string()),
+        Ok(()) => conn.execute_batch("COMMIT").map(|_| skipped).map_err(|e| e.to_string()),
         Err(e) => {
             let _ = conn.execute_batch("ROLLBACK");
             Err(e)
@@ -537,12 +642,13 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, force: bool) -> Res<()> {
     }
 }
 
-fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)]) -> Res<()> {
+fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)], skipped: &mut Vec<String>) -> Res<()> {
     let err = |e: rusqlite::Error| e.to_string();
     for c in changes {
         let f = &c.input;
         // a slower writer must not put older bytes over a newer entry
         if stat(&f.abs) != Some((f.size, f.mtime)) {
+            skipped.push(f.rel.clone());
             continue;
         }
         let Some(parsed) = &c.parsed else {

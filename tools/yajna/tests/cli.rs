@@ -3616,8 +3616,13 @@ fn adopt_makes_pages_of_existing_files() {
 
 /// Start `yajna <args> --port 0 --out <root>/site` and return the child and its address.
 fn spawn_server(v: &Vault, args: &[&str]) -> (std::process::Child, String) {
+    spawn_server_with(v, args, &[])
+}
+
+fn spawn_server_with(v: &Vault, args: &[&str], env: &[(&str, &str)]) -> (std::process::Child, String) {
     use std::io::{BufRead, BufReader};
     let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .envs(env.iter().copied())
         .arg("--root")
         .arg(&v.root)
         .args(args)
@@ -3893,6 +3898,43 @@ fn serve_review_stages_and_commits_from_the_changes_view() {
     let (status, body) = http(&addr, "POST", "/api/reviews", &headers, "{\"branch\":\"main\"}");
     assert!(status == 422 && body.contains("is the base"), "{status} {body}");
     assert!(git(&v.root, &["status", "--porcelain", "--", "notes"]).trim().is_empty());
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+/// ADR-0055: a served notebook's index follows its watcher: one walk at the start, then only
+/// the paths that changed, every change made before a request seen by it; a directory made
+/// is walked.
+#[test]
+fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
+    let v = indexed_lab();
+    let trace = v.root.join(".trace");
+    let t = trace.to_string_lossy().to_string();
+    let (mut child, addr) = spawn_server_with(&v, &["serve"], &[("YAJNA_TRACE_INDEX", &t), ("YAJNA_RECONCILE_SECS", "3600")]);
+    let walks = || fs::read_to_string(&trace).unwrap_or_default().lines().filter(|l| *l == "walk").count();
+    for _ in 0..3 {
+        let (status, _) = api_json(&addr, "/api/pages/PRJ-0001");
+        assert!(status.contains("200"), "{status}");
+    }
+    // an edit, seen by the very next request
+    let mat = v.root.join("notes/materials/MAT-0001-strain-xyz.md");
+    fs::write(&mat, v.read(&mat).replace("title: Strain xyz", "title: Strain xyz, edited")).unwrap();
+    let (_, m) = api_json(&addr, "/api/pages/MAT-0001");
+    assert_eq!(m["title"], "Strain xyz, edited", "{m}");
+    // a page removed
+    let eqp = v.run(&["new", "equipment", "Short-lived"]);
+    let (status, _) = api_json(&addr, "/api/pages/EQP-0001");
+    assert!(status.contains("200"), "{status}");
+    fs::remove_file(v.path(&eqp)).unwrap();
+    assert!(api_json(&addr, "/api/pages/EQP-0001").0.contains("404"));
+    assert_eq!(walks(), 1, "{}", fs::read_to_string(&trace).unwrap_or_default());
+    // a directory made with a page in it: walked
+    let dir = v.root.join("notes/equipment/moved");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("EQP-0009-scope.md"), "---\nid: EQP-0009\ntype: equipment\ntitle: Scope\n---\n").unwrap();
+    let (status, e) = api_json(&addr, "/api/pages/EQP-0009");
+    assert!(status.contains("200"), "{status} {e}");
+    assert!(walks() >= 2, "{}", fs::read_to_string(&trace).unwrap_or_default());
     child.kill().unwrap();
     let _ = child.wait();
 }

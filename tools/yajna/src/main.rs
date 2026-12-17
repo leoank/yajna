@@ -11,6 +11,7 @@ mod export;
 mod import;
 mod history;
 mod index;
+mod keeper;
 mod init;
 mod mirror;
 mod node;
