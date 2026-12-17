@@ -3035,10 +3035,31 @@ fn sync_publishes_and_pulls_comments_back() {
     std::thread::spawn(move || {
         use std::io::{Read, Write};
         let (mut s, _) = listener.accept().unwrap();
+        // the whole request read before the answer: a socket closed with bytes unread
+        // resets the connection, and the client sees that instead of the answer
+        let mut got: Vec<u8> = Vec::new();
         let mut buf = [0; 4096];
-        let _ = s.read(&mut buf);
+        loop {
+            let n = s.read(&mut buf).unwrap_or(0);
+            got.extend_from_slice(&buf[..n]);
+            let text = String::from_utf8_lossy(&got).to_string();
+            if let Some(end) = text.find("\r\n\r\n") {
+                let length = text[..end]
+                    .lines()
+                    .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                    .unwrap_or(0);
+                if got.len() >= end + 4 + length {
+                    break;
+                }
+            }
+            if n == 0 {
+                break;
+            }
+        }
         let body = r#"{"error": "invalid_grant", "error_description": "Bad Request"}"#;
         let _ = write!(s, "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        let _ = s.flush();
+        let _ = s.shutdown(std::net::Shutdown::Write);
     });
     let creds = v.root.join("gdoc.json");
     fs::write(&creds, format!(r#"{{"client_id": "c", "client_secret": "s", "refresh_token": "r", "token_uri": "{token_uri}"}}"#)).unwrap();
