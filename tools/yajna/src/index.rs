@@ -27,7 +27,7 @@ use crate::vault::{is_path_field, rel, split_frontmatter, Res, Vault, LINK_RE, N
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Bumped with the tables or the parser between releases, so a build of the same version
 /// does not read another build's rows.
-const SCHEMA: u32 = 5;
+const SCHEMA: u32 = 6;
 
 /// An entry whose `stat` was taken less than this after its mtime may change again without
 /// its size or mtime changing (git's racy-clean problem); it is hashed again on the next
@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS page(rid INTEGER PRIMARY KEY, id TEXT NOT NULL, type 
 CREATE INDEX IF NOT EXISTS page_id ON page(id);
 CREATE INDEX IF NOT EXISTS page_review ON page(review) WHERE review IS NOT NULL;
 CREATE INDEX IF NOT EXISTS page_type ON page(type, project, status);
+CREATE INDEX IF NOT EXISTS page_experiment ON page(experiment, type);
 CREATE TABLE IF NOT EXISTS plink(rid INTEGER NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL,
   ns TEXT, version TEXT, context TEXT NOT NULL, note TEXT);
 CREATE INDEX IF NOT EXISTS plink_rid ON plink(rid);

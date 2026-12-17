@@ -73,6 +73,7 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
             .filter(|p| p.field("type") == Some("run"))
             .filter_map(|p| p.field("experiment").map(str::to_string))
             .collect(),
+        lined: BTreeMap::new(),
         out: Vec::new(),
     };
     let by_id: BTreeMap<&str, &Page> = pages.iter().filter_map(|p| Some((p.id()?, p))).collect();
@@ -125,6 +126,8 @@ struct Checks<'a> {
     unknown: BTreeSet<String>,
     /// experiments that have a run
     experiments_run: BTreeSet<String>,
+    /// the IDs each project page lists with a line, read once per page
+    lined: BTreeMap<std::path::PathBuf, BTreeSet<String>>,
     out: Vec<String>,
 }
 
@@ -194,16 +197,16 @@ pub(crate) fn needs_signature(policy: &crate::vault::ReviewConfig, page: &Page) 
     }
 }
 
-/// Whether `body` lists `id` as `- [[id]] one line`, with the line (a notebook not yet
-/// migrated to `asks:` and `found:`, ADR-0056).
-fn lists_with_a_line(body: &str, id: &str) -> bool {
-    let start = format!("[[{id}]]");
-    body.lines().any(|l| {
-        l.trim_start()
-            .strip_prefix("- ")
-            .and_then(|r| r.strip_prefix(&start))
-            .is_some_and(|rest| !rest.trim().is_empty())
-    })
+/// The IDs `body` lists as `- [[ID]] one line`, with the line (a notebook not yet migrated
+/// to `asks:` and `found:`, ADR-0056).
+fn lined(body: &str) -> BTreeSet<String> {
+    body.lines()
+        .filter_map(|l| {
+            let rest = l.trim_start().strip_prefix("- [[")?;
+            let (id, after) = rest.split_once("]]")?;
+            (!after.trim().is_empty()).then(|| id.split('|').next().unwrap_or(id).trim().to_string())
+        })
+        .collect()
 }
 
 fn links(body: &str) -> BTreeSet<String> {
@@ -459,10 +462,14 @@ impl Checks<'_> {
         // what came of it is still asked, now as its own `found:` (ADR-0056); before a
         // notebook is migrated, the line its project page gives it says it
         if page.field("status") == Some("concluded") && str_of(page, "found").is_none_or(|f| f.trim().is_empty()) {
-            let listed = page
-                .field("project")
-                .and_then(|p| by_id.get(p))
-                .is_some_and(|prj| lists_with_a_line(&prj.body, id));
+            let listed = match page.field("project").and_then(|p| by_id.get(p)) {
+                Some(prj) => self
+                    .lined
+                    .entry(prj.path.clone())
+                    .or_insert_with(|| lined(&prj.body))
+                    .contains(id),
+                None => false,
+            };
             if !listed {
                 self.add(&page.path, "concluded without `found:`, what came of it in one line");
             }

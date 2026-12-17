@@ -2779,12 +2779,20 @@ fn inbox(vault: &Vault, json: bool) -> Res<i32> {
 
 /// What `review inbox` shows, as JSON: `{reviews: [...], pages: [...]}`, for the CLI and
 /// `GET /api/inbox`.
+/// A page as the index holds it.
+fn page_of(vault: &Vault, e: crate::index::Entity) -> Page {
+    Page {
+        path: vault.root.join(&e.path),
+        meta: e.meta.as_object().cloned(),
+        body: e.body,
+    }
+}
+
 pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
     let mut items = Vec::new();
     let mut covered_ids = std::collections::BTreeSet::new();
-    // each checkout's pages, read once for all its reviews rather than once per page they
-    // cover (`Vault::find` reads them all to find one)
-    let mut pages_of: std::collections::HashMap<PathBuf, Vec<Page>> = Default::default();
+    // each checkout's index, opened once for all its reviews (ADR-0052)
+    let mut index_of: std::collections::HashMap<PathBuf, Option<crate::index::Index>> = Default::default();
     for (root, page) in all_reviews(vault) {
         let status = page.field("status").unwrap_or("");
         if !matches!(status, "open" | "changes_requested") {
@@ -2797,20 +2805,19 @@ pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
         // what its diff covers: for a phase or a branch, git's answer, so asked once
         let cov = covered(&home, &page);
         // the pending pages approving it signs that [review] sign asks a human for
-        let pages = pages_of.entry(root.clone()).or_insert_with(|| home.pages().unwrap_or_default());
+        let ix = index_of.entry(root.clone()).or_insert_with(|| crate::index::Index::open(&home, false).ok());
         // as `Vault::find`: by ID, else by the ID a page had before `migrate-ids`
-        let find = |id: &str| {
-            pages
-                .iter()
-                .find(|p| p.id() == Some(id))
-                .or_else(|| pages.iter().find(|p| p.field("previous_id") == Some(id)))
+        let find = |id: &str| -> Option<Page> {
+            let ix = ix.as_ref()?;
+            let (now, _) = ix.path_of(id)?;
+            ix.entity(&now).map(|e| page_of(&home, e))
         };
         let signs: Vec<String> = cov
             .iter()
             .filter(|pid| {
                 find(pid).is_some_and(|p| {
                     p.field("review") == Some("pending")
-                        && crate::conventions::needs_signature(&home.cfg.review, p)
+                        && crate::conventions::needs_signature(&home.cfg.review, &p)
                 })
             })
             .cloned()
@@ -2870,9 +2877,12 @@ pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
         };
         key(a).cmp(&key(b))
     });
-    // pending pages no open review signs
-    let loose: Vec<serde_json::Value> = vault
-        .pages()?
+    // pending pages no open review signs, from the index
+    let loose: Vec<serde_json::Value> = crate::index::Index::open(vault, false)?
+        .pending()
+        .into_iter()
+        .map(|e| page_of(vault, e))
+        .collect::<Vec<Page>>()
         .iter()
         .filter(|p| p.field("review") == Some("pending"))
         .filter_map(|p| {

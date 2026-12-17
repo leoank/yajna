@@ -221,9 +221,7 @@ pub fn cmd_tree(vault: &Vault, project: Option<&str>) -> Res<i32> {
             }
         );
         for e in exps {
-            let runs = ix
-                .entities("WHERE type = 'run' AND experiment = ?1", &[&e.id])
-                .len();
+            let runs = ix.count_where("WHERE type = 'run' AND experiment = ?1", &[&e.id]);
             let influenced: Vec<String> = ix
                 .links(&e.id)
                 .into_iter()
