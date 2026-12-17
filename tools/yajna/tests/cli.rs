@@ -3921,12 +3921,32 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
     assert_eq!(e["project"], "PRJ-0001");
     assert!(e["backlinks"].as_array().unwrap().iter().any(|b| b["id"] == "PRJ-0001"), "{e}");
     assert!(e["runs"]["rows"].is_array());
+    // every list is a window, `{items, next, total}` (ADR-0053)
     let (_, list) = api_json(&addr, "/api/pages?type=experiment&project=PRJ-0001");
-    assert_eq!(list.as_array().unwrap().len(), 3);
-    let (_, log) = api_json(&addr, "/api/log?limit=5");
-    assert!(log["entries"].is_array() && log["total"].is_u64(), "{log}");
+    assert_eq!((list["items"].as_array().unwrap().len(), list["total"].as_u64()), (3, Some(3)), "{list}");
+    assert!(list["next"].is_null(), "{list}");
+    // following `next` reads every page once, newest first
+    let (_, first) = api_json(&addr, "/api/pages?type=experiment&limit=2");
+    assert_eq!(first["items"].as_array().unwrap().len(), 2, "{first}");
+    let next = first["next"].as_str().expect("a next window");
+    let (_, rest) = api_json(&addr, &format!("/api/pages?type=experiment&limit=2&cursor={next}"));
+    assert_eq!(rest["items"].as_array().unwrap().len(), 1, "{rest}");
+    assert!(rest["next"].is_null(), "{rest}");
+    let ids: Vec<String> = first["items"].as_array().unwrap().iter().chain(rest["items"].as_array().unwrap()).map(|e| e["id"].as_str().unwrap().to_string()).collect();
+    let mut sorted = ids.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(sorted.len(), 3, "{ids:?}");
+    let (_, runs) = api_json(&addr, "/api/pages?type=run&experiment=EXP-20261021-000001");
+    assert_eq!(runs["total"].as_u64(), e["runs_total"].as_u64(), "{runs}");
+    let (_, log) = api_json(&addr, "/api/log?limit=1");
+    assert!(log["items"].as_array().is_some_and(|a| a.len() == 1) && log["total"].as_u64() == Some(2), "{log}");
+    let (_, older) = api_json(&addr, &format!("/api/log?limit=1&cursor={}", log["next"].as_str().expect("an older window")));
+    assert_eq!(older["items"].as_array().unwrap().len(), 1, "{older}");
+    assert_ne!(older["items"][0], log["items"][0]);
+    assert!(older["next"].is_null(), "{older}");
     let (_, tasks) = api_json(&addr, "/api/tasks?done=true");
-    assert!(tasks.is_array());
+    assert!(tasks["items"].is_array() && tasks["total"].is_u64(), "{tasks}");
     assert!(http_req(&addr, "/api/pages/EXP-19990101-000000", &[]).0.contains("404"));
     // a page with problems is served with them (ADR-0052); a valid one has none
     assert_eq!(e["problems"].as_array().map(Vec::len), Some(0), "{e}");
@@ -4008,24 +4028,24 @@ fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
     assert!(status.contains("200"), "{status} {o}");
     assert_eq!(o["scope"]["id"], "PRJ-0002", "{o}");
     let (_, exps) = api_json(&addr, "/project/second/api/pages?type=experiment");
-    let ids: Vec<&str> = exps.as_array().unwrap().iter().filter_map(|e| e["id"].as_str()).collect();
+    let ids: Vec<&str> = exps["items"].as_array().unwrap().iter().filter_map(|e| e["id"].as_str()).collect();
     assert_eq!(ids, [exp.as_str()], "{exps}");
     // lab-wide pages stay listed in a scope
     let (_, pros) = api_json(&addr, "/project/second/api/pages?type=protocol");
-    assert_eq!(pros.as_array().unwrap().len(), 1, "{pros}");
+    assert_eq!(pros["items"].as_array().unwrap().len(), 1, "{pros}");
     // a line names the project's page: in its scope; a line that names none: only in all
     let (_, log) = api_json(&addr, "/project/second/api/log");
-    let text = log["entries"].to_string();
+    let text = log["items"].to_string();
     assert!(text.contains("on the branch") && !text.contains("unnamed") && !text.contains("tidied"), "{log}");
     let (_, log) = api_json(&addr, "/project/archaeal-division/api/log");
-    assert!(!log["entries"].to_string().contains("tidied"), "{log}");
+    assert!(!log["items"].to_string().contains("tidied"), "{log}");
     let (_, s) = api_json(&addr, "/project/second/api/search?q=escrt");
     assert_eq!((s["pages_total"].as_u64(), s["outside"]["pages"].as_u64().map(|n| n > 0)), (Some(0), Some(true)), "{s}");
 
     // all projects: the branch's lines about its project merged in, marked with where
     // they were read; its unnamed line is not guessed at
     let (_, all) = api_json(&addr, "/api/log");
-    let entries = all["entries"].as_array().unwrap();
+    let entries = all["items"].as_array().unwrap();
     let merged = entries.iter().find(|e| e["html"].as_str().unwrap().contains("on the branch")).expect("the branch's line");
     assert_eq!((merged["scope"].as_str(), merged["worktree"].as_str()), (Some("second"), Some("second/main")), "{all}");
     assert!(entries.iter().any(|e| e["html"].as_str().unwrap().contains("tidied")), "{all}");

@@ -4,7 +4,7 @@
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronRight, FileCode2, GitBranch, Info } from 'lucide-react';
-import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useOverview, usePage, useProjects, useWorktrees, type InboxReview, type Overview as OverviewData, type Page, type ProjectScope } from './api';
+import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useLog, useTasks, useOverview, usePage, useProjects, useWorktrees, type InboxReview, type Overview as OverviewData, type Page, type ProjectScope } from './api';
 import { at, scope } from './base';
 import { Link, navigate } from './router';
 import { dirty, Shell } from './Shell';
@@ -250,7 +250,7 @@ function Runs({ p }: { p: Page }) {
   return (
     <>
       <h2 className="section">
-        Runs <span className="n">{r.rows.length}</span>
+        Runs <span className="n">{p.runs_total ?? r.rows.length}</span>
       </h2>
       <div className="card table-wrap">
         <table className="data">
@@ -405,7 +405,7 @@ export function PageView({ id }: { id: string }) {
               {shown.phases && shown.phases.length > 0 && (
                 <>
                   <h2 className="section" style={{ marginTop: 0 }}>
-                    Phases <span className="n">{shown.phases.length}</span>
+                    Phases <span className="n">{shown.phases_total ?? shown.phases.length}</span>
                   </h2>
                   <div className="card rows" style={{ marginBottom: 22 }}>
                     {shown.phases.map((ph) => (
@@ -435,7 +435,7 @@ export function PageView({ id }: { id: string }) {
               {shown.experiments && shown.experiments.length > 0 && (
                 <>
                   <h2 className="section">
-                    Experiments <span className="n">{shown.experiments.length}</span>
+                    Experiments <span className="n">{shown.experiments_total ?? shown.experiments.length}</span>
                   </h2>
                   <div className="card rows">
                     {shown.experiments.map((e) => (
@@ -448,7 +448,7 @@ export function PageView({ id }: { id: string }) {
               {shown.backlinks.length > 0 && (
                 <>
                   <h2 className="section">
-                    Linked from <span className="n">{shown.backlinks.length}</span>
+                    Linked from <span className="n">{shown.backlinks_total ?? shown.backlinks.length}</span>
                   </h2>
                   <div className="card rows">
                     {shown.backlinks.map((b) => (
@@ -459,7 +459,9 @@ export function PageView({ id }: { id: string }) {
               )}
               {shown.log.length > 0 && (
                 <>
-                  <h2 className="section">Log</h2>
+                  <h2 className="section">
+                    Log {(shown.log_total ?? 0) > shown.log.length && <span className="n">latest {shown.log.length} of {shown.log_total}</span>}
+                  </h2>
                   <div className="card pad">
                     <Log lines={shown.log} />
                   </div>
@@ -482,17 +484,19 @@ const LABELS: Record<string, string> = {
 };
 
 export function Collection({ type }: { type: string }) {
-  const { data, error, refetch } = useList(type);
+  const { data: windows, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useList(type);
   const [filter, setFilter] = useState('');
+  const data = windows?.pages.flatMap((w) => w.items);
+  const total = windows?.pages[0]?.total ?? data?.length;
   const shown = (data ?? []).filter((p) => !filter || `${p.id} ${p.title} ${p.note ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
   const label = LABELS[type] ?? typeLabel(type);
   return (
     <Shell title={label}>
       <div className="page-head">
         <h1 className="title">{label}</h1>
-        <div className="sub">{data ? `${data.length} pages` : <Sk w={80} h={13} />}</div>
+        <div className="sub">{data ? `${total} pages` : <Sk w={80} h={13} />}</div>
       </div>
-      <input className="input" placeholder="Filter by ID, title or note" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ marginBottom: 14 }} />
+      <input className="input" placeholder={hasNextPage ? 'Filter the pages shown; search finds them all' : 'Filter by ID, title or note'} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ marginBottom: 14 }} />
       {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows /> : shown.length ? (
         <div className="card rows">
           {shown.map((p) => (
@@ -502,7 +506,20 @@ export function Collection({ type }: { type: string }) {
       ) : (
         <Empty>Nothing matches.</Empty>
       )}
+      <More more={hasNextPage} busy={isFetchingNextPage} load={() => void fetchNextPage()} label="More" />
     </Shell>
+  );
+}
+
+/** The button that reads a list's next window. */
+function More({ more, busy, load, label }: { more: boolean; busy: boolean; load: () => void; label: string }) {
+  if (!more) return null;
+  return (
+    <div style={{ textAlign: 'center', marginTop: 16 }}>
+      <button className="btn" disabled={busy} onClick={load}>
+        {busy ? 'Loading…' : label}
+      </button>
+    </div>
   );
 }
 
@@ -558,8 +575,7 @@ function Composer({ url, placeholder, action, done }: { url: string; placeholder
 }
 
 export function LogScreen() {
-  const [pages, setPages] = useState(1);
-  const queries = Array.from({ length: pages }, (_, i) => i * 100);
+  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useLog();
   return (
     <Shell title="Log">
       <div className="page-head">
@@ -567,35 +583,17 @@ export function LogScreen() {
       </div>
       <Composer url="/api/log" placeholder="What you did or found; link pages as [[ID]]" action="Log it" done="Logged." />
       <div className="card pad">
-        {queries.map((skip) => (
-          <LogPage key={skip} skip={skip} more={skip === queries[queries.length - 1] ? () => setPages(pages + 1) : undefined} />
-        ))}
+        {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows n={5} /> : <Log lines={data.pages.flatMap((w) => w.items)} />}
+        <More more={hasNextPage} busy={isFetchingNextPage} load={() => void fetchNextPage()} label="Older" />
       </div>
     </Shell>
   );
 }
 
-function LogPage({ skip, more }: { skip: number; more?: () => void }) {
-  const { data, error, refetch } = useQuery({ queryKey: keys.log(skip), queryFn: () => fetchers.log(skip) });
-  if (error && !data) return <Failed error={error} retry={refetch} />;
-  if (!data) return <SkRows n={5} />;
-  return (
-    <>
-      <Log lines={data.entries} />
-      {more && skip + 100 < data.total && (
-        <div style={{ textAlign: 'center', marginTop: 16 }}>
-          <button className="btn" onClick={more}>
-            Older
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
 export function Tasks() {
   const [done, setDone] = useState(false);
-  const { data, error, refetch } = useQuery({ queryKey: keys.tasks(done), queryFn: () => fetchers.tasks(done) });
+  const { data: windows, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useTasks(done);
+  const data = windows?.pages.flatMap((w) => w.items);
   const groups = new Map<string, NonNullable<typeof data>>();
   for (const t of data ?? []) {
     const k = t.page?.id ?? t.path;
@@ -633,6 +631,7 @@ export function Tasks() {
           </div>
         ))
       )}
+      <More more={hasNextPage} busy={isFetchingNextPage} load={() => void fetchNextPage()} label="More" />
     </Shell>
   );
 }
@@ -705,7 +704,7 @@ function NewReview() {
   });
   if (!info?.review) return null;
   // in a project's scope the server lists only its pages (ADR-0043)
-  const active = (phases ?? []).filter((p) => p.status === 'active');
+  const active = (phases?.pages.flatMap((w) => w.items) ?? []).filter((p) => p.status === 'active');
   if (!shown)
     return (
       <div style={{ margin: '0 0 14px' }}>

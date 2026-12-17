@@ -978,6 +978,154 @@ impl Index {
             .unwrap_or_default()
     }
 
+    /// At most `n` entities matching `where_sql` (which may be empty, its parameters
+    /// numbered from 1), newest first (`created`, then ID, both descending), after the one
+    /// whose key is `after` (ADR-0053).
+    pub fn entities_window(
+        &self,
+        where_sql: &str,
+        args: &[&dyn rusqlite::ToSql],
+        after: Option<(&str, &str)>,
+        n: usize,
+    ) -> Vec<Entity> {
+        let k = args.len();
+        let mut clause = where_sql.trim().to_string();
+        let mut all: Vec<&dyn rusqlite::ToSql> = args.to_vec();
+        if let Some((created, id)) = &after {
+            let cond = format!("(COALESCE(created, ''), id) < (?{}, ?{})", k + 1, k + 2);
+            clause = if clause.is_empty() { format!("WHERE {cond}") } else { format!("{clause} AND {cond}") };
+            all.push(created);
+            all.push(id);
+        }
+        let sql = format!(
+            "SELECT id,type,title,status,kind,outcome,project,experiment,created,author,tags,path,meta,body FROM entity {clause} ORDER BY COALESCE(created, '') DESC, id DESC LIMIT {n}"
+        );
+        let Ok(mut st) = self.conn.prepare(&sql) else {
+            return Vec::new();
+        };
+        st.query_map(all.as_slice(), Entity::from_row)
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
+    }
+
+    /// How many entities match `where_sql`.
+    pub fn count_where(&self, where_sql: &str, args: &[&dyn rusqlite::ToSql]) -> usize {
+        self.conn
+            .query_row(&format!("SELECT count(*) FROM entity {where_sql}"), args, |r| r.get::<_, i64>(0))
+            .map(|n| n as usize)
+            .unwrap_or(0)
+    }
+
+    /// The projects the pages `src` links to belong to: a project page to itself, any
+    /// other to its `project:`. What decides the scope of a page that names none (ADR-0043),
+    /// asked for the one page about to be shown (ADR-0053).
+    pub fn link_owners(&self, src: &str) -> BTreeSet<String> {
+        let Ok(mut st) = self.conn.prepare(
+            "SELECT DISTINCT CASE WHEN d.type = 'project' THEN d.id ELSE d.project END
+             FROM link l JOIN entity d ON d.id = l.dst WHERE l.src = ?1 AND l.ns IS NULL",
+        ) else {
+            return BTreeSet::new();
+        };
+        st.query_map([src], |r| r.get::<_, Option<String>>(0))
+            .map(|rows| rows.flatten().flatten().collect())
+            .unwrap_or_default()
+    }
+
+    /// At most `n` checkboxes, open ones or all, in file order after `(path, line)`.
+    pub fn tasks_window(&self, done: bool, after: Option<(&str, i64)>, n: usize) -> Vec<Task> {
+        let (p, l) = after.unwrap_or(("", 0));
+        let Ok(mut st) = self.conn.prepare(&format!(
+            "SELECT path, line, id, section, done, text FROM task WHERE (done = 0 OR ?1) AND (path, line) > (?2, ?3) ORDER BY path, line LIMIT {n}"
+        )) else {
+            return Vec::new();
+        };
+        st.query_map(params![done, p, l], |r| {
+            Ok(Task {
+                path: r.get(0)?,
+                line: r.get(1)?,
+                id: r.get(2)?,
+                section: r.get(3)?,
+                done: r.get::<_, i64>(4)? != 0,
+                text: r.get(5)?,
+            })
+        })
+        .map(|rows| rows.flatten().collect())
+        .unwrap_or_default()
+    }
+
+    /// How many checkboxes, open ones or all.
+    pub fn tasks_count(&self, done: bool) -> usize {
+        self.conn
+            .query_row("SELECT count(*) FROM task WHERE done = 0 OR ?1", [done], |r| r.get::<_, i64>(0))
+            .map(|n| n as usize)
+            .unwrap_or(0)
+    }
+
+    /// At most `n` log lines, newest first (date and time descending; within a minute in
+    /// file order), after the one whose key is `after`: (date, time, path, line).
+    pub fn log_window(&self, after: Option<&LogKey>, n: usize) -> Vec<LogEntry> {
+        let cols = "path, line, date, author, time, text";
+        let order = "ORDER BY date DESC, time DESC, path, line";
+        let rows = match after {
+            None => self.conn.prepare(&format!("SELECT {cols} FROM log_entry {order} LIMIT {n}")).and_then(|mut st| {
+                st.query_map([], LogEntry::from_row).map(|r| r.flatten().collect::<Vec<_>>())
+            }),
+            Some(k) => self
+                .conn
+                .prepare(&format!(
+                    "SELECT {cols} FROM log_entry WHERE (date, time) < (?1, ?2) OR ((date, time) = (?1, ?2) AND (path, line) > (?3, ?4)) {order} LIMIT {n}"
+                ))
+                .and_then(|mut st| {
+                    st.query_map(params![k.0, k.1, k.2, k.3], LogEntry::from_row)
+                        .map(|r| r.flatten().collect::<Vec<_>>())
+                }),
+        };
+        rows.unwrap_or_default()
+    }
+
+    /// How many log lines there are.
+    pub fn log_count(&self) -> usize {
+        self.count("log_entry") as usize
+    }
+
+    /// The first `n` distinct pages linking to `id`, with the context of each link, and
+    /// how many there are.
+    pub fn backlinks_first(&self, id: &str, n: usize) -> (Vec<(String, String)>, usize) {
+        let total = self
+            .conn
+            .query_row("SELECT count(DISTINCT src) FROM link WHERE dst = ?1 AND ns IS NULL", [id], |r| r.get::<_, i64>(0))
+            .unwrap_or(0) as usize;
+        let Ok(mut st) = self.conn.prepare(&format!(
+            "SELECT src, min(context) FROM link WHERE dst = ?1 AND ns IS NULL GROUP BY src ORDER BY src LIMIT {n}"
+        )) else {
+            return (Vec::new(), total);
+        };
+        let rows = st
+            .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default();
+        (rows, total)
+    }
+
+    /// The latest `n` log entries mentioning `id`, oldest first, and how many there are.
+    pub fn mentions_latest(&self, id: &str, n: usize) -> (Vec<LogEntry>, usize) {
+        let total = self
+            .conn
+            .query_row("SELECT count(*) FROM mention WHERE id = ?1", [id], |r| r.get::<_, i64>(0))
+            .unwrap_or(0) as usize;
+        let Ok(mut st) = self.conn.prepare(&format!(
+            "SELECT l.path, l.line, l.date, l.author, l.time, l.text FROM log_entry l JOIN mention m ON m.path = l.path AND m.line = l.line WHERE m.id = ?1 ORDER BY l.date DESC, l.time DESC, l.path DESC LIMIT {n}"
+        )) else {
+            return (Vec::new(), total);
+        };
+        let mut rows: Vec<LogEntry> = st
+            .query_map([id], LogEntry::from_row)
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default();
+        rows.reverse();
+        (rows, total)
+    }
+
     /// Links into `id`: (src, context).
     pub fn backlinks(&self, id: &str) -> Vec<(String, String)> {
         let Ok(mut st) = self
@@ -1156,6 +1304,9 @@ impl Entity {
     }
 }
 
+/// Where a log line sorts: (date, time, path, line).
+pub type LogKey = (String, String, String, i64);
+
 #[derive(Debug, Clone)]
 pub struct LogEntry {
     pub path: String,
@@ -1167,6 +1318,10 @@ pub struct LogEntry {
 }
 
 impl LogEntry {
+    pub fn key(&self) -> LogKey {
+        (self.date.clone(), self.time.clone(), self.path.clone(), self.line)
+    }
+
     fn from_row(r: &rusqlite::Row) -> rusqlite::Result<LogEntry> {
         Ok(LogEntry {
             path: r.get(0)?,

@@ -9,7 +9,8 @@ use std::time::SystemTime;
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 use serde_json::Value;
 
-use crate::index::{Entity, Index, LogEntry};
+use crate::index::{Entity, Index, LogEntry, LogKey};
+use yajna_serve::pages::Window;
 use crate::scope::Membership;
 use yajna_serve::pages::Elsewhere;
 use crate::query;
@@ -1077,7 +1078,7 @@ impl ServedPages {
             })
             .filter(|c| c["count"].as_u64().unwrap_or(0) > 0)
             .collect();
-        let (_, recent) = merged_log(ix, &[], 0, 12, |l| m.of_line(&l.text).contains(p));
+        let (recent, _) = log_merged(ix, |ix, l| crate::scope::line_projects(ix, &l.text).contains(p), &[], None, 12);
         let tasks_open = ix.tasks(false).iter().filter(|t| t.id.as_deref().is_some_and(|id| m.belongs(id, p))).count();
         Ok(serde_json::json!({
             "namespace": vault.namespace().ok(),
@@ -1181,68 +1182,138 @@ fn line_json(ix: &Index, m: &LogEntry, from: Option<&Elsewhere>) -> Value {
     v
 }
 
-/// What *All projects* reads from a project's own worktree: its card and its log lines,
-/// rendered there, since pages made on its branch are known only there.
-struct Theirs {
-    card: Option<Value>,
-    lines: Vec<(LogEntry, Value)>,
-}
-
-fn read_elsewhere(elsewhere: &[Elsewhere]) -> Vec<Theirs> {
+/// A project worked on in a worktree of its own: its card, counted there, since pages made
+/// on its branch are known only there.
+fn cards_elsewhere(elsewhere: &[Elsewhere]) -> Vec<Option<Value>> {
     std::thread::scope(|s| {
         let handles: Vec<_> = elsewhere
             .iter()
             .map(|e| {
-                s.spawn(move || -> Option<Theirs> {
+                s.spawn(move || -> Option<Value> {
                     let vault = Vault::open(e.root.clone()).ok()?;
                     let ix = Index::open(&vault, false).ok()?;
-                    let m = Membership::of(&ix);
-                    let card = ix.entity(&e.project).map(|p| {
+                    ix.entity(&e.project).map(|p| {
                         let mut v = project_card(&ix, &p);
                         v["worktree"] = e.worktree.clone().into();
                         v
+                    })
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().ok().flatten()).collect()
+    })
+}
+
+/// A list's window as the API answers it (ADR-0053).
+fn window_json(items: Vec<Value>, next: Option<String>, total: Option<usize>) -> Value {
+    let mut v = serde_json::json!({ "items": items, "next": next });
+    if let Some(n) = total {
+        v["total"] = n.into();
+    }
+    v
+}
+
+/// A cursor: the last item's sort key, opaque to the client.
+fn cursor_of(key: &Value) -> String {
+    key.to_string().bytes().map(|b| format!("{b:02x}")).collect()
+}
+
+fn key_of(cursor: Option<&str>) -> Option<Value> {
+    let c = cursor?;
+    let bytes: Option<Vec<u8>> = (0..c.len())
+        .step_by(2)
+        .map(|i| c.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()))
+        .collect();
+    serde_json::from_slice(&bytes?).ok()
+}
+
+/// Up to `limit` of the rows `fetch` gives after a key that `keep` accepts, and the key of
+/// the last one when more follow. `fetch` is asked in batches, so a filter that keeps few
+/// rows reads on until the window is full or the rows end.
+fn windowed<T, K>(
+    limit: usize,
+    mut after: Option<K>,
+    fetch: impl Fn(Option<&K>, usize) -> Vec<T>,
+    key: impl Fn(&T) -> K,
+    keep: impl Fn(&T) -> bool,
+) -> (Vec<T>, Option<K>) {
+    let batch = (limit + 1).max(64);
+    let mut out: Vec<T> = Vec::new();
+    loop {
+        let rows = fetch(after.as_ref(), batch);
+        let n = rows.len();
+        for r in rows {
+            after = Some(key(&r));
+            if !keep(&r) {
+                continue;
+            }
+            if out.len() == limit {
+                let last = out.last().map(&key);
+                return (out, last);
+            }
+            out.push(r);
+        }
+        if n < batch {
+            return (out, None);
+        }
+    }
+}
+
+/// The log newest first: the served checkout's lines that `keep` accepts, with those of
+/// each project worked on elsewhere that name its pages and that it has not got; `limit`
+/// of them after `after`, and the key of the last when more follow.
+fn log_merged(
+    ix: &Index,
+    keep: impl Fn(&Index, &LogEntry) -> bool,
+    elsewhere: &[Elsewhere],
+    after: Option<LogKey>,
+    limit: usize,
+) -> (Vec<Value>, Option<LogKey>) {
+    let (own, mut more) = windowed(limit, after.clone(), |a, n| ix.log_window(a, n), LogEntry::key, |l| keep(ix, l));
+    let mut lines: Vec<(LogEntry, Value)> = own.into_iter().map(|l| {
+        let v = line_json(ix, &l, None);
+        (l, v)
+    }).collect();
+    let their: Vec<(Vec<(LogEntry, Value)>, bool)> = std::thread::scope(|s| {
+        let handles: Vec<_> = elsewhere
+            .iter()
+            .map(|e| {
+                let after = after.clone();
+                s.spawn(move || -> Option<(Vec<(LogEntry, Value)>, bool)> {
+                    let vault = Vault::open(e.root.clone()).ok()?;
+                    let theirs = Index::open(&vault, false).ok()?;
+                    let (rows, more) = windowed(limit, after, |a, n| theirs.log_window(a, n), LogEntry::key, |l| {
+                        crate::scope::line_projects(&theirs, &l.text).contains(&e.project)
                     });
-                    let lines = ix
-                        .log()
-                        .into_iter()
-                        .filter(|l| m.of_line(&l.text).contains(&e.project))
-                        .map(|l| {
-                            let v = line_json(&ix, &l, Some(e));
-                            (l, v)
-                        })
-                        .collect();
-                    Some(Theirs { card, lines })
+                    Some((rows.into_iter().map(|l| {
+                        let v = line_json(&theirs, &l, Some(e));
+                        (l, v)
+                    }).collect(), more.is_some()))
                 })
             })
             .collect();
         handles.into_iter().filter_map(|h| h.join().ok().flatten()).collect()
-    })
+    });
+    let same = |l: &LogEntry| (l.date.clone(), l.time.clone(), l.author.clone(), l.text.clone());
+    let seen: std::collections::HashSet<_> = lines.iter().map(|(l, _)| same(l)).collect();
+    let mut any_more = more.is_some();
+    for (rows, m) in their {
+        any_more |= m;
+        lines.extend(rows.into_iter().filter(|(l, _)| !seen.contains(&same(l))));
+    }
+    lines.sort_by(|(a, _), (b, _)| (&b.date, &b.time).cmp(&(&a.date, &a.time)).then_with(|| (&a.path, a.line).cmp(&(&b.path, b.line))));
+    if lines.len() > limit {
+        lines.truncate(limit);
+        any_more = true;
+    }
+    more = (any_more).then(|| lines.last().map(|(l, _)| l.key())).flatten();
+    (lines.into_iter().map(|(_, v)| v).collect(), more)
 }
 
-/// The served checkout's log lines with those of `theirs` it has not got, newest first;
-/// `limit` of them after `skip`, and how many in all.
-fn merged_log(ix: &Index, theirs: &[Theirs], skip: usize, limit: usize, keep: impl Fn(&LogEntry) -> bool) -> (usize, Vec<Value>) {
-    let key = |l: &LogEntry| (l.date.clone(), l.time.clone(), l.author.clone(), l.text.clone());
-    let own: Vec<LogEntry> = ix.log().into_iter().filter(|l| keep(l)).collect();
-    let seen: std::collections::HashSet<_> = own.iter().map(key).collect();
-    let mut all: Vec<(LogEntry, Option<&Value>)> = own.into_iter().map(|l| (l, None)).collect();
-    for t in theirs {
-        for (l, v) in &t.lines {
-            if !seen.contains(&key(l)) {
-                all.push((l.clone(), Some(v)));
-            }
-        }
-    }
-    all.sort_by(|(a, _), (b, _)| (&b.date, &b.time).cmp(&(&a.date, &a.time)));
-    let total = all.len();
-    let page = all
-        .into_iter()
-        .skip(skip)
-        .take(limit)
-        .map(|(l, v)| v.cloned().unwrap_or_else(|| line_json(ix, &l, None)))
-        .collect();
-    (total, page)
-}
+/// How many of each list a page shows in it: its experiments, phases and runs (the newest),
+/// the pages linking to it and the log lines naming it (the latest); the rest through the
+/// lists (ADR-0053).
+const IN_PAGE: usize = 50;
 
 /// The page types the overview counts, in the order the app lists them.
 const COLLECTIONS: [(&str, &str); 12] = [
@@ -1266,14 +1337,14 @@ impl yajna_serve::pages::Pages for ServedPages {
         if let Some(p) = &self.project {
             return self.scoped_overview(&vault, &ix, p);
         }
-        let theirs = read_elsewhere(elsewhere);
+        let theirs = cards_elsewhere(elsewhere);
         let projects: Vec<Value> = ix
             .entities("WHERE type = 'project'", &[])
             .iter()
             .map(|p| {
                 // a project worked on in a worktree of its own is counted there
                 let there = elsewhere.iter().zip(&theirs).find(|(e, _)| e.project == p.id);
-                there.and_then(|(_, t)| t.card.clone()).unwrap_or_else(|| project_card(&ix, p))
+                there.and_then(|(_, t)| t.clone()).unwrap_or_else(|| project_card(&ix, p))
             })
             .collect();
         let collections: Vec<Value> = COLLECTIONS
@@ -1281,7 +1352,7 @@ impl yajna_serve::pages::Pages for ServedPages {
             .map(|(t, label)| serde_json::json!({ "type": t, "label": label, "count": ix.entities("WHERE type = ?1", &[&t.to_string()]).len() }))
             .filter(|c| c["count"].as_u64().unwrap_or(0) > 0)
             .collect();
-        let (_, recent) = merged_log(&ix, &theirs, 0, 12, |_| true);
+        let (recent, _) = log_merged(&ix, |_, _| true, elsewhere, None, 12);
         Ok(serde_json::json!({
             "namespace": vault.namespace().ok(),
             "shape": vault.shape(),
@@ -1292,27 +1363,29 @@ impl yajna_serve::pages::Pages for ServedPages {
         }))
     }
 
-    fn list(&self, kind: Option<&str>, project: Option<&str>) -> Result<Value, String> {
+    fn list(&self, kind: Option<&str>, project: Option<&str>, experiment: Option<&str>, w: &Window) -> Result<Value, String> {
         let (_, ix) = self.index()?;
-        let mut sql = String::from("WHERE 1=1");
+        let mut conds: Vec<String> = Vec::new();
         let mut args: Vec<String> = Vec::new();
-        if let Some(k) = kind {
-            args.push(k.to_string());
-            sql.push_str(&format!(" AND type = ?{}", args.len()));
+        for (col, v) in [("type", kind), ("project", project), ("experiment", experiment)] {
+            if let Some(v) = v {
+                args.push(v.to_string());
+                conds.push(format!("{col} = ?{}", args.len()));
+            }
         }
-        if let Some(p) = project {
-            args.push(p.to_string());
-            sql.push_str(&format!(" AND project = ?{}", args.len()));
-        }
+        let clause = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
         let params: Vec<&dyn rusqlite::ToSql> = args.iter().map(|a| a as &dyn rusqlite::ToSql).collect();
-        // newest first; `entities` orders by creation itself
-        let mut found = ix.entities(&sql, &params);
-        found.reverse();
-        if let Some(p) = &self.project {
-            let m = Membership::of(&ix);
-            found.retain(|e| m.belongs(&e.id, p) || crate::scope::lab_wide(e));
-        }
-        Ok(found
+        let after = key_of(w.cursor.as_deref()).and_then(|k| Some((k[0].as_str()?.to_string(), k[1].as_str()?.to_string())));
+        let scope = self.project.as_deref();
+        let (found, next) = windowed(
+            w.limit,
+            after,
+            |a, n| ix.entities_window(&clause, &params, a.map(|(c, i)| (c.as_str(), i.as_str())), n),
+            |e| (e.created.clone().unwrap_or_default(), e.id.clone()),
+            // in a project's scope, its pages and the lab-wide ones (ADR-0043)
+            |e| scope.is_none_or(|p| crate::scope::owner_of(&ix, e).as_deref() == Some(p) || crate::scope::lab_wide(e)),
+        );
+        let items = found
             .iter()
             .map(|e| {
                 let mut v = summary(e);
@@ -1324,7 +1397,9 @@ impl yajna_serve::pages::Pages for ServedPages {
                 }
                 v
             })
-            .collect())
+            .collect();
+        let total = scope.is_none().then(|| ix.count_where(&clause, &params));
+        Ok(window_json(items, next.map(|(c, i)| cursor_of(&serde_json::json!([c, i]))), total))
     }
 
     fn page(&self, id: &str) -> Result<Option<Value>, String> {
@@ -1380,8 +1455,9 @@ impl yajna_serve::pages::Pages for ServedPages {
         match e.etype.as_str() {
             "project" => {
                 let phases: Vec<Value> = ix
-                    .entities("WHERE type = 'phase' AND project = ?1", &[&e.id])
+                    .entities_window("WHERE type = 'phase' AND project = ?1", &[&e.id], None, IN_PAGE)
                     .iter()
+                    .rev()
                     .map(|ph| {
                         let (done, all) = checkboxes(&ph.body);
                         let mut s = summary(ph);
@@ -1389,13 +1465,17 @@ impl yajna_serve::pages::Pages for ServedPages {
                         s
                     })
                     .collect();
+                // the newest, in the order they were made; the rest through the list (ADR-0053)
                 let exps: Vec<Value> = ix
-                    .entities("WHERE type = 'experiment' AND project = ?1", &[&e.id])
+                    .entities_window("WHERE type = 'experiment' AND project = ?1", &[&e.id], None, IN_PAGE)
                     .iter()
+                    .rev()
                     .map(|x| note(&e.id, x))
                     .collect();
                 v["phases"] = phases.into();
+                v["phases_total"] = ix.count_where("WHERE type = 'phase' AND project = ?1", &[&e.id]).into();
                 v["experiments"] = exps.into();
+                v["experiments_total"] = ix.count_where("WHERE type = 'experiment' AND project = ?1", &[&e.id]).into();
                 let svg = tree_svg(&ix, &e.id);
                 if !svg.is_empty() {
                     v["tree"] = svg.into();
@@ -1416,8 +1496,9 @@ impl yajna_serve::pages::Pages for ServedPages {
                     }
                 }
                 let runs: Vec<Value> = ix
-                    .entities("WHERE type = 'run' AND experiment = ?1", &[&e.id])
+                    .entities_window("WHERE type = 'run' AND experiment = ?1", &[&e.id], None, IN_PAGE)
                     .iter()
+                    .rev()
                     .map(|r| {
                         let mut s = note(&e.id, r);
                         s["finished"] = r.meta.get("finished").cloned().unwrap_or(Value::Null);
@@ -1431,18 +1512,13 @@ impl yajna_serve::pages::Pages for ServedPages {
                     })
                     .collect();
                 v["runs"] = serde_json::json!({ "columns": columns, "rows": runs });
+                v["runs_total"] = ix.count_where("WHERE type = 'run' AND experiment = ?1", &[&e.id]).into();
             }
             _ => {}
         }
-        let mut seen = Vec::new();
-        let back: Vec<Value> = ix
-            .backlinks(&e.id)
+        let (back, back_total) = ix.backlinks_first(&e.id, IN_PAGE);
+        let back: Vec<Value> = back
             .into_iter()
-            .filter(|(src, _)| {
-                let fresh = !seen.contains(src);
-                seen.push(src.clone());
-                fresh
-            })
             .filter_map(|(src, ctx)| ix.entity(&src).map(|s| {
                 let mut v = summary(&s);
                 v["context"] = ctx.into();
@@ -1450,20 +1526,25 @@ impl yajna_serve::pages::Pages for ServedPages {
             }))
             .collect();
         v["backlinks"] = back.into();
-        v["log"] = log_json(&ix, &ix.mentions(&e.id));
+        v["backlinks_total"] = back_total.into();
+        let (mentions, mentions_total) = ix.mentions_latest(&e.id, IN_PAGE);
+        v["log"] = log_json(&ix, &mentions);
+        v["log_total"] = mentions_total.into();
         Ok(Some(v))
     }
 
-    fn log(&self, skip: usize, limit: usize, elsewhere: &[Elsewhere]) -> Result<Value, String> {
+    fn log(&self, w: &Window, elsewhere: &[Elsewhere]) -> Result<Value, String> {
         let (_, ix) = self.index()?;
-        let (total, entries) = match &self.project {
-            Some(p) => {
-                let m = Membership::of(&ix);
-                merged_log(&ix, &[], skip, limit, |l| m.of_line(&l.text).contains(p))
-            }
-            None => merged_log(&ix, &read_elsewhere(elsewhere), skip, limit, |_| true),
+        let after: Option<LogKey> = key_of(w.cursor.as_deref()).and_then(|k| {
+            Some((k[0].as_str()?.to_string(), k[1].as_str()?.to_string(), k[2].as_str()?.to_string(), k[3].as_i64()?))
+        });
+        let (items, next) = match &self.project {
+            Some(p) => log_merged(&ix, |ix, l| crate::scope::line_projects(ix, &l.text).contains(p), &[], after, w.limit),
+            None => log_merged(&ix, |_, _| true, elsewhere, after, w.limit),
         };
-        Ok(serde_json::json!({ "total": total, "entries": entries }))
+        let total = (self.project.is_none() && elsewhere.is_empty()).then(|| ix.log_count());
+        let next = next.map(|(d, t, p, l)| cursor_of(&serde_json::json!([d, t, p, l])));
+        Ok(window_json(items, next, total))
     }
 
     fn search(&self, q: &str, limit: usize) -> Result<Value, String> {
@@ -1493,20 +1574,25 @@ impl yajna_serve::pages::Pages for ServedPages {
             .collect())
     }
 
-    fn tasks(&self, done: bool) -> Result<Value, String> {
+    fn tasks(&self, done: bool, w: &Window) -> Result<Value, String> {
         let (_, ix) = self.index()?;
-        let m = self.project.as_ref().map(|_| Membership::of(&ix));
-        Ok(ix
-            .tasks(done)
+        let after = key_of(w.cursor.as_deref()).and_then(|k| Some((k[0].as_str()?.to_string(), k[1].as_i64()?)));
+        let scope = self.project.as_deref();
+        let (found, next) = windowed(
+            w.limit,
+            after,
+            |a, n| ix.tasks_window(done, a.map(|(p, l)| (p.as_str(), *l)), n),
+            |t| (t.path.clone(), t.line),
+            |t| scope.is_none_or(|p| t.id.as_deref().is_some_and(|id| crate::scope::belongs(&ix, id, p))),
+        );
+        let items = found
             .iter()
-            .filter(|t| match (&m, &self.project) {
-                (Some(m), Some(p)) => t.id.as_deref().is_some_and(|id| m.belongs(id, p)),
-                _ => true,
-            })
             .map(|t| {
                 let page = t.id.as_ref().and_then(|id| ix.entity(id)).map(|e| summary(&e));
                 serde_json::json!({ "done": t.done, "page": page, "path": t.path, "line": t.line, "section": t.section, "html": inline(&ix, &t.text) })
             })
-            .collect())
+            .collect();
+        let total = scope.is_none().then(|| ix.tasks_count(done));
+        Ok(window_json(items, next.map(|(p, l)| cursor_of(&serde_json::json!([p, l]))), total))
     }
 }

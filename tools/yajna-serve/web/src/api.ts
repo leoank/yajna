@@ -1,7 +1,7 @@
 // The server's APIs (docs/files-viewer.md 5.2) as typed fetches, read through TanStack
 // Query so a slow network shows what was last known while it asks again (ADR-0041).
 
-import { QueryClient, keepPreviousData, useQuery, type UseQueryOptions } from '@tanstack/react-query';
+import { QueryClient, keepPreviousData, useInfiniteQuery, useQuery, type UseQueryOptions } from '@tanstack/react-query';
 import { base, notebookBase } from './base';
 
 export class ApiError extends Error {
@@ -131,6 +131,14 @@ export interface ProjectScope {
   worktrees: (Worktree & { home: boolean; ahead?: number })[];
 }
 
+/** A window of a list (ADR-0053): `next` asks for the following one; null on the last. */
+export interface ListWindow<T> {
+  items: T[];
+  next: string | null;
+  /** how many in all, where it is cheap to say */
+  total?: number;
+}
+
 export interface Page extends Summary {
   path: string;
   /** The page's directory in the files view, when it lies under a root. */
@@ -141,6 +149,11 @@ export interface Page extends Summary {
   problems?: string[];
   phases?: (Summary & { items: { done: number; total: number } })[];
   experiments?: Summary[];
+  experiments_total?: number;
+  phases_total?: number;
+  runs_total?: number;
+  backlinks_total?: number;
+  log_total?: number;
   tree?: string;
   items?: { done: number; total: number };
   runs?: { columns: string[]; rows: (Summary & { finished: string | null; metrics: Record<string, string> })[] };
@@ -246,7 +259,7 @@ export const keys = {
   overview: ['overview'] as const,
   page: (id: string) => ['page', id] as const,
   list: (type?: string, project?: string) => ['list', type ?? '', project ?? ''] as const,
-  log: (skip: number) => ['log', skip] as const,
+  log: ['log'] as const,
   tasks: (done: boolean) => ['tasks', done] as const,
   reviews: ['reviews'] as const,
   inbox: ['inbox'] as const,
@@ -259,10 +272,10 @@ export const fetchers = {
   info: () => getJson<Info>('/api/info'),
   overview: () => getJson<Overview>('/api/notebook'),
   page: (id: string) => getJson<Page>(`/api/pages/${q(id)}`),
-  list: (type?: string, project?: string) =>
-    getJson<Summary[]>(`/api/pages?${type ? `type=${q(type)}` : ''}${project ? `&project=${q(project)}` : ''}`),
-  log: (skip: number) => getJson<{ total: number; entries: LogLine[] }>(`/api/log?skip=${skip}&limit=100`),
-  tasks: (done: boolean) => getJson<Task[]>(`/api/tasks?done=${done}`),
+  list: (type?: string, project?: string, cursor?: string) =>
+    getJson<ListWindow<Summary>>(`/api/pages?${type ? `type=${q(type)}` : ''}${project ? `&project=${q(project)}` : ''}${cursor ? `&cursor=${q(cursor)}` : ''}`),
+  log: (cursor?: string) => getJson<ListWindow<LogLine>>(`/api/log?limit=100${cursor ? `&cursor=${q(cursor)}` : ''}`),
+  tasks: (done: boolean, cursor?: string) => getJson<ListWindow<Task>>(`/api/tasks?done=${done}${cursor ? `&cursor=${q(cursor)}` : ''}`),
   reviews: () => getJson<ReviewSummary[]>('/api/reviews'),
   inbox: () => getJson<Inbox>('/api/inbox'),
   search: (text: string, limit: number) => getJson<SearchResult>(`/api/search?q=${q(text)}&limit=${limit}`),
@@ -289,8 +302,29 @@ export const fetchers = {
 export const useInfo = () => useQuery({ queryKey: keys.info, queryFn: fetchers.info, staleTime: Infinity });
 export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: fetchers.overview });
 export const usePage = (id: string) => useQuery({ queryKey: keys.page(id), queryFn: () => fetchers.page(id) });
-export const useList = (type?: string, project?: string, o: Opts<Summary[]> = {}) =>
-  useQuery({ queryKey: keys.list(type, project), queryFn: () => fetchers.list(type, project), ...o });
+/** A list read window by window (ADR-0053): `fetchNextPage` reads the next. */
+export const useList = (type?: string, project?: string, o: { enabled?: boolean } = {}) =>
+  useInfiniteQuery({
+    queryKey: keys.list(type, project),
+    queryFn: ({ pageParam }) => fetchers.list(type, project, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+    ...o,
+  });
+export const useLog = () =>
+  useInfiniteQuery({
+    queryKey: keys.log,
+    queryFn: ({ pageParam }) => fetchers.log(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+  });
+export const useTasks = (done: boolean) =>
+  useInfiniteQuery({
+    queryKey: keys.tasks(done),
+    queryFn: ({ pageParam }) => fetchers.tasks(done, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+  });
 /** Search as it is typed: nothing for fewer than two characters, the last answer kept
  * while the next one comes. */
 export const useSearch = (text: string, limit = 50) =>

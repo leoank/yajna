@@ -19,6 +19,38 @@ pub(crate) fn lab_wide(e: &Entity) -> bool {
     LAB_WIDE.contains(&e.etype.as_str()) || (e.etype == "build" && e.project.is_none())
 }
 
+/// The project a page belongs to, decided for that page alone (ADR-0053): a project page
+/// to itself, a page naming `project:` to it, a lab-wide page to none, and any other page
+/// to the one project every page it links to belongs to. What [`Membership`] decides for
+/// all pages at once.
+pub(crate) fn owner_of(ix: &Index, e: &Entity) -> Option<String> {
+    if e.etype == "project" {
+        return Some(e.id.clone());
+    }
+    if let Some(p) = &e.project {
+        return Some(p.clone());
+    }
+    if lab_wide(e) {
+        return None;
+    }
+    let owners = ix.link_owners(&e.id);
+    (owners.len() == 1).then(|| owners.into_iter().next()).flatten()
+}
+
+/// Whether the page with this ID belongs to `project`.
+pub(crate) fn belongs(ix: &Index, id: &str, project: &str) -> bool {
+    ix.entity(id).is_some_and(|e| owner_of(ix, &e).as_deref() == Some(project))
+}
+
+/// The projects a log line names pages of, page by page.
+pub(crate) fn line_projects(ix: &Index, text: &str) -> BTreeSet<String> {
+    NS_ID_RE
+        .captures_iter(text)
+        .filter(|c| c.get(1).is_none())
+        .filter_map(|c| ix.entity(&c[2]).and_then(|e| owner_of(ix, &e)))
+        .collect()
+}
+
 impl Membership {
     /// A page belongs to the project it names in `project` (a project page to itself). A
     /// page that names none (an agent session, a review, a doc) belongs to a project when
