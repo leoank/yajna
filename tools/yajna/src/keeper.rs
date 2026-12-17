@@ -53,10 +53,17 @@ struct State {
     paths: BTreeSet<String>,
 }
 
-struct Keeper {
+/// What a notebook's watcher and its requests share. The watcher's callback holds its own
+/// handle to it and never takes [`KEPT`]: registering a watch stops the FSEvents loop, which
+/// would wait forever on a callback waiting for a lock the registering thread holds.
+struct Shared {
     state: Mutex<State>,
     arrived: Condvar,
     cookies: PathBuf,
+}
+
+struct Keeper {
+    shared: Arc<Shared>,
     _watcher: notify::RecommendedWatcher,
 }
 
@@ -76,8 +83,7 @@ pub(crate) enum Taken {
 /// once per notebook root. Its first update walks, in the background.
 pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
     let root = key(&vault.root);
-    let mut kept = KEPT.lock().map_err(|e| e.to_string())?;
-    if kept.contains_key(&root) {
+    if KEPT.lock().map_err(|e| e.to_string())?.contains_key(&root) {
         return Ok(());
     }
     let cookies = {
@@ -87,11 +93,17 @@ pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
     };
     std::fs::create_dir_all(&cookies).map_err(|e| format!("{}: {e}", cookies.display()))?;
     let cookies = key(&cookies);
-    let (at, jar) = (root.clone(), cookies.clone());
+    let shared = Arc::new(Shared {
+        state: Mutex::new(State { walk: true, ..Default::default() }),
+        arrived: Condvar::new(),
+        cookies: cookies.clone(),
+    });
+    let (at, mine) = (root.clone(), shared.clone());
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
-        note(&at, &jar, res);
+        note(&mine, &at, res);
     })
     .map_err(|e| format!("watching {}: {e}", root.display()))?;
+    // no lock held while watches are registered
     watcher
         .watch(&cookies, RecursiveMode::NonRecursive)
         .map_err(|e| format!("watching {}: {e}", cookies.display()))?;
@@ -102,16 +114,14 @@ pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
             .watch(d, RecursiveMode::Recursive)
             .map_err(|e| format!("watching {}: {e}", d.display()))?;
     }
-    kept.insert(
-        root.clone(),
-        Arc::new(Keeper {
-            state: Mutex::new(State { walk: true, ..Default::default() }),
-            arrived: Condvar::new(),
-            cookies,
-            _watcher: watcher,
-        }),
-    );
-    drop(kept);
+    {
+        let mut kept = KEPT.lock().map_err(|e| e.to_string())?;
+        if kept.contains_key(&root) {
+            // kept meanwhile by another thread: this watcher goes
+            return Ok(());
+        }
+        kept.insert(root.clone(), Arc::new(Keeper { shared, _watcher: watcher }));
+    }
     // the first walk at once, then one per interval, off the requests' path
     let given = vault.root.clone();
     std::thread::spawn(move || loop {
@@ -128,8 +138,8 @@ pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
 
 /// A watcher's event for the notebook at `root`: a page or results file that changed is
 /// noted by path; anything it cannot place (a directory, a rescan, an error) asks for a walk.
-fn note(root: &Path, jar: &Path, res: notify::Result<Event>) {
-    let Some(k) = KEPT.lock().ok().and_then(|m| m.get(root).cloned()) else { return };
+fn note(k: &Shared, root: &Path, res: notify::Result<Event>) {
+    let jar = k.cookies.as_path();
     let Ok(mut s) = k.state.lock() else { return };
     // a request's cookie: everything before it has been noted
     if let Ok(ev) = &res {
@@ -171,7 +181,7 @@ fn note(root: &Path, jar: &Path, res: notify::Result<Event>) {
 
 /// What the next update of `root` does, taken: nothing when the notebook is not kept here.
 pub(crate) fn take(root: &Path) -> Option<Taken> {
-    let k = KEPT.lock().ok()?.get(&key(root)).cloned()?;
+    let k = KEPT.lock().ok()?.get(&key(root)).map(|k| k.shared.clone())?;
     // every change made before this request noted first
     let n = COOKIE.fetch_add(1, Ordering::Relaxed);
     let cookie = k.cookies.join(format!("c-{n}"));
@@ -212,7 +222,7 @@ pub(crate) fn again(root: &Path, paths: Vec<String>) {
     if paths.is_empty() {
         return;
     }
-    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).cloned()) {
+    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).map(|k| k.shared.clone())) {
         if let Ok(mut s) = k.state.lock() {
             s.paths.extend(paths);
         }
@@ -221,7 +231,7 @@ pub(crate) fn again(root: &Path, paths: Vec<String>) {
 
 /// A walk `take` handed out is over, done or failed.
 pub(crate) fn walked(root: &Path) {
-    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).cloned()) {
+    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).map(|k| k.shared.clone())) {
         if let Ok(mut s) = k.state.lock() {
             s.walking = false;
             k.arrived.notify_all();
@@ -231,7 +241,7 @@ pub(crate) fn walked(root: &Path) {
 
 /// The next update of `root` walks.
 pub(crate) fn walk_next(root: &Path) {
-    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).cloned()) {
+    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).map(|k| k.shared.clone())) {
         if let Ok(mut s) = k.state.lock() {
             s.walk = true;
         }
