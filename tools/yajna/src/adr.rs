@@ -27,16 +27,28 @@ fn decision_dirs(vault: &Vault) -> Vec<(Option<String>, PathBuf)> {
     if root_dir.is_dir() {
         out.push((single.clone(), root_dir.clone()));
     }
-    for page in vault.pages().unwrap_or_default() {
-        if page.field("type") != Some("project") {
-            continue;
-        }
-        let Some(code) = page.field("code").filter(|c| !c.contains(':')) else {
+    // the projects with code of their own, from the index (ADR-0052), not every page
+    let projects: Vec<(Option<String>, Option<String>)> = match crate::index::Index::open(vault, false) {
+        Ok(ix) => ix
+            .entities("WHERE type = 'project'", &[])
+            .into_iter()
+            .map(|e| (Some(e.id), e.meta.get("code").and_then(|c| c.as_str()).map(str::to_string)))
+            .collect(),
+        Err(_) => vault
+            .pages()
+            .unwrap_or_default()
+            .iter()
+            .filter(|p| p.field("type") == Some("project"))
+            .map(|p| (p.id().map(str::to_string), p.field("code").map(str::to_string)))
+            .collect(),
+    };
+    for (id, code) in projects {
+        let Some(code) = code.filter(|c| !c.contains(':')) else {
             continue;
         };
         let dir = vault.root.join(code).join("docs/decisions");
         if dir.is_dir() && !out.iter().any(|(_, d)| d == &dir) {
-            out.push((page.id().map(str::to_string), dir));
+            out.push((id, dir));
         }
     }
     out
