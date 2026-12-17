@@ -27,7 +27,7 @@ use crate::vault::{is_path_field, rel, split_frontmatter, Res, Vault, LINK_RE, N
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Bumped with the tables or the parser between releases, so a build of the same version
 /// does not read another build's rows.
-const SCHEMA: u32 = 3;
+const SCHEMA: u32 = 4;
 
 /// An entry whose `stat` was taken less than this after its mtime may change again without
 /// its size or mtime changing (git's racy-clean problem); it is hashed again on the next
@@ -53,8 +53,10 @@ CREATE TABLE IF NOT EXISTS blob(rid INTEGER PRIMARY KEY, hash TEXT NOT NULL, kin
   UNIQUE(hash, kind));
 CREATE TABLE IF NOT EXISTS page(rid INTEGER PRIMARY KEY, id TEXT NOT NULL, type TEXT NOT NULL,
   title TEXT NOT NULL, status TEXT, kind TEXT, outcome TEXT, project TEXT, experiment TEXT,
-  created TEXT, author TEXT, tags TEXT);
+  created TEXT, author TEXT, tags TEXT, review TEXT);
 CREATE INDEX IF NOT EXISTS page_id ON page(id);
+CREATE INDEX IF NOT EXISTS page_review ON page(review) WHERE review IS NOT NULL;
+CREATE INDEX IF NOT EXISTS page_type ON page(type, project, status);
 CREATE TABLE IF NOT EXISTS plink(rid INTEGER NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL,
   ns TEXT, version TEXT, context TEXT NOT NULL, note TEXT);
 CREATE INDEX IF NOT EXISTS plink_rid ON plink(rid);
@@ -81,30 +83,37 @@ CREATE TABLE IF NOT EXISTS manifest(wt INTEGER NOT NULL, path TEXT NOT NULL, rid
   size INTEGER NOT NULL, mtime INTEGER NOT NULL, seen INTEGER NOT NULL, role TEXT NOT NULL,
   owner TEXT, PRIMARY KEY (wt, path)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS manifest_rid ON manifest(rid, wt);
+-- kept in the transaction that changes the manifest (ADR-0053): pages by type, project
+-- and status, and checkboxes, per worktree; '' for a missing project or status
+CREATE TABLE IF NOT EXISTS wt_count(wt INTEGER NOT NULL, type TEXT NOT NULL, project TEXT NOT NULL,
+  status TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (wt, type, project, status)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS wt_task(wt INTEGER PRIMARY KEY, open INTEGER NOT NULL, total INTEGER NOT NULL);
 ";
 
 /// The tables readers know, as views of worktree `{wt}`; a `doc` is a page in a registered
-/// docs directory outside the vault, kept only when it is a yajna page.
+/// docs directory outside the vault, kept only when it is a yajna page. `+m.wt` keeps
+/// SQLite from scanning the worktree's manifest for a lookup by ID; the task and log views,
+/// read in path order, want that scan.
 const VIEWS: &str = "
 CREATE TEMP VIEW entity AS SELECT p.id, p.type, p.title, p.status, p.kind, p.outcome,
   p.project, p.experiment, p.created, p.author, p.tags, m.path, x.meta, x.body
   FROM main.manifest m JOIN main.page p ON p.rid = m.rid JOIN main.ptext x ON x.rid = m.rid
-  WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+  WHERE +m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW link AS SELECT l.src, l.dst, l.ns, l.version, l.context, l.note
-  FROM main.manifest m JOIN main.plink l ON l.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+  FROM main.manifest m JOIN main.plink l ON l.rid = m.rid WHERE +m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW log_entry AS SELECT m.path, e.line, e.date, e.author, e.time, e.text
   FROM main.manifest m JOIN main.plog e ON e.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW mention AS SELECT m.path, x.line, x.id
-  FROM main.manifest m JOIN main.pmention x ON x.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+  FROM main.manifest m JOIN main.pmention x ON x.rid = m.rid WHERE +m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW task AS SELECT m.path, t.line, t.id, t.section, t.done, t.text
   FROM main.manifest m JOIN main.ptask t ON t.rid = m.rid
   WHERE m.wt = {wt} AND m.role IN ('page', 'doc', 'tasks');
 CREATE TEMP VIEW citation AS SELECT c.src, c.key
-  FROM main.manifest m JOIN main.pcitation c ON c.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+  FROM main.manifest m JOIN main.pcitation c ON c.rid = m.rid WHERE +m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW page_text AS SELECT m.path, x.meta, x.body, x.checks
   FROM main.manifest m JOIN main.ptext x ON x.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
 CREATE TEMP VIEW run_result AS SELECT r.run, m.owner AS experiment, r.finished, r.key, r.value, r.num
-  FROM main.manifest m JOIN main.presult r ON r.rid = m.rid WHERE m.wt = {wt} AND m.role = 'results';
+  FROM main.manifest m JOIN main.presult r ON r.rid = m.rid WHERE +m.wt = {wt} AND m.role = 'results';
 ";
 
 pub struct Index {
@@ -304,6 +313,8 @@ struct PageRow {
     title: String,
     cols: Vec<Option<String>>,
     tags: String,
+    /// `review:`, `pending` for a page waiting for a human
+    review: Option<String>,
 }
 
 /// src, dst, namespace, version, context, the listed line's note.
@@ -364,7 +375,10 @@ impl Index {
         update(&conn, vault, wt, force)?;
         conn.execute_batch(&VIEWS.replace("{wt}", &wt.to_string()))
             .map_err(|e| e.to_string())?;
-        Ok(Index { conn, path, wt })
+        let ix = Index { conn, path, wt };
+        #[cfg(debug_assertions)]
+        ix.check_counts();
+        Ok(ix)
     }
 
     fn connect(path: &Path) -> Res<Connection> {
@@ -401,6 +415,8 @@ fn forget_lost_worktrees(conn: &Connection) {
     let Ok(()) = conn.execute_batch("BEGIN IMMEDIATE") else { return };
     for wt in lost {
         let _ = conn.execute("DELETE FROM manifest WHERE wt = ?1", [wt]);
+        let _ = conn.execute("DELETE FROM wt_count WHERE wt = ?1", [wt]);
+        let _ = conn.execute("DELETE FROM wt_task WHERE wt = ?1", [wt]);
         let _ = conn.execute("DELETE FROM worktree WHERE wt = ?1", [wt]);
     }
     let _ = conn.execute_batch(
@@ -569,14 +585,19 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)])
         } else {
             f.role
         };
-        let old: Option<i64> = conn
+        let before: Option<(i64, String)> = conn
             .query_row(
-                "SELECT rid FROM manifest WHERE wt = ?1 AND path = ?2",
+                "SELECT rid, role FROM manifest WHERE wt = ?1 AND path = ?2",
                 params![wt, f.rel],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(err)?;
+        if let Some((old, old_role)) = &before {
+            tally(conn, wt, *old, old_role, -1)?;
+        }
+        tally(conn, wt, rid, role, 1)?;
+        let old = before.map(|(r, _)| r);
         conn.execute(
             "INSERT OR REPLACE INTO manifest(wt, path, rid, size, mtime, seen, role, owner)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -591,6 +612,17 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)])
     let changed = !changes.iter().all(|c| c.parsed.is_none()) || !gone.is_empty();
     for (path, rid) in gone {
         // gone at the walk; still gone now?
+        let role: Option<String> = conn
+            .query_row(
+                "SELECT role FROM manifest WHERE wt = ?1 AND path = ?2 AND rid = ?3",
+                params![wt, path, rid],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        if let Some(role) = &role {
+            tally(conn, wt, *rid, role, -1)?;
+        }
         let n = conn
             .execute(
                 "DELETE FROM manifest WHERE wt = ?1 AND path = ?2 AND rid = ?3",
@@ -610,12 +642,37 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)])
     collect_orphans(conn)
 }
 
+/// Adds (`sign` 1) or takes away (-1) what the file `rid` counts for in worktree `wt` as
+/// `role`: its page by type, project and status, and its checkboxes.
+fn tally(conn: &Connection, wt: i64, rid: i64, role: &str, sign: i64) -> Res<()> {
+    let err = |e: rusqlite::Error| e.to_string();
+    if matches!(role, "page" | "doc") {
+        conn.execute(
+            "INSERT INTO wt_count(wt, type, project, status, n)
+             SELECT ?1, type, COALESCE(project, ''), COALESCE(status, ''), ?3 FROM page WHERE rid = ?2
+             ON CONFLICT(wt, type, project, status) DO UPDATE SET n = n + excluded.n",
+            params![wt, rid, sign],
+        )
+        .map_err(err)?;
+    }
+    if matches!(role, "page" | "doc" | "tasks") {
+        conn.execute(
+            "INSERT INTO wt_task(wt, open, total)
+             SELECT ?1, ?3 * COALESCE(sum(done = 0), 0), ?3 * count(*) FROM ptask WHERE rid = ?2
+             ON CONFLICT(wt) DO UPDATE SET open = open + excluded.open, total = total + excluded.total",
+            params![wt, rid, sign],
+        )
+        .map_err(err)?;
+    }
+    Ok(())
+}
+
 fn insert_parsed(conn: &Connection, rid: i64, p: &Parsed) -> Res<()> {
     let err = |e: rusqlite::Error| e.to_string();
-    if let Some(PageRow { id, ptype, title, cols, tags }) = &p.page {
+    if let Some(PageRow { id, ptype, title, cols, tags, review }) = &p.page {
         conn.execute(
-            "INSERT INTO page VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
-            params![rid, id, ptype, title, cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], tags],
+            "INSERT INTO page VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+            params![rid, id, ptype, title, cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], tags, review],
         )
         .map_err(err)?;
     }
@@ -721,6 +778,7 @@ fn parse_page(out: &mut Parsed, text: &str) {
             .map(|k| s(k))
             .collect(),
         tags: tags.join(" "),
+        review: s("review"),
     });
 
     // Links: frontmatter fields, body [[links]], protocol step attributes.
@@ -867,6 +925,77 @@ fn parse_results(out: &mut Parsed, text: &str) {
 }
 
 impl Index {
+    /// How many pages of each type there are, kept (ADR-0053).
+    pub fn type_counts(&self) -> BTreeMap<String, usize> {
+        self.counts("SELECT type, sum(n) FROM wt_count WHERE wt = ?1 GROUP BY type", params![self.wt])
+    }
+
+    /// How many pages of a type a project has, by status, kept.
+    pub fn status_counts(&self, ptype: &str, project: &str) -> BTreeMap<String, usize> {
+        self.counts(
+            "SELECT status, sum(n) FROM wt_count WHERE wt = ?1 AND type = ?2 AND project = ?3 GROUP BY status",
+            params![self.wt, ptype, project],
+        )
+    }
+
+    /// How many pages of a type, of a project too when given, kept.
+    pub fn kept_count(&self, ptype: &str, project: Option<&str>) -> usize {
+        let sql = "SELECT COALESCE(sum(n), 0) FROM wt_count WHERE wt = ?1 AND type = ?2 AND (?3 IS NULL OR project = ?3)";
+        self.conn
+            .query_row(sql, params![self.wt, ptype, project], |r| r.get::<_, i64>(0))
+            .unwrap_or(0) as usize
+    }
+
+    /// Open checkboxes and all of them, kept.
+    pub fn task_counts(&self) -> (usize, usize) {
+        self.conn
+            .query_row("SELECT open, total FROM wt_task WHERE wt = ?1", [self.wt], |r| {
+                Ok((r.get::<_, i64>(0)? as usize, r.get::<_, i64>(1)? as usize))
+            })
+            .unwrap_or((0, 0))
+    }
+
+    /// The pages waiting for a human: `review: pending` (a draft conclusion among them).
+    pub fn pending(&self) -> Vec<Entity> {
+        let Ok(mut st) = self.conn.prepare(
+            "SELECT p.id,p.type,p.title,p.status,p.kind,p.outcome,p.project,p.experiment,p.created,p.author,p.tags,m.path,x.meta,x.body
+             FROM main.page p JOIN main.manifest m ON m.rid = p.rid AND +m.wt = ?1 AND m.role IN ('page', 'doc')
+             JOIN main.ptext x ON x.rid = p.rid WHERE p.review = 'pending' ORDER BY p.created, p.id",
+        ) else {
+            return Vec::new();
+        };
+        st.query_map([self.wt], Entity::from_row)
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
+    }
+
+    fn counts(&self, sql: &str, args: impl rusqlite::Params) -> BTreeMap<String, usize> {
+        let Ok(mut st) = self.conn.prepare(sql) else {
+            return BTreeMap::new();
+        };
+        st.query_map(args, |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+            .map(|rows| rows.flatten().filter(|(_, n)| *n > 0).map(|(k, n)| (k, n as usize)).collect())
+            .unwrap_or_default()
+    }
+
+    /// In a debug build, the kept counts against a count of the views: the tests' check that
+    /// keeping them is right.
+    #[cfg(debug_assertions)]
+    fn check_counts(&self) {
+        // one snapshot: another process may write between the two reads
+        let _ = self.conn.execute_batch("BEGIN");
+        let kept = self.counts("SELECT type || '/' || project || '/' || status, n FROM wt_count WHERE wt = ?1", [self.wt]);
+        let counted = self.counts(
+            "SELECT type || '/' || COALESCE(project, '') || '/' || COALESCE(status, ''), count(*) FROM entity GROUP BY 1",
+            [],
+        );
+        assert_eq!(kept, counted, "kept page counts");
+        let (open, total) = self.task_counts();
+        let counted_tasks = (self.tasks_count(false), self.tasks_count(true));
+        let _ = self.conn.execute_batch("COMMIT");
+        assert_eq!((open, total), counted_tasks, "kept task counts");
+    }
+
     /// A number that changes whenever this worktree's indexed files do: what a page
     /// rendered from the index is kept under.
     pub fn generation(&self) -> i64 {
@@ -1056,7 +1185,9 @@ impl Index {
         .unwrap_or_default()
     }
 
-    /// How many checkboxes, open ones or all.
+    /// How many checkboxes, open ones or all, counted: what the kept counts are checked
+    /// against.
+    #[cfg(debug_assertions)]
     pub fn tasks_count(&self, done: bool) -> usize {
         self.conn
             .query_row("SELECT count(*) FROM task WHERE done = 0 OR ?1", [done], |r| r.get::<_, i64>(0))

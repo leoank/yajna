@@ -1101,7 +1101,7 @@ impl ServedPages {
                 "folders": project_folders(vault, &self.links, &prj),
             },
             "projects": [project_card(ix, &prj)],
-            "needs": needs(ix, &m, p),
+            "needs": needs(ix, p),
             "collections": collections,
             "recent": recent,
             "tasks_open": tasks_open,
@@ -1150,24 +1150,30 @@ fn project_folders(vault: &Vault, links: &FileLinks, p: &Entity) -> Vec<Value> {
 /// A project's card on the overview: its counts, its phases, and how many of its pages
 /// wait for a human (drafts and `review: pending`).
 fn project_card(ix: &Index, p: &Entity) -> Value {
-    let count = |t: &str| ix.entities("WHERE type = ?1 AND project = ?2", &[&t.to_string(), &p.id]).len();
-    let phases = ix.entities("WHERE type = 'phase' AND project = ?1", &[&p.id]);
-    let done = phases.iter().filter(|ph| ph.status.as_deref() == Some("done")).count();
-    let active = phases.iter().find(|ph| ph.status.as_deref() == Some("active")).map(summary);
+    // from the counts kept per worktree (ADR-0053)
+    let phases = ix.status_counts("phase", &p.id);
+    let active = ix
+        .entities_window("WHERE type = 'phase' AND project = ?1 AND status = 'active'", &[&p.id], None, 1)
+        .first()
+        .map(summary);
     let mut v = summary(p);
-    v["experiments"] = count("experiment").into();
-    v["runs"] = count("run").into();
-    v["phases"] = serde_json::json!({ "done": done, "total": phases.len(), "active": active });
-    v["needs"] = needs(ix, &Membership::of(ix), &p.id).len().into();
+    v["experiments"] = ix.kept_count("experiment", Some(&p.id)).into();
+    v["runs"] = ix.kept_count("run", Some(&p.id)).into();
+    v["phases"] = serde_json::json!({
+        "done": phases.get("done").copied().unwrap_or(0),
+        "total": phases.values().sum::<usize>(),
+        "active": active,
+    });
+    v["needs"] = needs(ix, &p.id).len().into();
     v
 }
 
 /// The project's pages waiting for a human: draft conclusions (ADR-0042) and other pages
 /// under `review: pending`, each with `why`.
-fn needs(ix: &Index, m: &Membership, project: &str) -> Vec<Value> {
-    ix.entities("", &[])
+fn needs(ix: &Index, project: &str) -> Vec<Value> {
+    ix.pending()
         .iter()
-        .filter(|e| m.belongs(&e.id, project))
+        .filter(|e| crate::scope::owner_of(ix, e).as_deref() == Some(project))
         .filter_map(|e| {
             let why = if e.draft_conclusion() {
                 "draft conclusion"
@@ -1358,9 +1364,10 @@ impl yajna_serve::pages::Pages for ServedPages {
                 there.and_then(|(_, t)| t.clone()).unwrap_or_else(|| project_card(&ix, p))
             })
             .collect();
+        let counts = ix.type_counts();
         let collections: Vec<Value> = COLLECTIONS
             .iter()
-            .map(|(t, label)| serde_json::json!({ "type": t, "label": label, "count": ix.entities("WHERE type = ?1", &[&t.to_string()]).len() }))
+            .map(|(t, label)| serde_json::json!({ "type": t, "label": label, "count": counts.get(*t).copied().unwrap_or(0) }))
             .filter(|c| c["count"].as_u64().unwrap_or(0) > 0)
             .collect();
         let (recent, _) = log_merged(&ix, |_, _| true, elsewhere, None, 12);
@@ -1370,7 +1377,7 @@ impl yajna_serve::pages::Pages for ServedPages {
             "projects": projects,
             "collections": collections,
             "recent": recent,
-            "tasks_open": ix.tasks(false).len(),
+            "tasks_open": ix.task_counts().0,
         }))
     }
 
@@ -1409,7 +1416,10 @@ impl yajna_serve::pages::Pages for ServedPages {
                 v
             })
             .collect();
-        let total = scope.is_none().then(|| ix.count_where(&clause, &params));
+        let total = scope.is_none().then(|| match (kind, experiment) {
+            (Some(k), None) => ix.kept_count(k, project),
+            _ => ix.count_where(&clause, &params),
+        });
         Ok(window_json(items, next.map(|(c, i)| cursor_of(&serde_json::json!([c, i]))), total))
     }
 
@@ -1603,7 +1613,10 @@ impl yajna_serve::pages::Pages for ServedPages {
                 serde_json::json!({ "done": t.done, "page": page, "path": t.path, "line": t.line, "section": t.section, "html": inline(&ix, &t.text) })
             })
             .collect();
-        let total = scope.is_none().then(|| ix.tasks_count(done));
+        let total = scope.is_none().then(|| {
+            let (open, all) = ix.task_counts();
+            if done { all } else { open }
+        });
         Ok(window_json(items, next.map(|(p, l)| cursor_of(&serde_json::json!([p, l]))), total))
     }
 }
