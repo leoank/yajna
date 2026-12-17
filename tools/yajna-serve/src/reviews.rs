@@ -311,7 +311,7 @@ mod tests {
     fn app(token: Option<&str>) -> App {
         App {
             site: Arc::default(),
-            refresh: Arc::new(|| Ok(())),
+            site_page: Arc::new(|_| Ok(None)),
             hosts: Arc::default(),
             roots: Arc::default(),
             cache: Arc::default(),

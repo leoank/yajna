@@ -27,7 +27,7 @@ use crate::vault::{is_path_field, rel, split_frontmatter, Res, Vault, LINK_RE, N
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Bumped with the tables or the parser between releases, so a build of the same version
 /// does not read another build's rows.
-const SCHEMA: u32 = 2;
+const SCHEMA: u32 = 3;
 
 /// An entry whose `stat` was taken less than this after its mtime may change again without
 /// its size or mtime changing (git's racy-clean problem); it is hashed again on the next
@@ -75,7 +75,8 @@ CREATE TABLE IF NOT EXISTS presult(rid INTEGER NOT NULL, run TEXT NOT NULL, fini
   key TEXT NOT NULL, value TEXT NOT NULL, num REAL);
 CREATE INDEX IF NOT EXISTS presult_rid ON presult(rid);
 CREATE TABLE IF NOT EXISTS ptext(rid INTEGER PRIMARY KEY, meta TEXT, body TEXT NOT NULL, checks TEXT);
-CREATE TABLE IF NOT EXISTS worktree(wt INTEGER PRIMARY KEY, root TEXT UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS worktree(wt INTEGER PRIMARY KEY, root TEXT UNIQUE NOT NULL,
+  generation INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS manifest(wt INTEGER NOT NULL, path TEXT NOT NULL, rid INTEGER NOT NULL,
   size INTEGER NOT NULL, mtime INTEGER NOT NULL, seen INTEGER NOT NULL, role TEXT NOT NULL,
   owner TEXT, PRIMARY KEY (wt, path)) WITHOUT ROWID;
@@ -109,6 +110,8 @@ CREATE TEMP VIEW run_result AS SELECT r.run, m.owner AS experiment, r.finished, 
 pub struct Index {
     pub conn: Connection,
     pub path: PathBuf,
+    /// this worktree's row
+    wt: i64,
 }
 
 /// Where the index for this repo lives: `$YAJNA_CACHE`, else `$XDG_CACHE_HOME/yajna`, else
@@ -175,20 +178,6 @@ fn remove_old_versions(vault: &Vault) {
         if used.map(|t| t < day_ago).unwrap_or(false) {
             for x in ["", "-wal", "-shm"] {
                 let _ = fs::remove_file(format!("{}{x}", p.display()));
-            }
-        }
-    }
-}
-
-pub fn newest(dir: &Path, newest_so_far: &mut SystemTime) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            newest(&p, newest_so_far);
-        } else if let Ok(m) = p.metadata().and_then(|m| m.modified()) {
-            if m > *newest_so_far {
-                *newest_so_far = m;
             }
         }
     }
@@ -375,7 +364,7 @@ impl Index {
         update(&conn, vault, wt, force)?;
         conn.execute_batch(&VIEWS.replace("{wt}", &wt.to_string()))
             .map_err(|e| e.to_string())?;
-        Ok(Index { conn, path })
+        Ok(Index { conn, path, wt })
     }
 
     fn connect(path: &Path) -> Res<Connection> {
@@ -599,6 +588,7 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)])
                 .map_err(err)?;
         }
     }
+    let changed = !changes.iter().all(|c| c.parsed.is_none()) || !gone.is_empty();
     for (path, rid) in gone {
         // gone at the walk; still gone now?
         let n = conn
@@ -611,6 +601,11 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)])
             conn.execute("INSERT OR IGNORE INTO temp.orphan VALUES (?1)", [rid])
                 .map_err(err)?;
             }
+    }
+    // what was rendered from the worktree before this is stale (ADR-0054)
+    if changed {
+        conn.execute("UPDATE worktree SET generation = generation + 1 WHERE wt = ?1", [wt])
+            .map_err(err)?;
     }
     collect_orphans(conn)
 }
@@ -872,6 +867,14 @@ fn parse_results(out: &mut Parsed, text: &str) {
 }
 
 impl Index {
+    /// A number that changes whenever this worktree's indexed files do: what a page
+    /// rendered from the index is kept under.
+    pub fn generation(&self) -> i64 {
+        self.conn
+            .query_row("SELECT generation FROM worktree WHERE wt = ?1", [self.wt], |r| r.get(0))
+            .unwrap_or(0)
+    }
+
     pub fn count(&self, table: &str) -> i64 {
         self.conn
             .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))

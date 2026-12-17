@@ -3753,11 +3753,11 @@ fn serve_git_api_says_what_is_changed_staged_and_committed() {
     assert_eq!(s["branch"], "main");
     assert_eq!(s["unstaged"][0]["rel"], rel.as_str(), "{s}");
     assert_eq!(s["unstaged"][0]["path"], rel.as_str(), "the vault root shows it at its own path");
-    // untracked, and the server's own output (site/, .cache/) too, shown by no root
+    // untracked; the server writes no site of its own any more (ADR-0054)
     let untracked = s["untracked"].as_array().unwrap();
     let scratch = untracked.iter().find(|c| c["rel"] == "notes/scratch.md").unwrap();
     assert_eq!(scratch["path"], "notes/scratch.md");
-    assert!(untracked.iter().any(|c| c["rel"].as_str().unwrap().starts_with("site/") && c["path"].is_null()), "{s}");
+    assert!(!untracked.iter().any(|c| c["rel"].as_str().unwrap().starts_with("site/")), "{s}");
     let (_, l) = api_json(&addr, "/api/git/log?path=notes");
     assert_eq!(l["commits"][0]["subject"], "the lab");
     let (_, d) = api_json(&addr, &format!("/api/git/diff?path={rel}"));
@@ -3893,6 +3893,33 @@ fn serve_review_stages_and_commits_from_the_changes_view() {
     let (status, body) = http(&addr, "POST", "/api/reviews", &headers, "{\"branch\":\"main\"}");
     assert!(status == 422 && body.contains("is the base"), "{status} {body}");
     assert!(git(&v.root, &["status", "--porcelain", "--", "notes"]).trim().is_empty());
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+/// ADR-0054: the classic site's pages are rendered when asked for, nothing beforehand, and
+/// a page shows an edit made after it was first served.
+#[test]
+fn serve_renders_a_classic_page_when_it_is_asked_for() {
+    let v = indexed_lab();
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+    assert!(!v.root.join("site/PRJ-0001.html").exists(), "nothing rendered before it was asked for");
+    let (status, _, body) = http_req(&addr, "/PRJ-0001.html", &[]);
+    let body = String::from_utf8_lossy(&body);
+    assert!(status.contains("200"), "{status}");
+    assert!(body.contains("Archaeal division"), "{body}");
+    let prj = walk(&v.root.join("notes/projects"))
+        .into_iter()
+        .find(|p| p.ends_with("README.md"))
+        .unwrap();
+    fs::write(&prj, v.read(&prj).replace("title: Archaeal division", "title: Archaeal division, renamed")).unwrap();
+    let (_, _, body) = http_req(&addr, "/PRJ-0001.html", &[]);
+    let body = String::from_utf8_lossy(&body);
+    assert!(body.contains("Archaeal division, renamed"), "{body}");
+    let (status, _, body) = http_req(&addr, "/index.html", &[]);
+    let body = String::from_utf8_lossy(&body);
+    assert!(status.contains("200") && body.contains("PRJ-0001"), "{status} {body}");
+    assert!(http_req(&addr, "/EXP-19990101-000000.html", &[]).0.contains("404"));
     child.kill().unwrap();
     let _ = child.wait();
 }

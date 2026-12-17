@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 use serde_json::Value;
@@ -801,26 +800,16 @@ pub fn render(vault: &Vault, out: &Path, files: &FileLinks) -> Res<usize> {
     let ix = Index::open(vault, false)?;
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut n = 0;
-    let served = !files.roots.is_empty();
-    let mut put = |name: String, text: String| -> Res<()> {
-        let text = if served {
-            text.replacen(
-                "<a href=\"tasks.html\">tasks</a>",
-                "<a href=\"tasks.html\">tasks</a><a href=\"files/\">files</a>",
-                1,
-            )
-        } else {
-            text
-        };
-        fs::write(out.join(&name), text).map_err(|e| format!("{name}: {e}"))?;
-        n += 1;
-        Ok(())
-    };
     let site = Site {
         name: vault.namespace().unwrap_or("notebook").to_string(),
         files,
         repo: &vault.root,
         out,
+    };
+    let mut put = |name: String, text: String| -> Res<()> {
+        fs::write(out.join(&name), served_nav(text, files)).map_err(|e| format!("{name}: {e}"))?;
+        n += 1;
+        Ok(())
     };
     put("index.html".into(), index_page(&ix, &site))?;
     put("log.html".into(), log_page(&ix, &site))?;
@@ -829,6 +818,44 @@ pub fn render(vault: &Vault, out: &Path, files: &FileLinks) -> Res<usize> {
         put(href(&e.id), entity_page(&ix, &e, &site))?;
     }
     Ok(n)
+}
+
+/// A served site's navigation also links the files viewer.
+fn served_nav(text: String, files: &FileLinks) -> String {
+    if files.roots.is_empty() {
+        return text;
+    }
+    text.replacen(
+        "<a href=\"tasks.html\">tasks</a>",
+        "<a href=\"tasks.html\">tasks</a><a href=\"files/\">files</a>",
+        1,
+    )
+}
+
+/// One page of the site by its file name, rendered now: what `yajna serve` answers instead of
+/// rendering every page first (ADR-0054). `None` when no page has that name.
+pub fn render_page(vault: &Vault, ix: &Index, out: &Path, files: &FileLinks, name: &str) -> Option<String> {
+    let site = Site {
+        name: vault.namespace().unwrap_or("notebook").to_string(),
+        files,
+        repo: &vault.root,
+        out,
+    };
+    let text = match name {
+        "index.html" => index_page(ix, &site),
+        "log.html" => log_page(ix, &site),
+        "tasks.html" => tasks_page(ix, &site),
+        _ => {
+            let stem = name.strip_suffix(".html")?;
+            let id = match stem.strip_prefix("ref-") {
+                Some(key) => format!("@{key}"),
+                None => stem.to_string(),
+            };
+            let e = ix.entity(&id).filter(|e| href(&e.id) == name)?;
+            entity_page(ix, &e, &site)
+        }
+    };
+    Some(served_nav(text, files))
 }
 
 pub fn cmd_site(vault: &Vault, out: Option<&Path>) -> Res<i32> {
@@ -846,22 +873,6 @@ pub fn cmd_site(vault: &Vault, out: Option<&Path>) -> Res<i32> {
         eprintln!("{} problem(s); the site is rendered with them", problems.len());
     }
     Ok(0)
-}
-
-/// The newest change under the vault, the bibliography and the config: what a render is
-/// current with.
-pub(crate) fn vault_mtime(vault: &Vault) -> SystemTime {
-    let mut t = SystemTime::UNIX_EPOCH;
-    crate::index::newest(&vault.notes, &mut t);
-    for p in [
-        crate::refs::bib_path(vault),
-        vault.root.join(crate::vault::CONFIG_NAME),
-    ] {
-        if let Ok(m) = p.metadata().and_then(|m| m.modified()) {
-            t = t.max(m);
-        }
-    }
-    t
 }
 
 // --- the JSON API of pages for the web app (ADR-0041) ---------------------------------

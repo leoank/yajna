@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use yajna_serve::files::{Root, Watch};
 
-use crate::site::{render, site_dir, vault_mtime, FileLinks};
+use crate::site::{render_page, site_dir, FileLinks};
 use crate::vault::{Res, Vault, CONFIG_NAME};
 
 /// `~` at the start and `$VAR` or `${VAR}` anywhere, from the environment. An unset
@@ -119,10 +119,11 @@ fn token() -> Res<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// What the server needs for one notebook: its site rendered into `out` (at once with
-/// `eager`, else on the first page request), the files viewer's roots, the preview's
-/// renderer and its reviews; its pages scoped to `project` when one is given (ADR-0043).
-fn notebook_config(vault: &Vault, out: PathBuf, eager: bool, project: Option<&str>) -> Res<yajna_serve::Config> {
+/// What the server needs for one notebook: its classic site's pages, each rendered when
+/// asked for (ADR-0054), the files viewer's roots, the preview's renderer and its reviews;
+/// its pages scoped to `project` when one is given (ADR-0043). `out` holds any other file
+/// served beside the pages.
+fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<yajna_serve::Config> {
     let roots = roots(vault)?;
     let links = Arc::new(FileLinks {
         repo: vault.root.clone(),
@@ -132,24 +133,35 @@ fn notebook_config(vault: &Vault, out: PathBuf, eager: bool, project: Option<&st
             .collect(),
     });
     let pages_links = links.clone();
-    // the callback outlives this borrow of the vault, so it opens its own
+    // each page of the classic site rendered when it is asked for, and kept until the
+    // worktree's index changes (ADR-0054); the callback opens its own vault
     let owned = Vault::open(vault.root.clone())?;
-    let rendered = if eager {
-        let n = render(vault, &out, &links)?;
-        println!("{}: {n} page(s)", out.display());
-        vault_mtime(&owned)
-    } else {
-        std::time::SystemTime::UNIX_EPOCH
-    };
-    let rendered = Mutex::new(rendered);
     let site = out.clone();
-    let refresh = move || -> Result<(), String> {
-        let mut at = rendered.lock().map_err(|e| e.to_string())?;
-        if vault_mtime(&owned) > *at || !site.join("index.html").is_file() {
-            render(&owned, &site, &links)?;
-            *at = vault_mtime(&owned);
+    let kept: Mutex<(i64, std::collections::HashMap<String, Vec<u8>>)> = Mutex::new((-1, Default::default()));
+    let site_page = move |name: &str| -> Result<Option<Vec<u8>>, String> {
+        if !name.ends_with(".html") {
+            return Ok(None);
         }
-        Ok(())
+        let ix = crate::index::Index::open(&owned, false)?;
+        let generation = ix.generation();
+        {
+            let k = kept.lock().map_err(|e| e.to_string())?;
+            if k.0 == generation {
+                if let Some(b) = k.1.get(name) {
+                    return Ok(Some(b.clone()));
+                }
+            }
+        }
+        let Some(html) = render_page(&owned, &ix, &site, &links, name) else {
+            return Ok(None);
+        };
+        let bytes = html.into_bytes();
+        let mut k = kept.lock().map_err(|e| e.to_string())?;
+        if k.0 != generation {
+            *k = (generation, Default::default());
+        }
+        k.1.insert(name.to_string(), bytes.clone());
+        Ok(Some(bytes))
     };
     // the preview renders markdown as the site does: links and citations resolved from the
     // index when it can be built, plain otherwise
@@ -165,7 +177,7 @@ fn notebook_config(vault: &Vault, out: PathBuf, eager: bool, project: Option<&st
     };
     Ok(yajna_serve::Config {
         site: out,
-        refresh: Arc::new(refresh),
+        site_page: Arc::new(site_page),
         port: 0,
         hosts: Vec::new(),
         roots,
@@ -181,7 +193,7 @@ fn notebook_config(vault: &Vault, out: PathBuf, eager: bool, project: Option<&st
             root: vault.root.clone(),
             open: Arc::new(|root: &Path, project: Option<&str>| {
                 let v = Vault::open(root.to_path_buf())?;
-                notebook_config(&v, site_dir(&v), false, project)
+                notebook_config(&v, site_dir(&v), project)
             }),
         }),
     })
@@ -198,7 +210,7 @@ pub fn cmd_serve(
     let out = out
         .map(Path::to_path_buf)
         .unwrap_or_else(|| site_dir(vault));
-    let mut cfg = notebook_config(vault, out, true, None)?;
+    let mut cfg = notebook_config(vault, out, None)?;
     for r in &cfg.roots {
         let missing = if r.path.is_dir() { "" } else { " (missing)" };
         println!("files: {} -> {}{missing}", r.name, r.path.display());
@@ -240,7 +252,7 @@ pub(crate) fn registered_notebooks() -> (Vec<yajna_serve::Notebook>, Vec<(String
     let mut served = Vec::new();
     for (namespace, path) in crate::anywhere::registered().unwrap_or_default() {
         let opened = Vault::open(path.clone()).and_then(|v| {
-            let cfg = notebook_config(&v, site_dir(&v), false, None)?;
+            let cfg = notebook_config(&v, site_dir(&v), None)?;
             Ok((v.shape().to_string(), cfg))
         });
         match opened {
@@ -261,7 +273,7 @@ pub fn cmd_serve_socket(socket: &Path) -> Res<i32> {
     let mut notebooks = Vec::new();
     for (namespace, path) in crate::anywhere::registered()? {
         let opened = Vault::open(path.clone()).and_then(|v| {
-            let cfg = notebook_config(&v, site_dir(&v), false, None)?;
+            let cfg = notebook_config(&v, site_dir(&v), None)?;
             Ok((v.shape().to_string(), cfg))
         });
         match opened {
@@ -277,22 +289,9 @@ pub fn cmd_serve_socket(socket: &Path) -> Res<i32> {
             Err(e) => eprintln!("note: {namespace} left out ({}): {e}", path.display()),
         }
     }
-    // Each site is rendered on its first page request at the latest; rendering them all in
-    // the background from the start keeps a large notebook's first page from waiting on it.
-    let warm: Vec<(String, yajna_serve::Refresh)> = notebooks
-        .iter()
-        .map(|n| (n.namespace.clone(), n.config.refresh.clone()))
-        .collect();
     let at = socket.clone();
     yajna_serve::run_socket(&socket, notebooks, move || {
         println!("serving on {} (Ctrl-C stops)", at.display());
-        std::thread::spawn(move || {
-            for (namespace, refresh) in warm {
-                if let Err(e) = refresh() {
-                    eprintln!("note: {namespace}: rendering its site failed: {e}");
-                }
-            }
-        });
     })?;
     Ok(0)
 }

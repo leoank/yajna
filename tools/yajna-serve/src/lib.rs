@@ -38,9 +38,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::Router;
 
-/// Re-renders the site if a page changed since the last render; called before every page
-/// request, from a blocking thread.
-pub type Refresh = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
+/// The classic site's page of this name (`index.html`, `EXP-….html`), rendered when it is
+/// asked for and kept while nothing it could show changed; `None` for a name that is no
+/// page. Called from a blocking thread (ADR-0054).
+pub type SitePage = Arc<dyn Fn(&str) -> Result<Option<Vec<u8>>, String> + Send + Sync>;
 
 /// Renders a markdown file for the viewer's preview, from a blocking thread.
 pub type Render = Arc<dyn Fn(&std::path::Path) -> Result<Rendered, String> + Send + Sync>;
@@ -63,7 +64,7 @@ struct Web;
 pub struct Config {
     /// the rendered static site
     pub site: PathBuf,
-    pub refresh: Refresh,
+    pub site_page: SitePage,
     /// 0 picks a free port
     pub port: u16,
     /// `Host` names accepted besides the loopback ones, for a tunnel such as
@@ -123,7 +124,7 @@ pub struct Notebook {
 #[derive(Clone)]
 pub(crate) struct App {
     site: Arc<PathBuf>,
-    refresh: Refresh,
+    site_page: SitePage,
     hosts: Arc<Vec<String>>,
     roots: Arc<Vec<files::Root>>,
     cache: Arc<files::Cache>,
@@ -162,7 +163,7 @@ impl App {
         App {
             worktrees,
             site: Arc::new(cfg.site),
-            refresh: cfg.refresh,
+            site_page: cfg.site_page,
             hosts: Arc::new(cfg.hosts),
             roots: Arc::new(cfg.roots),
             cache: Arc::default(),
@@ -365,7 +366,7 @@ pub fn dir_router(roots: Vec<files::Root>, render: Render, version: &str) -> Rou
     router(App::new(
         Config {
             site: PathBuf::new(),
-            refresh: Arc::new(|| Ok(())),
+            site_page: Arc::new(|_| Ok(None)),
             port: 0,
             hosts: Vec::new(),
             roots,
@@ -673,13 +674,24 @@ async fn page(State(app): State<App>, Path(name): Path<String>) -> Response {
     if name.contains(['/', '\\']) || name.contains("..") {
         return not_found(&name);
     }
-    let refresh = app.refresh.clone();
-    match tokio::task::spawn_blocking(move || refresh()).await {
-        Ok(Err(e)) => eprintln!("render: {e}"),
-        Err(e) => eprintln!("render: {e}"),
-        Ok(Ok(())) => {}
-    }
-    match tokio::fs::read(app.site.join(&name)).await {
+    let site_page = app.site_page.clone();
+    let asked = name.clone();
+    let rendered = match tokio::task::spawn_blocking(move || site_page(&asked)).await {
+        Ok(Ok(page)) => page,
+        Ok(Err(e)) => {
+            eprintln!("render {name}: {e}");
+            None
+        }
+        Err(e) => {
+            eprintln!("render {name}: {e}");
+            None
+        }
+    };
+    let bytes = match rendered {
+        Some(b) => Ok(b),
+        None => tokio::fs::read(app.site.join(&name)).await,
+    };
+    match bytes {
         Ok(bytes) => {
             let mut res = Response::new(Body::from(bytes));
             let h = res.headers_mut();
@@ -717,7 +729,7 @@ mod tests {
     fn config(name: &str) -> Config {
         Config {
             site: std::env::temp_dir().join(format!("yajna-serve-many-{}-{name}", std::process::id())),
-            refresh: Arc::new(|| Ok(())),
+            site_page: Arc::new(|_| Ok(None)),
             port: 0,
             hosts: Vec::new(),
             roots: Vec::new(),
