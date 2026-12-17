@@ -92,34 +92,4 @@ impl Membership {
     pub(crate) fn belongs(&self, id: &str, project: &str) -> bool {
         self.owner(id) == Some(project)
     }
-
-    /// The projects a log line names pages of; empty when it names none, and then it is
-    /// shown under *All projects* only.
-    pub(crate) fn of_line(&self, text: &str) -> BTreeSet<String> {
-        NS_ID_RE
-            .captures_iter(text)
-            .filter(|c| c.get(1).is_none())
-            .filter_map(|c| self.owner(&c[2]).map(str::to_string))
-            .collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn m(pairs: &[(&str, &str)]) -> Membership {
-        Membership { owner: pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }
-    }
-
-    #[test]
-    fn a_line_belongs_to_the_projects_it_names() {
-        let m = m(&[("PRJ-0001", "PRJ-0001"), ("EXP-0002", "PRJ-0001"), ("EXP-0003", "PRJ-0002")]);
-        assert_eq!(m.of_line("ran [[EXP-0002]]").into_iter().collect::<Vec<_>>(), ["PRJ-0001"]);
-        assert_eq!(m.of_line("[[EXP-0002]] against [[EXP-0003]]").len(), 2);
-        // nothing named, a protocol only, or another notebook's page: no project
-        assert!(m.of_line("fixed the build").is_empty());
-        assert!(m.of_line("used [[PRO-0004]]").is_empty());
-        assert!(m.of_line("see [[other/EXP-0002]]").is_empty());
-    }
 }

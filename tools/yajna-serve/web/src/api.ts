@@ -166,8 +166,11 @@ export interface Page extends Summary {
 export interface SearchResult {
   pages: (Summary & { snippet: string | null })[];
   pages_total: number;
+  /** false when there are at least `pages_total` (the count stops at a cap) */
+  pages_exact: boolean;
   log: LogLine[];
   log_total: number;
+  log_exact: boolean;
   /** in a project's scope: how many more are outside it */
   outside?: { pages: number; log: number };
 }
@@ -278,7 +281,23 @@ export const fetchers = {
   tasks: (done: boolean, cursor?: string) => getJson<ListWindow<Task>>(`/api/tasks?done=${done}${cursor ? `&cursor=${q(cursor)}` : ''}`),
   reviews: () => getJson<ReviewSummary[]>('/api/reviews'),
   inbox: () => getJson<Inbox>('/api/inbox'),
-  search: (text: string, limit: number) => getJson<SearchResult>(`/api/search?q=${q(text)}&limit=${limit}`),
+  // pages and log lines are two lists (ADR-0053), read together for the search screen
+  search: async (text: string, limit: number): Promise<SearchResult> => {
+    type Hits<T> = ListWindow<T> & { exact: boolean; outside?: number };
+    const [pages, log] = await Promise.all([
+      getJson<Hits<Summary & { snippet: string | null }>>(`/api/search?q=${q(text)}&limit=${limit}`),
+      getJson<Hits<LogLine>>(`/api/search?in=log&q=${q(text)}&limit=20`),
+    ]);
+    return {
+      pages: pages.items,
+      pages_total: pages.total ?? pages.items.length,
+      pages_exact: pages.exact,
+      log: log.items,
+      log_total: log.total ?? log.items.length,
+      log_exact: log.exact,
+      outside: pages.outside !== undefined ? { pages: pages.outside, log: 0 } : undefined,
+    };
+  },
   // a lab's projects with their worktrees; none where the server has no scopes
   projects: async () => {
     try {

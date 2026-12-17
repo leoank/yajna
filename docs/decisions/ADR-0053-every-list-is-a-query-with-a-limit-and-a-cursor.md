@@ -34,8 +34,10 @@ the shapes and add parameters, for saarthi's sake; ank lifted that constraint.
 5. **Search is FTS5 over the parsed pages**, keyed by content like every other parsed
    row and filtered by the worktree's manifest; **newest first by default, by rank with
    `?order=rank`** (ank). Rank costs time linear in the matches in scope (19 ms at 13 k);
-   newest first does not (0.4 ms). Its `total` is exact up to 1 000 and said as `1000+`
-   beyond.
+   newest first does not (0.4 ms). Its `total` is counted up to 1 000, with `exact: false`
+   when the count stopped there. Words match as the starts of words (`escr` finds
+   ESCRT); a page whose ID is the whole query comes first. Log lines are searched with
+   `?in=log`, in the same shape, newest first.
 6. **A project's scope is decided per row shown**, not for the whole notebook: a page with
    `project:` belongs to it; one without is asked of its links when it is about to be
    shown (0.2 ms a row in RUN-20261216-ffbyrd).
@@ -50,7 +52,7 @@ the shapes and add parameters, for saarthi's sake; ank lifted that constraint.
 | `GET /api/pages?type&project` | array of summaries, all | `{items, next, total}`; adds `experiment`, `limit`, `cursor` |
 | `GET /api/tasks?done` | array of tasks, all | `{items, next, total}`; adds `limit`, `cursor` |
 | `GET /api/log?skip&limit` | `{total, entries}` | `{items, next, total}`; `skip` removed, `cursor` added |
-| `GET /api/search?q&limit` | `{pages, pages_total, log, log_total, outside}` | `{items, next, total, outside}` of pages; `?in=log` for log lines in the same shape; adds `order=rank`, `cursor` |
+| `GET /api/search?q&limit` | `{pages, pages_total, log, log_total, outside}` | `{items, next, total, exact, outside}` of pages, `outside` a number and only in a project's scope; `?in=log` for log lines in the same shape; adds `order=rank`, `cursor` |
 | `GET /api/reviews` | array, all | `{items, next, total}`; adds `limit`, `cursor` |
 | `GET /api/pages/{id}` | `experiments`, `phases`, `runs.rows`, `backlinks`, `log` whole | each capped at 50, with `experiments_total`, `runs_total`, `backlinks_total`, `log_total` |
 | `GET /api/notebook` | same shape | same shape; counts from the kept table |

@@ -27,7 +27,7 @@ use crate::vault::{is_path_field, rel, split_frontmatter, Res, Vault, LINK_RE, N
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Bumped with the tables or the parser between releases, so a build of the same version
 /// does not read another build's rows.
-const SCHEMA: u32 = 4;
+const SCHEMA: u32 = 5;
 
 /// An entry whose `stat` was taken less than this after its mtime may change again without
 /// its size or mtime changing (git's racy-clean problem); it is hashed again on the next
@@ -62,8 +62,11 @@ CREATE TABLE IF NOT EXISTS plink(rid INTEGER NOT NULL, src TEXT NOT NULL, dst TE
 CREATE INDEX IF NOT EXISTS plink_rid ON plink(rid);
 CREATE INDEX IF NOT EXISTS plink_dst ON plink(dst);
 CREATE INDEX IF NOT EXISTS plink_src ON plink(src);
-CREATE TABLE IF NOT EXISTS plog(rid INTEGER NOT NULL, line INTEGER NOT NULL, date TEXT NOT NULL,
-  author TEXT NOT NULL, time TEXT NOT NULL, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plog(lid INTEGER PRIMARY KEY, rid INTEGER NOT NULL, line INTEGER NOT NULL,
+  date TEXT NOT NULL, author TEXT NOT NULL, time TEXT NOT NULL, text TEXT NOT NULL);
+-- search (ADR-0053): a page's words under its rid, a log line's under its lid
+CREATE VIRTUAL TABLE IF NOT EXISTS pfts USING fts5(id, title, tags, body, content='', contentless_delete=1);
+CREATE VIRTUAL TABLE IF NOT EXISTS plogfts USING fts5(text, author, content='', contentless_delete=1);
 CREATE INDEX IF NOT EXISTS plog_rid ON plog(rid, line);
 CREATE TABLE IF NOT EXISTS pmention(rid INTEGER NOT NULL, line INTEGER NOT NULL, id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS pmention_rid ON pmention(rid);
@@ -432,6 +435,8 @@ fn forget_lost_worktrees(conn: &Connection) {
 fn collect_orphans(conn: &Connection) -> Res<()> {
     conn.execute_batch(
         "DELETE FROM temp.orphan WHERE rid IN (SELECT rid FROM main.manifest);
+         DELETE FROM pfts WHERE rowid IN (SELECT rid FROM temp.orphan);
+         DELETE FROM plogfts WHERE rowid IN (SELECT lid FROM plog WHERE rid IN (SELECT rid FROM temp.orphan));
          DELETE FROM page WHERE rid IN (SELECT rid FROM temp.orphan);
          DELETE FROM plink WHERE rid IN (SELECT rid FROM temp.orphan);
          DELETE FROM plog WHERE rid IN (SELECT rid FROM temp.orphan);
@@ -689,8 +694,20 @@ fn insert_parsed(conn: &Connection, rid: i64, p: &Parsed) -> Res<()> {
     }
     for (line, date, author, time, text) in &p.logs {
         conn.execute(
-            "INSERT INTO plog VALUES (?1,?2,?3,?4,?5,?6)",
+            "INSERT INTO plog(rid, line, date, author, time, text) VALUES (?1,?2,?3,?4,?5,?6)",
             params![rid, line, date, author, time, text],
+        )
+        .map_err(err)?;
+        conn.execute(
+            "INSERT INTO plogfts(rowid, text, author) VALUES (last_insert_rowid(), ?1, ?2)",
+            params![text, author],
+        )
+        .map_err(err)?;
+    }
+    if let (Some(page), Some((_, body, _))) = (&p.page, &p.text) {
+        conn.execute(
+            "INSERT INTO pfts(rowid, id, title, tags, body) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![rid, page.id, page.title, page.tags, body],
         )
         .map_err(err)?;
     }
@@ -992,7 +1009,12 @@ impl Index {
         assert_eq!(kept, counted, "kept page counts");
         let (open, total) = self.task_counts();
         let counted_tasks = (self.tasks_count(false), self.tasks_count(true));
+        // every page and log line searchable once, and nothing else
+        let n = |sql: &str| self.conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(-1);
+        let searchable = (n("SELECT count(*) FROM pfts"), n("SELECT count(*) FROM plogfts"));
+        let parsed = (n("SELECT count(*) FROM page p JOIN ptext x ON x.rid = p.rid"), n("SELECT count(*) FROM plog"));
         let _ = self.conn.execute_batch("COMMIT");
+        assert_eq!(searchable, parsed, "search rows");
         assert_eq!((open, total), counted_tasks, "kept task counts");
     }
 
@@ -1146,6 +1168,82 @@ impl Index {
             .query_row(&format!("SELECT count(*) FROM entity {where_sql}"), args, |r| r.get::<_, i64>(0))
             .map(|n| n as usize)
             .unwrap_or(0)
+    }
+
+    /// At most `n` pages whose words match `query` (an FTS5 query), newest first after the
+    /// key `after`, or by rank (`rank` gives the offset to start at) (ADR-0053).
+    pub fn search_pages(&self, query: &str, rank: Option<usize>, after: Option<(&str, &str)>, n: usize) -> Vec<Entity> {
+        let from = "FROM pfts f JOIN main.page p ON p.rid = f.rowid
+             JOIN main.manifest m ON m.rid = p.rid AND +m.wt = ?1 AND m.role IN ('page', 'doc')
+             JOIN main.ptext x ON x.rid = p.rid WHERE pfts MATCH ?2";
+        let cols = "p.id,p.type,p.title,p.status,p.kind,p.outcome,p.project,p.experiment,p.created,p.author,p.tags,m.path,x.meta,x.body";
+        let (sql, a, b) = match (rank, after) {
+            (Some(off), _) => (
+                format!("SELECT {cols} {from} ORDER BY bm25(pfts, 10.0, 6.0, 4.0, 1.0), p.created DESC LIMIT {n} OFFSET {off}"),
+                String::new(),
+                String::new(),
+            ),
+            (None, Some((c, i))) => (
+                format!("SELECT {cols} {from} AND (COALESCE(p.created, ''), p.id) < (?3, ?4) ORDER BY COALESCE(p.created, '') DESC, p.id DESC LIMIT {n}"),
+                c.to_string(),
+                i.to_string(),
+            ),
+            (None, None) => (
+                format!("SELECT {cols} {from} AND ?3 = ?4 ORDER BY COALESCE(p.created, '') DESC, p.id DESC LIMIT {n}"),
+                String::new(),
+                String::new(),
+            ),
+        };
+        let run = || -> rusqlite::Result<Vec<Entity>> {
+            let mut st = self.conn.prepare(&sql)?;
+            let rows = if rank.is_some() {
+                st.query_map(params![self.wt, query], Entity::from_row)?.flatten().collect()
+            } else {
+                st.query_map(params![self.wt, query, a, b], Entity::from_row)?.flatten().collect()
+            };
+            Ok(rows)
+        };
+        run().unwrap_or_default()
+    }
+
+    /// How many pages match `query`, counted up to `cap`.
+    pub fn search_count(&self, query: &str, cap: usize) -> usize {
+        self.conn
+            .query_row(
+                &format!(
+                    "SELECT count(*) FROM (SELECT 1 FROM pfts f JOIN main.manifest m ON m.rid = f.rowid AND +m.wt = ?1
+                     AND m.role IN ('page', 'doc') WHERE pfts MATCH ?2 LIMIT {cap})"
+                ),
+                params![self.wt, query],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0) as usize
+    }
+
+    /// At most `n` log lines whose words match `query`, newest first after `after`, and how
+    /// many match, counted up to `cap`.
+    pub fn search_log(&self, query: &str, after: Option<&LogKey>, n: usize, cap: usize) -> (Vec<LogEntry>, usize) {
+        let from = "FROM plogfts f JOIN main.plog e ON e.lid = f.rowid
+             JOIN main.manifest m ON m.rid = e.rid AND +m.wt = ?1 AND m.role IN ('page', 'doc') WHERE plogfts MATCH ?2";
+        let k = after.cloned().unwrap_or_else(|| ("\u{10ffff}".into(), String::new(), String::new(), 0));
+        let sql = format!(
+            "SELECT m.path, e.line, e.date, e.author, e.time, e.text {from}
+             AND ((e.date, e.time) < (?3, ?4) OR ((e.date, e.time) = (?3, ?4) AND (m.path, e.line) > (?5, ?6)))
+             ORDER BY e.date DESC, e.time DESC, m.path, e.line LIMIT {n}"
+        );
+        let rows = self
+            .conn
+            .prepare(&sql)
+            .and_then(|mut st| {
+                st.query_map(params![self.wt, query, k.0, k.1, k.2, k.3], LogEntry::from_row)
+                    .map(|r| r.flatten().collect::<Vec<_>>())
+            })
+            .unwrap_or_default();
+        let total = self
+            .conn
+            .query_row(&format!("SELECT count(*) FROM (SELECT 1 {from} LIMIT {cap})"), params![self.wt, query], |r| r.get::<_, i64>(0))
+            .unwrap_or(0) as usize;
+        (rows, total)
     }
 
     /// The projects the pages `src` links to belong to: a project page to itself, any

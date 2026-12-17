@@ -119,7 +119,7 @@ export function SearchBox({ onGo }: { onGo: () => void }) {
             }}
           >
             <span className="label">Everything with “{settled.trim()}”</span>
-            <span className="meta">{data.pages_total + data.log_total}</span>
+            <span className="meta">{data.pages_total + data.log_total}{data.pages_exact && data.log_exact ? '' : '+'}</span>
             <ArrowRight size={13} />
           </a>
         </div>
@@ -193,7 +193,7 @@ function Results({ r, query }: { r: SearchResult; query: string }) {
     <>
       <Outside r={r} query={query} />
       <h2 className="section">
-        Pages <span className="n">{r.pages_total > r.pages.length ? `${r.pages.length} of ${r.pages_total}` : r.pages_total}</span>
+        Pages <span className="n">{r.pages_total > r.pages.length ? `${r.pages.length} of ${r.pages_total}${r.pages_exact ? '' : '+'}` : r.pages_total}</span>
       </h2>
       {r.pages.length ? (
         <div className="card rows">
@@ -219,7 +219,7 @@ function Results({ r, query }: { r: SearchResult; query: string }) {
       {r.log_total > 0 && (
         <>
           <h2 className="section">
-            Log <span className="n">{r.log_total > r.log.length ? `newest ${r.log.length} of ${r.log_total}` : r.log_total}</span>
+            Log <span className="n">{r.log_total > r.log.length ? `newest ${r.log.length} of ${r.log_total}${r.log_exact ? '' : '+'}` : r.log_total}</span>
           </h2>
           <div className="card pad">
             <Log lines={r.log} mark={query} />

@@ -3985,16 +3985,27 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
     fs::write(&mat, v.read(&mat).replace("\nSee [[PRO-0099]].\n", "")).unwrap();
     // search: every word in a page, the ID first when asked by it, a passage as plain
     // text, and the log lines with the words
+    // search is a window too (ADR-0053): newest first, the best first on request, the words
+    // as the starts of words
     let (_, s) = api_json(&addr, "/api/search?q=escrt");
-    assert_eq!(s["pages"][0]["id"], "EXP-20261021-000001", "{s}");
-    let (_, s) = api_json(&addr, "/api/search?q=EXP-20261021-000002");
-    assert_eq!(s["pages"][0]["id"], "EXP-20261021-000002", "{s}");
-    let (_, s) = api_json(&addr, "/api/search?q=thawed%20mat-0001");
-    assert!(s["log_total"].as_u64() >= Some(1) && s["log"][0]["html"].as_str().unwrap().contains("MAT-0001.html"), "{s}");
+    // the two experiments and the project page that lists them, all made today: by ID
+    let ids: Vec<&str> = s["items"].as_array().unwrap().iter().filter_map(|p| p["id"].as_str()).collect();
+    assert_eq!((ids, s["total"].as_u64(), s["exact"].as_bool()), (vec!["PRJ-0001", "EXP-20261021-000002", "EXP-20261021-000001"], Some(3), Some(true)), "{s}");
+    // by rank, the word in a title above the word in a body
+    let (_, s) = api_json(&addr, "/api/search?q=escrt&order=rank");
+    assert_eq!(s["items"][2]["id"], "PRJ-0001", "{s}");
+    let (_, s) = api_json(&addr, "/api/search?q=esc&limit=1");
+    assert_eq!(s["items"].as_array().unwrap().len(), 1, "{s}");
+    let (_, more) = api_json(&addr, &format!("/api/search?q=esc&limit=1&cursor={}", s["next"].as_str().expect("a next window")));
+    assert_ne!(more["items"][0]["id"], s["items"][0]["id"], "{more}");
+    let (_, s) = api_json(&addr, "/api/search?q=EXP-20261021-000001");
+    assert_eq!(s["items"][0]["id"], "EXP-20261021-000001", "{s}");
+    let (_, s) = api_json(&addr, "/api/search?in=log&q=thawed%20mat-0001");
+    assert!(s["total"].as_u64() >= Some(1) && s["items"][0]["html"].as_str().unwrap().contains("MAT-0001.html"), "{s}");
     let (_, s) = api_json(&addr, "/api/search?q=escrt%20zzzqqq");
-    assert_eq!((s["pages_total"].as_u64(), s["log_total"].as_u64()), (Some(0), Some(0)), "{s}");
+    assert_eq!(s["total"].as_u64(), Some(0), "{s}");
     let (_, s) = api_json(&addr, "/api/search?q=archaeal");
-    let snips: Vec<&str> = s["pages"].as_array().unwrap().iter().filter_map(|p| p["snippet"].as_str()).collect();
+    let snips: Vec<&str> = s["items"].as_array().unwrap().iter().filter_map(|p| p["snippet"].as_str()).collect();
     assert!(snips.iter().all(|t| !t.contains("[[") && !t.contains("##")), "{s}");
     assert!(http_req(&addr, "/search?q=x", &[]).0.ends_with("200 OK"));
     // the app's routes are the app's page
@@ -4067,7 +4078,7 @@ fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
     let (_, log) = api_json(&addr, "/project/archaeal-division/api/log");
     assert!(!log["items"].to_string().contains("tidied"), "{log}");
     let (_, s) = api_json(&addr, "/project/second/api/search?q=escrt");
-    assert_eq!((s["pages_total"].as_u64(), s["outside"]["pages"].as_u64().map(|n| n > 0)), (Some(0), Some(true)), "{s}");
+    assert_eq!((s["total"].as_u64(), s["outside"].as_u64().map(|n| n > 0)), (Some(0), Some(true)), "{s}");
 
     // all projects: the branch's lines about its project merged in, marked with where
     // they were read; its unnamed line is not guessed at

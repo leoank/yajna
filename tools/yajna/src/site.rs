@@ -907,70 +907,80 @@ fn log_json(ix: &Index, entries: &[LogEntry]) -> Value {
         .collect()
 }
 
-/// Search (ADR-0041): pages with every word of `q` in their ID, title, tags or text,
-/// ranked by where the words are (an ID over a title over a tag over the text, the whole
-/// query as the ID or in the title above all), newest first among equals; and the log
-/// lines with every word, newest first. Case is ignored. A scan of the index, which a
-/// notebook of a few thousand pages answers in milliseconds.
-fn search(ix: &Index, q: &str, limit: usize, scope: Option<(&Membership, &str)>) -> Value {
-    let terms: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
-    if terms.is_empty() {
-        return serde_json::json!({ "pages": [], "pages_total": 0, "log": [], "log_total": 0 });
+/// How far a search's `total` is counted (ADR-0053): beyond it the answer says "at least".
+const SEARCH_CAP: usize = 1000;
+
+/// `q` as an FTS5 query: every word, each as the start of a word; None when it has none.
+fn fts_query(q: &str) -> Option<String> {
+    let words: Vec<String> = q
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .map(|w| format!("\"{}\"*", w.replace('"', "\"\"")))
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+/// Search (ADR-0041, ADR-0053): the pages with every word of `q` in their ID, title, tags or
+/// text, from the index's FTS5 table; newest first, or the best first with `rank`; a page
+/// whose ID is the whole query first. With `log`, the log lines with every word, newest
+/// first. In a project's scope (ADR-0043), its pages and the lab-wide ones, and its lines;
+/// `outside` says how many matches were left out, counted up to the cap.
+fn search(ix: &Index, q: &str, log: bool, rank: bool, w: &Window, scope: Option<&str>) -> Value {
+    let Some(query) = fts_query(q) else {
+        return serde_json::json!({ "items": [], "next": null, "total": 0, "exact": true });
+    };
+    let exact_of = |n: usize| n < SEARCH_CAP;
+    if log {
+        let after: Option<LogKey> = key_of(w.cursor.as_deref()).and_then(|k| {
+            Some((k[0].as_str()?.to_string(), k[1].as_str()?.to_string(), k[2].as_str()?.to_string(), k[3].as_i64()?))
+        });
+        let (lines, next) = windowed(
+            w.limit,
+            after,
+            |a, n| ix.search_log(&query, a, n, 0).0,
+            LogEntry::key,
+            |l| scope.is_none_or(|p| crate::scope::line_projects(ix, &l.text).contains(p)),
+        );
+        let (_, total) = ix.search_log(&query, None, 0, SEARCH_CAP);
+        let mut v = window_json(log_json(ix, &lines).as_array().cloned().unwrap_or_default(), next.map(|(d, t, p, l)| cursor_of(&serde_json::json!([d, t, p, l]))), Some(total));
+        v["exact"] = exact_of(total).into();
+        return v;
     }
-    let words = terms.iter().map(|t| regex::escape(t)).collect::<Vec<_>>().join("|");
+    let words = q.split_whitespace().map(regex::escape).collect::<Vec<_>>().join("|");
     let any = regex::RegexBuilder::new(&words).case_insensitive(true).build().expect("escaped words");
-    let whole = terms.join(" ");
-    let mut hits: Vec<(f64, Entity)> = Vec::new();
-    for e in ix.entities("", &[]) {
-        let (id, title) = (e.id.to_lowercase(), e.title.to_lowercase());
-        let tags = e.tags.join(" ").to_lowercase();
-        let body = e.body.to_lowercase();
-        let mut score = 0.0;
-        for t in &terms {
-            let mut s = 0.0;
-            if id.contains(t.as_str()) {
-                s += 8.0;
-            }
-            if title.contains(t.as_str()) {
-                s += 6.0;
-            }
-            if tags.split(' ').any(|g| g == t) {
-                s += 4.0;
-            }
-            let n = body.matches(t.as_str()).take(5).count();
-            if n > 0 {
-                s += 1.0 + 0.25 * n as f64;
-            }
-            if s == 0.0 {
-                score = 0.0;
-                break;
-            }
-            score += s;
-        }
-        if score == 0.0 {
-            continue;
-        }
-        if id == whole {
-            score += 100.0;
-        } else if title == whole {
-            score += 30.0;
-        } else if terms.len() > 1 && title.contains(&whole) {
-            score += 10.0;
-        }
-        hits.push((score, e));
-    }
-    hits.sort_by(|(a, x), (b, y)| b.total_cmp(a).then_with(|| y.created.cmp(&x.created)));
-    // in a project's scope (ADR-0043), its pages and the lab-wide ones; how many were left
-    // out is said
-    let all_pages = hits.len();
-    if let Some((m, p)) = scope {
-        hits.retain(|(_, e)| m.belongs(&e.id, p) || crate::scope::lab_wide(e));
-    }
-    let pages_total = hits.len();
-    let pages: Vec<Value> = hits
+    let keep = |e: &Entity| scope.is_none_or(|p| crate::scope::owner_of(ix, e).as_deref() == Some(p) || crate::scope::lab_wide(e));
+    let cursor = key_of(w.cursor.as_deref());
+    // the page the query names, first and once
+    let named = ix.entity(q.trim()).filter(|e| cursor.is_none() && keep(e));
+    let (found, next): (Vec<Entity>, Option<String>) = if rank {
+        let from = cursor.as_ref().and_then(|k| k[0].as_u64()).unwrap_or(0) as usize;
+        let (rows, more) = windowed(
+            w.limit,
+            Some(from),
+            |a, n| {
+                let at = a.copied().unwrap_or(0);
+                ix.search_pages(&query, Some(at), None, n).into_iter().enumerate().map(|(i, e)| (at + i + 1, e)).collect()
+            },
+            |(i, _)| *i,
+            |(_, e)| keep(e),
+        );
+        (rows.into_iter().map(|(_, e)| e).collect(), more.map(|i| cursor_of(&serde_json::json!([i]))))
+    } else {
+        let after = cursor.and_then(|k| Some((k[0].as_str()?.to_string(), k[1].as_str()?.to_string())));
+        let (rows, more) = windowed(
+            w.limit,
+            after,
+            |a, n| ix.search_pages(&query, None, a.map(|(c, i)| (c.as_str(), i.as_str())), n),
+            |e| (e.created.clone().unwrap_or_default(), e.id.clone()),
+            keep,
+        );
+        (rows, more.map(|(c, i)| cursor_of(&serde_json::json!([c, i]))))
+    };
+    let mut pages: Vec<&Entity> = named.iter().collect();
+    pages.extend(found.iter().filter(|e| named.as_ref().is_none_or(|n| n.id != e.id)));
+    let items: Vec<Value> = pages
         .iter()
-        .take(limit)
-        .map(|(_, e)| {
+        .map(|e| {
             let mut v = summary(e);
             let parent = e.experiment.as_ref().or(e.project.as_ref());
             if let Some(note) = parent.and_then(|p| ix.note(p, &e.id)) {
@@ -980,25 +990,20 @@ fn search(ix: &Index, q: &str, limit: usize, scope: Option<(&Membership, &str)>)
             v
         })
         .collect();
-    let mut log: Vec<LogEntry> = ix
-        .log()
-        .into_iter()
-        .filter(|m| {
-            let text = format!("{} {}", m.text, m.author).to_lowercase();
-            terms.iter().all(|t| text.contains(t.as_str()))
-        })
-        .collect();
-    let all_log = log.len();
-    if let Some((m, p)) = scope {
-        log.retain(|l| m.of_line(&l.text).contains(p));
+    let total = ix.search_count(&query, SEARCH_CAP);
+    let mut v = window_json(items, next, Some(total));
+    v["exact"] = exact_of(total).into();
+    if let Some(p) = scope {
+        // of the matches counted, those in the scope
+        let inside = ix
+            .search_pages(&query, None, None, SEARCH_CAP)
+            .iter()
+            .filter(|e| crate::scope::owner_of(ix, e).as_deref() == Some(p) || crate::scope::lab_wide(e))
+            .count();
+        v["total"] = inside.into();
+        v["outside"] = (total - inside.min(total)).into();
     }
-    log.reverse();
-    let log_total = log.len();
-    log.truncate(20);
-    serde_json::json!({
-        "pages": pages, "pages_total": pages_total, "log": log_json(ix, &log), "log_total": log_total,
-        "outside": { "pages": all_pages - pages_total, "log": all_log - log_total },
-    })
+    v
 }
 
 /// The passage of `text` around the first match of `re`, on one line, about 200
@@ -1568,11 +1573,9 @@ impl yajna_serve::pages::Pages for ServedPages {
         Ok(window_json(items, next, total))
     }
 
-    fn search(&self, q: &str, limit: usize) -> Result<Value, String> {
+    fn search(&self, q: &str, log: bool, rank: bool, w: &Window) -> Result<Value, String> {
         let (_, ix) = self.index()?;
-        let m = self.project.as_ref().map(|_| Membership::of(&ix));
-        let scope = m.as_ref().zip(self.project.as_deref());
-        Ok(search(&ix, q, limit, scope))
+        Ok(search(&ix, q, log, rank, w, self.project.as_deref()))
     }
 
     fn projects(&self) -> Result<Value, String> {

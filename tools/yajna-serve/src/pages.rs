@@ -66,9 +66,10 @@ pub trait Pages: Send + Sync {
     fn log(&self, w: &Window, elsewhere: &[Elsewhere]) -> Result<Value, String>;
     /// the checkboxes of the notebook, open ones, or all with `done`; a window of them
     fn tasks(&self, done: bool, w: &Window) -> Result<Value, String>;
-    /// the pages and log lines with every word of `q` in them, the best `limit` pages
-    /// first, each with the passage of its text where the words are
-    fn search(&self, q: &str, limit: usize) -> Result<Value, String>;
+    /// the pages with every word of `q` in them (words begun count), newest first or, with
+    /// `rank`, the best first, each with the passage of its text where the words are; with
+    /// `log`, the log lines with them instead, newest first; a window of them
+    fn search(&self, q: &str, log: bool, rank: bool, w: &Window) -> Result<Value, String>;
     /// a lab's projects: `[{id, slug, title, status, folders: [{label, path}]}]`, the
     /// folders as paths in the files view; empty in a `project` notebook (ADR-0043)
     fn projects(&self) -> Result<Value, String>;
@@ -145,11 +146,19 @@ pub(crate) struct TasksQuery {
 pub(crate) struct SearchQuery {
     q: Option<String>,
     limit: Option<usize>,
+    cursor: Option<String>,
+    /// `rank` for the best first; newest first otherwise (ank, ADR-0053)
+    order: Option<String>,
+    /// `log` for log lines; pages otherwise
+    #[serde(rename = "in")]
+    within: Option<String>,
 }
 
 pub(crate) async fn search_handler(State(app): State<App>, Query(q): Query<SearchQuery>) -> Response {
-    let (text, limit) = (q.q.unwrap_or_default(), q.limit.unwrap_or(50).clamp(1, 200));
-    answer(app, move |p| p.search(&text, limit).map(Some)).await
+    let text = q.q.unwrap_or_default();
+    let w = Window::new(q.limit, q.cursor);
+    let (log, rank) = (q.within.as_deref() == Some("log"), q.order.as_deref() == Some("rank"));
+    answer(app, move |p| p.search(&text, log, rank, &w).map(Some)).await
 }
 
 pub(crate) async fn tasks_handler(State(app): State<App>, Query(q): Query<TasksQuery>) -> Response {
