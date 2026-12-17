@@ -231,9 +231,10 @@ pub fn checks(meta: &Map<String, Value>, body: &str, total: usize) -> Checks {
         }
     }
     c.targets = targets.into_iter().collect();
+    // a phase is listed by hand under Progress; experiments and runs say their own line
+    // (ADR-0056)
     let child_prefixes: &[&str] = match ptype {
-        Some("project") => &["EXP-", "PHS-"],
-        Some("experiment") => &["RUN-"],
+        Some("project") => &["PHS-"],
         _ => &[],
     };
     if !child_prefixes.is_empty() {

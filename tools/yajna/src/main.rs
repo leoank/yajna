@@ -12,6 +12,7 @@ mod import;
 mod history;
 mod index;
 mod keeper;
+mod migrate;
 mod init;
 mod mirror;
 mod node;

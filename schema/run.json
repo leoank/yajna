@@ -14,6 +14,14 @@
     "status"
   ],
   "properties": {
+    "asks": {
+      "description": "what it asks (a run: what was tried), the first half of its line in lists (ADR-0056)",
+      "type": ["string", "null"]
+    },
+    "found": {
+      "description": "what came of it (a run: what it showed), written when it is known (ADR-0056)",
+      "type": ["string", "null"]
+    },
     "id": {
       "type": "string",
       "pattern": "^RUN-\\d{8}-[0-9a-z]{4}([0-9a-z]{2})?$"

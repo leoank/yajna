@@ -289,6 +289,14 @@ pub enum Cmd {
         #[arg(long)]
         overwrite: bool,
     },
+    /// move the line a project page gives each experiment, and an experiment page each run,
+    /// into the page's own `asks:` and `found:` (ADR-0056); a change to review and commit
+    #[command(name = "migrate-lines")]
+    MigrateLines {
+        /// list what would move and stop
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// give counter-ID experiments and analyses date IDs, and older date IDs the time-sortable
     /// suffix; every reference follows and each page keeps its old ID (ADR-0022)
     #[command(name = "migrate-ids")]

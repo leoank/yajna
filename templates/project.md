@@ -29,5 +29,5 @@ What we think is true right now, in a paragraph. Rewrite, do not append.
 - 
 
 ## Experiments
-One line per experiment after its link, what it asks and what came of it; `yajna validate`
-rejects a bare link here. Newest last.
+Listed from each experiment's `asks:` and `found:` (ADR-0056). Notes on the experiments as
+a whole go here.

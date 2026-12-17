@@ -164,6 +164,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             no_comments,
             overwrite,
         } => crate::sync::cmd_sync(vault, ids, *dry_run, *no_comments, *overwrite),
+        Cmd::MigrateLines { dry_run } => crate::migrate::cmd_migrate_lines(vault, *dry_run),
         Cmd::MigrateIds { dry_run } => crate::parallel::migrate_ids(vault, *dry_run),
         Cmd::Renumber { old, new } => crate::parallel::renumber(vault, old, new.as_deref()),
         Cmd::Worktree {
@@ -371,6 +372,8 @@ pub fn create(
         &[
             ("id", &ident),
             ("title", &title_field),
+            // an experiment asks its title's question until someone says it better
+            ("asks", &title_field),
             ("created", &date),
             ("author", &author),
             ("project", project.as_deref().unwrap_or("null")),
@@ -415,19 +418,10 @@ pub fn create(
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-    // listed on its parent at once, as the conventions ask; the line is rewritten when the
-    // outcome is known
-    match (etype.as_str(), project.as_deref(), experiment) {
-        ("experiment", Some(p), _) => list_on(vault, p, "Experiments", &ident, &title)?,
-        ("phase", Some(p), _) => list_on(vault, p, "Progress", &ident, &title)?,
-        ("run", _, Some(e)) => list_on(
-            vault,
-            e,
-            "Runs",
-            &ident,
-            &format!("{kind} run, not yet described"),
-        )?,
-        _ => {}
+    // a phase is listed under its project's Progress; experiments and runs say their own
+    // line and are listed from the index (ADR-0056)
+    if let ("phase", Some(p)) = (etype.as_str(), project.as_deref()) {
+        list_on(vault, p, "Progress", &ident, &title)?;
     }
     if code {
         scaffold_code(vault, &slug, &ident, &title)?;
@@ -722,6 +716,15 @@ fn cmd_result(
         }
         meta.push(("script", Value::String(script.to_string())));
     }
+    // what it showed, its line in the experiment's runs (ADR-0056)
+    let shown: Vec<String> = result
+        .iter()
+        .map(|(k, v)| match v {
+            Value::String(s) => format!("{k} {s}"),
+            other => format!("{k} {other}"),
+        })
+        .collect();
+    meta.push(("found", Value::String(shown.join(", "))));
     let rows: Vec<String> = result
         .iter()
         .map(|(k, v)| {
@@ -757,14 +760,6 @@ fn cmd_result(
         });
         fs::write(&path, text).map_err(|e| e.to_string())?;
     }
-    let shown: Vec<String> = result
-        .iter()
-        .map(|(k, v)| match v {
-            Value::String(s) => format!("{k} {s}"),
-            other => format!("{k} {other}"),
-        })
-        .collect();
-    list_on(vault, experiment, "Runs", &ident, &shown.join(", "))?;
 
     let tsv = exp
         .path

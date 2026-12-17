@@ -92,11 +92,15 @@ is set, a new page offers to open in it.
   is on disk. Frontmatter ID fields accept namespaced IDs too.
 - Never reuse or hand-edit an ID. The one sanctioned change is `yajna renumber`, which
   resolves a collision between branches (see "Working in parallel").
-- A project page lists its experiments and an experiment page its runs as
-  `- [[ID]] one line on what it asks and what came of it`. The line after the link is
-  required there (`yajna validate` rejects a bare `- [[EXP-20261021-0k3m9x]]`), is what `yajna site`
-  shows in the project's experiments table and the experiment's runs table, and is the
-  summary a reader gets without opening the page. Links in prose need no such line.
+- An experiment and a run say their own line in their frontmatter: `asks:` (what it asks;
+  a run: what was tried) and `found:` (what came of it; a run: what it showed). `yajna new
+  experiment` writes `asks:` from the question, `yajna result` a run's `found:`, and a
+  concluded experiment without `found:` fails `yajna validate`. The site's experiments and
+  runs tables, the app and search show `asks; found`, the summary a reader gets without
+  opening the page; project and experiment pages no longer list them by hand (ADR-0056).
+  A notebook from before keeps its `- [[ID]] line` lists until `yajna migrate-lines` moves
+  them into the fields. A phase is still listed by hand under its project's *Progress*, as
+  `- [ ] [[PHS-…]] one line`, and a bare one there fails validation.
 
 ## Creating pages
 

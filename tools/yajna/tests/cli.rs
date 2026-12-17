@@ -1683,58 +1683,85 @@ fn links_in_code_are_text() {
         .contains("<code>[[EXP-0042]]</code>"));
 }
 
+/// ADR-0056: an experiment's and a run's line is their own `asks:` and `found:`; `yajna new`
+/// no longer lists them on their parents, a bare link to one is fine, a phase in Progress
+/// still needs its line, and the site and the API show the line from the fields.
 #[test]
-fn listed_experiments_and_runs_need_a_description() {
+fn experiments_and_runs_say_their_own_line() {
     let v = vault();
     v.run(&["new", "project", "P"]);
-    v.run(&["new", "experiment", "E", "--project", "PRJ-0001"]);
+    let out = v.run(&["new", "experiment", "Does the strain divide", "--project", "PRJ-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let exp = v.path(&out);
+    assert!(v.read(&exp).contains("asks: Does the strain divide"), "{}", v.read(&exp));
     let prj = v.root.join("notes/projects/PRJ-0001-p/README.md");
+    assert!(!v.read(&prj).contains("[[EXP-20261021-000001]]"), "not listed by hand any more");
+    // a bare link in a list is fine
     fs::write(&prj, v.read(&prj) + "- [[EXP-20261021-000001]]\n").unwrap();
     let out = v.run(&["validate"]);
-    assert_eq!(out.code, 1);
-    assert!(
-        out.stdout
-            .contains("EXP-20261021-000001 is listed without a short description"),
-        "{}",
-        out.stdout
-    );
-    fs::write(
-        &prj,
-        v.read(&prj).replace(
-            "- [[EXP-20261021-000001]]\n",
-            "- [[EXP-20261021-000001]] what it asks, in one line\n",
-        ),
-    )
-    .unwrap();
-    let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}", out.stdout);
-    // a bare link in prose is fine; a bare listed run is not
-    let exp = walk(&v.root.join("notes/projects/PRJ-0001-p/experiments"))
-        .into_iter()
-        .find(|p| p.extension().map(|e| e == "md").unwrap_or(false))
-        .unwrap();
-    v.run(&["new", "run", "--experiment", "EXP-20261021-000001"]);
-    let run_id = walk(&v.root.join("notes/projects/PRJ-0001-p/runs"))
-        .into_iter()
-        .find(|p| p.extension().map(|e| e == "md").unwrap_or(false))
-        .unwrap()
-        .file_stem()
-        .unwrap()
-        .to_string_lossy()
-        .to_string();
-    fs::write(
-        &exp,
-        v.read(&exp) + &format!("\nSee [[PRJ-0001]].\n- [[{run_id}]]\n"),
-    )
-    .unwrap();
+    // a run's line from `yajna result`
+    let out = v.run_with(&["result", "--experiment", "EXP-20261021-000001"], Some("===RESULT=== {\"loss\": 0.42}\n"), &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let run = v.path(&out);
+    assert!(v.read(&run).contains("found: loss 0.42"), "{}", v.read(&run));
+    assert!(!v.read(&exp).contains("[[RUN-"), "the run is not listed on the experiment by hand");
+    // concluded: what came of it is asked
+    fs::write(&exp, v.read(&exp).replace("status: planned", "status: concluded").replace("outcome: null", "outcome: positive")).unwrap();
     let out = v.run(&["validate"]);
-    assert_eq!(out.code, 1);
-    assert!(
-        out.stdout
-            .contains(&format!("{run_id} is listed without a short description")),
-        "{}",
-        out.stdout
-    );
+    assert!(out.stdout.contains("concluded without `found:`"), "{}", out.stdout);
+    fs::write(&exp, v.read(&exp).replace("found: null", "found: it divides at 37C")).unwrap();
+    let out = v.run(&["validate"]);
+    assert!(!out.stdout.contains("concluded without `found:`"), "{}", out.stdout);
+    // the line in the site's experiments table
+    let site = v.root.join(".site");
+    assert_eq!(v.run(&["site", "--out", site.to_str().unwrap()]).code, 0);
+    assert!(v.read(&site.join("PRJ-0001.html")).contains("Does the strain divide; it divides at 37C"));
+    // a phase in Progress still needs its line
+    fs::write(&prj, v.read(&prj) + "\n## Progress\n- [ ] [[PHS-0001]]\n").unwrap();
+    let out = v.run(&["validate"]);
+    assert!(out.stdout.contains("PHS-0001 is listed without a short description"), "{}", out.stdout);
+}
+
+/// ADR-0056: `yajna migrate-lines` moves the lines parents give their experiments and runs
+/// into the children's own `asks:` and `found:`; `--dry-run` changes nothing.
+#[test]
+fn migrate_lines_moves_listed_lines_into_the_pages() {
+    let v = vault();
+    v.run(&["new", "project", "P"]);
+    let e1 = v.path(&v.run(&["new", "experiment", "One", "--project", "PRJ-0001"]));
+    let e2 = v.path(&v.run(&["new", "experiment", "Two", "--project", "PRJ-0001"]));
+    let r1 = v.path(&v.run(&["new", "run", "--experiment", "EXP-20261021-000001"]));
+    // as pages were before ADR-0056: no fields, a line on the parent
+    let strip = |p: &Path| {
+        let t: String = v.read(p).lines().filter(|l| !l.starts_with("asks:") && !l.starts_with("found:")).map(|l| format!("{l}\n")).collect();
+        fs::write(p, t).unwrap();
+    };
+    for p in [&e1, &e2, &r1] {
+        strip(p);
+    }
+    let prj = v.root.join("notes/projects/PRJ-0001-p/README.md");
+    let rid = r1.file_stem().unwrap().to_string_lossy()[..19].to_string();
+    fs::write(&prj, v.read(&prj).replace("## Experiments\n", "## Experiments\n- [[EXP-20261021-000001]] does one divide; positive: it does\n- [[EXP-20261021-000002]] does two\n")).unwrap();
+    fs::write(&e1, v.read(&e1).replace("## Runs\n", &format!("## Runs\n- [[{rid}]] seed 1, loss 0.5\n"))).unwrap();
+    let before = (v.read(&prj), v.read(&e1));
+    let out = v.run(&["migrate-lines", "--dry-run"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("2 line(s) moved out") || out.stdout.contains("line(s) moved out"), "{}", out.stdout);
+    assert_eq!((v.read(&prj), v.read(&e1)), before, "a dry run changes nothing");
+    let out = v.run(&["migrate-lines"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("3 line(s) moved into 3 page(s)"), "{}", out.stdout);
+    let one = v.read(&e1);
+    assert!(one.contains("asks: does one divide") && one.contains("found: 'positive: it does'"), "{one}");
+    assert!(v.read(&e2).contains("asks: does two"), "{}", v.read(&e2));
+    assert!(v.read(&r1).contains("asks: seed 1, loss 0.5"), "{}", v.read(&r1));
+    assert!(!v.read(&prj).contains("[[EXP-20261021-000001]]") && !one.contains(&format!("[[{rid}]]")), "{}", v.read(&prj));
+    let out = v.run(&["validate"]);
+    assert!(!out.stdout.contains("listed") && !out.stdout.contains("found:"), "{}", out.stdout);
+    // run again: nothing left to move
+    let out = v.run(&["migrate-lines"]);
+    assert!(out.stdout.contains("0 line(s) moved into 0 page(s)"), "{}", out.stdout);
 }
 
 fn first_md(dir: &Path) -> PathBuf {
@@ -5838,12 +5865,10 @@ fn conventions_are_checked_from_a_date() {
     ]);
     let exp = v.path(&out);
     let eid = exp.file_name().unwrap().to_string_lossy()[..19].to_string();
-    // new lists a page on its parent at once
+    // an experiment says its own line (ADR-0056); its project page does not list it
     let prj = v.read(&v.root.join("notes/projects/PRJ-0001-p/README.md"));
-    assert!(
-        prj.contains(&format!("- [[{eid}]] Does it hold?\n")),
-        "{prj}"
-    );
+    assert!(!prj.contains(&format!("[[{eid}]]")), "{prj}");
+    assert!(v.read(&exp).contains("asks: Does it hold?"), "{}", v.read(&exp));
     let agent = [("YAJNA_AUTHOR", "agent:claude")];
     let out = v.run_with(
         &["new", "run", "--experiment", &eid, "--kind", "compute"],
@@ -5852,9 +5877,7 @@ fn conventions_are_checked_from_a_date() {
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
     let rid = v.path(&out).file_stem().unwrap().to_string_lossy()[..19].to_string();
-    assert!(v
-        .read(&exp)
-        .contains(&format!("- [[{rid}]] compute run, not yet described\n")));
+    assert!(!v.read(&exp).contains(&format!("[[{rid}]]")));
     assert_eq!(
         v.run_with(&["log", "ran it", "--time", "10:00"], None, &agent)
             .code,
@@ -5881,6 +5904,7 @@ fn conventions_are_checked_from_a_date() {
         "an agent's compute run has a script that re-creates it",
         "concluded without an outcome",
         "concluded with no Conclusion written",
+        "concluded without `found:`",
         "Question is still the template's, and the experiment has runs",
         "review: approved without an approval record",
         "PRO-0001@3: PRO-0001 is at version 1",
@@ -6909,13 +6933,8 @@ fn reproducible_lab() -> (Vault, String, PathBuf) {
         format!("run\tfinished\tloss\r\n{id}\t2026-10-21T00:00+00:00\t0.5\r\n"),
     )
     .unwrap();
-    let exp = first_md(&v.root.join("notes/projects/PRJ-0001-toy/experiments"));
-    let text = v.read(&exp);
-    fs::write(
-        &exp,
-        text.replace("compute run, not yet described", "seed 1, loss 0.5"),
-    )
-    .unwrap();
+    // what it showed, its own line (ADR-0056)
+    set_field(&page, "found", "seed 1, loss 0.5");
     git(&v.root, &["add", "-A"]);
     git(&v.root, &["commit", "-q", "-m", "run"]);
     assert_eq!(
@@ -6951,13 +6970,8 @@ fn run_reproduce_compares_outputs_and_metrics_and_records_a_verdict() {
     assert!(page.with_extension("").join("stdout.log").is_file());
     let rows = v.read(&tsv);
     assert!(rows.contains(&format!("{new}\t")), "{rows}");
-    let exp = first_md(&v.root.join("notes/projects/PRJ-0001-toy/experiments"));
-    assert!(
-        v.read(&exp)
-            .contains(&format!("- [[{new}]] reproduces [[{id}]]: reproduced")),
-        "{}",
-        v.read(&exp)
-    );
+    // its line says what it reproduces (ADR-0056)
+    assert!(text.contains(&format!("reproduces {id}: reproduced")) && text.contains("found: "), "{text}");
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}", out.stdout);
 

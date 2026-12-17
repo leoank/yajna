@@ -1,0 +1,122 @@
+//! `yajna migrate-lines` (ADR-0056): the one line a project page gives each of its
+//! experiments, and an experiment page each of its runs, moved into the child's own
+//! `asks:` and `found:`, as an ordinary change to commit.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+
+use crate::init::{edit_frontmatter, set_field};
+use crate::vault::{read_text, rel, Page, Res, Vault};
+
+/// The placeholder `yajna new run` used to list a run with: nothing to move.
+const PLACEHOLDER: &str = "run, not yet described";
+
+/// `- [[ID]] line` on a line of its own: (ID, line).
+fn listed(line: &str) -> Option<(&str, &str)> {
+    let rest = line.trim_start().strip_prefix("- [[")?;
+    let (id, after) = rest.split_once("]]")?;
+    let id = id.split('|').next()?.trim();
+    Some((id, after.trim()))
+}
+
+/// A line as the two fields: what it asks before the first `; `, what came of it after.
+fn split(line: &str) -> (String, Option<String>) {
+    match line.split_once("; ") {
+        Some((a, f)) => (a.trim().to_string(), Some(f.trim().to_string()).filter(|f| !f.is_empty())),
+        None => (line.trim().to_string(), None),
+    }
+}
+
+fn has_line(page: &Page) -> bool {
+    ["asks", "found"].iter().any(|k| page.field(k).is_some_and(|v| !v.trim().is_empty()))
+}
+
+pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
+    let pages = vault.pages()?;
+    let by_id: BTreeMap<&str, &Page> = pages.iter().filter_map(|p| Some((p.id()?, p))).collect();
+    // child path -> (asks, found); parent path -> its text without the moved lines
+    let mut fields: Vec<(PathBuf, String, Option<String>)> = Vec::new();
+    let mut parents: Vec<(PathBuf, String, usize)> = Vec::new();
+    // a child listed twice keeps the first line given it
+    let mut given: std::collections::BTreeSet<PathBuf> = Default::default();
+    for parent in &pages {
+        let (section, prefix, key) = match parent.field("type") {
+            Some("project") => ("## Experiments", "EXP-", "project"),
+            Some("experiment") => ("## Runs", "RUN-", "experiment"),
+            _ => continue,
+        };
+        let Some(pid) = parent.id() else { continue };
+        let text = read_text(&parent.path).map_err(|e| format!("{}: {e}", parent.path.display()))?;
+        let mut inside = false;
+        let mut kept: Vec<&str> = Vec::new();
+        let mut moved = 0;
+        for line in text.lines() {
+            if line.starts_with("## ") {
+                inside = line.trim_end() == section;
+            }
+            let child = listed(line).filter(|(id, _)| inside && id.starts_with(prefix));
+            let child = child.and_then(|(id, l)| Some((by_id.get(id)?, l)));
+            match child {
+                // a child of this page without a line of its own: the line moves
+                Some((c, l)) if c.field(key) == Some(pid) && !has_line(c) => {
+                    if !l.ends_with(PLACEHOLDER) && !l.is_empty() && given.insert(c.path.clone()) {
+                        let (asks, found) = split(l);
+                        fields.push((c.path.clone(), asks, found));
+                    }
+                    moved += 1;
+                }
+                _ => kept.push(line),
+            }
+        }
+        if moved > 0 {
+            let mut out = kept.join("\n");
+            out.push('\n');
+            // the old template's instruction says where the list comes from now
+            let out = out
+                .replace(
+                    "One line per experiment after its link, what it asks and what came of it; `yajna validate`\nrejects a bare link here. Newest last.",
+                    "Listed from each experiment's `asks:` and `found:` (ADR-0056).",
+                )
+                .replace(
+                    "One line per run after its link, what was tried and what it showed; `yajna validate`\nrejects a bare link here. Metric runs also land in results.tsv.",
+                    "Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in\nresults.tsv.",
+                );
+            parents.push((parent.path.clone(), out, moved));
+        }
+    }
+    for (path, asks, found) in &fields {
+        println!("{}: asks {asks:?}{}", rel(path, &vault.root), found.as_ref().map(|f| format!(", found {f:?}")).unwrap_or_default());
+    }
+    for (path, _, n) in &parents {
+        println!("{}: {n} line(s) moved out", rel(path, &vault.root));
+    }
+    if dry_run {
+        return Ok(0);
+    }
+    // a page can be both: an experiment that lists runs and is listed on its project
+    let mut texts: BTreeMap<PathBuf, String> = parents.iter().map(|(p, t, _)| (p.clone(), t.clone())).collect();
+    for (path, asks, found) in &fields {
+        let text = match texts.get(path) {
+            Some(t) => t.clone(),
+            None => read_text(path).map_err(|e| format!("{}: {e}", path.display()))?,
+        };
+        let text = edit_frontmatter(&text, |fm| {
+            set_field(fm, "asks", asks);
+            match found {
+                Some(f) => set_field(fm, "found", f),
+                None => {
+                    if !fm.iter().any(|l| l.starts_with("found:")) {
+                        fm.push("found: null".to_string());
+                    }
+                }
+            }
+        });
+        texts.insert(path.clone(), text);
+    }
+    for (path, text) in &texts {
+        fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    println!("{} line(s) moved into {} page(s)", parents.iter().map(|p| p.2).sum::<usize>(), fields.len());
+    Ok(0)
+}

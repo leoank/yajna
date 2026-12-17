@@ -68,7 +68,6 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
         history,
         in_git: vault.root.join(".git").exists() || git(&vault.root, &["rev-parse", "--git-dir"]).is_ok(),
         unknown,
-        links: BTreeMap::new(),
         experiments_run: pages
             .iter()
             .filter(|p| p.field("type") == Some("run"))
@@ -92,7 +91,7 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
         match kind {
             "log" => c.log(page),
             "agent_session" => c.session(page, &by_id),
-            "run" => c.run(page, &by_id),
+            "run" => c.run(page),
             "experiment" => c.experiment(page, &by_id),
             "review" => c.review(page),
             "phase" => c.phase(page),
@@ -124,8 +123,6 @@ struct Checks<'a> {
     in_git: bool,
     /// the commits named that name no commit here
     unknown: BTreeSet<String>,
-    /// the links of a page, by its path: parsed once, not once per child
-    links: BTreeMap<std::path::PathBuf, BTreeSet<String>>,
     /// experiments that have a run
     experiments_run: BTreeSet<String>,
     out: Vec<String>,
@@ -197,6 +194,18 @@ pub(crate) fn needs_signature(policy: &crate::vault::ReviewConfig, page: &Page) 
     }
 }
 
+/// Whether `body` lists `id` as `- [[id]] one line`, with the line (a notebook not yet
+/// migrated to `asks:` and `found:`, ADR-0056).
+fn lists_with_a_line(body: &str, id: &str) -> bool {
+    let start = format!("[[{id}]]");
+    body.lines().any(|l| {
+        l.trim_start()
+            .strip_prefix("- ")
+            .and_then(|r| r.strip_prefix(&start))
+            .is_some_and(|rest| !rest.trim().is_empty())
+    })
+}
+
 fn links(body: &str) -> BTreeSet<String> {
     LINK_RE
         .captures_iter(&without_code(body))
@@ -208,10 +217,6 @@ impl Checks<'_> {
     fn add(&mut self, path: &Path, msg: impl AsRef<str>) {
         self.out
             .push(format!("{}: {}", rel(path, &self.vault.root), msg.as_ref()));
-    }
-
-    fn links_of(&mut self, page: &Page) -> &BTreeSet<String> {
-        self.links.entry(page.path.clone()).or_insert_with(|| links(&page.body))
     }
 
     fn after_since(&self, date: &str) -> bool {
@@ -384,8 +389,7 @@ impl Checks<'_> {
         }
     }
 
-    fn run(&mut self, page: &Page, by_id: &BTreeMap<&str, &Page>) {
-        let id = page.id().unwrap_or("");
+    fn run(&mut self, page: &Page) {
         if page.field("kind") == Some("compute") {
             let in_git = self.in_git;
             match str_of(page, "commit").as_deref() {
@@ -420,17 +424,7 @@ impl Checks<'_> {
                 None => {}
             }
         }
-        // listed on its experiment's page
-        if let Some(exp) = page.field("experiment").and_then(|e| by_id.get(e)) {
-            if !self.links_of(exp).contains(id) {
-                self.add(
-                    &exp.path,
-                    format!(
-                        "{id} is not listed on its experiment's page (- [[{id}]] what it showed)"
-                    ),
-                );
-            }
-        }
+        // its line is its own `asks:` and `found:`, listed from the index (ADR-0056)
     }
 
     fn experiment(&mut self, page: &Page, by_id: &BTreeMap<&str, &Page>) {
@@ -462,12 +456,15 @@ impl Checks<'_> {
                 }
             }
         }
-        if let Some(prj) = page.field("project").and_then(|p| by_id.get(p)) {
-            if !self.links_of(prj).contains(id) {
-                self.add(
-                    &prj.path,
-                    format!("{id} is not listed on its project's page (- [[{id}]] what it asks)"),
-                );
+        // what came of it is still asked, now as its own `found:` (ADR-0056); before a
+        // notebook is migrated, the line its project page gives it says it
+        if page.field("status") == Some("concluded") && str_of(page, "found").is_none_or(|f| f.trim().is_empty()) {
+            let listed = page
+                .field("project")
+                .and_then(|p| by_id.get(p))
+                .is_some_and(|prj| lists_with_a_line(&prj.body, id));
+            if !listed {
+                self.add(&page.path, "concluded without `found:`, what came of it in one line");
             }
         }
     }

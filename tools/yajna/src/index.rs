@@ -1556,8 +1556,13 @@ impl Index {
         rows
     }
 
-    /// The one-line description `src` gives for `dst` in a `- [[dst]] ...` list item.
+    /// The one line on `dst` in its parent `src`'s list: its own `asks:` and `found:`
+    /// (ADR-0056), or, before a notebook is migrated, the line `src` gives it in a
+    /// `- [[dst]] ...` list item.
     pub fn note(&self, src: &str, dst: &str) -> Option<String> {
+        if let Some(line) = self.entity(dst).and_then(|e| own_line(&e.meta)) {
+            return Some(line);
+        }
         self.conn
             .query_row(
                 "SELECT note FROM link WHERE src = ?1 AND dst = ?2 AND note IS NOT NULL LIMIT 1",
@@ -1585,6 +1590,17 @@ impl Index {
         })
         .map(|rows| rows.flatten().collect())
         .unwrap_or_default()
+    }
+}
+
+/// A page's own line: `asks; found`, either alone when the other is missing (ADR-0056).
+pub fn own_line(meta: &Value) -> Option<String> {
+    let field = |k: &str| meta.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    match (field("asks"), field("found")) {
+        (Some(a), Some(f)) => Some(format!("{a}; {f}")),
+        (Some(a), None) => Some(a.to_string()),
+        (None, Some(f)) => Some(f.to_string()),
+        (None, None) => None,
     }
 }
 

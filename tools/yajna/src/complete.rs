@@ -55,6 +55,8 @@ fn help(page: &Page, id: &str, listed: &HashMap<String, String>) -> String {
         .field("title")
         .filter(|t| !t.is_empty())
         .map(str::to_string)
+        // its own line (ADR-0056), or the one its parent gives it
+        .or_else(|| page.meta.clone().and_then(|m| crate::index::own_line(&serde_json::Value::Object(m))))
         .or_else(|| listed.get(id).cloned())
         .unwrap_or_else(|| page.field("type").unwrap_or("").to_string());
     let text = match page.field("status") {

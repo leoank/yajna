@@ -5,6 +5,8 @@ schema_version: 1
 kind: $kind               # bench | compute | assembly | calibration
 project: $project
 experiment: $experiment
+asks: null                # what was tried; with found:, its line in lists
+found: null               # what it showed
 protocols: []
 status: planned           # planned | in_progress | done | aborted
 created: $created

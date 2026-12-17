@@ -1453,20 +1453,12 @@ pub(crate) fn reproduce(
         set_field(fm, "status", "done");
         set_field(fm, "finished", &finished);
         set_field(fm, "verdict", verdict);
+        // its line in the experiment's runs (ADR-0056)
+        set_field(fm, "found", &format!("reproduces {id}: {verdict}"));
         put_fields(fm, None, &[], &own, &Default::default());
     });
     let (head, rest) = text.split_at(text.find("\n---\n").map(|i| i + 5).unwrap_or(text.len()));
     fs::write(&path, format!("{head}{body}{rest}")).map_err(|e| e.to_string())?;
-    let exp = vault.find(&experiment)?;
-    let listing = crate::vault::read_text(&exp.path).map_err(|e| e.to_string())?;
-    fs::write(
-        &exp.path,
-        listing.replace(
-            &format!("- [[{new_id}]] compute run, not yet described"),
-            &format!("- [[{new_id}]] reproduces [[{id}]]: {verdict}"),
-        ),
-    )
-    .map_err(|e| e.to_string())?;
     if let (Some(r), Some(tsv)) = (&result, results_tsv(vault, &page)) {
         let mut row: Vec<(String, Value)> = vec![
             ("run".into(), Value::String(new_id.clone())),
