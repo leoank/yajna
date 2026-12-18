@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [serve]
 review: pending
+asks: can ank follow an agent's run on a remote machine from the laptop without a shell
+found: planned, the Phase 1c verification
 ---
 
 ## Question

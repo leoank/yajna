@@ -14,6 +14,8 @@ materials: []
 tags: [data, xet]
 review: approved
 approval: {by: ank, on: 2026-11-18, in: REV-20261106-3rsd58}
+asks: is a store on another machine over plain ssh fast enough
+found: 'yes once batched: push 2.4 times faster than scp to oppy on a slow link, 16k existence checks in 1.9 s; conclusion for ank to write'
 ---
 
 ## Question
@@ -42,9 +44,8 @@ Throughputs and lookup times for each case in `results.tsv`, and the choice for
 `data add`'s remote lookups written into `docs/data.md` section 4.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261106-5z2189]] rogue to oppy over a slow link (1.1 s round trip, scp 1.2 MB/s): push 2.4 times faster than scp of the same 564 MB, get 3.9 MB/s with every file whole, 16k existence checks in 1.9 s batched against ~4 h one ssh each; H1 holds
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
 ## Conclusion
 Written once, by a human, when status becomes `concluded`.

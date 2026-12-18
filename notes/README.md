@@ -133,16 +133,4 @@ What was tried and dropped, and why, so nobody tries it again.
   and closed. Open files are looked at every second as well ([[RUN-20261024-p44p6z]]).
 
 ## Experiments
-One line per experiment after its link, what it asks and what came of it; `yajna validate`
-rejects a bare link here. Newest last.
-- [[EXP-20261019-j4xp01]] does `import benchling` read real Benchling exports; planned, deferred until exports from the lab's tenant are at hand
-- [[EXP-20261021-as4202]] does `yajna sync` work against the real Google Docs API; positive: publish, updates in place and the comment round trip hold, after a checkbox fix
-- [[EXP-20261023-cy5j5f]] do folder mirroring and pandoc citations work against the real Drive; every check passed in one run, conclusion pending
-- [[EXP-20261023-ftnatx]] does `mirror` sync bring a person's edits in a real doc back into the page; the scripted cycle passed, the hand edit is ank's to do
-- [[EXP-20261023-kjtach]] can `yajna serve` list a million-entry directory and read ranges of a 10 GB file fast enough; on the laptop, after a fix it found, 0.3 s at 100 000 entries and 4 s at a million (the disk's own floor), ranges 0.2 ms; rogue and the cluster to run
-- [[EXP-20261023-kjtrwp]] does filesystem watching see what runs write, per filesystem and host; on the laptop events take 0.27 s and polling 0.5 s once open files are looked at every second, since macOS holds back writes to an open file; the cluster's storage still to run
-- [[EXP-20261023-kjv5wy]] how large a file the CodeMirror viewer handles, the bundle size and the binary growth; planned; first numbers from step 3: 230 KB gzipped on first load, the binary 11.5 to 13.6 MB, large files still to test
-- [[EXP-20261023-kjvkas]] can ank follow an agent's run on a remote machine from the laptop without a shell; planned, the Phase 1c verification
-- [[EXP-20261106-3t3nn2]] does our own Xet crate match xet-core byte for byte; yes on all 11 cases tried, and on Hugging Face's reference files; conclusion for ank to write
-- [[EXP-20261106-3t40bg]] how much chunk-level dedup saves; on public stand-ins: much where versions share bytes, nothing for full-training checkpoints or a second sample, and LZ4 far behind zstd on sparse images; lab data still to try
-- [[EXP-20261106-3t4cyw]] is a store on another machine over plain ssh fast enough; yes once batched: push 2.4 times faster than scp to oppy on a slow link, 16k existence checks in 1.9 s; conclusion for ank to write
+Listed from each experiment's `asks:` and `found:` (ADR-0056).

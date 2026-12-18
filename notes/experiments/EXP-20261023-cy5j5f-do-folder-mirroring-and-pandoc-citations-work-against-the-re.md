@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [sync]
 review: pending
+asks: do folder mirroring and pandoc citations work against the real Drive
+found: every check passed in one run, conclusion pending
 ---
 
 ## Question
@@ -51,13 +53,11 @@ two folders or none; if 3 fails, the reference list arrives unformatted.
 - Any mismatch becomes a fix in `sync.rs` and a case in the fake Drive.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
-- [[RUN-20261023-d7vw53]] four pages from a scratch lab, a second clone, a move after a
   comment: one root and seven folders found again, the doc moved with its URL and comment,
   citations and reference list readable; every check passed on the first run.
-- [[RUN-20261023-dk2evd]] the g2a proposal's reference list in a real doc: Docs drops
   CSS classes and negative indents, so entries now carry spacing and size inline and
   Zotero's italics become case-protected LaTeX; reads cleanly, no hanging indent.
 

@@ -14,6 +14,8 @@ materials: []
 tags: [data, xet]
 review: approved
 approval: {by: ank, on: 2026-11-18, in: REV-20261106-3rsd58}
+asks: does our own Xet crate match xet-core byte for byte
+found: yes on all 11 cases tried, and on Hugging Face's reference files; conclusion for ank to write
 ---
 
 ## Question
@@ -48,9 +50,8 @@ are committed as `tools/yajna-xet` tests, so step 3 of `docs/data.md` starts on 
 verified format.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261106-4a78zt]] 11 cases through xet-core 1.8.0 and our crate at b9d6117, 88 of 88 fields identical (boundaries, chunk/file/xorb hashes, serialized xorbs and shards); our xorb for Hugging Face's reference CSV is byte-identical to theirs, and their four reference shards round-trip byte for byte
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
 ## Conclusion
 Written once, by a human, when status becomes `concluded`.

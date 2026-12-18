@@ -11,6 +11,8 @@ created: 2026-10-23
 author: agent:claude
 commit: b246d36
 script: notes/runs/RUN-20261023-pjazct/run.sh # executable that re-creates this run, relative to the repo root
+asks: 'the laptop, APFS, baseline: 1.3 s at 100 000 entries and 14.7 s'
+found: null
 ---
 
 ## Notes

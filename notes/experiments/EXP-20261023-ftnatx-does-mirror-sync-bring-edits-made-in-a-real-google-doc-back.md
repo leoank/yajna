@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [sync]
 review: pending
+asks: does `mirror` sync bring a person's edits in a real doc back into the page
+found: the scripted cycle passed, the hand edit is ank's to do
 ---
 
 ## Question
@@ -51,10 +53,9 @@ scripted re-upload:
   never lost.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
-- [[RUN-20261023-ftnr64]] scripted cycle on the real Drive: exports byte-identical, the
   published revision's export too; guard, pull and republish worked; the two words edited
   came back with their markup, plus one nested-list artefact of the re-upload stand-in.
 

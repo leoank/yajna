@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [serve]
 review: pending
+asks: can `yajna serve` list a million-entry directory and read ranges of a 10 GB file fast enough
+found: on the laptop, after a fix it found, 0.3 s at 100 000 entries and 4 s at a million (the disk's own floor), ranges 0.2 ms; rogue and the cluster to run
 ---
 
 ## Question
@@ -48,13 +50,11 @@ stat per entry (kinds resolved on demand), and the design changes before step 2 
   before step 2 is merged.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
-- [[RUN-20261023-pjazct]] the laptop, APFS, baseline: 1.3 s at 100 000 entries and 14.7 s
   at a million, four to five times over; a stat per entry and an allocating sort were to
   blame. Ranges 0.2 ms anywhere in 10 GiB, 1.8 GiB/s streamed.
-- [[RUN-20261023-pn80r2]] the laptop after the fix: 329 ms at 100 000, 4.0 s at a million,
   where the disk's own directory read takes 3.5 s; cached pages about 1 ms, memory 192 MB.
   Rogue and the cluster's storage are still to run.
 
