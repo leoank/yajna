@@ -2,41 +2,65 @@
   description = "yajna: tooling for a markdown-first lab notebook";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  # builds the CLI's dependencies in a derivation of their own, so a change to yajna
+  # rebuilds yajna alone (EXP-20261218-crmb4p: 28 s instead of a whole build)
+  inputs.crane.url = "github:ipetkov/crane";
 
-  outputs = { self, nixpkgs, ... }:
+  outputs = { self, nixpkgs, crane, ... }:
     let
       # the one version of everything here (tools/Cargo.toml's workspace)
       version = (builtins.fromTOML (builtins.readFile ./tools/Cargo.toml)).workspace.package.version;
       systems = [ "aarch64-darwin" "x86_64-darwin" "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      # The yajna CLI's build with crane: what the dependencies and the CLI share, the
+      # dependencies alone, and the tests over the workspace.
+      cli = pkgs:
+        let
+          craneLib = crane.mkLib pkgs;
+          common = {
+            pname = "yajna";
+            inherit version;
+            # only what the binary is built from: a commit to the notebook, the docs or
+            # anything else in the repo does not rebuild it (the tests read templates/ and
+            # the plugin too)
+            src = nixpkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = nixpkgs.lib.fileset.unions [ ./tools ./schema ./templates ./plugins ];
+            };
+            # the workspace is tools/: the CLI, the yajna-serve library it links (ADR-0027)
+            # and yajna-xet; schema/ and templates/ beside it are embedded
+            postUnpack = "sourceRoot=$sourceRoot/tools";
+            cargoLock = ./tools/Cargo.lock;
+            cargoToml = ./tools/Cargo.toml;
+            # libsqlite3-sys and zstd-sys link the system libraries through pkg-config
+            nativeBuildInputs = [ pkgs.pkg-config ];
+            buildInputs = [ pkgs.sqlite pkgs.zstd ];
+            doCheck = false;
+          };
+          deps = craneLib.buildDepsOnly common;
+        in {
+          package = craneLib.buildPackage (common // {
+            cargoArtifacts = deps;
+            cargoExtraArgs = "--locked -p yajna";
+            # lib.getExe (home-manager, nix run) warns without it
+            meta.mainProgram = "yajna";
+          });
+          # `cargo test` over the workspace: the CLI's, the server's and the Xet format's
+          # tests; the graduate test drives `git subtree`, the sync test renders citations
+          # with pandoc and the hub test reaches it through netcat, as a spark through
+          # `sandhi connect`
+          tests = craneLib.cargoTest (common // {
+            cargoArtifacts = deps;
+            cargoTestExtraArgs = "--workspace";
+            nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.git pkgs.pandoc pkgs.netcat ];
+          });
+        };
     in {
       packages = forAll (pkgs: rec {
-        # The yajna CLI (ADR-0017): one static binary with schema/ and templates/ embedded.
-        yajna = pkgs.rustPlatform.buildRustPackage {
-          pname = "yajna";
-          inherit version;
-          # only what the binary is built from: a commit to the notebook, the docs or anything
-          # else in the repo does not rebuild it (the tests read templates/ and the plugin too)
-          src = nixpkgs.lib.fileset.toSource {
-            root = ./.;
-            fileset = nixpkgs.lib.fileset.unions [ ./tools ./schema ./templates ./plugins ];
-          };
-          # the workspace: the CLI and the yajna-serve library it links (ADR-0027)
-          sourceRoot = "source/tools";
-          cargoLock.lockFile = ./tools/Cargo.lock;
-          # nixpkgs' cargo hook makes libsqlite3-sys and zstd-sys link the system libraries
-          # through pkg-config instead of their bundled copies, so the build provides them
-          nativeBuildInputs = [ pkgs.pkg-config ];
-          buildInputs = [ pkgs.sqlite pkgs.zstd ];
-          # the graduate test drives `git subtree`; the sync test renders citations with pandoc
-          # and the hub test reaches it through netcat, as a spark through `sandhi connect`
-          nativeCheckInputs = [ pkgs.git pkgs.pandoc pkgs.netcat ];
-          # the tests run in checks.yajna (`nix flake check`, CI), not in every build that
-          # installs the binary
-          doCheck = false;
-          # lib.getExe (home-manager, nix run) warns without it
-          meta.mainProgram = "yajna";
-        };
+        # The yajna CLI (ADR-0017): one static binary with schema/ and templates/ embedded,
+        # built with crane; its tests run in checks.yajna (`nix flake check`, CI), not in
+        # every build that installs it.
+        yajna = (cli pkgs).package;
         default = yajna;
         # Protocols as code (docs/protocol-framework.md, ADR-0037): a standard-library Python
         # package; `yajna-protocol ir|render|page`. Its tests run in the check phase.
@@ -133,9 +157,8 @@
         });
 
       checks = forAll (pkgs: {
-        # the package with its check phase on: `cargo test` over the workspace, the CLI's and the
-        # server's tests
-        yajna = self.packages.${pkgs.system}.yajna.overrideAttrs { doCheck = true; };
+        # `cargo test` over the workspace, on the package's dependencies (crane)
+        yajna = (cli pkgs).tests;
         # this repo is a project-shaped yajna repo: its own notebook must validate
         notes = pkgs.runCommand "yajna-notes" {
           nativeBuildInputs = [ self.packages.${pkgs.system}.yajna ];

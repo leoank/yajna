@@ -20,7 +20,8 @@ then runs the checked-out source through `cargo run`, so edits take effect immed
   against Hugging Face's reference files, and a change to it reruns EXP-20261106-3t3nn2's
   comparison (`notes/runs/RUN-20261106-4a78zt/run.sh`). `cargo test
   --workspace` and `cargo clippy --workspace --all-targets` in `tools/` must pass,
-  and `nix build .#yajna` runs the same tests in the sandbox. The integration tests in
+  and `nix flake check` runs the same tests in the sandbox (`checks.yajna`; the
+  `yajna` package is built with crane and without its tests). The integration tests in
   `tools/yajna/tests/cli.rs` drive the binary against scratch vaults; add one for every
   behaviour change.
 - `schema/` and `templates/` are the contract for every page. A schema change needs the
