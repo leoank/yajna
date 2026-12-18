@@ -1,0 +1,23 @@
+this derivation will be built:
+  /nix/store/zh5j4a5r3i9mgb2wfp1f90bj1qsf1rh4-yajna-deps-0.0.0.drv
+building '/nix/store/zh5j4a5r3i9mgb2wfp1f90bj1qsf1rh4-yajna-deps-0.0.0.drv'...
+retime	fat-crane-deps	49.4	load { 2.76 4.02 5.15 }
+this derivation will be built:
+  /nix/store/ihbl1735ry0pf4i79wvmcb7bhddyc1zv-yajna-0.0.0.drv
+building '/nix/store/ihbl1735ry0pf4i79wvmcb7bhddyc1zv-yajna-0.0.0.drv'...
+20000 experiments, 80000 runs, 5000 log files
+fat	cli index (first build)	45.6744
+fat	cli validate	2.7779
+fat	cli show <id>	0.4472
+fat	GET /api/search?q=kinase&order=rank	0.2342
+fat	GET /api/pages?type=run	0.1220
+thin	cli index (first build)	44.3237
+thin	cli validate	2.7653
+thin	cli show <id>	0.4519
+thin	GET /api/search?q=kinase&order=rank	0.2526
+thin	GET /api/pages?type=run	0.1233
+off	cli index (first build)	43.0026
+off	cli validate	2.6417
+off	cli show <id>	0.4010
+off	GET /api/search?q=kinase&order=rank	0.2282
+off	GET /api/pages?type=run	0.1351
