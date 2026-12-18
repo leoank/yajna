@@ -1742,7 +1742,9 @@ fn migrate_lines_moves_listed_lines_into_the_pages() {
     }
     let prj = v.root.join("notes/projects/PRJ-0001-p/README.md");
     let rid = r1.file_stem().unwrap().to_string_lossy()[..19].to_string();
-    fs::write(&prj, v.read(&prj).replace("## Experiments\n", "## Experiments\n- [[EXP-20261021-000001]] does one divide; positive: it does\n- [[EXP-20261021-000002]] does two\n")).unwrap();
+    // the second concluded, its line saying what came of it with no `; `
+    fs::write(&e2, v.read(&e2).replace("status: planned", "status: concluded")).unwrap();
+    fs::write(&prj, v.read(&prj).replace("## Experiments\n", "## Experiments\n- [[EXP-20261021-000001]] does one divide; positive: it does\n- [[EXP-20261021-000002]] two divides at 37C\n")).unwrap();
     fs::write(&e1, v.read(&e1).replace("## Runs\n", &format!("## Runs\n- [[{rid}]] seed 1, loss 0.5\n"))).unwrap();
     let before = (v.read(&prj), v.read(&e1));
     let out = v.run(&["migrate-lines", "--dry-run"]);
@@ -1754,7 +1756,8 @@ fn migrate_lines_moves_listed_lines_into_the_pages() {
     assert!(out.stdout.contains("3 line(s) moved into 3 page(s)"), "{}", out.stdout);
     let one = v.read(&e1);
     assert!(one.contains("asks: does one divide") && one.contains("found: 'positive: it does'"), "{one}");
-    assert!(v.read(&e2).contains("asks: does two"), "{}", v.read(&e2));
+    let two = v.read(&e2);
+    assert!(two.contains("found: two divides at 37C") && !two.contains("\nasks:"), "{two}");
     assert!(v.read(&r1).contains("asks: seed 1, loss 0.5"), "{}", v.read(&r1));
     assert!(!v.read(&prj).contains("[[EXP-20261021-000001]]") && !one.contains(&format!("[[{rid}]]")), "{}", v.read(&prj));
     let out = v.run(&["validate"]);

@@ -36,7 +36,7 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
     let pages = vault.pages()?;
     let by_id: BTreeMap<&str, &Page> = pages.iter().filter_map(|p| Some((p.id()?, p))).collect();
     // child path -> (asks, found); parent path -> its text without the moved lines
-    let mut fields: Vec<(PathBuf, String, Option<String>)> = Vec::new();
+    let mut fields: Vec<(PathBuf, Option<String>, Option<String>)> = Vec::new();
     let mut parents: Vec<(PathBuf, String, usize)> = Vec::new();
     // a child listed twice keeps the first line given it
     let mut given: std::collections::BTreeSet<PathBuf> = Default::default();
@@ -62,6 +62,13 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
                 Some((c, l)) if c.field(key) == Some(pid) && !has_line(c) => {
                     if !l.ends_with(PLACEHOLDER) && !l.is_empty() && given.insert(c.path.clone()) {
                         let (asks, found) = split(l);
+                        // a concluded experiment's line with no `; ` says what came of it:
+                        // its question is its title, and validate asks it for `found:`
+                        let concluded = c.field("status") == Some("concluded");
+                        let (asks, found) = match found {
+                            None if concluded => (None, Some(asks)),
+                            found => (Some(asks), found),
+                        };
                         fields.push((c.path.clone(), asks, found));
                     }
                     moved += 1;
@@ -86,7 +93,11 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
         }
     }
     for (path, asks, found) in &fields {
-        println!("{}: asks {asks:?}{}", rel(path, &vault.root), found.as_ref().map(|f| format!(", found {f:?}")).unwrap_or_default());
+        let said: Vec<String> = [("asks", asks), ("found", found)]
+            .iter()
+            .filter_map(|(k, v)| v.as_ref().map(|v| format!("{k} {v:?}")))
+            .collect();
+        println!("{}: {}", rel(path, &vault.root), said.join(", "));
     }
     for (path, _, n) in &parents {
         println!("{}: {n} line(s) moved out", rel(path, &vault.root));
@@ -102,7 +113,9 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
             None => read_text(path).map_err(|e| format!("{}: {e}", path.display()))?,
         };
         let text = edit_frontmatter(&text, |fm| {
-            set_field(fm, "asks", asks);
+            if let Some(a) = asks {
+                set_field(fm, "asks", a);
+            }
             match found {
                 Some(f) => set_field(fm, "found", f),
                 None => {
