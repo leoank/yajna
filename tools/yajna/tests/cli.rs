@@ -7557,6 +7557,13 @@ fn the_plugin_carries_the_cli_version() {
         env!("CARGO_PKG_VERSION"),
         "plugins/yajna/.claude-plugin/plugin.json carries the CLI's version"
     );
+    // and so does everything else this repo builds: the crates inherit the workspace's
+    // version, the flake reads it, yajna-protocol carries it
+    let pyproject = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../yajna-protocol/pyproject.toml")).unwrap();
+    assert!(
+        pyproject.lines().any(|l| l == format!("version = \"{}\"", env!("CARGO_PKG_VERSION"))),
+        "tools/yajna-protocol/pyproject.toml carries the CLI's version"
+    );
 }
 
 #[test]

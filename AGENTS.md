@@ -34,9 +34,11 @@ then runs the checked-out source through `cargo run`, so edits take effect immed
   its own copy in `.claude/skills/yajna/` (written by `yajna skill`); run `yajna skill`
   after changing the skill, or `checks.skill-current` fails. `commands/` are
   the `/yajna:project` family. `claude plugin validate --strict plugins/yajna` and
-  `claude plugin validate .` must pass. `version` in `plugin.json` is the CLI's
-  (`tools/yajna/Cargo.toml`), bumped with it every round, so the plugin says which CLI
-  its skill describes; a test fails when they differ.
+  `claude plugin validate .` must pass. Everything here has one version,
+  bumped every round: `[workspace.package] version` in `tools/Cargo.toml` (the crates
+  inherit it, the flake reads it for every package), `version` in `plugin.json` (so the
+  plugin says which CLI its skill describes) and in `tools/yajna-protocol/pyproject.toml`;
+  `Cargo.lock` follows on the next build, and a test fails when they differ.
 - `tools/yajna.nvim/` is the Neovim plugin (plain Lua, no binary). Its headless tests run
   with `nvim --headless -u NONE --cmd "set rtp^=tools/yajna.nvim" -l tools/yajna.nvim/tests/run.lua`
   and as `checks.yajna-nvim`.

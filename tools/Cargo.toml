@@ -4,6 +4,12 @@
 members = ["yajna", "yajna-serve", "yajna-xet"]
 resolver = "2"
 
+# One version for everything this repo builds: the crates inherit it, the flake reads it
+# for every package, and plugin.json and yajna-protocol's pyproject.toml carry it too (a
+# test fails when they differ). Bumped every round.
+[workspace.package]
+version = "0.64.4"
+
 [profile.release]
 strip = true
 lto = true

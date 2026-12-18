@@ -5,6 +5,8 @@
 
   outputs = { self, nixpkgs, ... }:
     let
+      # the one version of everything here (tools/Cargo.toml's workspace)
+      version = (builtins.fromTOML (builtins.readFile ./tools/Cargo.toml)).workspace.package.version;
       systems = [ "aarch64-darwin" "x86_64-darwin" "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in {
@@ -12,7 +14,7 @@
         # The yajna CLI (ADR-0017): one static binary with schema/ and templates/ embedded.
         yajna = pkgs.rustPlatform.buildRustPackage {
           pname = "yajna";
-          version = "0.64.3";
+          inherit version;
           # only what the binary is built from: a commit to the notebook, the docs or anything
           # else in the repo does not rebuild it (the tests read templates/ and the plugin too)
           src = nixpkgs.lib.fileset.toSource {
@@ -40,7 +42,7 @@
         # package; `yajna-protocol ir|render|page`. Its tests run in the check phase.
         yajna-protocol = pkgs.python3Packages.buildPythonApplication {
           pname = "yajna-protocol";
-          version = "0.1.0";
+          inherit version;
           pyproject = true;
           src = ./tools/yajna-protocol;
           build-system = [ pkgs.python3Packages.setuptools ];
@@ -57,7 +59,7 @@
         # tools/yajna-serve/web/dist, which is committed and embedded in the binary.
         yajna-web = pkgs.stdenv.mkDerivation {
           pname = "yajna-web";
-          version = "0.1.0";
+          inherit version;
           src = ./tools/yajna-serve/web;
           npmDeps = pkgs.importNpmLock { npmRoot = ./tools/yajna-serve/web; };
           npmFlags = [ "--ignore-scripts" ];
@@ -68,7 +70,7 @@
         # Neovim plugin (phase 0c): follow [[ID]] links and @citekeys, find entities, backlinks.
         yajna-nvim = pkgs.vimUtils.buildVimPlugin {
           pname = "yajna.nvim";
-          version = "0.3.0";
+          inherit version;
           src = ./tools/yajna.nvim;
         };
         # The user guide for GitHub Pages: mdBook, with the CLI reference, page types and
