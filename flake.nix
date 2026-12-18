@@ -50,6 +50,8 @@
           # with pandoc and the hub test reaches it through netcat, as a spark through
           # `sandhi connect`
           tests = craneLib.cargoTest (common // {
+            # the shared arguments keep the package's build free of tests; this one runs them
+            doCheck = true;
             cargoArtifacts = deps;
             cargoTestExtraArgs = "--workspace";
             nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.git pkgs.pandoc pkgs.netcat ];
