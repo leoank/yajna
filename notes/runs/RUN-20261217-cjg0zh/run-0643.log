@@ -1,0 +1,50 @@
+yajna 0.64.3
+git version 2.54.0
+history of 1000 commits in 1 s; 768K of .git
+c1000	cli review inbox	0.0330	5
+c1000	cli phase log	0.3248	5
+c1000	cli review show --diff	0.5695	5
+c1000	cli review inbox after one page changed	0.0389	5
+c1000	git processes per cli inbox (warm)	3	1
+c1000	serve first inbox (first walk, git cache cold)	0.0517	1
+c1000	GET /api/inbox	0.0311	5
+c1000	GET /api/reviews/<id>	0.4459	5
+c1000	GET /api/reviews	0.0143	5
+c1000	GET /api/notebook	0.0049	5
+c1000	GET /api/pages/<phase>	0.0077	5
+c1000	GET /api/log	0.0073	5
+c1000	GET /api/inbox after one page changed	0.0365	5
+c1000	GET /api/reviews/<id> after one page changed	0.4556	5
+c1000	GET /api/pages/<phase> after one page changed	0.0162	5
+history of 100000 commits in 54 s; 139M of .git
+c100000	cli review inbox	0.0317	5
+c100000	cli phase log	0.3062	5
+c100000	cli review show --diff	0.6267	5
+c100000	cli review inbox after one page changed	0.0378	5
+c100000	git processes per cli inbox (warm)	3	1
+c100000	serve first inbox (first walk, git cache cold)	0.0953	1
+c100000	GET /api/inbox	0.0843	5
+c100000	GET /api/reviews/<id>	0.4707	5
+c100000	GET /api/reviews	0.0246	5
+c100000	GET /api/notebook	0.0121	5
+c100000	GET /api/pages/<phase>	0.0125	5
+c100000	GET /api/log	0.0120	5
+c100000	GET /api/inbox after one page changed	0.0740	5
+c100000	GET /api/reviews/<id> after one page changed	0.4648	5
+c100000	GET /api/pages/<phase> after one page changed	0.0125	5
+history of 1000000 commits in 2410 s; 1.2G of .git
+c1000000	cli review inbox	0.0675	5
+c1000000	cli phase log	0.8237	5
+c1000000	cli review show --diff	1.5860	5
+c1000000	cli review inbox after one page changed	0.0445	5
+c1000000	git processes per cli inbox (warm)	3	1
+c1000000	serve first inbox (first walk, git cache cold)	0.1142	1
+c1000000	GET /api/inbox	0.0795	5
+c1000000	GET /api/reviews/<id>	0.6205	5
+c1000000	GET /api/reviews	0.0237	5
+c1000000	GET /api/notebook	0.0110	5
+c1000000	GET /api/pages/<phase>	0.0115	5
+c1000000	GET /api/log	0.0111	5
+c1000000	GET /api/inbox after one page changed	0.0800	5
+c1000000	GET /api/reviews/<id> after one page changed	0.6127	5
+c1000000	GET /api/pages/<phase> after one page changed	0.0220	5

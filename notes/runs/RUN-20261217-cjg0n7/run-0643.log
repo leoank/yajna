@@ -1,0 +1,5 @@
+yajna 0.64.3
+node	notebooks served	8	manthan saarthi sandhi yajna anvesana neelpankh neusis nitya
+node	first GET /api/home (every notebook's first walk)	0.9211	1
+node	GET /api/home/waiting	0.0110	5
+node	GET /api/home	0.0111	5

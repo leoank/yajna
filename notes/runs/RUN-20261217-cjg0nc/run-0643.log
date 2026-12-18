@@ -1,0 +1,85 @@
+yajna 0.64.3
+200 experiments, 800 runs, 50 log files
+generated 1000 in 1 s; 4.1M of notes
+p1000	cli index (first build)	0.1504	1
+p1000	cli show <id>	0.0281	5
+p1000	cli timeline <id>	0.0195	5
+p1000	cli tree PRJ-0001	0.0174	5
+p1000	cli runs <exp>	0.0104	5
+p1000	cli tasks	0.0552	5
+p1000	cli validate	0.0562	5
+p1000	cli show <id> after one page changed	0.0169	5
+p1000	serve start (listening)	0.0062	1
+p1000	serve first page (waits for the first walk)	0.0320	1
+p1000	GET /api/notebook	0.0114	5
+p1000	GET /api/pages/<id>	0.0111	5
+p1000	GET /<id>.html	0.0115	5
+p1000	GET /api/pages?type=run	0.0107	5
+p1000	GET /api/pages?type=experiment&project=PRJ-0001	0.0108	5
+p1000	GET /api/log	0.0115	5
+p1000	GET /api/search?q=kinase	0.0111	5
+p1000	GET /api/search?q=kinase&order=rank	0.0110	5
+p1000	GET /api/search?in=log&q=kinase	0.0114	5
+p1000	GET /api/tasks	0.0286	5
+p1000	GET /api/reviews	0.0220	5
+p1000	GET /api/inbox	0.0462	5
+p1000	GET /index.html	0.0116	5
+p1000	GET /api/pages/<edited> after one page changed	0.0223	5
+p1000	GET /api/notebook after one page changed	0.0114	5
+p1000	GET /<edited>.html after one page changed	0.0234	5
+2000 experiments, 8000 runs, 500 log files
+generated 10000 in 5 s;  41M of notes
+p10000	cli index (first build)	1.7355	1
+p10000	cli show <id>	0.0449	5
+p10000	cli timeline <id>	0.0458	5
+p10000	cli tree PRJ-0001	0.1270	5
+p10000	cli runs <exp>	0.0409	5
+p10000	cli tasks	0.5460	5
+p10000	cli validate	0.2539	5
+p10000	cli show <id> after one page changed	0.0490	5
+p10000	serve start (listening)	0.0066	1
+p10000	serve first page (waits for the first walk)	0.0553	1
+p10000	GET /api/notebook	0.0113	5
+p10000	GET /api/pages/<id>	0.0110	5
+p10000	GET /<id>.html	0.0115	5
+p10000	GET /api/pages?type=run	0.0221	5
+p10000	GET /api/pages?type=experiment&project=PRJ-0001	0.0269	5
+p10000	GET /api/log	0.0116	5
+p10000	GET /api/search?q=kinase	0.0273	5
+p10000	GET /api/search?q=kinase&order=rank	0.0310	5
+p10000	GET /api/search?in=log&q=kinase	0.0116	5
+p10000	GET /api/tasks	0.0276	5
+p10000	GET /api/reviews	0.0223	5
+p10000	GET /api/inbox	0.0448	5
+p10000	GET /index.html	0.0113	5
+p10000	GET /api/pages/<edited> after one page changed	0.0222	5
+p10000	GET /api/notebook after one page changed	0.0105	5
+p10000	GET /<edited>.html after one page changed	0.0250	5
+20000 experiments, 80000 runs, 5000 log files
+generated 100000 in 65 s; 411M of notes
+p100000	cli index (first build)	55.7274	1
+p100000	cli show <id>	0.4274	5
+p100000	cli timeline <id>	0.4699	5
+p100000	cli tree PRJ-0001	1.4700	5
+p100000	cli runs <exp>	0.4137	5
+p100000	cli tasks	12.9620	5
+p100000	cli validate	2.6265	5
+p100000	cli show <id> after one page changed	0.4915	5
+p100000	serve start (listening)	0.0072	1
+p100000	serve first page (waits for the first walk)	0.5229	1
+p100000	GET /api/notebook	0.0124	5
+p100000	GET /api/pages/<id>	0.0237	5
+p100000	GET /<id>.html	0.0125	5
+p100000	GET /api/pages?type=run	0.1295	5
+p100000	GET /api/pages?type=experiment&project=PRJ-0001	0.1575	5
+p100000	GET /api/log	0.0254	5
+p100000	GET /api/search?q=kinase	0.1789	5
+p100000	GET /api/search?q=kinase&order=rank	0.2213	5
+p100000	GET /api/search?in=log&q=kinase	0.0123	5
+p100000	GET /api/tasks	0.0351	5
+p100000	GET /api/reviews	0.0234	5
+p100000	GET /api/inbox	0.0496	5
+p100000	GET /index.html	0.0116	5
+p100000	GET /api/pages/<edited> after one page changed	0.0387	5
+p100000	GET /api/notebook after one page changed	0.0325	5
+p100000	GET /<edited>.html after one page changed	0.0421	5
