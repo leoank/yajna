@@ -1,0 +1,31 @@
+warning: Git tree '/Users/ank/workspace/chaos/yajna/main' is dirty
+cargo 1.99.0 (5f94df478 2026-08-27)
+arm64
+14
+full 25 dependencies
+cli 23 dependencies
+cli-nodata 22 dependencies
+full deps, try 1	30.8	load { 2.89 8.51 18.35 }
+full deps, try 2	30.9	load { 2.85 6.43 15.63 }
+cli deps, try 1	29.0	load { 2.90 5.67 14.15 }
+cli deps, try 2	27.6	load { 2.51 4.94 12.77 }
+cli-nodata deps, try 1	26.4	load { 2.80 4.48 11.57 }
+cli-nodata deps, try 2	36.3	load { 2.98 4.34 10.97 }
+yajna, the whole build	127.4	load { 2.70 7.88 10.75 }
+unit	yajna yajna "bin"	99.0
+unit	jsonschema 	18.9
+unit	libsqlite3-sys build-script (run)	17.7
+unit	yajna-serve 	10.9
+unit	zstd-sys build-script (run)	9.1
+unit	tokio 	6.0
+unit	rustls 	5.9
+unit	ring build-script (run)	4.7
+unit	regex-automata 	3.8
+unit	clap_builder 	3.5
+unit	jiff 	3.4
+unit	h2 	2.9
+ours	yajna build-script	0.2
+ours	yajna build-script (run)	0.3
+ours	yajna-serve 	10.9
+ours	yajna-xet 	0.9
+ours	yajna yajna "bin"	99.0

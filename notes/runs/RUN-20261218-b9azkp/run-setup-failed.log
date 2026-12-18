@@ -1,0 +1,16 @@
+system aarch64-darwin, nixpkgs f4a03c008967841f2a0b3cb7c436fc6fc31671f6, yajna 260f1da, 14 cores
+stubbed: serve, serve --socket, node, hub
+this derivation will be built:
+  /nix/store/ngcgqq86iwbj2kcwxr8vg39b5qxxvwnl-yajna-0.0.0.drv
+building '/nix/store/ngcgqq86iwbj2kcwxr8vg39b5qxxvwnl-yajna-0.0.0.drv'...
+error: Cannot build '/nix/store/ngcgqq86iwbj2kcwxr8vg39b5qxxvwnl-yajna-0.0.0.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/sd39y1kn8809jcvybn7bx6vwry8iclbw-yajna-0.0.0
+       Last 4 log lines:
+       > Running phase: unpackPhase
+       > unpacking source archive /nix/store/0qg9g8nrsyj4balmdglbbxvdxy26wklw-now
+       > source root is source/tools
+       > chmod: cannot access 'source/tools': No such file or directory
+       For full logs, run:
+         nix log /nix/store/ngcgqq86iwbj2kcwxr8vg39b5qxxvwnl-yajna-0.0.0.drv

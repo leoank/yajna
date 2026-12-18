@@ -1,0 +1,41 @@
+{
+  # EXP-20261218-0jm6ws's companion: yajna built four ways under Nix. Written by run.sh.
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/@NIXPKGS@";
+  inputs.crane.url = "github:ipetkov/crane";
+  outputs = { nixpkgs, crane, ... }:
+    let
+      pkgs = nixpkgs.legacyPackages.@SYSTEM@;
+      craneLib = crane.mkLib pkgs;
+      common = {
+        pname = "yajna"; version = "0.0.0";
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [ pkgs.sqlite pkgs.zstd ];
+        doCheck = false;
+      };
+      # as the repo's package is built (flake.nix, packages.yajna)
+      # a path unpacks under its own name; "source" as the repo's own flake has it
+      named = src: builtins.path { path = src; name = "source"; };
+      rust = src: pkgs.rustPlatform.buildRustPackage (common // {
+        src = named src;
+        sourceRoot = "source/tools";
+        cargoLock.lockFile = ./now/tools/Cargo.lock;
+      });
+      # crane: the workspace in tools/, the templates beside it
+      craneArgs = src: common // {
+        inherit src;
+        postUnpack = "sourceRoot=$sourceRoot/tools";
+        cargoLock = ./now/tools/Cargo.lock;
+        cargoToml = ./now/tools/Cargo.toml;
+        cargoExtraArgs = "-p yajna";
+      };
+      deps = craneLib.buildDepsOnly (craneArgs ./now);
+    in {
+      packages.@SYSTEM@ = {
+        now = rust ./now;
+        stub = rust ./stub;
+        crane-deps = deps;
+        crane = craneLib.buildPackage (craneArgs ./now // { cargoArtifacts = deps; });
+        crane-touched = craneLib.buildPackage (craneArgs ./touched // { cargoArtifacts = deps; });
+      };
+    };
+}
