@@ -15,6 +15,8 @@ host: rogue
 outputs:
   - path: notes/runs/RUN-20261214-mzdjpc/run.log
     sha256: f5f995e8a20693d0cc94ce6c8172fd67b55ba5071b2dc104850e55f94d81216f
+asks: 'link cuts after the fix: a hub restart back in 1.2–1.75 s'
+found: null
 ---
 
 ## Notes

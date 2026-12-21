@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [node, hub, sandhi]
 review: pending
+asks: can a hub on ghost001 relay a node over sandhi, saarthi-style
+found: 'yes: one hub-node round trip per request, SSE unbuffered, the network''s rate, back within 2 s of a restart; large answers hold small ones up on a hairpin (ADR-0050 proposed); draft conclusion for ank'
 ---
 
 ## Question
@@ -80,18 +82,8 @@ direct path, as in saarthi after its ADR-0057.
   building, and record what saarthi's link incidents (AGS-20261116-jw3ytk) already showed.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261214-jtkv87]] the relay through ghost001: a small GET in 274 ms to lgspark1, SSE unbuffered, 1 MB at 0.88 MB/s, a small GET during it 0.75 s (the hairpin to rogue: 2.5 s)
-- [[RUN-20261214-mq4q3h]] the baseline without a hub: 4 MB at 0.54–1.35 MB/s rogue→ghost001 over sandhi; the spark's leg not measured (host key)
-- [[RUN-20261214-mqpdce]] link cuts: a node restart back in 0.29 s; a hub restart up to 24 s, the backoff's bug
-- [[RUN-20261214-mzdjpc]] link cuts after the fix: a hub restart back in 1.2–1.75 s
-- [[RUN-20261214-rpmx34]] the hairpin with the built hub's 256 KiB answer window: a small GET behind 1 MB in 0.57 s (was 2.5 s), 1 MB at 1.02 MB/s (was 0.39)
-- [[RUN-20261214-jtkv87]] compute run, not yet described
-- [[RUN-20261214-mq4q3h]] compute run, not yet described
-- [[RUN-20261214-mqpdce]] compute run, not yet described
-- [[RUN-20261214-mzdjpc]] compute run, not yet described
-- [[RUN-20261214-rpmx34]] compute run, not yet described
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
 ## Conclusion
 Draft by agent:claude, for ank to approve.

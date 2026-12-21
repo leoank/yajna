@@ -14,6 +14,8 @@ materials: []
 tags: [data, xet]
 review: approved
 approval: {by: ank, on: 2026-11-18, in: REV-20261106-3rsd58}
+asks: how much chunk-level dedup saves
+found: 'on public stand-ins: much where versions share bytes, nothing for full-training checkpoints or a second sample, and LZ4 far behind zstd on sparse images; lab data still to try'
 ---
 
 ## Question
@@ -55,10 +57,8 @@ Numbers for all four kinds, ours against xet-core, and a decision recorded in
 indexes, and what *Risks* says about imaging.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261106-4vftn2]] eight public data sets (1.07 GB): dedup saves where versions share bytes (appended rows 1%, local edits 0.5%, a time-lapse's repeated regions half), nothing for full-training checkpoints or a second sample; LZ4 is far behind zstd on sparse images (32% against 6%); our chunker 20-25% slower than xet-core's at ~950 MB/s
-- [[RUN-20261106-5g081k]] zstd per 64 KB chunk against LZ4 on the same data: imaging 0.25 against 0.43 (whole-file zstd 0.18), daily CSVs 0.34 against 0.64, checkpoints 0.92 against 1.00; the option ank asked for is zstd -3 per chunk
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
 ## Conclusion
 Written once, by a human, when status becomes `concluded`.

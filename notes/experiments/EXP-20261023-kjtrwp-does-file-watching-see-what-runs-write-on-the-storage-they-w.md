@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [serve]
 review: pending
+asks: does filesystem watching see what runs write, per filesystem and host
+found: on the laptop events take 0.27 s and polling 0.5 s once open files are looked at every second, since macOS holds back writes to an open file; the cluster's storage still to run
 ---
 
 ## Question
@@ -48,13 +50,11 @@ writes from the same host are missed too, polling is the only option on it.
   built on it.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
-- [[RUN-20261024-p44p6z]] the laptop, APFS: appends arrive in 264 ms through events and
   1.5 s polled, none missed; but a log written through one open handle produced events
   only when opened and closed, so a running job's log would have waited 30 s.
-- [[RUN-20261024-p68f0e]] after looking at open files every second: the same log updates
   about once a second, polled appends arrive in 0.5 s. The cluster's storage, from the
   login node and from a compute node, is still to run.
 

@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [scale, git]
 review: pending
+asks: can one batched git module answer a phase review at 1 M commits in under ten processes, and under 300 ms from a cache keyed by object ID
+found: 'yes: 5 processes and 83 ms cold, 1 and 6 ms cached, 3 and 33 ms after a commit, against 0.54.1''s 47 and 1.45 s; built in 0.55.0, the inbox at 1 M commits in 26.5 ms; draft conclusion for ank'
 ---
 
 ## Question
@@ -68,13 +70,9 @@ at most 4 processes, and equal answers. Then stage 2 builds D5 as written. Over 
 names the call that is, and whether a commit-graph or a cache fixes it.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
-- [[RUN-20261216-fmvh9s]] a phase review's git facts at 1 M commits: cold 5 processes and 83 ms, from the cache 1 process and 6 ms, after one more claimed commit 3 processes and 33 ms, answers equal yajna's; 0.54.1's inbox 47 processes (its times there went through `cargo run`; see the correction); a commit-graph changes neither
-- [[RUN-20261216-j5nhnt]] D5 as built in 0.55.0: the inbox at 1 M commits in 26.5 ms and 3 processes against the release 0.54.1's 1 452 ms and 47, the same commits and order
-- [[RUN-20261216-fmvh9s]] compute run, not yet described
-- [[RUN-20261216-j5nhnt]] compute run, not yet described
 
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.

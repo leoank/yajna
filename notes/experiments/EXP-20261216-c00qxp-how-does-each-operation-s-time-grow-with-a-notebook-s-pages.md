@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [serve, scale, performance]
 review: pending
+asks: how does each operation's time grow with a notebook's pages and commits
+found: at least linearly in pages per request (16 s after one edit at 100 k pages, validate quadratic to 213 s) and 472 git processes per phase review at any history size; draft conclusion for ank
 ---
 
 ## Question
@@ -55,10 +57,8 @@ sizes). The hypothesis holds where the predictions above are met; the report res
 these numbers, not on extrapolation from the 8 real notebooks.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261216-c0e283]] pages axis, 1 k to 100 k pages: every read and write is linear in pages or worse; validate 213 s at 100 k (quadratic), serve starts in 18.5 min, any change costs 16 s on the next request
-- [[RUN-20261216-c0e34y]] commits axis, 1 k to 1 M commits: one phase review costs 472 git processes at any size, 3 s at 1 k and 8 s at 1 M commits; whole-history walks appear from 100 k
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.

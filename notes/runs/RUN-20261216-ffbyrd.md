@@ -12,6 +12,8 @@ author: agent:claude
 commit: 16ff601
 host: rogue
 script: notes/runs/RUN-20261216-ffbyrd/run.sh         # executable that re-creates this run, relative to the repo root
+asks: 'the fallback on the same database: counts kept per worktree (overview 0.02 ms, equal to the join''s after 50 replaces), the project inside FTS5 (19 to 23 ms) or newest first (0.4 ms), membership per page (0.2 ms)'
+found: replace with upkeep 0.9 ms
 ---
 
 ## Notes

@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [scale, index]
 review: pending
+asks: can the node's updater and CLI commands update and read one SQLite index in WAL at once with no lost update, no reader error and bounded waits
+found: 'yes with stat, read, stat and a racy mark for entries written within 1 s of their mtime: 0 lost in 3 trials against 1 to 3 for the control, no reader error, reads p99 0.02 ms; draft conclusion for ank'
 ---
 
 ## Question
@@ -71,11 +73,9 @@ the rule as written. A rule arm that loses an update rejects H1, and the run say
 let it through.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
-- [[RUN-20261216-fjqy7t]] four arms by three trials, 60 s each at 10 k pages: the rule lost 0, 0, 0 updates, the control 1, 1, 3 and the rule without its racy mark 0, 1, 1; no reader error or torn read in any arm, reads p99 0.03 ms and max 29 ms, lock waits p99 10 ms, WAL under 6 MB
-- [[RUN-20261216-fjqy7t]] compute run, not yet described
 
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.

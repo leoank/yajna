@@ -14,6 +14,8 @@ protocols: []
 materials: []
 tags: [import]
 review: pending
+asks: does `import benchling` read real Benchling exports
+found: planned, deferred until exports from the lab's tenant are at hand
 ---
 
 ## Question

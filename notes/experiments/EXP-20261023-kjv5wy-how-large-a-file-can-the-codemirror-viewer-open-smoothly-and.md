@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [serve]
 review: pending
+asks: how large a file the CodeMirror viewer handles, the bundle size and the binary growth
+found: 'planned; first numbers from step 3: 230 KB gzipped on first load, the binary 11.5 to 13.6 MB, large files still to test'
 ---
 
 ## Question

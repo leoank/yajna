@@ -13,6 +13,7 @@ protocols: []
 materials: []
 tags: [serve]
 review: pending
+found: yes, a warm index open takes 25 to 56 ms a worktree and 268 ms for all six, under the 300 ms budget, so the merged overview and log open them per request with no cache
 ---
 
 ## Question
@@ -41,10 +42,8 @@ Sum of warm medians under 300 ms: merge per request. Over it: add a cache before
 the merged views.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261124-gq7sd5]] warm index opens over manthan's six worktrees: 25 to 56 ms each, 268 ms in all with process starts
-- [[RUN-20261124-gq7sd5]] compute run, not yet described
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.

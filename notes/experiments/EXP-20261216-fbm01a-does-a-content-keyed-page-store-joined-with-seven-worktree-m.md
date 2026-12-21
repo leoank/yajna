@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [scale, index]
 review: pending
+asks: does a content-keyed page store joined with seven worktree manifests answer the heavy readers within 50 ms at 100 k pages
+found: yes for every reader that reaches few rows, and with counts kept per worktree, the project inside FTS5 and membership per row for the aggregates (D2 holds); draft conclusion for ank
 ---
 
 ## Question
@@ -71,13 +73,9 @@ maintained table for stage 3's design, and D2 holds with that fallback if the ta
 the reader within budget.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
-- [[RUN-20261216-fbt1h7]] D2 as written at 100 k pages and seven manifests: a page with backlinks, the log and a rare search under 0.2 ms, a replace 0.5 ms; whole-worktree aggregates over budget (overview 126 ms, membership of all pages 200 ms, a common word ranked 56 to 66 ms)
-- [[RUN-20261216-ffbyrd]] the fallback on the same database: counts kept per worktree (overview 0.02 ms, equal to the join's after 50 replaces), the project inside FTS5 (19 to 23 ms) or newest first (0.4 ms), membership per page (0.2 ms); replace with upkeep 0.9 ms
-- [[RUN-20261216-fbt1h7]] compute run, not yet described
-- [[RUN-20261216-ffbyrd]] compute run, not yet described
 
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.

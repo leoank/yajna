@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [cli, serve]
 review: pending
+asks: do concurrent `yajna new` share counter IDs or lose counters.yaml
+found: yes, 20 of 20 trials unlocked, none with a lock on counters.yaml (ADR-0044); draft conclusion for ank
 ---
 
 ## Question
@@ -50,12 +52,8 @@ H1: the unlocked path races. H2: the lock makes allocation serial.
   and the conclusion says the race was not observed.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261128-qe2zgs]] the baseline, unlocked: 20 of 20 trials bad, IDs shared in every one, other prefixes' counters lost in 7
-- [[RUN-20261128-qezf69]] with the lock on `counters.yaml`: 0 of 20 bad
-- [[RUN-20261128-qe2zgs]] compute run, not yet described
-- [[RUN-20261128-qezf69]] compute run, not yet described
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
 ## Conclusion
 Draft by agent:claude, for ank to approve. Both hypotheses hold. Unlocked, concurrent

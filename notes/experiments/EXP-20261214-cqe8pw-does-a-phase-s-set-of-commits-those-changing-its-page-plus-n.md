@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [review, phases]
 review: pending
+asks: does a phase's set of commits capture its work better than since..until when work switches between phases
+found: 'yes: ranges were 0.11 to 0.37 precise on yajna''s own history, the page rule always right but 0.45 of the work, so commits are claimed (ADR-0047); draft conclusion for ank'
 ---
 
 ## Question
@@ -66,10 +68,8 @@ between, so a combined diff per file works for most and per-commit diffs are the
   between, per commit otherwise; if it fails, per-commit only.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
-- [[RUN-20261214-cr6kdg]] 76 commits labelled by hand: ranges 0.11 to 0.37 precise, the page rule 0.45 recall and always right, 25 % of commits in no phase, 93 % of a phase's files clean for a combined diff
-- [[RUN-20261214-cr6kdg]] compute run, not yet described
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
 ## Conclusion
 Draft by agent:claude, for ank to approve.

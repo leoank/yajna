@@ -13,6 +13,8 @@ protocols: []
 materials: []
 tags: [scale, serve]
 review: pending
+asks: does a recursive notify watcher on a 100 k-file vault see every change, and how late, for editor saves, a git checkout of thousands of files and appends to an open file
+found: yes on FSEvents and inotify, nothing missed and no overflow, a checkout reported before it returned; FSEvents reports writes through an open handle only at the close; draft conclusion for ank
 ---
 
 ## Question
@@ -63,13 +65,9 @@ late ones set the reconcile interval from the worst delay seen, and open files g
 polled, as in the files view.
 
 ## Runs
-One line per run after its link, what was tried and what it showed; `yajna validate`
-rejects a bare link here. Metric runs also land in results.tsv.
+Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+results.tsv.
 
-- [[RUN-20261216-g2cy6d]] FSEvents at 100 k files: no save or checkout change missed, no rescan flag; saves reported in 11 ms (max 24), a checkout of 6 686 files fully reported before it returned; appends through an open handle not reported until the close
-- [[RUN-20261216-hf3jzc]] inotify on curiosity at 100 k files: nothing missed, no overflow; saves reported as they happen (max 3 ms), a checkout of 6 686 files (33 k events in 0.4 s) within the default queue and before it returned, every append through an open handle reported
-- [[RUN-20261216-g2cy6d]] compute run, not yet described
-- [[RUN-20261216-hf3jzc]] compute run, not yet described
 
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.

@@ -15,6 +15,8 @@ host: rogue
 outputs:
   - path: notes/runs/RUN-20261214-mqpdce/run.log
     sha256: 4b363b8914a486e35ee55ae9c36e4530416fe1d4d59775fff152eb2c92e4d43c
+asks: 'link cuts: a node restart back in 0.29 s'
+found: a hub restart up to 24 s, the backoff's bug
 ---
 
 ## Notes

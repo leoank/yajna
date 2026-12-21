@@ -134,25 +134,4 @@ What was tried and dropped, and why, so nobody tries it again.
   and closed. Open files are looked at every second as well ([[RUN-20261024-p44p6z]]).
 
 ## Experiments
-One line per experiment after its link, what it asks and what came of it; `yajna validate`
-rejects a bare link here. Newest last.
-- [[EXP-20261019-j4xp01]] does `import benchling` read real Benchling exports; planned, deferred until exports from the lab's tenant are at hand
-- [[EXP-20261021-as4202]] does `yajna sync` work against the real Google Docs API; positive: publish, updates in place and the comment round trip hold, after a checkbox fix
-- [[EXP-20261023-cy5j5f]] do folder mirroring and pandoc citations work against the real Drive; every check passed in one run, conclusion pending
-- [[EXP-20261023-ftnatx]] does `mirror` sync bring a person's edits in a real doc back into the page; the scripted cycle passed, the hand edit is ank's to do
-- [[EXP-20261023-kjtach]] can `yajna serve` list a million-entry directory and read ranges of a 10 GB file fast enough; on the laptop, after a fix it found, 0.3 s at 100 000 entries and 4 s at a million (the disk's own floor), ranges 0.2 ms; rogue and the cluster to run
-- [[EXP-20261023-kjtrwp]] does filesystem watching see what runs write, per filesystem and host; on the laptop events take 0.27 s and polling 0.5 s once open files are looked at every second, since macOS holds back writes to an open file; the cluster's storage still to run
-- [[EXP-20261023-kjv5wy]] how large a file the CodeMirror viewer handles, the bundle size and the binary growth; planned; first numbers from step 3: 230 KB gzipped on first load, the binary 11.5 to 13.6 MB, large files still to test
-- [[EXP-20261023-kjvkas]] can ank follow an agent's run on a remote machine from the laptop without a shell; planned, the Phase 1c verification
-- [[EXP-20261106-3t3nn2]] does our own Xet crate match xet-core byte for byte; yes on all 11 cases tried, and on Hugging Face's reference files; conclusion for ank to write
-- [[EXP-20261106-3t40bg]] how much chunk-level dedup saves; on public stand-ins: much where versions share bytes, nothing for full-training checkpoints or a second sample, and LZ4 far behind zstd on sparse images; lab data still to try
-- [[EXP-20261106-3t4cyw]] is a store on another machine over plain ssh fast enough; yes once batched: push 2.4 times faster than scp to oppy on a slow link, 16k existence checks in 1.9 s; conclusion for ank to write
-- [[EXP-20261124-gq45yv]] Is opening every project worktree's index on each request fast enough for a merged overview and log in yajna serve?
-- [[EXP-20261128-qdp45p]] do concurrent `yajna new` share counter IDs or lose counters.yaml; yes, 20 of 20 trials unlocked, none with a lock on counters.yaml (ADR-0044); draft conclusion for ank
-- [[EXP-20261214-cqe8pw]] does a phase's set of commits capture its work better than since..until when work switches between phases; yes: ranges were 0.11 to 0.37 precise on yajna's own history, the page rule always right but 0.45 of the work, so commits are claimed (ADR-0047); draft conclusion for ank
-- [[EXP-20261214-g3c206]] can a hub on ghost001 relay a node over sandhi, saarthi-style; yes: one hub-node round trip per request, SSE unbuffered, the network's rate, back within 2 s of a restart; large answers hold small ones up on a hairpin (ADR-0050 proposed); draft conclusion for ank
-- [[EXP-20261216-c00qxp]] how does each operation's time grow with a notebook's pages and commits; at least linearly in pages per request (16 s after one edit at 100 k pages, validate quadratic to 213 s) and 472 git processes per phase review at any history size; draft conclusion for ank
-- [[EXP-20261216-fbm01a]] does a content-keyed page store joined with seven worktree manifests answer the heavy readers within 50 ms at 100 k pages; yes for every reader that reaches few rows, and with counts kept per worktree, the project inside FTS5 and membership per row for the aggregates (D2 holds); draft conclusion for ank
-- [[EXP-20261216-fjqymm]] can the node's updater and CLI commands update and read one SQLite index in WAL at once with no lost update, no reader error and bounded waits; yes with stat, read, stat and a racy mark for entries written within 1 s of their mtime: 0 lost in 3 trials against 1 to 3 for the control, no reader error, reads p99 0.02 ms; draft conclusion for ank
-- [[EXP-20261216-fmvhvw]] can one batched git module answer a phase review at 1 M commits in under ten processes, and under 300 ms from a cache keyed by object ID; yes: 5 processes and 83 ms cold, 1 and 6 ms cached, 3 and 33 ms after a commit, against 0.54.1's 47 and 1.45 s; built in 0.55.0, the inbox at 1 M commits in 26.5 ms; draft conclusion for ank
-- [[EXP-20261216-g2cy0z]] does a recursive notify watcher on a 100 k-file vault see every change, and how late, for editor saves, a git checkout of thousands of files and appends to an open file; yes on FSEvents and inotify, nothing missed and no overflow, a checkout reported before it returned; FSEvents reports writes through an open handle only at the close; draft conclusion for ank
+Listed from each experiment's `asks:` and `found:` (ADR-0056).
