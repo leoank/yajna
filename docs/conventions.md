@@ -8,8 +8,10 @@ The cheat sheet for Phase 0. The reasoning is in `docs/architecture.md` and the 
 Everything under `notes/` is the notebook. Pages are markdown with YAML frontmatter.
 `yajna validate` checks every page against `schema/`; run it before committing, CI runs it
 too (`nix flake check`). It also checks the conventions below that can be checked
-mechanically: every day an agent logged has its session page, a finished session has
-`finished` and a `harness`, the pages an agent made or changed that `[review] sign` lists
+mechanically: every day an agent logged has its session page running that day (a
+`pending` session runs until 3 days after it was last active; days from 2026-12-21 on,
+ADR-0057), a finished session
+has `finished` and a `harness`, the pages an agent made or changed that `[review] sign` lists
 carry `review: pending`,
 `review: approved` carries its approval record, a done compute run records its `commit`
 (one that resolves in the repository, except in a shallow clone, or `unknown` with the
@@ -274,6 +276,16 @@ after a `git fetch`, and a reproduction's page, logs and outputs come back here.
 session pages as `agent:<name>`: `export YAJNA_AUTHOR=agent:claude` for the session, or
 `--author agent:claude` on each command. The human handle in `yajna.toml` is only the
 default for the human.
+
+**A session says when it was last active, and is closed by a command** (ADR-0057). The
+session page's `active:` is the time its agent last logged: `yajna log` moves it forward on
+the caller's own session, the newest `pending` one of that author whose `session_id` is the
+harness's (`$YAJNA_SESSION_ID`, else `$CLAUDE_CODE_SESSION_ID`). A `pending` session with
+nothing for 3 days is **stale**. The site and the app show it as `stale`, and
+`yajna agent stale` and `yajna new agent` list it. `yajna agent finish` closes a session
+with `outcome` and `finished`. A stale one is dated from its last activity, or from its
+page's last commit when that is later; any other from now. With a closing line it logs
+that line, naming the session.
 
 Experiments that produce comparable numbers across many runs (training sweeps, benchmarks)
 have a shortcut. Have the script print one line:

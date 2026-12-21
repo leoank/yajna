@@ -323,14 +323,19 @@ fn tone(s: &str) -> &'static str {
         "done" | "complete" | "completed" | "supported" | "approved" | "merged" | "success" | "positive" => "ok",
         "active" | "running" | "in_progress" | "open" => "run",
         "planned" | "pending" | "changes_requested" | "inconclusive" | "paused" => "warn",
-        "failed" | "aborted" | "refuted" | "abandoned" | "closed" | "negative" => "bad",
+        "failed" | "aborted" | "refuted" | "abandoned" | "closed" | "negative" | "stale" => "bad",
         _ => "",
     }
 }
 
+/// A page's outcome as lists show it: a stale session's `pending` reads `stale` (ADR-0057).
+fn shown_outcome(e: &Entity) -> Option<String> {
+    crate::session::shown_outcome(&e.etype, &e.meta, e.outcome.as_deref(), crate::vault::clock())
+}
+
 fn status_span(e: &Entity) -> String {
     let mut s = e.status.clone().unwrap_or_default();
-    let outcome = e.outcome.clone().unwrap_or_default();
+    let outcome = shown_outcome(e).unwrap_or_default();
     // the outcome, when there is one, says more than the status
     let class = tone(if outcome.is_empty() { &s } else { &outcome });
     if !outcome.is_empty() {
@@ -884,7 +889,7 @@ fn summary(e: &Entity) -> Value {
         "type": e.etype,
         "title": e.title,
         "status": e.status,
-        "outcome": e.outcome,
+        "outcome": shown_outcome(e),
         "draft": e.draft_conclusion(),
         "kind": e.kind,
         "project": e.project,

@@ -35,6 +35,7 @@ export function tone(s: string | null | undefined): '' | 'ok' | 'run' | 'warn' |
     case 'refuted':
     case 'abandoned':
     case 'closed':
+    case 'stale':
       return 'bad';
     default:
       return '';

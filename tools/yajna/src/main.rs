@@ -25,6 +25,7 @@ mod scope;
 mod rerun;
 mod review;
 mod serve;
+mod session;
 mod site;
 mod sync;
 mod tui;

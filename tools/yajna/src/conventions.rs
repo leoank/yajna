@@ -345,9 +345,12 @@ impl Checks<'_> {
             let Some(started) = str_of(p, "started") else {
                 continue;
             };
+            // a pending session runs until 3 days after it was last active, not for ever
+            // (ADR-0057): one left open no longer covers every later day of its author
             let end = match str_of(p, "finished") {
                 Some(f) => day(&f).to_string(),
-                None if p.field("outcome").unwrap_or("pending") == "pending" => self.today.clone(),
+                None if crate::session::is_pending(p) => crate::session::running_until(p, self.vault, &self.today)
+                    .unwrap_or_else(|| self.today.clone()),
                 None => day(&started).to_string(),
             };
             spans
@@ -360,7 +363,9 @@ impl Checks<'_> {
             let Some(date) = str_of(p, "date") else {
                 continue;
             };
-            if !author.starts_with("agent:") || !self.after_since(&date) {
+            // days before ADR-0057 were checked against sessions left open, which hid the
+            // gaps; they cannot be repaired after the fact, so the check starts with it
+            if !author.starts_with("agent:") || !self.after_since(&date) || date.as_str() < crate::session::CHECKED_FROM {
                 continue;
             }
             let covered = spans

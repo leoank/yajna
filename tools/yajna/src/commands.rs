@@ -54,6 +54,10 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                 )?,
             };
             println!("{}", rel(&path, &vault.root));
+            // a new session is the moment to close the ones left open (ADR-0057)
+            if etype.as_deref().map(canonical_type).as_deref() == Some("agent_session") {
+                crate::session::print_stale(vault, true);
+            }
             Ok(0)
         }
         Cmd::Adopt {
@@ -112,6 +116,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         }
         Cmd::Approve { ids, author } => crate::review::approve_pages(vault, ids, author.as_deref()),
         Cmd::Adr { action } => adr(vault, action),
+        Cmd::Agent { action } => agent(vault, action),
         Cmd::Node { action } => crate::node::run(action),
         Cmd::Hub { action } => crate::node::hub(action),
         Cmd::Export {
@@ -956,7 +961,7 @@ fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>) -> Re
 /// The harness an agent runs in, its id for the session and this machine, from the
 /// environment the harness gives its commands: `$YAJNA_SESSION_ID` (and `$YAJNA_HARNESS`)
 /// name them for any harness; Claude Code sets `CLAUDE_CODE_SESSION_ID`. Empty when unknown.
-fn agent_harness() -> (String, String, String) {
+pub(crate) fn agent_harness() -> (String, String, String) {
     let var = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let claude = var("CLAUDE_CODE_SESSION_ID");
     let harness = var("YAJNA_HARNESS").or_else(|| (claude.is_some() || var("CLAUDECODE").is_some()).then(|| "claude-code".to_string()));
@@ -972,6 +977,21 @@ fn yaml_str(s: &str) -> String {
         s.to_string()
     } else {
         serde_json::to_string(s).unwrap_or_default()
+    }
+}
+
+/// `yajna agent`: close a session, list the stale ones (ADR-0057).
+fn agent(vault: &Vault, action: &crate::cli::AgentAction) -> Res<i32> {
+    use crate::cli::AgentAction;
+    match action {
+        AgentAction::Finish { session, outcome, at, text, author } => {
+            let author = author.clone().unwrap_or_else(|| vault.default_author());
+            crate::session::finish(vault, session.as_deref(), outcome, at.as_deref(), text, &author)
+        }
+        AgentAction::Stale => {
+            crate::session::print_stale(vault, false);
+            Ok(0)
+        }
     }
 }
 

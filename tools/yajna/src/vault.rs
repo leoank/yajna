@@ -563,7 +563,7 @@ impl Vault {
 
     // --- time ------------------------------------------------------------------------
     pub fn now(&self) -> Zoned {
-        Zoned::now().with_time_zone(self.tz.clone())
+        clock().to_zoned(self.tz.clone())
     }
 
     pub fn today(&self) -> String {
@@ -886,6 +886,15 @@ pub fn substitute(text: &str, fields: &[(&str, &str)]) -> String {
 
 pub fn date_of(z: &Zoned) -> String {
     z.strftime("%Y-%m-%d").to_string()
+}
+
+/// Now, or `$YAJNA_NOW` when it is set (tests and examples that need a day long after
+/// another, as for a stale session).
+pub fn clock() -> jiff::Timestamp {
+    std::env::var("YAJNA_NOW")
+        .ok()
+        .and_then(|t| t.parse::<jiff::Timestamp>().ok())
+        .unwrap_or_else(jiff::Timestamp::now)
 }
 
 pub fn iso_minutes(z: &Zoned) -> String {

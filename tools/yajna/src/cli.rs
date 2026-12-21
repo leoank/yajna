@@ -366,6 +366,11 @@ pub enum Cmd {
         #[command(subcommand)]
         action: AdrAction,
     },
+    /// agent sessions (ADR-0057): close one, list the stale ones
+    Agent {
+        #[command(subcommand)]
+        action: AgentAction,
+    },
     /// a project's phases: PHS pages, each listed on one line of the project's Progress
     Phase {
         #[command(subcommand)]
@@ -606,6 +611,31 @@ pub enum DataAction {
         #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
     },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum AgentAction {
+    /// close a session: `outcome` and `finished` on its page, and with TEXT a closing log
+    /// line naming it. A stale session is dated from its last activity (or its page's last
+    /// commit, when later), any other from now
+    Finish {
+        /// AGS-… (default: your own, found by the harness's session ID)
+        #[arg(long)]
+        session: Option<String>,
+        /// done, failed or aborted
+        #[arg(long, default_value = "done")]
+        outcome: String,
+        /// when it ended, like 2026-12-21T12:40+00:00 (default: see above)
+        #[arg(long)]
+        at: Option<String>,
+        /// the closing log line
+        text: Vec<String>,
+        /// author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)
+        #[arg(long)]
+        author: Option<String>,
+    },
+    /// the stale sessions: pending, with nothing for 3 days
+    Stale,
 }
 
 #[derive(Subcommand, Debug, Clone)]

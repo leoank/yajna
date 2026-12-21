@@ -9586,3 +9586,72 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     assert!(revoked.contains("401"), "{revoked}");
     assert!(back.iter().all(|t| *t < std::time::Duration::from_secs(5)), "{back:?}");
 }
+
+/// ADR-0057: `yajna log` moves the caller's own session's `active:` forward; a pending
+/// session quiet for 3 days is stale, listed by `agent stale` and `new agent`, and no longer
+/// covers its author's later days in the log-day check; `agent finish` closes a session,
+/// dating a stale one from its last activity.
+#[test]
+fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command() {
+    let v = indexed_lab();
+    // a day long after the old session below went quiet, and after the check's first day
+    const NOW: (&str, &str) = ("YAJNA_NOW", "2027-01-10T12:00:00Z");
+    let me = [("CLAUDE_CODE_SESSION_ID", "s-1"), ("YAJNA_AUTHOR", "agent:claude"), NOW];
+    let anon = [("YAJNA_AUTHOR", "agent:claude"), NOW];
+    let out = v.run_with(&["new", "agent", "Plate layout"], None, &me);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let mine = v.path(&out);
+    let mine_id = mine.file_name().unwrap().to_string_lossy()[..19].to_string();
+    assert!(v.read(&mine).contains("active: null"), "{}", v.read(&mine));
+
+    // the log moves its own session's active:, and only with the harness's session ID
+    assert_eq!(v.run_with(&["log", "started on the plates"], None, &me).code, 0);
+    let page = v.read(&mine);
+    let active = page.lines().find(|l| l.starts_with("active: ")).unwrap().to_string();
+    assert!(active.len() > "active: null".len() && !active.contains("null"), "{page}");
+    assert_eq!(v.run_with(&["log", "no session known"], None, &anon).code, 0);
+    assert!(v.read(&mine).contains(&active));
+
+    // another session, left open since 22 December
+    let out = v.run_with(&["new", "agent", "Old task"], None, &[("CLAUDE_CODE_SESSION_ID", "s-0"), ("YAJNA_AUTHOR", "agent:claude"), NOW]);
+    let old = v.path(&out);
+    let old_id = old.file_name().unwrap().to_string_lossy()[..19].to_string();
+    let text = v.read(&old);
+    let started = text.lines().find(|l| l.starts_with("started: ")).unwrap();
+    fs::write(&old, text.replace(started, "started: 2026-12-22T10:00+00:00")).unwrap();
+    let out = v.run_with(&["agent", "stale"], None, &anon);
+    assert!(out.stdout.contains(&old_id) && !out.stdout.contains(&mine_id), "{}", out.stdout);
+    assert!(out.stdout.contains("last active 2026-12-22"), "{}", out.stdout);
+    let out = v.run_with(&["new", "agent", "Next task"], None, &me);
+    assert!(out.stdout.contains("stale session(s)") && out.stdout.contains(&old_id), "{}", out.stdout);
+    fs::remove_file(v.path(&out)).unwrap();
+
+    // a day logged long after it went quiet is not covered by it
+    assert_eq!(v.run_with(&["log", "--date", "2026-12-31", "a day with no session"], None, &anon).code, 0);
+    let out = v.run_with(&["validate"], None, &anon);
+    assert!(out.stdout.contains("agent:claude logged on 2026-12-31 but has no session page"), "{}", out.stdout);
+    // within 3 days of its last activity it is
+    assert_eq!(v.run_with(&["log", "--date", "2026-12-24", "--time", "09:00", "still on it"], None, &anon).code, 0);
+    let out = v.run_with(&["validate"], None, &anon);
+    assert!(!out.stdout.contains("logged on 2026-12-24"), "{}", out.stdout);
+
+    // closing the stale one dates it from its last activity
+    let out = v.run_with(&["agent", "finish", "--session", &old_id, "--outcome", "aborted"], None, &anon);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = v.read(&old);
+    assert!(page.contains("outcome: aborted") && page.contains("finished: 2026-12-22T10:00+00:00"), "{page}");
+    assert!(!v.run_with(&["agent", "stale"], None, &anon).stdout.contains(&old_id));
+    let out = v.run_with(&["agent", "finish", "--session", &old_id], None, &anon);
+    assert_ne!(out.code, 0, "closing it twice: {}", out.stdout);
+
+    // closing your own: found by the session ID, finished now, the closing line names it
+    let out = v.run_with(&["agent", "finish", "plates laid out"], None, &me);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = v.read(&mine);
+    assert!(page.contains("outcome: done") && !page.contains("finished: null"), "{page}");
+    assert!(out.stdout.contains(&format!("[[{mine_id}]] plates laid out")), "{}", out.stdout);
+    let out = v.run_with(&["agent", "finish"], None, &me);
+    assert_ne!(out.code, 0, "no session of mine left open: {}", out.stdout);
+    let out = v.run_with(&["agent", "finish", "--session", &old_id, "--outcome", "pending"], None, &me);
+    assert!(out.stderr.contains("done, failed or aborted"), "{}", out.stderr);
+}

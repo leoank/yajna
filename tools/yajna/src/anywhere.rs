@@ -745,6 +745,16 @@ fn log(
         .map(|(id, _)| format!("[[{id}]] "))
         .unwrap_or_default();
     append_log(vault, &date, &time, author, &tag, &lines)?;
+    // the caller's own session was active now (ADR-0057); a log written into another
+    // notebook leaves this one's sessions alone
+    if !t.away {
+        let at = jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", format!("{date} {time}"))
+            .ok()
+            .and_then(|d| d.to_zoned(vault.tz.clone()).ok());
+        if let Some(at) = at {
+            crate::session::touch(vault, author, &crate::vault::iso_minutes(&at));
+        }
+    }
     let at = if t.away {
         format!("{}: ", t.label)
     } else {
