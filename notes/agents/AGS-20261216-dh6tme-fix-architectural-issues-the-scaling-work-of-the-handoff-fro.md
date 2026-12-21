@@ -8,10 +8,10 @@ harness: claude-code
 session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e
 host: rogue
 started: 2026-12-16T12:19+00:00
-finished: null
+finished: 2026-12-17T23:56+00:00
 created_entities: [PHS-20261216-dh6v39, EXP-20261216-fbm01a, RUN-20261216-fbt1h7, RUN-20261216-ffbyrd, EXP-20261216-fjqymm, RUN-20261216-fjqy7t, EXP-20261216-fmvhvw, RUN-20261216-fmvh9s, EXP-20261216-g2cy0z, RUN-20261216-g2cy6d, RUN-20261216-hf3jzc, RUN-20261216-j5nhnt]
 edited_entities: []
-outcome: pending          # done | failed | aborted | pending
+outcome: done
 created: 2026-12-16
 author: agent:claude
 ---
@@ -44,3 +44,9 @@ issues* with its tasks, then build, stage by stage.
   D4 and the stage 1 results; asked ank which commands should refuse an invalid vault and
   whether SHA-256 may replace D2's git blob ID as the key.
   ank answered: only `export` refuses; the key is git's blob ID, with the `sha1` crate.
+- Stages 3 to 6 built and pushed through 0.64.0 (ADR-0052 to ADR-0056: the index by
+  content, lists as windows, render on demand, the keeper, an experiment's own `asks:` and
+  `found:`), then the acceptance: [[EXP-20261217-cj6z69]] concluded as a draft, outcome
+  negative by one screen (opening a review, about 0.5 s), rerun on 0.64.3 with the same
+  picture. Closed on 2026-12-21 by [[AGS-20261221-dxn9qe]], which found it still `pending`:
+  this page was not kept up after stage 3.
