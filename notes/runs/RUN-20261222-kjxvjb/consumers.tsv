@@ -1,0 +1,17 @@
+notebook	where	how	command	then	times
+anvesana	skill	captured	new	| tail -1	1
+manthan	skill	captured	new	| tail -1	1
+neelpankh	skill	captured	new	| tail -1	1
+neusis	skill	captured	new	| tail -1	1
+nitya	skill	captured	new	| tail -1	1
+saarthi	skill	captured	new	| tail -1	1
+sandhi	skill	captured	new	| tail -1	1
+yajna	code	spawned			2
+yajna	docs	captured		| tail -1	1
+yajna	run script	captured	adopt		1
+yajna	run script	captured	new doc		2
+yajna	run script	piped	repos	awk	1
+yajna	run script	piped	sync	grep	1
+yajna	run script	piped	sync	tail	3
+yajna	run script	spawned			1
+yajna	skill	captured	new	| tail -1	2
