@@ -4,8 +4,8 @@ type: phase
 schema_version: 1
 title: "Cleanup 2: one voice on the command line"
 project: PRJ-0001
-status: planned           # planned | active | done | abandoned
-since: null               # the commit it started at: yajna phase start
+status: active
+since: fdb6958cfd9865b832f88694667851ff0f94641c
 until: null               # the commit it finished at: yajna phase done
 commits: []               # its work besides commits that change this page: yajna phase claim
 created: 2026-12-22

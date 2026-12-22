@@ -4,10 +4,10 @@ type: phase
 schema_version: 1
 title: "Cleanup 3: the CLI crate along its seams"
 project: PRJ-0001
-status: planned           # planned | active | done | abandoned
-since: null               # the commit it started at: yajna phase start
+status: active
+since: a83219baa8d0742f5640bbdd468d368f6bb41414
 until: null               # the commit it finished at: yajna phase done
-commits: []               # its work besides commits that change this page: yajna phase claim
+commits: [fdb6958cfd9865b832f88694667851ff0f94641c, 6e711a79c65daeacf44831ae117233d929c0a721, 4be971b5a1de3d662263e9c253119bda02cd66c2, 733b82088c4af875ebf942153920934378300b5e, 4b681471fea93f29712b251363751f91e6e620a3, 071d53933baa1b9038664bcf77578f198331e0e0, 747d7a8c7e4b73c0aed2715a99fefc7e0c0eebf9, ad3eb4560abde029cb99e7905e27124442b0d3b7, dbf17591a43ff6b1b7369ee53a0e1d5e2c27c91c, 2e3a9c6098e7fcb8a987d7c5927da6473794e62f, 3c8ba4621c561b314e1c9846bffa6a584c03310d, 6c2f8161721f527d7209396dcf469122114e5350, 05292a38b452e629697bd8faccf9b4eb44d9f200, bcf3662120d73045ae50bf015e5ffed360d67751, ee41f618c992f0cab75e0f42dbe4707caed9dcd4, 57d2d030909c7ffbfeb4cbf9cf325221c1dd5237]
 created: 2026-12-22
 author: agent:claude
 tags: []
@@ -20,10 +20,25 @@ in behaviour. 3.1 and 3.2 come before phases 2 and 4. Phase 3 of `docs/cleanup-p
 ## Progress
 One item per piece of work, ticked when it lands; add items as the plan grows and keep the
 done ones. The project page's *Progress* lists this phase on one line.
-- [ ] 3.1 The integration tests split by feature, on one harness
-- [ ] 3.2 Moves: `review/`, `pages_api.rs`, `new.rs`, `result.rs`, `user.rs`, `frontmatter.rs`, `git.rs`, `run/`, and one dispatch
+- [x] 3.1 The integration tests split by feature, on one harness
+- [x] 3.2 Moves: `review/`, `pages_api.rs`, `new.rs`, `result.rs`, `user.rs`, `frontmatter.rs`, `git.rs`, `run/`, and one dispatch
 - [ ] 3.3 One implementation each: git, frontmatter, sections, the small ones, time
 - [ ] 3.4 Names that outlived their reason
 - [ ] 3.5 Persisted hash names pinned by a test
 
 ## Notes
+Phase 3 of `docs/cleanup-plan.md`. 3.1 and 3.2 landed on 2026-12-22, before phases 2 and 4 as the plan
+asks; 3.3 to 3.5 follow phase 5.
+
+- 3.1: eleven files on one harness, 1 660 assertions before and after. Sixteen tests built their own
+  environment, and some could reach this machine's registry or data store; none can now. The index property
+  test took 20 s of the suite's 22 and makes its two builds side by side, 13 s.
+- 3.2: the largest module was `review.rs`, 4 190 lines after formatting; it is `vault.rs` now, 1 243. The
+  moves were made by a script and checked by comparing what each commit removes and adds, token by token,
+  without imports, module lines and visibility: the only differences are the `mod tests {}` and `impl {}`
+  around code that is now in two files.
+- Two names differ from the plan. The mapper of commits across a graduation is `remap.rs`, since `init.rs` has
+  a git helper of its own until 3.3. The check for large files is `large.rs`, which both `data check` and
+  `validate` use.
+- The commit that moved the user's registry also moved `rev`, `short` and `is_ancestor` to `git.rs`; its
+  message does not say so.
