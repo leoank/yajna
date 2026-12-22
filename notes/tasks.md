@@ -4,4 +4,5 @@ Loose todos not tied to a page. Anything tied to an experiment, run or material 
 that page instead.
 
 - [ ] review update twice on the review of a finished phase moves its base to its head, an empty diff (found by the pre-review of [[REV-20261222-ke81x6]], also in 0.65.0) p:2
+- [ ] claiming a commit older than the head a phase's review was approved at opens a new review with no changes in it, so nobody is shown that commit (found by the pre-review of [[REV-20261222-ke81x6]], not from its phase) p:2
 
