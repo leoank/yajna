@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::git::git;
+use crate::git::{commit_of, git};
 use crate::phase::set_phase;
 use crate::review::inbox::inbox_data;
 use crate::review::page::{
@@ -11,9 +11,7 @@ use crate::review::page::{
     Anchor, Thread,
 };
 use crate::review::resolve::open_said;
-use crate::review::show::{
-    fixes, listed, own_path, parent_of, review_set, segments, subject_of, Segment,
-};
+use crate::review::show::{fixes, listed, own_path, parent_of, review_set, segments, Segment};
 use crate::review::update::{act, comment, Act};
 use crate::review::verdict::{sign_pages, verdict};
 use crate::vault::{At, Vault};
@@ -219,10 +217,25 @@ impl yajna_serve::reviews::Reviews for Served {
         Ok(serde_json::Value::Array(out))
     }
 
-    fn list(&self, w: &yajna_serve::pages::Window) -> Result<serde_json::Value, String> {
+    fn list(
+        &self,
+        w: &yajna_serve::pages::Window,
+        project: Option<&str>,
+    ) -> Result<serde_json::Value, String> {
         let vault = Vault::open(self.root.clone())?;
+        // a project's reviews are those on its page and those of its branches, `<slug>/…`
+        let slug = project
+            .and_then(|p| crate::pages_api::project_slug(&vault, p))
+            .map(|slug| format!("{slug}/"));
+        let of = |page: &crate::vault::Page| match (project, &slug) {
+            (Some(p), Some(slug)) => {
+                page.field("project") == Some(p) || target_of(page).1.starts_with(slug)
+            }
+            _ => project.is_none(),
+        };
         let mut out: Vec<serde_json::Value> = all_reviews(&vault)
             .iter()
+            .filter(|(_, page)| of(page))
             .map(|(root, page)| listed(&vault, root, page))
             .collect();
         // unfinished first, then the newest; a window of them (ADR-0053)
@@ -256,7 +269,7 @@ impl yajna_serve::reviews::Reviews for Served {
                 })
             })
             .flatten();
-        Ok(serde_json::json!({ "items": items, "next": next, "total": total }))
+        Ok(crate::pages_api::window_json(items, next, Some(total)))
     }
 
     fn get(&self, id: &str) -> Result<Option<serde_json::Value>, String> {
@@ -284,8 +297,8 @@ impl yajna_serve::reviews::Reviews for Served {
         let seg_json = |segs: Vec<Segment>| -> Vec<serde_json::Value> {
             segs.into_iter()
                 .map(|s| {
-                    let subject = s.commit.as_deref().map(|c| subject_of(&home.root, c));
-                    serde_json::json!({ "status": s.status, "path": s.path, "from": s.from, "to": s.to, "commit": s.commit, "subject": subject })
+                    let commit = s.commit.as_deref().map(|c| commit_of(&home.root, c));
+                    serde_json::json!({ "status": s.status, "path": s.path, "from": s.from, "to": s.to, "commit": commit })
                 })
                 .collect()
         };
@@ -298,11 +311,9 @@ impl yajna_serve::reviews::Reviews for Served {
             )),
             None => changed(&home.root, &base, &head, &paths, None),
         };
-        let commits: Option<Vec<serde_json::Value>> = set.as_ref().map(|cs| {
-            cs.iter()
-                .map(|c| serde_json::json!({ "commit": c, "subject": subject_of(&home.root, c) }))
-                .collect()
-        });
+        let commits: Option<Vec<serde_json::Value>> = set
+            .as_ref()
+            .map(|cs| cs.iter().map(|c| commit_of(&home.root, c)).collect());
         // what is not in the review yet: commits after its head and the working tree, in
         // the same paths, but not the review page itself
         let own = page
@@ -385,13 +396,12 @@ impl yajna_serve::reviews::Reviews for Served {
         let fixed: Vec<serde_json::Value> = fixes(&home.root, &threads)
             .into_iter()
             .map(|f| {
-                serde_json::json!({
-                    "commit": f.commit,
-                    "parent": f.parent,
-                    "subject": f.subject,
-                    "threads": f.threads,
-                    "files": changed(&home.root, &f.parent, &f.commit, &paths, own.as_deref()),
-                })
+                let mut v = commit_of(&home.root, &f.commit);
+                v["parent"] = f.parent.clone().into();
+                v["threads"] = f.threads.into();
+                v["files"] =
+                    changed(&home.root, &f.parent, &f.commit, &paths, own.as_deref()).into();
+                v
             })
             .collect();
         let summary = lines

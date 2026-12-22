@@ -37,7 +37,7 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::middleware::{self};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::{any, get, post};
 use axum::Router;
 
@@ -269,16 +269,34 @@ fn router(app: App) -> Router {
         .with_state(app)
 }
 
-async fn info(State(app): State<App>) -> Response {
-    axum::Json(serde_json::json!({
-        "notebook": *app.notebook,
-        "version": *app.version,
-        "review": app.token.is_some() || app.local,
-        "local": app.local,
-        // whether log lines, todos and new pages can be written here (ADR-0045)
-        "write": (app.token.is_some() || app.local) && app.writes.is_some(),
-    }))
-    .into_response()
+/// `GET /api/info`: what answers here, in one shape for a notebook, a node and a hub.
+#[derive(serde::Serialize)]
+pub(crate) struct Info {
+    /// `notebook`, `node` (ADR-0049) or `hub` (ADR-0050)
+    pub(crate) serves: &'static str,
+    /// the notebook's, on a server of one
+    pub(crate) namespace: Option<String>,
+    pub(crate) version: String,
+    /// on the owner's socket, where a write needs no token
+    pub(crate) local: bool,
+    /// whether reviews can be written here, and log lines, todos and new pages (ADR-0045)
+    pub(crate) review: bool,
+    pub(crate) write: bool,
+    /// the client whose token the request brought, at a hub
+    pub(crate) client: Option<String>,
+}
+
+async fn info(State(app): State<App>) -> axum::Json<Info> {
+    let writes = app.token.is_some() || app.local;
+    axum::Json(Info {
+        serves: "notebook",
+        namespace: Some(app.notebook.to_string()),
+        version: app.version.to_string(),
+        local: app.local,
+        review: writes,
+        write: writes && app.writes.is_some(),
+        client: None,
+    })
 }
 
 /// The app's overview: only where there is a notebook. A directory served alone
@@ -364,7 +382,7 @@ mod tests {
         let info: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
             (
-                info["notebook"].as_str(),
+                info["namespace"].as_str(),
                 info["local"].as_bool(),
                 info["review"].as_bool()
             ),
@@ -466,7 +484,7 @@ mod tests {
         assert_eq!(s, StatusCode::OK, "{body}");
         let info: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
-            (info["notebook"].as_str(), info["local"].as_bool()),
+            (info["namespace"].as_str(), info["local"].as_bool()),
             (Some("g2a"), Some(true))
         );
         let (s, h, _) = get_path(r.clone(), "/n/lab/w/main").await;
@@ -623,7 +641,7 @@ mod tests {
         let info: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
             (
-                info["notebook"].as_str(),
+                info["namespace"].as_str(),
                 info["version"].as_str(),
                 info["review"].as_bool()
             ),

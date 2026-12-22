@@ -5,49 +5,14 @@
 // staged or committed; a refusal says so and the view reads again.
 
 import { useState, type ReactElement } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, ChevronRight, FileText, GitCommitHorizontal, Minus, Plus } from 'lucide-react';
-import { ApiError, getJson, postJson, useInfo, useReviewsIn, useWorktrees, type ReviewSummary, type Worktree } from './api';
+import { ApiError, keys, postJson, readReview, useCommits, useDiff, useGitStatus, useInfo, useReviewsIn, useWorktrees, type Change, type Diff, type LoggedCommit, type ReviewSummary, type Worktree } from './api';
 import { base, notebookBase, scope, shownWorktree } from './base';
 import { Link, navigate } from './router';
 import { Shell } from './Shell';
 import { Empty, Failed, Sk, SkRows } from './ui';
 
-interface Change {
-  rel: string;
-  path: string | null;
-  status: string;
-  old?: string;
-}
-interface Status {
-  branch: string | null;
-  head: string | null;
-  upstream: string | null;
-  ahead: number;
-  behind: number;
-  unstaged: Change[];
-  staged: Change[];
-  untracked: Change[];
-  conflicted: Change[];
-  tree: string | null;
-}
-interface Commit {
-  sha: string;
-  short: string;
-  author: string;
-  time: number;
-  parents: string[];
-  subject: string;
-  files: Change[];
-}
-interface Diff {
-  diff: string;
-  binary: boolean;
-  truncated: boolean;
-  hunks: { header: string; id: string }[];
-}
-
-const q = encodeURIComponent;
 const STATUS: Record<string, string> = { M: 'modified', T: 'type changed', A: 'added', D: 'deleted', R: 'renamed', C: 'copied', U: 'conflicted', '?': 'untracked' };
 
 /** The API root of the worktree a changes view looks at. */
@@ -83,15 +48,6 @@ function useToast() {
   };
   const el = t ? <div className={`toast ${t.tone}`} role="status">{t.text}</div> : null;
   return [el, show] as const;
-}
-
-/** The roots of a worktree's notebook: git status needs a path under one. */
-function useRoot(api: string) {
-  return useQuery({
-    queryKey: ['roots', api],
-    queryFn: async () => (await getJson<{ name: string; exists: boolean }[]>('/api/files/roots', api)).find((r) => r.exists)?.name ?? null,
-    staleTime: Infinity,
-  });
 }
 
 export function Changes({ search }: { search: URLSearchParams }) {
@@ -173,47 +129,25 @@ function WorktreeChanges({ w, name, many, go }: { w?: Worktree; name: string; ma
   const qc = useQueryClient();
   const { data: info } = useInfo();
   const canWrite = !!info?.review;
-  const { data: root } = useRoot(api);
-  const status = useQuery({
-    queryKey: ['git-status', api],
-    queryFn: () => getJson<Status>(`/api/git/status?path=${q(root!)}`, api),
-    enabled: !!root,
-    refetchInterval: 4000,
-  });
-  const [pages, setPages] = useState<string[]>([]);
-  const log = useQuery({
-    queryKey: ['git-log', api, pages.length],
-    queryFn: async () => {
-      const first = await getJson<{ commits: Commit[]; next?: string }>(`/api/git/log?path=${q(root!)}&limit=20`, api);
-      let all = first.commits;
-      let next = first.next;
-      for (const _ of pages) {
-        if (!next) break;
-        const p = await getJson<{ commits: Commit[]; next?: string }>(`/api/git/log?path=${q(root!)}&limit=20&before=${q(next)}`, api);
-        all = all.concat(p.commits);
-        next = p.next;
-      }
-      return { commits: all, next };
-    },
-    enabled: !!root,
-    refetchInterval: 15000,
-  });
+  const status = useGitStatus(api);
+  const root = status.root;
+  const log = useCommits(api, root, status.data?.head);
   const [toast, show] = useToast();
   const [message, setMessage] = useState('');
   const write = useMutation({
     mutationFn: ({ action, body }: { action: string; body: object }) => postJson<unknown>(`/api/git/${action}`, body, api),
     onError: (e) => {
       show(e instanceof ApiError && e.status === 409 ? `${e.message}` : (e as Error).message, 'bad');
-      void qc.invalidateQueries({ queryKey: ['git-status', api] });
+      void qc.invalidateQueries({ queryKey: keys.status(api) });
     },
     onSuccess: (_, v) => {
       if (v.action === 'commit') {
         setMessage('');
         show('Committed.', 'ok');
-        void qc.invalidateQueries({ queryKey: ['git-log', api] });
+        void qc.invalidateQueries({ queryKey: keys.commits(api) });
       }
-      void qc.invalidateQueries({ queryKey: ['git-status', api] });
-      void qc.invalidateQueries({ queryKey: ['worktrees'] });
+      void qc.invalidateQueries({ queryKey: keys.status(api) });
+      void qc.invalidateQueries({ queryKey: keys.worktrees });
     },
   });
   const s = status.data;
@@ -315,18 +249,18 @@ function WorktreeChanges({ w, name, many, go }: { w?: Worktree; name: string; ma
         </>
       )}
       <h2 className="section">Commits</h2>
-      {!log.data ? (
+      {!log.items ? (
         <SkRows n={5} />
       ) : (
         <div className="card rows">
-          {log.data.commits.map((c) => (
+          {log.items.map((c) => (
             <CommitRow key={c.sha} c={c} open={open} />
           ))}
         </div>
       )}
-      {log.data?.next && (
+      {log.hasMore && (
         <div style={{ textAlign: 'center', marginTop: 14 }}>
-          <button className="btn" onClick={() => setPages([...pages, log.data!.next!])} disabled={log.isFetching}>
+          <button className="btn" onClick={log.more} disabled={log.loadingMore}>
             Older commits
           </button>
         </div>
@@ -336,7 +270,7 @@ function WorktreeChanges({ w, name, many, go }: { w?: Worktree; name: string; ma
   );
 }
 
-function CommitRow({ c, open }: { c: Commit; open: (c: Change, from: string, to: string, what: string) => void }) {
+function CommitRow({ c, open }: { c: LoggedCommit; open: (c: Change, from: string, to: string, what: string) => void }) {
   const [shown, setShown] = useState(false);
   return (
     <>
@@ -420,12 +354,11 @@ function DiffLines({ d, act, onHunk, busy, sel, onLine }: { d: Diff; act?: 'stag
 function CommentBox({ api, wt, rel, sel, commit, done, fail, cancel }: { api: string; wt?: Worktree; rel: string; sel: [number, number]; commit: string; done: (s: string) => void; fail: (s: string) => void; cancel: () => void }) {
   const qc = useQueryClient();
   const [text, setText] = useState('');
-  const { data: root } = useRoot(api);
-  const status = useQuery({ queryKey: ['git-status', api], queryFn: () => getJson<Status>(`/api/git/status?path=${q(root!)}`, api), enabled: !!root });
+  const status = useGitStatus(api);
   const branch = wt?.branch ?? status.data?.branch ?? null;
   const reviews = useReviewsIn(api);
   const live = (r: ReviewSummary) => r.status === 'open' || r.status === 'changes_requested';
-  const own = (reviews.data ?? []).filter((r) => live(r) && !r.elsewhere);
+  const own = (reviews.items ?? []).filter((r) => live(r) && !r.elsewhere);
   const forBranch = own.find((r) => r.kind === 'branch' && r.ref === branch);
   const onMain = !branch || branch === 'main' || branch === 'master';
   const choices = forBranch ? [forBranch] : own.sort((a, b) => b.id.localeCompare(a.id));
@@ -438,13 +371,13 @@ function CommentBox({ api, wt, rel, sel, commit, done, fail, cancel }: { api: st
         if (onMain) throw new Error('No open review here: open one first, e.g. yajna review open <range>.');
         id = (await postJson<{ id: string }>('/api/reviews', { branch }, api)).id;
       }
-      const page = await getJson<{ version: string }>(`/api/reviews/${q(id)}`, api);
+      const page = await readReview(id, api);
       const at = sel[0] === sel[1] ? `${rel}:${sel[0]}` : `${rel}:${sel[0]}-${sel[1]}`;
-      await postJson(`/api/reviews/${q(id)}/comment`, { version: page.version, at, commit, text }, api);
+      await postJson(`/api/reviews/${encodeURIComponent(id)}/comment`, { version: page.version, at, commit, text }, api);
       return id;
     },
     onSuccess: (id) => {
-      void qc.invalidateQueries({ queryKey: ['reviews', api] });
+      void qc.invalidateQueries({ queryKey: keys.reviews });
       done(`Comment added to ${id}.`);
     },
     onError: (e) => fail((e as Error).message),
@@ -493,20 +426,15 @@ function FileDiff({ wt, wtName, path, rel, old, from, to, what, back }: { wt?: W
   const { data: info } = useInfo();
   const live = to === 'WORK' || to === 'INDEX';
   const act: 'stage' | 'unstage' | undefined = !info?.review ? undefined : from === 'INDEX' && to === 'WORK' ? 'stage' : from === 'HEAD' && to === 'INDEX' ? 'unstage' : undefined;
-  const key = ['git-diff', api, path, old, from, to];
-  const diff = useQuery({
-    queryKey: key,
-    queryFn: () => getJson<Diff>(`/api/git/diff?path=${q(path)}&from=${q(from)}&to=${q(to)}${old ? `&old=${q(old)}` : ''}`, api),
-    refetchInterval: live ? 4000 : false,
-    staleTime: live ? 0 : Infinity,
-  });
+  const of = { path, old, from, to };
+  const diff = useDiff(api, of);
   const [toast, show] = useToast();
   const write = useMutation({
     mutationFn: (body: object) => postJson<unknown>(`/api/git/${act}`, body, api),
     onError: (e) => show((e as Error).message, 'bad'),
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: key });
-      void qc.invalidateQueries({ queryKey: ['git-status', api] });
+      void qc.invalidateQueries({ queryKey: keys.diff(api, of) });
+      void qc.invalidateQueries({ queryKey: keys.status(api) });
     },
   });
   const name = path.slice(path.lastIndexOf('/') + 1);

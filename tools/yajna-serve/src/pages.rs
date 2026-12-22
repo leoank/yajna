@@ -34,6 +34,17 @@ pub struct Window {
     pub cursor: Option<String>,
 }
 
+/// A list's answer, the same for every list of the API and for the CLI's `--json`.
+#[derive(serde::Serialize, Debug)]
+pub struct Listed<T> {
+    pub items: Vec<T>,
+    /// the cursor of the window after this one; none after the last
+    pub next: Option<String>,
+    /// how many in all, where counting them is cheap
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<usize>,
+}
+
 /// How many items a list gives when not asked, and at most.
 pub const DEFAULT_LIMIT: usize = 100;
 pub const MAX_LIMIT: usize = 500;

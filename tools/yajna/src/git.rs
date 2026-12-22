@@ -74,6 +74,22 @@ pub(crate) fn rev(root: &Path, r: &str) -> Res<String> {
     })
 }
 
+/// A commit as every answer gives it: `{sha, short, time, subject}`, `time` in seconds since the
+/// epoch.
+pub(crate) fn commit_json(sha: &str, time: &str, subject: &str) -> serde_json::Value {
+    let time: i64 = time.parse().unwrap_or(0);
+    serde_json::json!({ "sha": sha, "short": short(sha), "time": time, "subject": subject })
+}
+
+/// The commit `sha` of the repository at `root`, as `commit_json`; null when it is not there.
+pub(crate) fn commit_of(root: &Path, sha: &str) -> serde_json::Value {
+    let said = git(root, &["log", "-1", "--format=%H%x1f%at%x1f%s", sha]).unwrap_or_default();
+    match said.splitn(3, '\u{1f}').collect::<Vec<_>>().as_slice() {
+        [sha, time, subject] => commit_json(sha, time, subject),
+        _ => serde_json::Value::Null,
+    }
+}
+
 pub(crate) fn short(sha: &str) -> &str {
     &sha[..sha.len().min(7)]
 }

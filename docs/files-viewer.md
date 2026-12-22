@@ -139,7 +139,7 @@ binary.
 | `GET /`, `GET /<page>.html` | the static site, as today |
 | `GET /files/`, `GET /files/assets/*` | the embedded UI |
 | `GET /api/files/roots` | `[{name, path, exists, watch}]` |
-| `GET /api/files/list?path=<root>/<dir>&cursor=<n>` | one page (500) of a directory: `{path, total, entries: [{name, kind, size?, mtime?, link?}], next?}`, directories first, then by name; `mtime` in milliseconds |
+| `GET /api/files/list?path=<root>/<dir>&limit=&cursor=` | a window (500 at most) of a directory: `{path, mtime?, items: [{name, kind, size?, mtime?, link?}], next, total}`, directories first, then by name; `mtime` in milliseconds |
 | `GET /api/files/stat?path=` | `{path, kind, size?, mtime?, mime, text: bool, link?}` |
 | `GET /api/files/raw?path=` | the bytes, with `Range`, `ETag` (size and mtime) and `If-None-Match` |
 | `GET /api/files/render?path=` | rendered HTML for a markdown file |
@@ -149,16 +149,16 @@ binary.
 | `POST /api/reviews/<ID>/<action>` | with `yajna serve --review` only: a token, a matching `Origin` and the page's `version` |
 | `GET /`, `/p/<ID>`, `/c/<type>`, `/log`, `/tasks`, `/search?q=`, `/reviews`, `/changes`, `/files/…`; `/assets/*` | the web app (ADR-0041) and its files; the server tells the page which address below the notebook it answers, and its base is what comes before that. Without notebook pages (`dir_router`) `/` is not served. The static site's pages stay at `/<ID>.html`, the classic viewer at `/classic/` |
 | `GET /api/notebook` | the overview: `{namespace, shape, projects: [summary + experiments, runs, phases: {done, total, active}, needs, worktree?], collections: [{type, label, count}], recent, tasks_open}`; a project worked on in a worktree of its own is counted there (`worktree`), and its lines are merged into `recent` (ADR-0043) |
-| `GET /api/pages?type=&project=`, `GET /api/pages/<ID>` | pages newest first, each a summary (`id, type, title, status, outcome, kind, project, experiment, created, author, tags`, and `note`, the line its parent gives it); one page with `path`, `html` (yajna's renderer, raw HTML as text), `fields` (`{key, value, ids, file}`), a project's `phases`, `experiments` and `tree`, an experiment's `runs: {columns, rows}`, `backlinks` and `log` |
-| `GET /api/log?skip=&limit=`, `GET /api/tasks?done=` | `{total, entries}` newest first, with each project's lines from its own worktree merged in, those marked `scope` and `worktree` (ADR-0043); the checkboxes with their page |
+| `GET /api/pages?type=&project=&experiment=`, `GET /api/pages/<ID>` | a window of pages newest first, each a summary (`id, type, title, status, outcome, kind, project, experiment, created, author, tags`, and `note`, the line its parent gives it); one page with `path`, `html` (yajna's renderer, raw HTML as text), `fields` (`{key, value, ids, file}`), a project's `phases`, `experiments` and `tree`, an experiment's `runs: {columns, rows}`, `backlinks` and `log` |
+| `GET /api/log`, `GET /api/tasks?done=` | windows; the log newest first, with each project's lines from its own worktree merged in, those marked `scope` and `worktree` (ADR-0043); the checkboxes with their page |
 | `POST /api/log` `{id, text, project?, author?}`, `POST /api/tasks` `{id, text, project?, due?, priority?}`, `POST /api/pages` `{id, type, title, project?, experiment?, kind?, author?}` | ADR-0045: a log line (each line of `text` one entry, tagged `[[project]]`), todos into `notes/tasks.md` (under the project's section in a lab; `due` as `yajna todo --due` takes it, `priority` 1 to 3), a new page as `yajna new` makes it: `{path, date, time, author, lines}`, `{path, items, project}`, `{id, type, title, path}`. The review writes' check; never committed; the author is the notebook's human unless `author` names one. `id` is the client's: a write whose `id` was applied before gets its first answer again with `X-Yajna-Replayed: true` and is not applied again (409 when the same `id` comes with a different write); refused writes (422) are not remembered. Under `/project/<slug>/` the project is the scope's unless the write names one. `GET /api/info` says `write` |
-| `GET /api/search?q=&limit=` | the pages with every word of `q` in their ID, title, tags or body, ignoring case, best first (an ID over a title over a tag over the body; the whole query as the ID or title above all), `limit` (50) of them as summaries with `snippet`, the passage with the first word as plain text; and the log lines with every word, the newest 20: `{pages, pages_total, log, log_total}` |
+| `GET /api/search?q=&in=&order=` | the pages with every word of `q` in their ID, title, tags or body, ignoring case, newest first (`order=rank`: the best first), as summaries with `snippet`, the passage with the first word as plain text; with `in=log` the log lines with every word. A window with `exact` (false when the count stopped at a cap) and, in a project's scope, `outside`, how many more there are |
 | `GET /api/worktrees` | every worktree of the notebook (ADR-0039): `{worktrees: [{name, branch, path, head, current, url, changed, staged, untracked, conflicted}]}`, `name` the branch or `@<short sha>`, `url` relative to the notebook's address |
 | `/w/<branch>/…` | everything above, for that worktree, the branch percent-encoded (`/w/lab%2Ftopic/files/`); opened on its first request, dropped when the worktree goes; `/w/<branch>` redirects to the slash form |
 | `GET /api/projects` | a lab's projects as scopes (ADR-0043): `{projects: [{id, slug, title, status, folders: [{label, path}], url, home, worktrees: [worktree + home, ahead]}], others: [worktrees of no project]}`; a project's worktrees are those on `<slug>/…`, its `home` the one on `<slug>/main`, else the one committed to last; `ahead` counts commits not in the served checkout. 404 in a `project` notebook or with `[serve] worktrees = "this"` |
-| `/project/<slug>/…`, `/project/<slug>/w/<branch>/…` | everything above, for one project, from its home worktree (or the named one of its own, or the served checkout); the pages API answers for the project: lists, log, tasks and search filtered (a page belongs by its `project`, or by its links when it has none; a log line by the pages it names, a line naming none only under *All projects*; protocols, materials and equipment listed as lab-wide), `/api/notebook` the project's home with `scope`, `needs` (drafts and `review: pending` pages) and its folders, `/api/search` with `outside: {pages, log}` |
+| `/project/<slug>/…`, `/project/<slug>/w/<branch>/…` | everything above, for one project, from its home worktree (or the named one of its own, or the served checkout); the pages API answers for the project: lists, log, tasks and search filtered (a page belongs by its `project`, or by its links when it has none; a log line by the pages it names, a line naming none only under *All projects*; protocols, materials and equipment listed as lab-wide), `/api/notebook` the project's home with `scope`, `needs` (drafts and `review: pending` pages) and its folders, `/api/search` with `outside` |
 | `GET /api/git/status?path=<root>/<dir>` | the worktree the path is in (ADR-0038): `{worktree, branch, head, upstream, ahead, behind, unstaged, staged, untracked, conflicted}`, each change `{rel, path, status, old?}`, `rel` below the worktree's top and `path` where a root shows it (`null` when none does) |
-| `GET /api/git/log?path=&before=&limit=` | commits newest first, 30 a page: `{commits: [{sha, short, author, time, parents, subject, files}], next?}`; a directory's log has the commits that touched it |
+| `GET /api/git/log?path=&limit=&cursor=` | commits newest first, 30 at a time: `{worktree, items: [{sha, short, author, time, parents, subject, files}], next}`; a directory's log has the commits that touched it |
 | `GET /api/git/diff?path=<file>&from=&to=&old=` | `{diff, binary, truncated}`, a unified diff of one file from `from` (default `HEAD`) to `to` (default `WORK`), each `HEAD`, `INDEX`, `WORK` or a commit with an optional `^`; an untracked file shows as added, `old` gives a rename's other side |
 | `GET /api/git/file?path=&at=` | the file as it was at `at` (default `HEAD`) |
 | `POST /api/git/stage`, `POST /api/git/unstage` `{path, old?, hunk?}` | ADR-0040: stage or unstage a file, or one hunk by the `id` the diff's `hunks` gave it (409 when that hunk changed or went); an untracked file is staged whole; the worktree's status after |
@@ -168,6 +168,12 @@ What goes wrong under `/api/` is `{"error": "<what>"}` with its status: 400 a ba
 write refused, 404 nothing there, 409 changed meanwhile, 422 the write itself is wrong, 500 the
 notebook could not be read. Any other address that names nothing answers 404 with the web app,
 which shows its not-found.
+
+A **list** is one shape everywhere, here and in the CLI's `--json`: `{items, next, total?}`, asked with
+`limit=` (100 by default, 500 at most) and `cursor=`, the `next` of the window before; `next` is null on
+the last (ADR-0053). A **commit** is `{sha, short, time, subject}` and what its place adds.
+`GET /api/info` is one shape too: `{serves, namespace, version, local, review, write, client}`, `serves`
+one of `notebook`, `node` and `hub`.
 
 Everything is `GET` except the review writes, the three git writes and the three notebook
 writes, which exist only behind `--review` or on the owner's socket. The git routes run the `git` CLI with optional locks off; the three git writes pass the review
@@ -202,8 +208,8 @@ there is no subscription protocol.
 
 A directory is read whole (`readdir` plus `stat` per entry), sorted, and its names and
 kinds cached by (path, mtime); sizes and times are read again for the 500 entries of each
-page, because a file being written changes them without touching its directory. Pages of
-500 are handed out by offset, so a directory of 100 000 checkpoints opens with
+page, because a file being written changes them without touching its directory. Windows of
+500 follow a name, not a number, so a file that comes or goes moves nothing, so a directory of 100 000 checkpoints opens with
 its first page and the tree loads more on scroll. Entry kinds: `dir`, `file`, `broken`
 (a symlink to nothing), `loop` (a symlink to a directory above it), `other` (sockets,
 fifos, devices); a symlink has the kind of what it points to and its target as `link`. Whether a

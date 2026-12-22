@@ -28,7 +28,6 @@ export function useLive(paths: string[], onChange: (c: Change) => void): LiveSta
     es.addEventListener('error', () => setState('connecting'));
     es.addEventListener('change', (e) => onChange(JSON.parse((e as MessageEvent).data) as Change));
     return () => es.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return state;
 }

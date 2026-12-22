@@ -20,7 +20,7 @@ use crate::auth::{
 };
 use crate::response::{errors_as_json, json, not_found, nothing_at, nowhere, ApiError};
 use crate::worktrees::forward;
-use crate::{hub, router, App, Config};
+use crate::{hub, router, App, Config, Info};
 
 /// What the node's home page shows across its notebooks (ADR-0049), from a blocking thread:
 /// `""` the projects, recent activity and agents at work, quickly; `"waiting"` what waits
@@ -202,22 +202,22 @@ pub(crate) fn many(notebooks: Vec<Notebook>, home: Option<Home>, version: String
     let mut top = Router::new();
     // a node's home page (ADR-0049): the app at the root, across every notebook
     if let Some(home) = home {
-        let count = by_name.len();
         let part = |name, home: Home| get(move || json(move || home(name)));
         top = top
             .route("/", get(web_index))
             .route("/assets/{*asset}", get(web_asset))
             .route(
                 "/api/info",
-                get(move || {
-                    let version = version.clone();
-                    async move {
-                        axum::Json(serde_json::json!({
-                            "node": true, "version": version, "notebooks": count,
-                            "review": true, "write": true, "local": true,
-                        }))
-                        .into_response()
-                    }
+                get(move || async move {
+                    axum::Json(Info {
+                        serves: "node",
+                        namespace: None,
+                        version,
+                        local: true,
+                        review: true,
+                        write: true,
+                        client: None,
+                    })
                 }),
             )
             // a stream of n events, one every ms, for timing what reaches a client through a

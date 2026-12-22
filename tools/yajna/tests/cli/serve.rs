@@ -48,7 +48,7 @@ fn serve_answers_http_rerenders_and_checks_the_host() {
     // the web app at the root (ADR-0041), the static site's pages beside it
     let app = get("/");
     assert!(
-        app.starts_with("HTTP/1.1 200 OK") && app.contains("assets/app.js"),
+        app.starts_with("HTTP/1.1 200 OK") && app.contains("assets/app-"),
         "{app}"
     );
     let home = get("/index.html");
@@ -143,7 +143,7 @@ fn serve_git_api_says_what_is_changed_staged_and_committed() {
         "{s}"
     );
     let (_, l) = api_json(&addr, "/api/git/log?path=notes");
-    assert_eq!(l["commits"][0]["subject"], "the lab");
+    assert_eq!(l["items"][0]["subject"], "the lab");
     let (_, d) = api_json(&addr, &format!("/api/git/diff?path={rel}"));
     assert!(
         d["diff"]
@@ -157,7 +157,7 @@ fn serve_git_api_says_what_is_changed_staged_and_committed() {
     // the changes view is the viewer's app, at a page of its own
     let (status, _, body) = http_req(&addr, "/files/changes?wt=main", &[]);
     assert!(
-        status.contains("200") && String::from_utf8_lossy(&body).contains("app.js"),
+        status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app-"),
         "{status}"
     );
     // without --review the git writes are refused (ADR-0040)
@@ -705,7 +705,7 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
     ] {
         let (status, _, body) = http_req(&addr, route, &[]);
         assert!(
-            status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app.js"),
+            status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app-"),
             "{route}: {status}"
         );
     }
@@ -858,7 +858,7 @@ fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
     // the app under a scope, the bare form redirected, an unknown project not found
     let (status, _, body) = http_req(&addr, "/project/second/files/notes", &[]);
     assert!(
-        status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app.js"),
+        status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app-"),
         "{status}"
     );
     assert!(http_req(&addr, "/project/second", &[]).0.contains("308"));
@@ -940,7 +940,7 @@ fn serve_files_api_lists_reads_and_refuses() {
 
     // directories first, excluded names absent, links resolved
     let (_, l) = api_json(&addr, "/api/files/list?path=code");
-    let entries: Vec<(&str, &str)> = l["entries"]
+    let entries: Vec<(&str, &str)> = l["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -957,27 +957,32 @@ fn serve_files_api_lists_reads_and_refuses() {
             ("run.py", "file"),
         ]
     );
-    let link = &l["entries"][2];
+    let link = &l["items"][2];
     assert_eq!(link["link"].as_str().unwrap(), s.to_str().unwrap());
-    assert_eq!(l["entries"][5]["size"], 12);
+    assert_eq!(l["items"][5]["size"], 12);
     let (_, out) = api_json(&addr, "/api/files/list?path=code/out");
     assert_eq!(out["total"], 1, "*.ckpt excluded in this root: {out}");
 
     // pages of 500
     let (_, p0) = api_json(&addr, "/api/files/list?path=code/big");
     assert_eq!(
-        (p0["total"].as_u64(), p0["next"].as_u64()),
-        (Some(1203), Some(500))
+        (p0["total"].as_u64(), p0["next"].as_str()),
+        (Some(1203), Some("file:f0499.txt"))
     );
-    assert_eq!(p0["entries"].as_array().unwrap().len(), 500);
-    assert_eq!(p0["entries"][0]["name"], "f0000.txt");
-    let (_, p2) = api_json(&addr, "/api/files/list?path=code/big&cursor=1000");
-    assert_eq!(p2["entries"].as_array().unwrap().len(), 203);
-    assert!(p2.get("next").is_none());
+    assert_eq!(p0["items"].as_array().unwrap().len(), 500);
+    assert_eq!(p0["items"][0]["name"], "f0000.txt");
+    // the cursor is a name, so a window follows it whether or not that file is still there
+    fs::remove_file(v.root.join("code/big/f0999.txt")).unwrap();
+    let (_, p2) = api_json(
+        &addr,
+        "/api/files/list?path=code/big&cursor=file%3Af0999.txt",
+    );
+    assert_eq!(p2["items"].as_array().unwrap().len(), 203);
+    assert!(p2["next"].is_null());
 
     // through the link out of the repo, and a loop is shown, not entered
     let (_, via) = api_json(&addr, "/api/files/list?path=code/scratch-link");
-    let kinds: Vec<(&str, &str)> = via["entries"]
+    let kinds: Vec<(&str, &str)> = via["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -1147,21 +1152,42 @@ fn serve_files_viewer_render_and_site_links() {
     let (mut child, addr) = spawn_server(&v, &["serve"]);
     // the web app's files screen and its assets (ADR-0041), from the bundle in the binary;
     // the classic viewer is gone
-    for (page, asset) in [
-        ("/files/", "/assets/app.js"),
-        ("/files/code/run.py", "/assets/app.css"),
-    ] {
+    let mut assets = Vec::new();
+    for page in ["/files/", "/files/code/run.py"] {
         let (status, headers, body) = http_req(&addr, page, &[]);
         assert!(
             status.ends_with("200 OK") && headers.contains("text/html"),
             "{page}: {status}"
         );
-        assert!(String::from_utf8_lossy(&body).contains("app.js"), "{page}");
-        let (status, _, _) = http_req(&addr, asset, &[]);
-        assert!(status.ends_with("200 OK"), "{asset}: {status}");
+        assert!(headers.contains("no-cache"), "{headers}");
+        let body = String::from_utf8_lossy(&body).into_owned();
+        let named = body.split('"').filter(|w| w.starts_with("assets/app-"));
+        assets = named.map(|a| format!("/{a}")).collect();
+        assert_eq!(assets.len(), 2, "{body}");
     }
-    let (_, headers, _) = http_req(&addr, "/assets/app.js", &[]);
-    assert!(headers.contains("text/javascript"), "{headers}");
+    // a file is kept for good under a name that says what is in it, and asked for with what
+    // the browser holds it is not sent again
+    for (asset, kind) in assets.iter().zip(["text/css", "text/javascript"]) {
+        let (status, headers, _) = http_req(&addr, asset, &[]);
+        assert!(status.ends_with("200 OK"), "{asset}: {status}");
+        assert!(
+            headers.contains(kind) && headers.contains("immutable"),
+            "{headers}"
+        );
+    }
+    let tag = |path: &str| {
+        let (_, headers, _) = http_req(&addr, path, &[]);
+        let line = headers.lines().find_map(|l| l.strip_prefix("etag: "));
+        line.unwrap().to_string()
+    };
+    for path in ["/log", assets[0].as_str()] {
+        let held = format!("If-None-Match: {}", tag(path));
+        let (status, _, body) = http_req(&addr, path, &[&held]);
+        assert!(
+            status.contains("304") && body.is_empty(),
+            "{path}: {status}"
+        );
+    }
     assert!(http_req(&addr, "/assets/nope.js", &[]).0.contains("404"));
     assert!(http_req(&addr, "/classic/", &[]).0.contains("404"));
     let (_, info) = api_json(&addr, "/api/info");
@@ -1573,7 +1599,7 @@ fn serve_review_writes_only_with_the_token_and_never_over_a_change() {
     let (_, body) = http(&addr, "GET", &format!("/api/reviews/{id}"), &[], "");
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert!(
-        v["fixes"][0]["commit"] == fix.as_str()
+        v["fixes"][0]["sha"] == fix.as_str()
             && v["fixes"][0]["threads"] == serde_json::json!([1])
             && v["fixes"][0]["files"].to_string().contains("code/y.py"),
         "{body}"
@@ -1925,12 +1951,12 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
         )),
         "{link_headers}"
     );
-    assert_eq!(info["node"], true, "{info}");
+    assert_eq!(info["serves"], "node", "{info}");
     assert!(
         on_socket.contains(r#""local":true"#) && on_socket.contains(r#""review":true"#),
         "{on_socket}"
     );
-    assert_eq!(n_info["notebook"], "yajna", "{n_info}");
+    assert_eq!(n_info["namespace"], "yajna", "{n_info}");
     assert_eq!(foreign.0, 403, "{}", foreign.1);
     // the home page: the project with its phase, the log line, the agent's session
     let project = &home["projects"][0];
@@ -2165,7 +2191,8 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     }
     assert!(linked, "the nodes never linked");
     assert!(
-        info_status.contains("200") && String::from_utf8_lossy(&info).contains(r#""node":true"#),
+        info_status.contains("200")
+            && String::from_utf8_lossy(&info).contains(r#""serves":"node""#),
         "{info_status} {}",
         String::from_utf8_lossy(&info)
     );
@@ -2206,4 +2233,57 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         back.iter().all(|t| *t < std::time::Duration::from_secs(5)),
         "{back:?}"
     );
+}
+
+/// The reviews of a project: those on its pages and those of its branches, asked of the server so
+/// that a window of them is whole (ADR-0053).
+#[test]
+fn reviews_are_listed_for_a_project() {
+    let lab = git_lab();
+    assert_eq!(lab.run(&["new", "project", "Other"]).code, 0);
+    git(&lab.root, &["checkout", "-q", "-b", "toy/plates"]);
+    for args in [
+        &[
+            "review",
+            "open",
+            "HEAD..HEAD",
+            "--project",
+            "PRJ-0001",
+            "--title",
+            "On its page",
+        ][..],
+        &[
+            "review",
+            "open",
+            "HEAD..HEAD",
+            "--project",
+            "PRJ-0002",
+            "--title",
+            "Another's",
+        ],
+        &["review", "open", "toy/plates", "--title", "Of its branch"],
+    ] {
+        let out = lab.run(args);
+        assert_eq!(out.code, 0, "{args:?}: {}", out.stderr);
+    }
+    let (mut child, addr) = spawn_server(&lab, &["serve"]);
+    let titles = |path: &str| {
+        let (_, v) = api_json(&addr, path);
+        let items = v["items"].as_array().unwrap().clone();
+        let mut titles: Vec<String> = items
+            .iter()
+            .map(|r| r["title"].as_str().unwrap().to_string())
+            .collect();
+        titles.sort();
+        assert_eq!(v["total"].as_u64(), Some(titles.len() as u64), "{v}");
+        titles
+    };
+    let (all, toy) = (
+        titles("/api/reviews"),
+        titles("/api/reviews?project=PRJ-0001"),
+    );
+    child.kill().unwrap();
+    let _ = child.wait();
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert_eq!(toy, ["Of its branch", "On its page"]);
 }

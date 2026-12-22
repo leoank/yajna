@@ -14,6 +14,7 @@ use axum::Json;
 use serde_json::Value;
 
 use crate::auth::Owner;
+use crate::pages::Window;
 use crate::response::{bad_request, json, not_found, Answer, ApiError};
 use crate::App;
 
@@ -30,8 +31,8 @@ pub enum WriteError {
 /// thread.
 pub trait Reviews: Send + Sync {
     /// the reviews of every worktree, unfinished first, then the newest: a window of them,
-    /// `{items, next, total}` (ADR-0053)
-    fn list(&self, w: &crate::pages::Window) -> Result<Value, String>;
+    /// `{items, next, total}` (ADR-0053); with `project`, an ID, those of its work
+    fn list(&self, w: &Window, project: Option<&str>) -> Result<Value, String>;
     /// one review with its threads, changed files and `version`; `None` when no review has
     /// that ID
     fn get(&self, id: &str) -> Result<Option<Value>, String>;
@@ -99,14 +100,15 @@ fn reviews(app: &App) -> Result<Arc<dyn Reviews>, ApiError> {
 
 #[derive(serde::Deserialize)]
 pub(crate) struct ListQuery {
+    project: Option<String>,
     limit: Option<usize>,
     cursor: Option<String>,
 }
 
 pub(crate) async fn list_handler(State(app): State<App>, Query(q): Query<ListQuery>) -> Answer {
     let r = reviews(&app)?;
-    let w = crate::pages::Window::new(q.limit, q.cursor);
-    json(move || r.list(&w)).await
+    let w = Window::new(q.limit, q.cursor);
+    json(move || r.list(&w, q.project.as_deref())).await
 }
 
 pub(crate) async fn inbox_handler(State(app): State<App>) -> Answer {
@@ -226,7 +228,7 @@ mod tests {
     struct Fake;
 
     impl Reviews for Fake {
-        fn list(&self, _: &crate::pages::Window) -> Result<Value, String> {
+        fn list(&self, _: &Window, _: Option<&str>) -> Result<Value, String> {
             Ok(serde_json::json!([]))
         }
         fn get(&self, id: &str) -> Result<Option<Value>, String> {

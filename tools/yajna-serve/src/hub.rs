@@ -366,16 +366,16 @@ async fn root(State(hub): State<Hub>, req: Request) -> Response {
 }
 
 /// `GET /api/info`: a hub, for the app; who asks with a client token sees its name.
-async fn info(State(hub): State<Hub>, headers: HeaderMap) -> Response {
-    let client = client_of(&hub, &headers, "");
-    axum::Json(serde_json::json!({
-        "hub": true,
-        "version": *hub.version,
-        "client": client.map(|c| c.name),
-        "notebook": "hub",
-        "review": false,
-    }))
-    .into_response()
+async fn info(State(hub): State<Hub>, headers: HeaderMap) -> axum::Json<crate::Info> {
+    axum::Json(crate::Info {
+        serves: "hub",
+        namespace: None,
+        version: hub.version.to_string(),
+        local: false,
+        review: false,
+        write: false,
+        client: client_of(&hub, &headers, "").map(|c| c.name),
+    })
 }
 
 /// The node a request's bearer token was issued to.
@@ -593,15 +593,16 @@ fn decide(client: &TokenRecord, node: &str, rest: &str, method: &Method) -> Deci
     Decision::Allow
 }
 
-/// Keep, in every array of objects, only those whose `notebook` (or `namespace`) is kept.
+/// Keep, in every array of objects, only those whose `namespace` is kept (`notebook` on a node
+/// older than 0.68).
 fn filter_json(v: &mut serde_json::Value, keep: Option<&[String]>) {
     match v {
         serde_json::Value::Array(items) => {
             if let Some(keep) = keep {
                 items.retain(|it| {
                     let owner = it
-                        .get("notebook")
-                        .or_else(|| it.get("namespace"))
+                        .get("namespace")
+                        .or_else(|| it.get("notebook"))
                         .and_then(|n| n.as_str());
                     owner.is_none_or(|o| keep.iter().any(|k| k == o))
                 });

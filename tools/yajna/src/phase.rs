@@ -271,16 +271,17 @@ fn log(vault: &Vault, id: &str, json: bool) -> Res<i32> {
     let page = vault.find(&vault.canonical_id(id))?;
     let id = phase_page(&page)?;
     let root = &vault.root;
-    // `<sha>\t<short>\t<date>\t<subject>` of each commit git names for these arguments
+    // `<sha>\t<time>\t<date>\t<subject>` of each commit git names for these arguments
     let commits = |args: &[&str]| -> Res<Vec<Vec<String>>> {
-        let form = ["log", "--format=%H%x09%h%x09%ad%x09%s", "--date=short"];
+        let form = ["log", "--format=%H%x09%at%x09%ad%x09%s", "--date=short"];
         let said = git(root, &[&form[..], args].concat())?;
         let fields = |l: &str| l.splitn(4, '\t').map(str::to_string).collect();
         Ok(said.lines().map(fields).collect())
     };
     let row = |c: &[String], why: &str| {
-        let line = format!("{} {} {}  ({why})", c[1], c[2], c[3]);
-        let v = serde_json::json!({ "sha": c[0], "short": c[1], "date": c[2], "subject": c[3], "why": why });
+        let line = format!("{} {} {}  ({why})", short(&c[0]), c[2], c[3]);
+        let mut v = crate::git::commit_json(&c[0], &c[1], &c[3]);
+        v["why"] = why.into();
         (v, line)
     };
     let mut rows = Vec::new();

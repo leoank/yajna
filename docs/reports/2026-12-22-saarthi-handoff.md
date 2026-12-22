@@ -26,3 +26,24 @@ nothing there, 409 changed meanwhile, 422 the write itself is wrong, 500 the not
 
 The `Origin` rule is one for every server now: a write's `Origin` is the host it was sent to, over http or
 https. A node's port took http only.
+
+## 2. Shapes
+
+| Route | Before | Now |
+|---|---|---|
+| `GET /api/files/list` | `{path, mtime?, total, entries, next?: <offset>}` | `{path, mtime?, items, next, total}`; `next` is a string or null, given back as `cursor=`; also `limit=` (500 at most, and by default) |
+| `GET /api/git/log` | `{worktree, commits, next?}`, `before=<sha>` | `{worktree, items, next}`, `cursor=<next>` |
+| `GET /api/reviews` | | also `?project=PRJ-…`: the reviews on its pages and of its branches |
+| `GET /api/info` | `{notebook, version, review, local, write}`, or a node's `{node: true, notebooks, …}`, or a hub's `{hub: true, client, notebook: "hub", …}` | one shape: `{serves: "notebook", "node" or "hub", namespace, version, local, review, write, client}`, `namespace` and `client` null where there is none |
+| `GET /api/home`, `/api/home/waiting` | each project, session, line, commit and count with `notebook` | with `namespace`, as everywhere else |
+| A commit, wherever one is told of | `{sha, short, time}`, `{commit, date}` or `{commit, subject}` | `{sha, short, time, subject}` and what the place adds; `time` in seconds since the epoch |
+| `GET /api/reviews/{id}` | `commits: [{commit, subject}]`, a file's `commit` and `subject`, `fixes: [{commit, parent, subject, …}]` | `commits: [commit]`, a file's `commit` a commit or null, `fixes: [commit + {parent, threads, files}]` |
+
+A hub of this version relays an older node's home too: it keeps what a client may see by either name.
+
+## 3. Files of the web app
+
+Every file under `/assets/` now has a hash of what it holds in its name and is sent `immutable`;
+`index.html` names the two the app starts with, is `no-cache` and has an `ETag`. A relay must pass
+`ETag`, `If-None-Match` and a 304 through, as sandhi's and yajna's hub do. Nothing may ask for
+`/assets/app.js` by that name.

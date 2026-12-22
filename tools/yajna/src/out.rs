@@ -5,6 +5,7 @@
 use std::fmt::Display;
 
 use serde_json::{json, Value};
+use yajna_serve::pages::Listed;
 
 /// Marks an error as a mistake on the command line, for `main` to exit with 2 as the parser
 /// does: every error here is a `String`, and few of them need more than their words.
@@ -50,9 +51,10 @@ pub fn json(value: &Value) {
 /// the pipe.
 pub fn list(as_json: bool, rows: Vec<(Value, String)>, none: &str) {
     if as_json {
-        let total = rows.len();
-        let items: Vec<Value> = rows.into_iter().map(|(v, _)| v).collect();
-        json(&json!({ "items": items, "next": null, "total": total }));
+        let total = Some(rows.len());
+        let items = rows.into_iter().map(|(v, _)| v).collect();
+        let next = None;
+        json(&json!(Listed { items, next, total }));
     } else if rows.is_empty() {
         eprintln!("{none}");
     } else {

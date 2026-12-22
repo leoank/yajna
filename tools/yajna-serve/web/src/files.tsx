@@ -3,44 +3,16 @@
 // loaded only when one is opened. The workbench of tabs and splits is the classic viewer's.
 
 import { lazy, Suspense, useEffect } from 'react';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLive } from './live';
 import { ArrowRight, ChevronRight, Download, File, FileCode2, Film, Folder, ImageIcon, Info } from 'lucide-react';
-import { getJson, useOverview, useProjects } from './api';
-import { at, base, scope } from './base';
+import { keys, rawUrl, useDir, useOverview, useProjects, useRendered, useRoots, useStat, type FileStat } from './api';
+import { at, scope } from './base';
 import { Link, navigate } from './router';
 import { Shell } from './Shell';
 import { Empty, Failed, Folders, Html, Sk, SkRows } from './ui';
 
 const Code = lazy(() => import('./code'));
-
-interface Root {
-  name: string;
-  path: string;
-  exists: boolean;
-}
-interface Entry {
-  name: string;
-  kind: string;
-  size?: number;
-  mtime?: number;
-}
-interface Listing {
-  path: string;
-  total: number;
-  entries: Entry[];
-  next?: number;
-}
-interface Stat {
-  path: string;
-  kind: string;
-  size?: number;
-  mtime?: number;
-  mime: string;
-  text: boolean;
-}
-
-const q = encodeURIComponent;
 
 function size(n?: number) {
   if (n === undefined) return '';
@@ -155,7 +127,7 @@ function Roots() {
 }
 
 function RootList() {
-  const { data, error, refetch } = useQuery({ queryKey: ['roots'], queryFn: () => getJson<Root[]>('/api/files/roots'), staleTime: Infinity });
+  const { data, error, refetch } = useRoots();
   if (error && !data) return <Failed error={error} retry={refetch} />;
   if (!data) return <SkRows n={3} />;
   return (
@@ -175,7 +147,7 @@ function RootList() {
 }
 
 function Entry({ path }: { path: string }) {
-  const { data: st, error, refetch } = useQuery({ queryKey: ['stat', path], queryFn: () => getJson<Stat>(`/api/files/stat?path=${q(path)}`) });
+  const { data: st, error, refetch } = useStat(path);
   if (error && !st) return <Failed error={error} retry={refetch} />;
   if (!st || st.path.replace(/\/$/, '') !== path.replace(/\/$/, '')) return <SkRows n={6} />;
   if (st.kind === 'dir') return <Dir path={path} />;
@@ -184,16 +156,11 @@ function Entry({ path }: { path: string }) {
 
 function Dir({ path }: { path: string }) {
   const qc = useQueryClient();
-  useLive([path], (c) => c.kind === 'dir' && void qc.invalidateQueries({ queryKey: ['list', path] }));
-  const list = useInfiniteQuery({
-    queryKey: ['list', path],
-    queryFn: ({ pageParam }) => getJson<Listing>(`/api/files/list?path=${q(path)}&cursor=${pageParam}`),
-    initialPageParam: 0,
-    getNextPageParam: (l) => l.next,
-  });
-  if (list.error && !list.data) return <Failed error={list.error} retry={list.refetch} />;
-  if (!list.data) return <SkRows n={8} />;
-  const entries = list.data.pages.flatMap((p) => p.entries);
+  useLive([path], (c) => c.kind === 'dir' && void qc.invalidateQueries({ queryKey: keys.dir(path) }));
+  const list = useDir(path);
+  const entries = list.items;
+  if (list.error && !entries) return <Failed error={list.error} retry={list.refetch} />;
+  if (!entries) return <SkRows n={8} />;
   if (!entries.length) return <div className="card"><Empty>An empty directory.</Empty></div>;
   return (
     <>
@@ -206,10 +173,10 @@ function Dir({ path }: { path: string }) {
           </Link>
         ))}
       </div>
-      {list.hasNextPage && (
+      {list.hasMore && (
         <div style={{ textAlign: 'center', marginTop: 14 }}>
-          <button className="btn" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>
-            More ({list.data.pages[0].total - entries.length} left)
+          <button className="btn" onClick={list.more} disabled={list.loadingMore}>
+            More ({list.total - entries.length} left)
           </button>
         </div>
       )}
@@ -223,15 +190,15 @@ const TAIL = 1 << 20;
 
 const LOGS = /\.(log|out|err|jsonl)$/i;
 
-function FileView({ st }: { st: Stat }) {
+function FileView({ st }: { st: FileStat }) {
   const qc = useQueryClient();
   // the file as it changes on disk: its stat read again, a rendered page rendered again
   const live = useLive([st.path], (c) => {
     if (c.kind !== 'file') return;
-    void qc.invalidateQueries({ queryKey: ['stat', st.path] });
-    void qc.invalidateQueries({ queryKey: ['render', st.path] });
+    void qc.invalidateQueries({ queryKey: keys.stat(st.path) });
+    void qc.invalidateQueries({ queryKey: keys.rendered(st.path) });
   });
-  const raw = `${base}/api/files/raw?path=${q(st.path)}`;
+  const raw = rawUrl(st.path);
   const md = /\.(md|markdown)$/i.test(st.path);
   const img = st.mime.startsWith('image/');
   const video = st.mime.startsWith('video/');
@@ -297,7 +264,7 @@ function FileView({ st }: { st: Stat }) {
 }
 
 function Rendered({ path }: { path: string }) {
-  const { data, error, refetch } = useQuery({ queryKey: ['render', path], queryFn: () => getJson<{ html: string }>(`/api/files/render?path=${q(path)}`) });
+  const { data, error, refetch } = useRendered(path);
   if (error && !data) return <Failed error={error} retry={refetch} />;
   if (!data) return <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{[90, 75, 85, 60].map((w, i) => <Sk key={i} w={`${w}%`} h={13} />)}</div>;
   return (

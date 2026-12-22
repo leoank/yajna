@@ -2,9 +2,9 @@
 // tasks and the reviews. Each draws what it has at once and skeletons for what it has not.
 
 import { useState, type ReactElement } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronRight, FileCode2, GitBranch, Info } from 'lucide-react';
-import { ApiError, fetchers, keys, postJson, useInfo, writeId, useList, useLog, useReviews, useTasks, useOverview, usePage, useProjects, useWorktrees, type InboxReview, type Overview as OverviewData, type Page, type ProjectScope } from './api';
+import { ApiError, keys, postJson, useInbox, useInfo, writeId, useList, useLog, useReviews, useTasks, useOverview, usePage, useProjects, useWorktrees, type InboxReview, type Overview as OverviewData, type Page, type ProjectScope, type Windows } from './api';
 import { at, scope } from './base';
 import { Link, navigate } from './router';
 import { dirty, Shell } from './Shell';
@@ -484,19 +484,18 @@ const LABELS: Record<string, string> = {
 };
 
 export function Collection({ type }: { type: string }) {
-  const { data: windows, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useList(type);
+  const list = useList(type);
+  const { items: data, error, refetch } = list;
   const [filter, setFilter] = useState('');
-  const data = windows?.pages.flatMap((w) => w.items);
-  const total = windows?.pages[0]?.total ?? data?.length;
   const shown = (data ?? []).filter((p) => !filter || `${p.id} ${p.title} ${p.note ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
   const label = LABELS[type] ?? typeLabel(type);
   return (
     <Shell title={label}>
       <div className="page-head">
         <h1 className="title">{label}</h1>
-        <div className="sub">{data ? `${total} pages` : <Sk w={80} h={13} />}</div>
+        <div className="sub">{data ? `${list.total} pages` : <Sk w={80} h={13} />}</div>
       </div>
-      <input className="input" placeholder={hasNextPage ? 'Filter the pages shown; search finds them all' : 'Filter by ID, title or note'} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ marginBottom: 14 }} />
+      <input className="input" placeholder={list.hasMore ? 'Filter the pages shown; search finds them all' : 'Filter by ID, title or note'} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ marginBottom: 14 }} />
       {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows /> : shown.length ? (
         <div className="card rows">
           {shown.map((p) => (
@@ -506,18 +505,18 @@ export function Collection({ type }: { type: string }) {
       ) : (
         <Empty>Nothing matches.</Empty>
       )}
-      <More more={hasNextPage} busy={isFetchingNextPage} load={() => void fetchNextPage()} label="More" />
+      <More list={list} label="More" />
     </Shell>
   );
 }
 
 /** The button that reads a list's next window. */
-function More({ more, busy, load, label }: { more: boolean; busy: boolean; load: () => void; label: string }) {
-  if (!more) return null;
+function More({ list, label }: { list: Pick<Windows<unknown>, 'hasMore' | 'loadingMore' | 'more'>; label: string }) {
+  if (!list.hasMore) return null;
   return (
     <div style={{ textAlign: 'center', marginTop: 16 }}>
-      <button className="btn" disabled={busy} onClick={load}>
-        {busy ? 'Loading…' : label}
+      <button className="btn" disabled={list.loadingMore} onClick={list.more}>
+        {list.loadingMore ? 'Loading…' : label}
       </button>
     </div>
   );
@@ -576,7 +575,8 @@ function Composer({ url, placeholder, action, done }: { url: string; placeholder
 }
 
 export function LogScreen() {
-  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useLog();
+  const list = useLog();
+  const { items: data, error, refetch } = list;
   return (
     <Shell title="Log">
       <div className="page-head">
@@ -584,8 +584,8 @@ export function LogScreen() {
       </div>
       <Composer url="/api/log" placeholder="What you did or found; link pages as [[ID]]" action="Log it" done="Logged." />
       <div className="card pad">
-        {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows n={5} /> : <Log lines={data.pages.flatMap((w) => w.items)} />}
-        <More more={hasNextPage} busy={isFetchingNextPage} load={() => void fetchNextPage()} label="Older" />
+        {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows n={5} /> : <Log lines={data} />}
+        <More list={list} label="Older" />
       </div>
     </Shell>
   );
@@ -593,8 +593,8 @@ export function LogScreen() {
 
 export function Tasks() {
   const [done, setDone] = useState(false);
-  const { data: windows, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useTasks(done);
-  const data = windows?.pages.flatMap((w) => w.items);
+  const list = useTasks(done);
+  const { items: data, error, refetch } = list;
   const groups = new Map<string, NonNullable<typeof data>>();
   for (const t of data ?? []) {
     const k = t.page?.id ?? t.path;
@@ -632,31 +632,29 @@ export function Tasks() {
           </div>
         ))
       )}
-      <More more={hasNextPage} busy={isFetchingNextPage} load={() => void fetchNextPage()} label="More" />
+      <More list={list} label="More" />
     </Shell>
   );
 }
 
 export function Reviews() {
-  const { data: windows, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useReviews();
-  const data = windows?.pages.flatMap((w) => w.items);
   const [everyone, setEveryone] = useState(false);
-  const order = (s: string) => (s === 'open' || s === 'changes_requested' ? 0 : 1);
-  // in a project's scope, the reviews of its branches (ADR-0043)
-  const mine = (r: { ref: string }) => !scope || everyone || r.ref.startsWith(`${scope.slug}/`);
-  const all = [...(data ?? [])].filter(mine).sort((a, b) => order(a.status) - order(b.status) || b.id.localeCompare(a.id));
-  const hidden = (data?.length ?? 0) - all.length;
+  const { data: projects } = useProjects();
+  // in a project's scope, the reviews of its work (ADR-0043), asked of the server
+  const mine = scope && !everyone ? projects?.projects.find((p) => p.slug === scope!.slug)?.id : undefined;
+  const list = useReviews(mine, !scope || everyone || !!mine);
+  const { items: all, error, refetch } = list;
   return (
     <Shell title="Reviews">
       <div className="page-head">
         <h1 className="title">Reviews</h1>
         <div className="sub">
           {scope && !everyone ? `Reviews of ${scope.slug}’s branches, unfinished first.` : 'Reviews of every worktree, unfinished first.'}
-          {scope && (hidden > 0 || everyone) && (
+          {scope && (
             <>
               {' '}
               <button className="linkish" style={{ font: "inherit" }} onClick={() => setEveryone(!everyone)}>
-                {everyone ? `Only ${scope.slug}’s` : `Show all (${hidden} more)`}
+                {everyone ? `Only ${scope.slug}’s` : 'Show all'}
               </button>
             </>
           )}
@@ -664,7 +662,7 @@ export function Reviews() {
       </div>
       <NewReview />
       <Inbox everyone={everyone} />
-      {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows /> : !all.length ? <Empty>No reviews yet.</Empty> : (
+      {error && !all ? <Failed error={error} retry={refetch} /> : !all ? <SkRows /> : !all.length ? <Empty>No reviews yet.</Empty> : (
         <div className="card rows">
           {all.map((r) => (
             <Link key={r.id} className="row page-row" to={`reviews/${encodeURIComponent(r.id)}`}>
@@ -683,7 +681,7 @@ export function Reviews() {
           ))}
         </div>
       )}
-      <More more={hasNextPage} busy={isFetchingNextPage} load={() => void fetchNextPage()} label="More" />
+      <More list={list} label="More" />
     </Shell>
   );
 }
@@ -693,7 +691,7 @@ export function Reviews() {
 function NewReview() {
   const qc = useQueryClient();
   const { data: info } = useInfo();
-  const { data: phases } = useList('phase', undefined, { enabled: !!info?.review });
+  const { items: phases } = useList('phase', !!info?.review);
   const [shown, setShown] = useState(false);
   const [target, setTarget] = useState('');
   const [title, setTitle] = useState('');
@@ -707,7 +705,7 @@ function NewReview() {
   });
   if (!info?.review) return null;
   // in a project's scope the server lists only its pages (ADR-0043)
-  const active = (phases?.pages.flatMap((w) => w.items) ?? []).filter((p) => p.status === 'active');
+  const active = (phases ?? []).filter((p) => p.status === 'active');
   if (!shown)
     return (
       <div style={{ margin: '0 0 14px' }}>
@@ -749,7 +747,7 @@ const groups: { key: InboxReview['group']; title: string; sub: string }[] = [
  * where this viewer writes: one review, or every one that is ready to sign or merge. */
 function Inbox({ everyone }: { everyone: boolean }) {
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: keys.inbox, queryFn: fetchers.inbox, refetchInterval: 15_000, retry: false });
+  const { data } = useInbox();
   const { data: info } = useInfo();
   const { data: projects } = useProjects();
   const [error, setError] = useState<string | null>(null);

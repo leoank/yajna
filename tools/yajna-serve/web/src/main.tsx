@@ -49,7 +49,7 @@ function Screen({ r }: { r: Route }) {
     case 'home':
       // a node's root: every notebook on the machine (ADR-0049)
       if (!info) return error ? <Failed error={error} retry={() => void refetch()} /> : null;
-      return info.hub ? <HubHome /> : info.node ? <NodeHome /> : <Overview />;
+      return info.serves === 'hub' ? <HubHome /> : info.serves === 'node' ? <NodeHome /> : <Overview />;
     case 'page':
       return <PageView key={r.id} id={r.id} />;
     case 'collection':

@@ -1,7 +1,7 @@
 // The server's APIs (docs/files-viewer.md 5.2) as typed fetches, read through TanStack
 // Query so a slow network shows what was last known while it asks again (ADR-0041).
 
-import { QueryClient, keepPreviousData, useInfiniteQuery, useQuery, type UseQueryOptions } from '@tanstack/react-query';
+import { QueryClient, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { base, notebookBase } from './base';
 
 export class ApiError extends Error {
@@ -10,21 +10,24 @@ export class ApiError extends Error {
   }
 }
 
-/** A JSON GET under `root` (the app's base by default). */
-export async function getJson<T>(url: string, root = base): Promise<T> {
+/** One request under `root` (the app's base by default), and its JSON. A network that fails says so
+ * in words, and to the one *Reconnecting…* line. */
+async function request<T>(url: string, root: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
-    // a node's port tells a viewer without the token that it only reads (ADR-0049)
-    res = await fetch(`${root}${url}`, token ? { headers: { 'x-yajna-token': token } } : undefined);
+    // with the token, a server that lets its bearer write knows this page may
+    res = await fetch(`${root}${url}`, { ...init, headers: { ...init.headers, ...(token ? { 'x-yajna-token': token } : {}) } });
   } catch {
     netState.set(false);
-    throw new ApiError(0, 'The server could not be reached.');
+    throw new ApiError(0, 'the server could not be reached');
   }
   netState.set(true);
-  const body = await res.json().catch(() => ({ error: res.statusText }));
-  if (!res.ok) throw new ApiError(res.status, body.error ?? res.statusText);
+  const body = await res.json().catch(() => ({ error: `the server answered ${res.status}` }));
+  if (!res.ok) throw new ApiError(res.status, body.error ?? `the server answered ${res.status}`);
   return body as T;
 }
+
+const getJson = <T,>(url: string, root = base) => request<T>(url, root);
 
 /** Whether the server was reachable at the last request, for the one *Reconnecting…* line. */
 export const netState = (() => {
@@ -139,6 +142,14 @@ export interface ListWindow<T> {
   total?: number;
 }
 
+/** A commit, wherever one is told of; `time` in seconds since the epoch. */
+export interface Commit {
+  sha: string;
+  short: string;
+  time: number;
+  subject: string;
+}
+
 export interface Page extends Summary {
   path: string;
   /** The page's directory in the files view, when it lies under a root. */
@@ -184,18 +195,19 @@ export interface Task {
   html: string;
 }
 
+/** What answers here: a notebook, a node's root (ADR-0049) or a hub's (ADR-0050). */
 export interface Info {
-  notebook: string;
+  serves: 'notebook' | 'node' | 'hub';
+  /** the notebook's; null on a node or a hub */
+  namespace: string | null;
   version: string;
+  local: boolean;
+  /** reviews can be written here */
   review: boolean;
-  local?: boolean;
   /** log lines, todos and new pages can be written here (ADR-0045) */
-  write?: boolean;
-  /** served by a node at its root (ADR-0049): the home page across every notebook */
-  node?: boolean;
-  /** served by the hub at its root (ADR-0050): every node this client may reach */
-  hub?: boolean;
-  client?: string | null;
+  write: boolean;
+  /** the client whose token this browser holds, at a hub */
+  client: string | null;
   /** why the server refused a write from here; its write controls are gone (`postJson`) */
   refused?: string;
 }
@@ -254,126 +266,333 @@ export interface Inbox {
   decisions?: { path: string; number: string; title: string; project: string | null; date: string | null }[];
 }
 
-// --- the queries -----------------------------------------------------------------------
+// --- changes (ADR-0038) -------------------------------------------------------------------
 
-type Opts<T> = Omit<UseQueryOptions<T, Error>, 'queryKey' | 'queryFn'>;
+export interface Change {
+  rel: string;
+  /** in the files view, where a root shows it */
+  path: string | null;
+  status: string;
+  old?: string;
+}
+export interface GitStatus {
+  branch: string | null;
+  head: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  unstaged: Change[];
+  staged: Change[];
+  untracked: Change[];
+  conflicted: Change[];
+  tree: string | null;
+}
+export interface LoggedCommit extends Commit {
+  author: string;
+  parents: string[];
+  files: Change[];
+}
+export interface Diff {
+  diff: string;
+  binary: boolean;
+  truncated: boolean;
+  hunks: { header: string; id: string }[];
+}
+
+// --- one review (docs/review.md 7.2) -------------------------------------------------------
+
+export interface Anchor {
+  raw: string;
+  path?: string;
+  from?: number;
+  to?: number;
+  heading?: string;
+  commit?: string;
+}
+export interface Reply {
+  when: string;
+  author: string;
+  action: 'addressed' | 'resolved' | 'reopened' | null;
+  commit: string | null;
+  text: string;
+}
+export interface Thread {
+  n: number;
+  state: 'open' | 'addressed' | 'resolved' | 'outdated';
+  anchor: Anchor;
+  quote: string[];
+  replies: Reply[];
+}
+export interface ChangedFile {
+  status: string;
+  path: string;
+  old?: string;
+  /** a phase's review by its commits (ADR-0047): the file between its own commits */
+  from?: string;
+  to?: string;
+  /** when the file is shown at one commit, because other work changed it in between */
+  commit?: Commit | null;
+}
+export interface Fix extends Commit {
+  parent: string;
+  threads: number[];
+  files: ChangedFile[];
+}
+export interface Review {
+  id: string;
+  title: string;
+  status: string;
+  kind: string;
+  ref: string;
+  base: string;
+  head: string;
+  about: string[];
+  author: string;
+  summary: string;
+  files: ChangedFile[];
+  /** the phase's commits it reads, for a review of a phase by its commits */
+  commits: Commit[] | null;
+  rounds: string[];
+  since: { from: string; files: ChangedFile[] } | null;
+  fixes: Fix[];
+  unreviewed: ChangedFile[];
+  threads: Thread[];
+  problems: string[];
+  version: string;
+}
+/** Which file of a review is shown, and between which commits: the review's base and head, a
+ * round's or a fix's two commits, or the head and the working tree (`work`). */
+export interface Sides {
+  path: string;
+  old?: string;
+  work?: boolean;
+  from?: string;
+  to?: string;
+}
+
+// --- files (ADR-0028) ----------------------------------------------------------------------
+
+export interface Root {
+  name: string;
+  path: string;
+  exists: boolean;
+}
+export interface FileEntry {
+  name: string;
+  kind: string;
+  size?: number;
+  mtime?: number;
+}
+export interface FileStat {
+  path: string;
+  kind: string;
+  size?: number;
+  mtime?: number;
+  mime: string;
+  text: boolean;
+}
+
+// --- a node's home (ADR-0049) and a hub's (ADR-0050) ---------------------------------------
+
+export interface NodeHomeData {
+  notebooks: { namespace: string; shape: string; url: string }[];
+  projects: {
+    namespace: string;
+    id: string;
+    title: string | null;
+    status: string;
+    url: string;
+    phase: { id: string; title: string; done: number; total: number; url: string } | null;
+  }[];
+  recent: {
+    log: { namespace: string; date: string; time: string; author: string; text: string }[];
+    commits: (Commit & { namespace: string; author: string })[];
+  };
+  agents: {
+    sessions: { namespace: string; id: string; title: string; author: string; started: string; url: string }[];
+    worktrees: { namespace: string; branch: string; path: string; changed: number }[];
+  };
+}
+export interface NodeWaiting {
+  waiting: { namespace: string; merge: number; sign: number; read: number; pages: number; decisions: number; url: string }[];
+}
+export interface HubNodes {
+  nodes: string[];
+  client: string;
+  grants: { node: string; notebook: string; access: string }[];
+}
+
+// --- the queries -----------------------------------------------------------------------
+// Every read of the server is one of these, under the key it is kept and forgotten by.
+
 const q = encodeURIComponent;
+
+/** A query string of what is given: `?a=1&b=2`, empty without any. */
+function args(given: Record<string, string | number | boolean | undefined | null>): string {
+  const pairs = Object.entries(given).filter(([, v]) => v !== undefined && v !== null && v !== '');
+  return pairs.length ? `?${pairs.map(([k, v]) => `${k}=${q(String(v))}`).join('&')}` : '';
+}
 
 export const keys = {
   info: ['info'] as const,
   overview: ['overview'] as const,
   page: (id: string) => ['page', id] as const,
-  list: (type?: string, project?: string) => ['list', type ?? '', project ?? ''] as const,
+  list: (type?: string) => ['list', type ?? ''] as const,
   log: ['log'] as const,
-  tasks: (done: boolean) => ['tasks', done] as const,
+  tasks: ['tasks'] as const,
   reviews: ['reviews'] as const,
+  review: (id: string) => ['review', id] as const,
   inbox: ['inbox'] as const,
   worktrees: ['worktrees'] as const,
   projects: ['projects'] as const,
-  search: (text: string, limit: number) => ['search', text, limit] as const,
+  /** by the address of the worktree asked, as the three below */
+  status: (at: string) => ['git-status', at] as const,
+  commits: (at: string) => ['git-log', at] as const,
+  diff: (at: string, d: DiffOf) => ['git-diff', at, d.path, d.old ?? '', d.from, d.to] as const,
+  stat: (path: string) => ['file', path] as const,
+  dir: (path: string) => ['dir', path] as const,
+  rendered: (path: string) => ['rendered', path] as const,
 };
 
-export const fetchers = {
-  info: () => getJson<Info>('/api/info'),
-  overview: () => getJson<Overview>('/api/notebook'),
-  page: (id: string) => getJson<Page>(`/api/pages/${q(id)}`),
-  list: (type?: string, project?: string, cursor?: string) =>
-    getJson<ListWindow<Summary>>(`/api/pages?${type ? `type=${q(type)}` : ''}${project ? `&project=${q(project)}` : ''}${cursor ? `&cursor=${q(cursor)}` : ''}`),
-  log: (cursor?: string) => getJson<ListWindow<LogLine>>(`/api/log?limit=100${cursor ? `&cursor=${q(cursor)}` : ''}`),
-  tasks: (done: boolean, cursor?: string) => getJson<ListWindow<Task>>(`/api/tasks?done=${done}${cursor ? `&cursor=${q(cursor)}` : ''}`),
-  reviews: (cursor?: string) => getJson<ListWindow<ReviewSummary>>(`/api/reviews${cursor ? `?cursor=${q(cursor)}` : ''}`),
-  inbox: () => getJson<Inbox>('/api/inbox'),
-  // pages and log lines are two lists (ADR-0053), read together for the search screen
-  search: async (text: string, limit: number): Promise<SearchResult> => {
-    type Hits<T> = ListWindow<T> & { exact: boolean; outside?: number };
-    const [pages, log] = await Promise.all([
-      getJson<Hits<Summary & { snippet: string | null }>>(`/api/search?q=${q(text)}&limit=${limit}`),
-      getJson<Hits<LogLine>>(`/api/search?in=log&q=${q(text)}&limit=20`),
-    ]);
-    return {
-      pages: pages.items,
-      pages_total: pages.total ?? pages.items.length,
-      pages_exact: pages.exact,
-      log: log.items,
-      log_total: log.total ?? log.items.length,
-      log_exact: log.exact,
-      outside: pages.outside !== undefined ? { pages: pages.outside, log: 0 } : undefined,
-    };
-  },
-  // a lab's projects with their worktrees; none where the server has no scopes
-  projects: async () => {
-    try {
-      return await getJson<{ projects: ProjectScope[]; others: (Worktree & { ahead?: number })[] }>('/api/projects', notebookBase);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) return { projects: [] as ProjectScope[], others: [] };
-      throw e;
-    }
-  },
-  // the notebook's own list, whichever worktree this app shows
-  worktrees: async () => {
-    try {
-      return (await getJson<{ worktrees: Worktree[] }>('/api/worktrees', notebookBase)).worktrees;
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) return [] as Worktree[];
-      throw e;
-    }
-  },
+/** How often what may change under the reader is asked again, in milliseconds. */
+const OFTEN = 4_000;
+const NOW_AND_THEN = 15_000;
+const SELDOM = 60_000;
+
+const nothingWithout404 = <T,>(none: T) => (e: unknown): T => {
+  if (e instanceof ApiError && e.status === 404) return none;
+  throw e;
 };
 
-export const useInfo = () => useQuery({ queryKey: keys.info, queryFn: fetchers.info, staleTime: Infinity });
-export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: fetchers.overview });
-export const usePage = (id: string) => useQuery({ queryKey: keys.page(id), queryFn: () => fetchers.page(id) });
-/** A list read window by window (ADR-0053): `fetchNextPage` reads the next. */
-export const useList = (type?: string, project?: string, o: { enabled?: boolean } = {}) =>
-  useInfiniteQuery({
-    queryKey: keys.list(type, project),
-    queryFn: ({ pageParam }) => fetchers.list(type, project, pageParam),
+export const useInfo = () => useQuery({ queryKey: keys.info, queryFn: () => getJson<Info>('/api/info'), staleTime: Infinity });
+export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: () => getJson<Overview>('/api/notebook') });
+const page = (id: string) => ({ queryKey: keys.page(id), queryFn: () => getJson<Page>(`/api/pages/${q(id)}`) });
+export const usePage = (id: string) => useQuery(page(id));
+
+/** A list, window by window (ADR-0053): what has been read of it, how many there are in all, and
+ * `more` to read the next. The one way every list here is paged. Asking it again asks for every
+ * window read so far, one after another, so no list is asked on a clock. */
+export function useWindows<T, W extends ListWindow<T> = ListWindow<T>>(key: readonly unknown[], url: string, o: { given?: Record<string, string | number | boolean | undefined>; root?: string; enabled?: boolean } = {}) {
+  const list = useInfiniteQuery({
+    queryKey: [...key, o.given ?? {}],
+    queryFn: ({ pageParam }) => getJson<W>(`${url}${args({ ...o.given, cursor: pageParam })}`, o.root),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
-    ...o,
+    enabled: o.enabled,
   });
-export const useReviews = () =>
-  useInfiniteQuery({
-    queryKey: keys.reviews,
-    queryFn: ({ pageParam }) => fetchers.reviews(pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next ?? undefined,
-  });
+  const items = list.data?.pages.flatMap((w) => w.items);
+  return {
+    items,
+    total: list.data?.pages[0]?.total ?? items?.length ?? 0,
+    error: list.error,
+    refetch: () => void list.refetch(),
+    hasMore: list.hasNextPage,
+    loadingMore: list.isFetchingNextPage,
+    more: () => void list.fetchNextPage(),
+  };
+}
+export type Windows<T> = ReturnType<typeof useWindows<T>>;
+
+export const useList = (type: string, enabled = true) => useWindows<Summary>(keys.list(type), '/api/pages', { given: { type }, enabled });
+export const useLog = () => useWindows<LogLine>(keys.log, '/api/log');
+export const useTasks = (done: boolean) => useWindows<Task>(keys.tasks, '/api/tasks', { given: { done } });
+/** The notebook's reviews, or a project's (its ID). */
+export const useReviews = (project?: string, enabled = true) => useWindows<ReviewSummary>(keys.reviews, '/api/reviews', { given: { project }, enabled });
 /** The newest reviews of the worktree served at `root`, for a comment to go to one. */
-export const useReviewsIn = (root: string) =>
+export const useReviewsIn = (root: string) => useWindows<ReviewSummary>([...keys.reviews, root], '/api/reviews', { given: { limit: 500 }, root });
+export const useInbox = () => useQuery({ queryKey: keys.inbox, queryFn: () => getJson<Inbox>('/api/inbox'), refetchInterval: NOW_AND_THEN, retry: false });
+export const useReview = (id: string) => useQuery({ queryKey: keys.review(id), queryFn: () => getJson<Review>(`/api/reviews/${q(id)}`), refetchInterval: OFTEN });
+/** A review as it is now, read once: a write to it carries its version. */
+export const readReview = (id: string, at: string) => getJson<Review>(`/api/reviews/${q(id)}`, at);
+export const useReviewFile = (id: string, s: Sides) =>
   useQuery({
-    queryKey: [...keys.reviews, root],
-    queryFn: async () => (await getJson<ListWindow<ReviewSummary>>('/api/reviews?limit=500', root)).items,
+    queryKey: [...keys.review(id), 'file', s.path, s.old, s.work, s.from, s.to],
+    queryFn: () => getJson<{ base: string | null; head: string | null }>(`/api/reviews/${q(id)}/file${args({ path: s.path, old: s.old, work: s.work || undefined, from: s.from && s.to && s.from, to: s.from && s.to && s.to })}`),
+    refetchInterval: s.work ? OFTEN : false,
   });
-export const useLog = () =>
-  useInfiniteQuery({
-    queryKey: keys.log,
-    queryFn: ({ pageParam }) => fetchers.log(pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next ?? undefined,
-  });
-export const useTasks = (done: boolean) =>
-  useInfiniteQuery({
-    queryKey: keys.tasks(done),
-    queryFn: ({ pageParam }) => fetchers.tasks(done, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next ?? undefined,
-  });
-/** Search as it is typed: nothing for fewer than two characters, the last answer kept
- * while the next one comes. */
-export const useSearch = (text: string, limit = 50) =>
-  useQuery({
-    queryKey: keys.search(text.trim(), limit),
-    queryFn: () => fetchers.search(text.trim(), limit),
-    enabled: text.trim().length >= 2,
+
+/** Search as it is typed: nothing for fewer than two characters, the last answer kept while the
+ * next one comes. Pages and log lines are two lists (ADR-0053), read together. */
+export function useSearch(text: string, limit = 50) {
+  type Hits<T> = ListWindow<T> & { exact: boolean; outside?: number };
+  const asked = text.trim();
+  return useQuery({
+    queryKey: ['search', asked, limit],
+    queryFn: async (): Promise<SearchResult> => {
+      const [pages, log] = await Promise.all([
+        getJson<Hits<Summary & { snippet: string | null }>>(`/api/search${args({ q: asked, limit })}`),
+        getJson<Hits<LogLine>>(`/api/search${args({ in: 'log', q: asked, limit: 20 })}`),
+      ]);
+      return {
+        pages: pages.items,
+        pages_total: pages.total ?? pages.items.length,
+        pages_exact: pages.exact,
+        log: log.items,
+        log_total: log.total ?? log.items.length,
+        log_exact: log.exact,
+        outside: pages.outside !== undefined ? { pages: pages.outside, log: 0 } : undefined,
+      };
+    },
+    enabled: asked.length >= 2,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
-export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: fetchers.projects, refetchInterval: 15_000 });
-export const useWorktrees = () => useQuery({ queryKey: keys.worktrees, queryFn: fetchers.worktrees, refetchInterval: 10_000 });
+}
+
+/** A lab's projects with their worktrees; none where the server has no scopes. */
+export const useProjects = () =>
+  useQuery({
+    queryKey: keys.projects,
+    queryFn: () => getJson<{ projects: ProjectScope[]; others: (Worktree & { ahead?: number })[] }>('/api/projects', notebookBase).catch(nothingWithout404({ projects: [], others: [] })),
+    refetchInterval: NOW_AND_THEN,
+  });
+/** The notebook's own list, whichever worktree this app shows. */
+export const useWorktrees = () =>
+  useQuery({
+    queryKey: keys.worktrees,
+    queryFn: () => getJson<{ worktrees: Worktree[] }>('/api/worktrees', notebookBase).then((w) => w.worktrees).catch(nothingWithout404<Worktree[]>([])),
+    refetchInterval: NOW_AND_THEN,
+  });
+
+/** The roots of the notebook served at `at` (the app's own by default). */
+export const useRoots = (at = base) => useQuery({ queryKey: ['roots', at], queryFn: () => getJson<Root[]>('/api/files/roots', at), staleTime: Infinity });
+/** What git says of the worktree served at `at`; it needs a path under one of its roots. */
+export function useGitStatus(at: string) {
+  const root = useRoots(at).data?.find((r) => r.exists)?.name;
+  const status = useQuery({ queryKey: keys.status(at), queryFn: () => getJson<GitStatus>(`/api/git/status${args({ path: root })}`, at), enabled: !!root, refetchInterval: OFTEN });
+  return { ...status, root };
+}
+/** The commits up to `head`, from its first window whenever it moves. */
+export const useCommits = (at: string, root?: string, head?: string | null) => useWindows<LoggedCommit>([...keys.commits(at), head], '/api/git/log', { given: { path: root, limit: 20 }, root: at, enabled: !!root && head !== undefined });
+export interface DiffOf {
+  path: string;
+  old?: string;
+  from: string;
+  to: string;
+}
+/** A file's diff; one of the working tree is asked again as it is worked on. */
+export function useDiff(at: string, d: DiffOf) {
+  const live = d.to === 'WORK' || d.to === 'INDEX';
+  return useQuery({
+    queryKey: keys.diff(at, d),
+    queryFn: () => getJson<Diff>(`/api/git/diff${args({ path: d.path, from: d.from, to: d.to, old: d.old })}`, at),
+    refetchInterval: live ? OFTEN : false,
+    staleTime: live ? 0 : Infinity,
+  });
+}
+
+export const useStat = (path: string) => useQuery({ queryKey: keys.stat(path), queryFn: () => getJson<FileStat>(`/api/files/stat${args({ path })}`) });
+export const useDir = (path: string) => useWindows<FileEntry>(keys.dir(path), '/api/files/list', { given: { path } });
+export const useRendered = (path: string) => useQuery({ queryKey: keys.rendered(path), queryFn: () => getJson<{ html: string }>(`/api/files/render${args({ path })}`) });
+/** A file's bytes, for an image, a video, a download or the code view. */
+export const rawUrl = (path: string) => `${base}/api/files/raw${args({ path })}`;
+
+export const useNodeHome = () => useQuery({ queryKey: ['node-home'], queryFn: () => getJson<NodeHomeData>('/api/home'), refetchInterval: SELDOM });
+export const useNodeWaiting = () => useQuery({ queryKey: ['node-waiting'], queryFn: () => getJson<NodeWaiting>('/api/home/waiting'), refetchInterval: SELDOM });
+export const useHubNodes = () => useQuery({ queryKey: ['hub-nodes'], queryFn: () => getJson<HubNodes>('/api/hub/nodes'), refetchInterval: NOW_AND_THEN, retry: false });
 
 /** Read a page before it is opened: on hover or focus of a link to it. */
-export const prefetchPage = (id: string) => void queryClient.prefetchQuery({ queryKey: keys.page(id), queryFn: () => fetchers.page(id) });
+export const prefetchPage = (id: string) => void queryClient.prefetchQuery(page(id));
 
 // --- writes (ADR-0040) -------------------------------------------------------------------
 
@@ -399,15 +618,12 @@ export function takeToken() {
 }
 
 export async function postJson<T>(url: string, body: unknown, root = base): Promise<T> {
-  const res = await fetch(`${root}${url}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-yajna-token': token },
-    body: JSON.stringify(body),
-  });
-  const out = await res.json().catch(() => ({ error: res.statusText }));
-  if (res.status === 403) refuse(out.error ?? res.statusText);
-  if (!res.ok) throw new ApiError(res.status, out.error ?? res.statusText);
-  return out as T;
+  try {
+    return await request<T>(url, root, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 403) refuse(e.message);
+    throw e;
+  }
 }
 
 /** The server does not take writes from this page: its write controls go, and the shell

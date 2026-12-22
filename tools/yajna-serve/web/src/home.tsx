@@ -3,33 +3,9 @@
 // each links into its notebook's own app under /n/<namespace>/.
 
 import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { ApiError, getJson } from './api';
+import { ApiError, useHubNodes, useNodeHome, useNodeWaiting, type NodeHomeData } from './api';
 import { base } from './base';
 import { Empty, Failed, Sk } from './ui';
-
-interface HomeData {
-  notebooks: { namespace: string; shape: string; url: string }[];
-  projects: {
-    notebook: string;
-    id: string;
-    title: string | null;
-    status: string;
-    url: string;
-    phase: { id: string; title: string; done: number; total: number; url: string } | null;
-  }[];
-  recent: {
-    log: { notebook: string; date: string; time: string; author: string; text: string }[];
-    commits: { notebook: string; commit: string; date: string; author: string; subject: string }[];
-  };
-  agents: {
-    sessions: { notebook: string; id: string; title: string; author: string; started: string; url: string }[];
-    worktrees: { notebook: string; branch: string; path: string; changed: number }[];
-  };
-}
-interface Waiting {
-  waiting: { notebook: string; merge: number; sign: number; read: number; pages: number; decisions: number; url: string }[];
-}
 
 /** A node's own path, from wherever the node is served: its root, or `/m/<node>` on a hub. */
 const at = (url: string) => `${base}${url}`;
@@ -39,8 +15,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const plain = (t: string) => t.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, id, label) => label ?? id);
 
 export function NodeHome() {
-  const home = useQuery({ queryKey: ['node-home'], queryFn: () => getJson<HomeData>('/api/home'), refetchInterval: 30_000 });
-  const waiting = useQuery({ queryKey: ['node-waiting'], queryFn: () => getJson<Waiting>('/api/home/waiting'), refetchInterval: 60_000 });
+  const home = useNodeHome();
+  const waiting = useNodeWaiting();
   const d = home.data;
   useEffect(() => {
     document.title = 'This machine · yajna';
@@ -76,8 +52,8 @@ export function NodeHome() {
               w.read && `${plural(w.read, 'review')} to read`,
             ].filter(Boolean);
             return (
-              <a key={w.notebook} className="row" href={at(w.url)}>
-                <span className="id">{w.notebook}</span>
+              <a key={w.namespace} className="row" href={at(w.url)}>
+                <span className="id">{w.namespace}</span>
                 <span className="grow">{parts.join(' · ')}</span>
               </a>
             );
@@ -91,7 +67,7 @@ export function NodeHome() {
 }
 
 /** The projects, the agents at work and what happened lately. */
-function Home({ d }: { d?: HomeData }) {
+function Home({ d }: { d?: NodeHomeData }) {
   return (
     <>
       <h2 className="section">Projects</h2>
@@ -100,9 +76,9 @@ function Home({ d }: { d?: HomeData }) {
       ) : (
         <div className="grid">
           {d.projects.map((p) => (
-            <a key={`${p.notebook}/${p.id}`} className="card pad" href={at(p.url)} style={{ color: 'inherit', textDecoration: 'none', display: 'grid', gap: 6 }}>
+            <a key={`${p.namespace}/${p.id}`} className="card pad" href={at(p.url)} style={{ color: 'inherit', textDecoration: 'none', display: 'grid', gap: 6 }}>
               <div className="muted" style={{ fontSize: 12 }}>
-                {p.notebook} · {p.id} · {p.status}
+                {p.namespace} · {p.id} · {p.status}
               </div>
               <div style={{ fontWeight: 600 }}>{p.title ?? p.id}</div>
               {p.phase ? (
@@ -131,18 +107,18 @@ function Home({ d }: { d?: HomeData }) {
       ) : (
         <div className="card rows">
           {d.agents.sessions.slice(0, 10).map((s) => (
-            <a key={`${s.notebook}/${s.id}`} className="row" href={at(s.url)}>
+            <a key={`${s.namespace}/${s.id}`} className="row" href={at(s.url)}>
               <span className="grow">
                 <div className="t">{s.title}</div>
-                <div className="n2">{[s.notebook, s.author, s.started].filter(Boolean).join(' · ')}</div>
+                <div className="n2">{[s.namespace, s.author, s.started].filter(Boolean).join(' · ')}</div>
               </span>
             </a>
           ))}
           {d.agents.worktrees.map((w) => (
-            <a key={w.path} className="row" href={at(`/n/${w.notebook}/changes`)}>
+            <a key={w.path} className="row" href={at(`/n/${w.namespace}/changes`)}>
               <span className="grow">
                 <div className="t">{w.branch}</div>
-                <div className="n2">{w.notebook} · {plural(w.changed, 'uncommitted file')}</div>
+                <div className="n2">{w.namespace} · {plural(w.changed, 'uncommitted file')}</div>
               </span>
             </a>
           ))}
@@ -158,16 +134,16 @@ function Home({ d }: { d?: HomeData }) {
             <div key={i} className="row" style={{ alignItems: 'flex-start' }}>
               <span className="grow">
                 <div style={{ fontSize: 13.5 }}>{plain(l.text)}</div>
-                <div className="n2">{l.notebook} · {l.date} {l.time} · {l.author}</div>
+                <div className="n2">{l.namespace} · {l.date} {l.time} · {l.author}</div>
               </span>
             </div>
           ))}
           {d.recent.commits.slice(0, 8).map((c) => (
-            <div key={c.commit} className="row">
-              <span className="mono muted">{c.commit.slice(0, 7)}</span>
+            <div key={c.sha} className="row">
+              <span className="mono muted">{c.short}</span>
               <span className="grow">
                 <div style={{ fontSize: 13.5 }}>{c.subject}</div>
-                <div className="n2">{c.notebook} · {c.date.slice(0, 16).replace('T', ' ')} · {c.author}</div>
+                <div className="n2">{c.namespace} · {new Date(c.time * 1000).toISOString().slice(0, 16).replace('T', ' ')} · {c.author}</div>
               </span>
             </div>
           ))}
@@ -177,16 +153,10 @@ function Home({ d }: { d?: HomeData }) {
   );
 }
 
-interface HubNodes {
-  nodes: string[];
-  client: string;
-  grants: { node: string; notebook: string; access: string }[];
-}
-
 /** The hub's home page (ADR-0050): the nodes this device may reach, each with what it may
  * see there. */
 export function HubHome() {
-  const q = useQuery({ queryKey: ['hub-nodes'], queryFn: () => getJson<HubNodes>('/api/hub/nodes'), refetchInterval: 15_000, retry: false });
+  const q = useHubNodes();
   useEffect(() => {
     document.title = 'All machines · yajna';
   }, []);

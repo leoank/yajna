@@ -221,9 +221,9 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
   const is = (r: Route['name'], extra?: (r: Route) => boolean) => route.name === r && (!extra || extra(route));
   useEffect(() => {
     const sc = ov?.scope ? ov.scope.slug ?? ov.scope.title : null;
-    document.title = [title, sc !== title && sc !== null ? sc : null, info?.notebook ?? 'notebook'].filter(Boolean).join(' · ');
-  }, [title, info?.notebook, ov?.scope]);
-  const name = ov?.namespace ?? info?.notebook ?? '';
+    document.title = [title, sc !== title && sc !== null ? sc : null, info?.namespace ?? 'notebook'].filter(Boolean).join(' · ');
+  }, [title, info?.namespace, ov?.scope]);
+  const name = ov?.namespace ?? info?.namespace ?? '';
   return (
     <div className={`shell${open ? ' open' : ''}`}>
       <Loading />

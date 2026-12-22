@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::auth::Owner;
 pub use crate::auth::Writes;
 use crate::files::{self, Root};
+use crate::pages::Listed;
 use crate::response::{blocking, json, Answer, ApiError};
 
 /// A diff or a file bigger than this is cut off and said to be.
@@ -348,8 +349,8 @@ async fn status_handler(State(Roots(roots)): State<Roots>, Query(q): Query<PathQ
 #[derive(Deserialize)]
 struct LogQuery {
     path: String,
-    /// a commit: the page starts after it
-    before: Option<String>,
+    /// a commit: the window starts after it
+    cursor: Option<String>,
     limit: Option<usize>,
 }
 
@@ -368,10 +369,9 @@ pub struct Commit {
 #[derive(Serialize, Debug)]
 pub struct Log {
     pub worktree: PathBuf,
-    pub commits: Vec<Commit>,
-    /// pass as `before` for the next page
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next: Option<String>,
+    /// `next` is the last one's SHA
+    #[serde(flatten)]
+    pub list: Listed<Commit>,
 }
 
 const RS: char = '\u{1e}';
@@ -460,7 +460,7 @@ fn log(
         .arg(format!("-n{}", limit + 1 + before.is_some() as usize));
     if let Some(b) = before {
         if b.ends_with('^') || matches!(b, "WORK" | "INDEX") {
-            return Err(err(StatusCode::BAD_REQUEST, "before: a commit"));
+            return Err(err(StatusCode::BAD_REQUEST, "cursor: a commit"));
         }
         cmd.arg(point(b)?);
     }
@@ -492,13 +492,16 @@ fn log(
     }
     Ok(Log {
         worktree: t.top,
-        commits,
-        next,
+        list: Listed {
+            items: commits,
+            next,
+            total: None,
+        },
     })
 }
 
 async fn log_handler(State(Roots(roots)): State<Roots>, Query(q): Query<LogQuery>) -> Answer {
-    json(move || log(&roots, &q.path, q.before.as_deref(), q.limit)).await
+    json(move || log(&roots, &q.path, q.cursor.as_deref(), q.limit)).await
 }
 
 // --- diff ------------------------------------------------------------------------------
@@ -1097,27 +1100,27 @@ mod tests {
         let r = router(roots);
         let (s, v) = get_json(&r, "/api/git/log?path=repo").await;
         assert_eq!(s, StatusCode::OK, "{v}");
-        let commits = v["commits"].as_array().unwrap();
+        let commits = v["items"].as_array().unwrap();
         assert_eq!(commits.len(), 2);
         assert_eq!(commits[0]["subject"], "second: a third line");
         assert_eq!(commits[0]["author"], "Ada");
         assert_eq!(names(&commits[0], "files"), ["M notes/a.md notes/a.md"]);
         assert_eq!(commits[0]["parents"][0], commits[1]["sha"]);
         assert_eq!(commits[1]["files"].as_array().unwrap().len(), 4);
-        assert!(v.get("next").is_none());
+        assert!(v["next"].is_null());
 
         // one at a time, then the next page from where it stopped
         let (_, v) = get_json(&r, "/api/git/log?path=repo&limit=1").await;
-        assert_eq!(v["commits"].as_array().unwrap().len(), 1);
+        assert_eq!(v["items"].as_array().unwrap().len(), 1);
         let next = v["next"].as_str().unwrap().to_string();
-        let (_, v) = get_json(&r, &format!("/api/git/log?path=repo&limit=1&before={next}")).await;
-        assert_eq!(v["commits"][0]["subject"], "first");
-        assert!(v.get("next").is_none(), "{v}");
+        let (_, v) = get_json(&r, &format!("/api/git/log?path=repo&limit=1&cursor={next}")).await;
+        assert_eq!(v["items"][0]["subject"], "first");
+        assert!(v["next"].is_null(), "{v}");
 
         // a directory's log has only the commits that touched it
         let (_, v) = get_json(&r, "/api/git/log?path=repo/code").await;
-        assert_eq!(v["commits"].as_array().unwrap().len(), 1);
-        let (s, _) = get_json(&r, "/api/git/log?path=repo&before=--all").await;
+        assert_eq!(v["items"].as_array().unwrap().len(), 1);
+        let (s, _) = get_json(&r, "/api/git/log?path=repo&cursor=--all").await;
         assert_eq!(s, StatusCode::BAD_REQUEST);
     }
 
@@ -1144,7 +1147,7 @@ mod tests {
         assert!(d.contains("+four\n") && !d.contains("-two"), "{d}");
         // a commit against its parent
         let (_, v) = get_json(&r, "/api/git/log?path=notes&limit=1").await;
-        let sha = v["commits"][0]["sha"].as_str().unwrap().to_string();
+        let sha = v["items"][0]["sha"].as_str().unwrap().to_string();
         let d = diff(&format!("path=notes/a.md&from={sha}^&to={sha}")).await;
         assert!(d.contains("+three\n") && !d.contains("four"), "{d}");
         // an untracked file is all added, a deleted one all removed
@@ -1453,7 +1456,7 @@ mod tests {
         assert!(v["status"]["staged"].as_array().unwrap().is_empty(), "{v}");
         assert_eq!(v["status"]["head"], v["commit"]);
         let (_, l) = get_json(&r, "/api/git/log?path=repo&limit=1").await;
-        assert_eq!(l["commits"][0]["subject"], "staged work");
+        assert_eq!(l["items"][0]["subject"], "staged work");
         // nothing staged now
         let tree = v["status"]["tree"].as_str().unwrap().to_string();
         let (s, _) = post(

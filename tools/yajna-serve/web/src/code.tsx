@@ -107,7 +107,6 @@ export default function Code({ url, path, size, mtime, follow, start = 0 }: { ur
     return () => {
       gone = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, path, generation, follow, start]);
   useEffect(() => () => view.current?.destroy(), []);
 

@@ -175,14 +175,16 @@ fn git_part(vault: &Vault, ns: &str) -> Value {
             "-n",
             "15",
             "--no-merges",
-            "--date=iso-strict",
-            "--format=%H%x1f%ad%x1f%an%x1f%s",
+            "--format=%H%x1f%at%x1f%an%x1f%s",
         ],
     ) {
         for l in out.lines() {
             let f: Vec<&str> = l.split('\u{1f}').collect();
-            if let [sha, date, author, subject] = f.as_slice() {
-                commits.push(json!({ "notebook": ns, "commit": sha, "date": date, "author": author, "subject": subject }));
+            if let [sha, time, author, subject] = f.as_slice() {
+                let mut c = crate::git::commit_json(sha, time, subject);
+                c["namespace"] = ns.into();
+                c["author"] = (*author).into();
+                commits.push(c);
             }
         }
     }
@@ -238,7 +240,7 @@ fn index_part(vault: &Vault, ix: &crate::index::Index, ns: &str) -> Value {
                 })
             });
         projects.push(json!({
-            "notebook": ns, "id": p.id, "title": p.title, "status": status,
+            "namespace": ns, "id": p.id, "title": p.title, "status": status,
             "phase": phase, "url": url(&format!("p/{}", p.id)),
         }));
     }
@@ -252,7 +254,7 @@ fn index_part(vault: &Vault, ix: &crate::index::Index, ns: &str) -> Value {
         .iter()
         .map(|p| {
             json!({
-                "notebook": ns, "id": p.id, "title": p.title, "author": p.author,
+                "namespace": ns, "id": p.id, "title": p.title, "author": p.author,
                 "started": p.meta.get("started").and_then(Value::as_str).or(p.created.as_deref()),
                 "url": url(&format!("p/{}", p.id)),
             })
@@ -261,7 +263,7 @@ fn index_part(vault: &Vault, ix: &crate::index::Index, ns: &str) -> Value {
     let log: Vec<Value> = ix
         .log_window(None, 30)
         .iter()
-        .map(|l| json!({ "notebook": ns, "date": l.date, "time": l.time, "author": l.author, "text": l.text }))
+        .map(|l| json!({ "namespace": ns, "date": l.date, "time": l.time, "author": l.author, "text": l.text }))
         .collect();
     json!({ "projects": projects, "sessions": sessions, "log": log })
 }
@@ -324,14 +326,14 @@ pub(crate) fn home(served: &[(String, PathBuf)]) -> Res<Value> {
     let key = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
     log.sort_by_key(|v| std::cmp::Reverse(format!("{} {}", key(v, "date"), key(v, "time"))));
     log.truncate(30);
-    commits.sort_by_key(|v| std::cmp::Reverse(key(v, "date")));
+    commits.sort_by_key(|v| std::cmp::Reverse(v["time"].as_i64()));
     commits.truncate(15);
     sessions.sort_by_key(|v| std::cmp::Reverse(key(v, "started")));
     projects.sort_by_key(|v| {
         (
             v["status"] != "active",
             v["phase"].is_null(),
-            key(v, "notebook"),
+            key(v, "namespace"),
             key(v, "id"),
         )
     });
@@ -369,7 +371,7 @@ pub(crate) fn waiting(served: &[(String, PathBuf)]) -> Res<Value> {
         let n = |k: &str| c[k].as_u64().unwrap_or(0);
         if n("merge") + n("sign") + n("read") + n("pages") + n("decisions") > 0 {
             waiting.push(json!({
-                "notebook": ns, "merge": n("merge"), "sign": n("sign"), "read": n("read"),
+                "namespace": ns, "merge": n("merge"), "sign": n("sign"), "read": n("read"),
                 "pages": n("pages"), "decisions": n("decisions"), "url": format!("/n/{ns}/reviews"),
             }));
         }
@@ -395,7 +397,9 @@ fn dirty_worktrees(root: &Path, ns: &str) -> Vec<Value> {
             .map(|s| s.lines().count())
             .unwrap_or(0);
         if changed > 0 {
-            out.push(json!({ "notebook": ns, "branch": branch, "path": path, "changed": changed }));
+            out.push(
+                json!({ "namespace": ns, "branch": branch, "path": path, "changed": changed }),
+            );
         }
     }
     out

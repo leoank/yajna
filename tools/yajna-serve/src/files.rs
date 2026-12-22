@@ -23,10 +23,9 @@ use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
+use crate::pages::{Listed, Window, MAX_LIMIT};
 use crate::response::{bad_request, blocking, json, not_found, Answer, ApiError};
 
-/// Entries per page of a listing.
-pub const PAGE: usize = 500;
 /// How much of a file is read to decide whether it is text.
 const SNIFF: usize = 8192;
 
@@ -226,7 +225,7 @@ fn millis(t: std::io::Result<SystemTime>) -> Option<u64> {
 /// for every page, because a file being written changes them without touching its
 /// directory.
 #[derive(Clone)]
-struct Listed {
+struct Kept {
     name: String,
     kind: &'static str,
     link: Option<String>,
@@ -253,10 +252,8 @@ struct Listing {
     /// the directory's own mtime: a change event for it is news only when this differs
     #[serde(skip_serializing_if = "Option::is_none")]
     mtime: Option<u64>,
-    total: usize,
-    entries: Vec<Entry>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    next: Option<usize>,
+    #[serde(flatten)]
+    list: Listed<Entry>,
 }
 
 /// Sorted listings by request path and directory mtime; cleared when it grows past
@@ -264,10 +261,15 @@ struct Listing {
 #[derive(Default)]
 pub(crate) struct Cache(Mutex<HashMap<String, Cached>>);
 /// a directory's mtime when it was read, and its sorted entries
-type Cached = (SystemTime, Arc<Vec<Listed>>);
+type Cached = (SystemTime, Arc<Vec<Kept>>);
 const CACHED: usize = 64;
 
-fn read_listing(t: &Target) -> Result<Vec<Listed>, ApiError> {
+/// How a listing is sorted: directories first, then by name whatever its case.
+fn sort_key(kind: &str, name: &str) -> (bool, String, String) {
+    (kind != "dir", name.to_lowercase(), name.to_string())
+}
+
+fn read_listing(t: &Target) -> Result<Vec<Kept>, ApiError> {
     let rd = fs::read_dir(&t.abs).map_err(|e| not_found(format!("{}: {e}", t.abs.display())))?;
     let mut out = Vec::new();
     for entry in rd.flatten() {
@@ -306,14 +308,16 @@ fn read_listing(t: &Target) -> Result<Vec<Listed>, ApiError> {
         } else {
             ("other", None)
         };
-        out.push(Listed { name, kind, link });
+        out.push(Kept { name, kind, link });
     }
     // lower-casing once per entry, not twice per comparison
-    out.sort_by_cached_key(|l| (l.kind != "dir", l.name.to_lowercase(), l.name.clone()));
+    out.sort_by_cached_key(|l| sort_key(l.kind, &l.name));
     Ok(out)
 }
 
-fn list(roots: &[Root], cache: &Cache, path: &str, cursor: usize) -> Result<Listing, ApiError> {
+/// A window of a directory's entries: those after the one `cursor` names, `dir:<name>` or
+/// `file:<name>`, whether or not it is still there.
+fn list(roots: &[Root], cache: &Cache, path: &str, w: &Window) -> Result<Listing, ApiError> {
     let t = resolve(roots, path)?;
     if !t.meta.is_dir() {
         return Err(bad_request(format!("{path}: not a directory")));
@@ -338,10 +342,24 @@ fn list(roots: &[Root], cache: &Cache, path: &str, cursor: usize) -> Result<List
             l
         }
     };
-    let entries = all
+    let start = match &w.cursor {
+        Some(c) => {
+            let (kind, name) = c
+                .split_once(':')
+                .ok_or_else(|| bad_request("a bad cursor"))?;
+            let after = sort_key(kind, name);
+            all.partition_point(|l| sort_key(l.kind, &l.name) <= after)
+        }
+        None => 0,
+    };
+    let shown = &all[start..all.len().min(start + w.limit)];
+    let next = shown.last().filter(|_| start + shown.len() < all.len());
+    let next = next.map(|l| {
+        let kind = if l.kind == "dir" { "dir" } else { "file" };
+        format!("{kind}:{}", l.name)
+    });
+    let items = shown
         .iter()
-        .skip(cursor)
-        .take(PAGE)
         .map(|l| {
             let m = matches!(l.kind, "dir" | "file" | "other")
                 .then(|| fs::metadata(t.abs.join(&l.name)).ok())
@@ -355,13 +373,14 @@ fn list(roots: &[Root], cache: &Cache, path: &str, cursor: usize) -> Result<List
             }
         })
         .collect();
-    let next = (cursor + PAGE < all.len()).then_some(cursor + PAGE);
     Ok(Listing {
         path: path.trim_end_matches('/').to_string(),
         mtime: millis(t.meta.modified()),
-        total: all.len(),
-        entries,
-        next,
+        list: Listed {
+            items,
+            next,
+            total: Some(all.len()),
+        },
     })
 }
 
@@ -596,8 +615,8 @@ const RENDER_MAX: u64 = 4 << 20;
 #[derive(Deserialize)]
 pub(crate) struct PathQuery {
     path: String,
-    #[serde(default)]
-    cursor: usize,
+    limit: Option<usize>,
+    cursor: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -629,7 +648,8 @@ pub(crate) async fn list_handler(
     State(app): State<crate::App>,
     Query(q): Query<PathQuery>,
 ) -> Answer {
-    json(move || list(&app.roots, &app.cache, &q.path, q.cursor)).await
+    let w = Window::new(Some(q.limit.unwrap_or(MAX_LIMIT)), q.cursor);
+    json(move || list(&app.roots, &app.cache, &q.path, &w)).await
 }
 
 pub(crate) async fn stat_handler(
@@ -748,9 +768,11 @@ mod tests {
                 Err(e) => assert_eq!(e.0.as_u16(), code, "{bad}: {}", e.1),
             }
         }
-        let listing = list(&roots, &Cache::default(), "r/a", 0).unwrap();
+        let all = Window::new(None, None);
+        let listing = list(&roots, &Cache::default(), "r/a", &all).unwrap();
         let kinds: Vec<(&str, &str)> = listing
-            .entries
+            .list
+            .items
             .iter()
             .map(|e| (e.name.as_str(), e.kind))
             .collect();

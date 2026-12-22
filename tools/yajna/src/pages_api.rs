@@ -69,7 +69,9 @@ fn fts_query(q: &str) -> Option<String> {
 /// `outside` says how many matches were left out, counted up to the cap.
 fn search(ix: &Index, q: &str, log: bool, rank: bool, w: &Window, scope: Option<&str>) -> Value {
     let Some(query) = fts_query(q) else {
-        return serde_json::json!({ "items": [], "next": null, "total": 0, "exact": true });
+        let mut v = window_json(Vec::new(), None, Some(0));
+        v["exact"] = true.into();
+        return v;
     };
     let exact_of = |n: usize| n < SEARCH_CAP;
     if log {
@@ -325,7 +327,7 @@ impl ServedPages {
 
 /// A project's directory name less its ID: `g2a` for `PRJ-0004-g2a`, the prefix of its
 /// branches (`yajna worktree`).
-fn project_slug(vault: &Vault, id: &str) -> Option<String> {
+pub(crate) fn project_slug(vault: &Vault, id: &str) -> Option<String> {
     let dir = vault.project_dir(id).ok()?;
     let name = dir.file_name()?.to_string_lossy().to_string();
     Some(
@@ -454,12 +456,8 @@ fn cards_elsewhere(elsewhere: &[Elsewhere]) -> Vec<Option<Value>> {
 }
 
 /// A list's window as the API answers it (ADR-0053).
-fn window_json(items: Vec<Value>, next: Option<String>, total: Option<usize>) -> Value {
-    let mut v = serde_json::json!({ "items": items, "next": next });
-    if let Some(n) = total {
-        v["total"] = n.into();
-    }
-    v
+pub(crate) fn window_json(items: Vec<Value>, next: Option<String>, total: Option<usize>) -> Value {
+    serde_json::json!(yajna_serve::pages::Listed { items, next, total })
 }
 
 /// A cursor: the last item's sort key, opaque to the client.

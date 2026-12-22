@@ -6,95 +6,17 @@
 // every write carries the page's version, so a page that changed meanwhile is read again.
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, ChevronRight, CornerDownRight, MessageSquare, RotateCcw } from 'lucide-react';
-import { ApiError, getJson, postJson, useInfo } from './api';
+import { ApiError, keys, postJson, useInfo, usePage, useReview, useReviewFile, type ChangedFile, type Review, type Sides, type Thread } from './api';
 import { hunks, whole, type DHunk } from './linediff';
 import { Link, navigate } from './router';
 import { Shell } from './Shell';
 import { Empty, Failed, Html, PageLink, Sk, SkPage, Status } from './ui';
 
-interface Anchor {
-  raw: string;
-  path?: string;
-  from?: number;
-  to?: number;
-  heading?: string;
-  commit?: string;
-}
-interface Reply {
-  when: string;
-  author: string;
-  action: 'addressed' | 'resolved' | 'reopened' | null;
-  commit: string | null;
-  text: string;
-}
-interface Thread {
-  n: number;
-  state: 'open' | 'addressed' | 'resolved' | 'outdated';
-  anchor: Anchor;
-  quote: string[];
-  replies: Reply[];
-}
-interface ChangedFile {
-  status: string;
-  path: string;
-  old?: string;
-  /** a phase's review by its commits (ADR-0047): the file between its own commits */
-  from?: string;
-  to?: string;
-  /** when the file is shown at one commit, because other work changed it in between */
-  commit?: string | null;
-  subject?: string | null;
-}
-interface Fix {
-  commit: string;
-  parent: string;
-  subject: string;
-  threads: number[];
-  files: ChangedFile[];
-}
-interface Review {
-  id: string;
-  title: string;
-  status: string;
-  kind: string;
-  ref: string;
-  base: string;
-  head: string;
-  about: string[];
-  author: string;
-  summary: string;
-  files: ChangedFile[];
-  /** the phase's commits it reads, for a review of a phase by its commits */
-  commits: { commit: string; subject: string }[] | null;
-  rounds: string[];
-  since: { from: string; files: ChangedFile[] } | null;
-  fixes: Fix[];
-  unreviewed: ChangedFile[];
-  threads: Thread[];
-  problems: string[];
-  version: string;
-}
-
 const q = encodeURIComponent;
-const key = (id: string) => ['review', id];
 const short = (s: string) => s.slice(0, 7);
 const tones: Record<string, string> = { open: 'run', addressed: 'warn', resolved: 'ok', outdated: '' };
-
-/** Which file is shown, and between which commits: the review's base and head, a round's or
- * a fix's two commits, or the head and the working tree (`work`). */
-interface Shown {
-  path: string;
-  old?: string;
-  work?: boolean;
-  from?: string;
-  to?: string;
-}
-
-function useReview(id: string) {
-  return useQuery({ queryKey: key(id), queryFn: () => getJson<Review>(`/api/reviews/${q(id)}`), refetchInterval: 4000 });
-}
 
 /** A write to the review with its version; a page changed meanwhile is read again and the
  * write is refused, never lost silently. */
@@ -103,17 +25,17 @@ function useWrite(id: string, onDone?: () => void) {
   const [error, setError] = useState<string | null>(null);
   const m = useMutation({
     mutationFn: async ({ action, body }: { action: string; body: Record<string, unknown> }) => {
-      const r = qc.getQueryData<Review>(key(id));
+      const r = qc.getQueryData<Review>(keys.review(id));
       return postJson<Review>(`/api/reviews/${q(id)}/${action}`, { version: r?.version, ...body });
     },
     onSuccess: (r) => {
       setError(null);
-      qc.setQueryData(key(id), r);
+      qc.setQueryData(keys.review(id), r);
       onDone?.();
     },
     onError: (e) => {
       setError(e instanceof ApiError && e.status === 409 ? 'The review changed while you wrote; it has been read again. Send it again.' : (e as Error).message);
-      void qc.invalidateQueries({ queryKey: key(id) });
+      void qc.invalidateQueries({ queryKey: keys.review(id) });
     },
   });
   return { ...m, error };
@@ -207,7 +129,7 @@ export function ReviewView({ id, search }: { id: string; search: URLSearchParams
   const { data: info } = useInfo();
   const canWrite = !!info?.review;
   const tab = search.get('tab') ?? 'overview';
-  const shown: Shown | null = search.get('file')
+  const shown: Sides | null = search.get('file')
     ? { path: search.get('file')!, old: search.get('old') ?? undefined, work: search.get('work') === '1', from: search.get('from') ?? undefined, to: search.get('to') ?? undefined }
     : null;
   const go = (p: Record<string, string | undefined>) => {
@@ -215,8 +137,8 @@ export function ReviewView({ id, search }: { id: string; search: URLSearchParams
     for (const [k, v] of Object.entries(p)) if (v) s.set(k, v);
     navigate(`reviews/${q(id)}${s.size ? `?${s}` : ''}`);
   };
-  const openFile = (s: Shown) => go({ tab: 'files', file: s.path, old: s.old, work: s.work ? '1' : undefined, from: s.from, to: s.to });
-  const summary = useQuery({ queryKey: ['page', id], queryFn: () => getJson<{ html: string }>(`/api/pages/${q(id)}`), retry: false });
+  const openFile = (s: Sides) => go({ tab: 'files', file: s.path, old: s.old, work: s.work ? '1' : undefined, from: s.from, to: s.to });
+  const summary = usePage(id);
   const summaryHtml = useMemo(() => {
     const h = summary.data?.html;
     if (!h) return null;
@@ -233,8 +155,8 @@ export function ReviewView({ id, search }: { id: string; search: URLSearchParams
     if (!t.anchor.path) return undefined;
     if (t.anchor.commit === 'work') return () => openFile({ path: t.anchor.path!, work: true });
     if (t.anchor.commit && !r.head.startsWith(t.anchor.commit)) {
-      const fx = r.fixes.find((f) => f.commit.startsWith(t.anchor.commit!));
-      if (fx) return () => openFile({ path: t.anchor.path!, from: fx.parent, to: fx.commit });
+      const fx = r.fixes.find((f) => f.sha.startsWith(t.anchor.commit!));
+      if (fx) return () => openFile({ path: t.anchor.path!, from: fx.parent, to: fx.sha });
     }
     return () => openFile({ path: t.anchor.path! });
   };
@@ -324,9 +246,9 @@ function Verdict({ r }: { r: Review }) {
   );
 }
 
-function FileLists({ r, openFile }: { r: Review; openFile: (s: Shown) => void }) {
+function FileLists({ r, openFile }: { r: Review; openFile: (s: Sides) => void }) {
   const count = (path: string, sha: string) => r.threads.filter((t) => t.anchor.path === path && !!t.anchor.commit && sha.startsWith(t.anchor.commit) && t.state !== 'resolved').length;
-  const list = (title: string, sub: string, files: ChangedFile[], shown: (f: ChangedFile) => Shown, sha: string) =>
+  const list = (title: string, sub: string, files: ChangedFile[], shown: (f: ChangedFile) => Sides, sha: string) =>
     files.length > 0 && (
       <>
         <h2 className="section">{title} <span className="n">{files.length}</span></h2>
@@ -343,7 +265,7 @@ function FileLists({ r, openFile }: { r: Review; openFile: (s: Shown) => void })
                     <span className="cv-name">{f.path.slice(f.path.lastIndexOf('/') + 1)}</span>
                   </span>
                   {f.old && <div className="n2">from {f.old}</div>}
-                  {f.commit && <div className="n2">at {short(f.commit)} {f.subject}</div>}
+                  {f.commit && <div className="n2">at {f.commit.short} {f.commit.subject}</div>}
                 </span>
                 {n > 0 && <span className="chip run"><MessageSquare size={11} /> {n}</span>}
                 <ChevronRight size={16} className="muted" />
@@ -361,8 +283,8 @@ function FileLists({ r, openFile }: { r: Review; openFile: (s: Shown) => void })
           <div className="sub" style={{ margin: '-4px 0 8px' }}>Those that changed its page and those it claims; other work in between is left out</div>
           <div className="card rows">
             {r.commits.map((c) => (
-              <div key={c.commit} className="row">
-                <span className="mono muted">{short(c.commit)}</span>
+              <div key={c.sha} className="row">
+                <span className="mono muted">{c.short}</span>
                 <span className="grow">{c.subject}</span>
               </div>
             ))}
@@ -371,24 +293,16 @@ function FileLists({ r, openFile }: { r: Review; openFile: (s: Shown) => void })
       )}
       {list('Changes', r.commits ? 'Each file between its first and last commit of the phase, or at each commit when other work changed it in between' : `${short(r.base)}..${short(r.head)}`, r.files, (f) => ({ path: f.path, old: f.old, from: f.from, to: f.to }), r.head)}
       {r.since && list(`Since round ${r.rounds.length}`, `What changed since the last review update, ${short(r.since.from)}..${short(r.head)}`, r.since.files, (f) => ({ path: f.path, old: f.old, from: f.from ?? r.since!.from, to: f.to ?? r.head }), r.head)}
-      {r.fixes.map((fx) => <div key={fx.commit}>{list(`Fix ${short(fx.commit)}`, `${fx.subject}${fx.threads.length ? ` · addresses ${fx.threads.map((n) => `T${n}`).join(', ')}` : ''}`, fx.files, (f) => ({ path: f.path, old: f.old, from: fx.parent, to: fx.commit }), fx.commit)}</div>)}
+      {r.fixes.map((fx) => <div key={fx.sha}>{list(`Fix ${fx.short}`, `${fx.subject}${fx.threads.length ? ` · addresses ${fx.threads.map((n) => `T${n}`).join(', ')}` : ''}`, fx.files, (f) => ({ path: f.path, old: f.old, from: fx.parent, to: fx.sha }), fx.sha)}</div>)}
       {list('Not in the review yet', 'Committed after its head, or not committed; comments here are anchored @ work when not committed', r.unreviewed, (f) => ({ path: f.path, work: true }), 'work')}
       {!r.files.length && !r.unreviewed.length && <div className="card"><Empty>No changed files.</Empty></div>}
     </>
   );
 }
 
-function ReviewFile({ r, shown, canWrite, human, back }: { r: Review; shown: Shown; canWrite: boolean; human: boolean; back: () => void }) {
+function ReviewFile({ r, shown, canWrite, human, back }: { r: Review; shown: Sides; canWrite: boolean; human: boolean; back: () => void }) {
   const sha = shown.work ? 'work' : shown.to ?? r.head;
-  const sides = useQuery({
-    queryKey: ['review-file', r.id, shown.path, shown.old, shown.work, shown.from, shown.to],
-    queryFn: () =>
-      getJson<{ base: string | null; head: string | null }>(
-        `/api/reviews/${q(r.id)}/file?path=${q(shown.path)}${shown.old ? `&old=${q(shown.old)}` : ''}${shown.work ? '&work=true' : ''}${shown.from && shown.to ? `&from=${q(shown.from)}&to=${q(shown.to)}` : ''}`,
-      ),
-    refetchInterval: shown.work ? 4000 : false,
-  });
-  // threads drawn here: on this file at this commit (or on disk, for work)
+  const sides = useReviewFile(r.id, shown);
   const here = r.threads.filter((t) => t.anchor.path === shown.path && t.anchor.to && (sha === 'work' ? t.anchor.commit === 'work' : !!t.anchor.commit && sha.startsWith(t.anchor.commit)) && t.state !== 'outdated');
   const [full, setFull] = useState(false);
   const hs: DHunk[] = useMemo(() => {
