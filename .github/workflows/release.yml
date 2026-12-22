@@ -1,5 +1,6 @@
-# Release binaries for machines without Nix (ADR-0017). Tag `vX.Y.Z` (matching
-# tools/yajna/Cargo.toml) and the six binaries land on the GitHub release.
+# Release binaries for machines without Nix (ADR-0017). Tag `vX.Y.Z`, the version in
+# tools/Cargo.toml, and the six binaries land on the GitHub release, each also under a name
+# without the tag, so releases/latest/download/yajna-<target>.tar.gz is always the newest.
 name: release
 on:
   push:
@@ -12,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: the tag is the workspace's version
+        run: |
+          v=$(sed -n '/^\[workspace.package\]/,/^\[profile/s/^version = "\(.*\)"$/\1/p' tools/Cargo.toml)
+          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "tag $GITHUB_REF_NAME, tools/Cargo.toml says $v" >&2; exit 1; }
       - uses: taiki-e/create-gh-release-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -50,3 +55,15 @@ jobs:
           zip: windows
           checksum: sha256
           token: ${{ secrets.GITHUB_TOKEN }}
+      - name: the same archive and checksum under a name without the tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          target: ${{ matrix.target }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          gh release download "$tag" --pattern "yajna-$tag-$target.*" --dir named
+          cd named
+          for f in *; do mv "$f" "yajna-$target.${f#"yajna-$tag-$target."}"; done
+          sed "s/yajna-$tag-$target/yajna-$target/" "yajna-$target.sha256" > sum && mv sum "yajna-$target.sha256"
+          gh release upload "$tag" yajna-* --clobber --repo "$GITHUB_REPOSITORY"
