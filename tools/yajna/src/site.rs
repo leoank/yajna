@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 use serde_json::Value;
 
-use crate::index::{Entity, Index, LogEntry};
+use crate::index::query::{Entity, LogEntry};
+use crate::index::Index;
 use crate::query;
 use crate::vault::{Res, Vault, LINK_RE, NS_ID_RE};
 

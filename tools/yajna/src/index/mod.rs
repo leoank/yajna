@@ -1,0 +1,276 @@
+//! The derived SQLite index (architecture 5.4; ADR-0052, `docs/index-by-content.md`):
+//! markdown in, tables out. It is a cache, never the truth: it lives outside the repo, one
+//! file per notebook in a repository, shared by its worktrees. What a file's bytes say is
+//! parsed once and kept under the file's git blob ID; each worktree has a manifest of its
+//! paths, and readers see the old tables as views of one worktree's manifest joined with
+//! the parsed rows. Whoever opens it brings it up to date with a `stat` walk and reads only
+//! the files that changed.
+
+pub(crate) mod query;
+pub(crate) mod update;
+
+use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use rusqlite::Connection;
+
+use crate::index::update::{forget_lost_worktrees, update, Scope};
+use crate::vault::{Res, Vault};
+
+/// The binary's version names the file: tables and parser change together, and a parse
+/// is never read by another version than the one that wrote it.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Bumped with the tables or the parser between releases, so a build of the same version
+/// does not read another build's rows.
+const SCHEMA: u32 = 7;
+
+/// Rows keyed by `rid` are a pure function of a blob's bytes and its kind; `manifest` is
+/// the only thing an edit changes.
+const DDL: &str = "
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
+CREATE TABLE IF NOT EXISTS blob(rid INTEGER PRIMARY KEY, hash TEXT NOT NULL, kind TEXT NOT NULL,
+  UNIQUE(hash, kind));
+CREATE TABLE IF NOT EXISTS page(rid INTEGER PRIMARY KEY, id TEXT NOT NULL, type TEXT NOT NULL,
+  title TEXT NOT NULL, status TEXT, kind TEXT, outcome TEXT, project TEXT, experiment TEXT,
+  created TEXT, author TEXT, tags TEXT, review TEXT);
+CREATE INDEX IF NOT EXISTS page_id ON page(id);
+CREATE INDEX IF NOT EXISTS page_review ON page(review) WHERE review IS NOT NULL;
+CREATE INDEX IF NOT EXISTS page_type ON page(type, project, status);
+CREATE INDEX IF NOT EXISTS page_experiment ON page(experiment, type);
+CREATE TABLE IF NOT EXISTS plink(rid INTEGER NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL,
+  ns TEXT, version TEXT, context TEXT NOT NULL, note TEXT);
+CREATE INDEX IF NOT EXISTS plink_rid ON plink(rid);
+CREATE INDEX IF NOT EXISTS plink_dst ON plink(dst);
+CREATE INDEX IF NOT EXISTS plink_src ON plink(src);
+CREATE TABLE IF NOT EXISTS plog(lid INTEGER PRIMARY KEY, rid INTEGER NOT NULL, line INTEGER NOT NULL,
+  date TEXT NOT NULL, author TEXT NOT NULL, time TEXT NOT NULL, text TEXT NOT NULL);
+-- search (ADR-0053): a page's words under its rid, a log line's under its lid
+CREATE VIRTUAL TABLE IF NOT EXISTS pfts USING fts5(id, title, tags, body, content='', contentless_delete=1);
+CREATE VIRTUAL TABLE IF NOT EXISTS plogfts USING fts5(text, author, content='', contentless_delete=1);
+CREATE INDEX IF NOT EXISTS plog_rid ON plog(rid, line);
+CREATE TABLE IF NOT EXISTS pmention(rid INTEGER NOT NULL, line INTEGER NOT NULL, id TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pmention_rid ON pmention(rid);
+CREATE INDEX IF NOT EXISTS pmention_id ON pmention(id);
+CREATE TABLE IF NOT EXISTS ptask(rid INTEGER NOT NULL, line INTEGER NOT NULL, id TEXT,
+  section TEXT, done INTEGER NOT NULL, text TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ptask_rid ON ptask(rid);
+CREATE TABLE IF NOT EXISTS pcitation(rid INTEGER NOT NULL, src TEXT NOT NULL, key TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pcitation_rid ON pcitation(rid);
+CREATE TABLE IF NOT EXISTS presult(rid INTEGER NOT NULL, run TEXT NOT NULL, finished TEXT,
+  key TEXT NOT NULL, value TEXT NOT NULL, num REAL);
+CREATE INDEX IF NOT EXISTS presult_rid ON presult(rid);
+CREATE TABLE IF NOT EXISTS ptext(rid INTEGER PRIMARY KEY, meta TEXT, body TEXT NOT NULL, checks TEXT);
+CREATE TABLE IF NOT EXISTS worktree(wt INTEGER PRIMARY KEY, root TEXT UNIQUE NOT NULL,
+  generation INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS manifest(wt INTEGER NOT NULL, path TEXT NOT NULL, rid INTEGER NOT NULL,
+  size INTEGER NOT NULL, mtime INTEGER NOT NULL, seen INTEGER NOT NULL, role TEXT NOT NULL,
+  owner TEXT, PRIMARY KEY (wt, path)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS manifest_rid ON manifest(rid, wt);
+-- kept in the transaction that changes the manifest (ADR-0053): pages by type, project
+-- and status, and checkboxes, per worktree; '' for a missing project or status
+CREATE TABLE IF NOT EXISTS wt_count(wt INTEGER NOT NULL, type TEXT NOT NULL, project TEXT NOT NULL,
+  status TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (wt, type, project, status)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS wt_task(wt INTEGER PRIMARY KEY, open INTEGER NOT NULL, total INTEGER NOT NULL);
+";
+
+/// The tables readers know, as views of worktree `{wt}`; a `doc` is a page in a registered
+/// docs directory outside the vault, kept only when it is a yajna page. `+m.wt` keeps
+/// SQLite from scanning the worktree's manifest for a lookup by ID; the task and log views,
+/// read in path order, want that scan.
+const VIEWS: &str = "
+CREATE TEMP VIEW entity AS SELECT p.id, p.type, p.title, p.status, p.kind, p.outcome,
+  p.project, p.experiment, p.created, p.author, p.tags, m.path, x.meta, x.body
+  FROM main.manifest m JOIN main.page p ON p.rid = m.rid JOIN main.ptext x ON x.rid = m.rid
+  WHERE +m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW link AS SELECT l.src, l.dst, l.ns, l.version, l.context, l.note
+  FROM main.manifest m JOIN main.plink l ON l.rid = m.rid WHERE +m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW log_entry AS SELECT m.path, e.line, e.date, e.author, e.time, e.text
+  FROM main.manifest m JOIN main.plog e ON e.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW mention AS SELECT m.path, x.line, x.id
+  FROM main.manifest m JOIN main.pmention x ON x.rid = m.rid WHERE +m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW task AS SELECT m.path, t.line, t.id, t.section, t.done, t.text
+  FROM main.manifest m JOIN main.ptask t ON t.rid = m.rid
+  WHERE m.wt = {wt} AND m.role IN ('page', 'doc', 'tasks');
+CREATE TEMP VIEW citation AS SELECT c.src, c.key
+  FROM main.manifest m JOIN main.pcitation c ON c.rid = m.rid WHERE +m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW page_text AS SELECT m.path, x.meta, x.body, x.checks
+  FROM main.manifest m JOIN main.ptext x ON x.rid = m.rid WHERE m.wt = {wt} AND m.role IN ('page', 'doc');
+CREATE TEMP VIEW run_result AS SELECT r.run, m.owner AS experiment, r.finished, r.key, r.value, r.num
+  FROM main.manifest m JOIN main.presult r ON r.rid = m.rid WHERE +m.wt = {wt} AND m.role = 'results';
+";
+
+pub struct Index {
+    pub conn: Connection,
+    pub path: PathBuf,
+    /// this worktree's row
+    pub(crate) wt: i64,
+}
+
+/// Where the index for this repo lives: `$YAJNA_CACHE`, else `$XDG_CACHE_HOME/yajna`, else
+/// `~/.cache/yajna`, else the temp dir.
+pub fn cache_dir() -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(p) = std::env::var("YAJNA_CACHE") {
+        candidates.push(PathBuf::from(p));
+    }
+    if let Ok(p) = std::env::var("XDG_CACHE_HOME") {
+        candidates.push(PathBuf::from(p).join("yajna"));
+    }
+    if let Ok(p) = std::env::var("HOME") {
+        candidates.push(PathBuf::from(p).join(".cache").join("yajna"));
+    }
+    candidates.push(std::env::temp_dir().join("yajna"));
+    for c in candidates {
+        if fs::create_dir_all(&c).is_ok() {
+            return c;
+        }
+    }
+    std::env::temp_dir()
+}
+
+/// A name for this checkout alone, from a hash of its root: what the rendered site is kept
+/// under.
+pub fn checkout_path(vault: &Vault) -> PathBuf {
+    let mut h = DefaultHasher::new();
+    vault.root.hash(&mut h);
+    cache_dir().join(format!("{:016x}.sqlite", h.finish()))
+}
+
+/// The index file of the notebook `vault` is a checkout of: named after its repository and
+/// its place inside it (`history::repo_key`), so every worktree shares it, or after its
+/// path outside git; and after this binary's version.
+pub fn index_path(vault: &Vault) -> PathBuf {
+    cache_dir().join(format!(
+        "index-{VERSION}-s{SCHEMA}-{:016x}.sqlite",
+        notebook_key(vault)
+    ))
+}
+
+fn notebook_key(vault: &Vault) -> u64 {
+    crate::history::repo_key(&vault.root).unwrap_or_else(|| {
+        let mut h = DefaultHasher::new();
+        vault
+            .root
+            .canonicalize()
+            .unwrap_or_else(|_| vault.root.clone())
+            .hash(&mut h);
+        h.finish()
+    })
+}
+
+/// Index files of this notebook written by other versions and unused for a day.
+fn remove_old_versions(vault: &Vault) {
+    let suffix = format!("-{:016x}.sqlite", notebook_key(vault));
+    let mine = index_path(vault);
+    let Ok(rd) = fs::read_dir(cache_dir()) else {
+        return;
+    };
+    let day_ago = SystemTime::now() - Duration::from_secs(86_400);
+    for e in rd.flatten() {
+        let p = e.path();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if p == mine || !name.starts_with("index-") || !name.ends_with(&suffix) {
+            continue;
+        }
+        let used = ["", "-wal"]
+            .iter()
+            .filter_map(|x| {
+                fs::metadata(format!("{}{x}", p.display()))
+                    .and_then(|m| m.modified())
+                    .ok()
+            })
+            .max();
+        if used.map(|t| t < day_ago).unwrap_or(false) {
+            for x in ["", "-wal", "-shm"] {
+                let _ = fs::remove_file(format!("{}{x}", p.display()));
+            }
+        }
+    }
+}
+
+impl Index {
+    /// The index for `vault`, brought up to date with the files: one `stat` walk, the files
+    /// that differ from this worktree's manifest read and written in one short
+    /// transaction. `force` reads every file again, as `yajna index` does. A page with
+    /// problems is indexed like any other (ADR-0052); `validate` reports them.
+    pub fn open(vault: &Vault, force: bool) -> Res<Index> {
+        let path = index_path(vault);
+        let conn = match Self::connect(&path) {
+            Ok(c) => c,
+            Err(_) => {
+                // unreadable: it is a cache, start it again
+                for x in ["", "-wal", "-shm"] {
+                    let _ = fs::remove_file(format!("{}{x}", path.display()));
+                }
+                Self::connect(&path)?
+            }
+        };
+        remove_old_versions(vault);
+        let root = vault
+            .root
+            .canonicalize()
+            .unwrap_or_else(|_| vault.root.clone());
+        let root = root.to_string_lossy().to_string();
+        conn.execute("INSERT OR IGNORE INTO worktree(root) VALUES (?1)", [&root])
+            .map_err(|e| e.to_string())?;
+        let wt: i64 = conn
+            .query_row("SELECT wt FROM worktree WHERE root = ?1", [&root], |r| {
+                r.get(0)
+            })
+            .map_err(|e| e.to_string())?;
+        forget_lost_worktrees(&conn);
+        // a served notebook's watcher says what changed; anything else walks (D3)
+        match (force, crate::keeper::take(&vault.root)) {
+            (false, Some(crate::keeper::Taken::Paths(paths))) => {
+                if !paths.is_empty() {
+                    match update(&conn, vault, wt, Scope::Paths(&paths)) {
+                        Ok(skipped) => crate::keeper::again(&vault.root, skipped),
+                        Err(e) => {
+                            crate::keeper::walk_next(&vault.root);
+                            return Err(e);
+                        }
+                    }
+                }
+            }
+            (_, taken) => {
+                let done = update(&conn, vault, wt, Scope::Walk { force });
+                let walked = matches!(taken, Some(crate::keeper::Taken::Walk));
+                if walked {
+                    crate::keeper::walked(&vault.root);
+                }
+                match done {
+                    Ok(skipped) if taken.is_some() => crate::keeper::again(&vault.root, skipped),
+                    Ok(_) => {}
+                    Err(e) => {
+                        if taken.is_some() {
+                            crate::keeper::walk_next(&vault.root);
+                        }
+                        return Err(e);
+                    }
+                }
+            }
+        }
+        conn.execute_batch(&VIEWS.replace("{wt}", &wt.to_string()))
+            .map_err(|e| e.to_string())?;
+        let ix = Index { conn, path, wt };
+        #[cfg(debug_assertions)]
+        ix.check_counts();
+        Ok(ix)
+    }
+
+    pub(crate) fn connect(path: &Path) -> Res<Connection> {
+        let conn = Connection::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        conn.execute_batch(DDL)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(conn)
+    }
+}

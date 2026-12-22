@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::index::{Entity, Index};
+use crate::index::query::Entity;
+use crate::index::Index;
 use crate::vault::NS_ID_RE;
 
 /// Page types every project shares; a scope lists them apart, as lab-wide.

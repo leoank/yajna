@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::index::{Entity, Index, LogEntry, LogKey};
+use crate::index::query::{Entity, LogEntry, LogKey};
+use crate::index::Index;
 use crate::scope::Membership;
 use crate::site::{markdown_for_viewer, shown_outcome, tree_svg, FileLinks};
 use crate::vault::{Vault, NS_ID_RE};

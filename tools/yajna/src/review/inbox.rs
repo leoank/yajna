@@ -80,7 +80,7 @@ pub(crate) fn inbox(vault: &Vault, json: bool) -> Res<i32> {
 /// What `review inbox` shows, as JSON: `{reviews: [...], pages: [...]}`, for the CLI and
 /// `GET /api/inbox`.
 /// A page as the index holds it.
-fn page_of(vault: &Vault, e: crate::index::Entity) -> Page {
+fn page_of(vault: &Vault, e: crate::index::query::Entity) -> Page {
     Page {
         path: vault.root.join(&e.path),
         meta: e.meta.as_object().cloned(),

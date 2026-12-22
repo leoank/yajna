@@ -59,7 +59,7 @@ fn help(page: &Page, id: &str, listed: &HashMap<String, String>) -> String {
         .or_else(|| {
             page.meta
                 .clone()
-                .and_then(|m| crate::index::own_line(&serde_json::Value::Object(m)))
+                .and_then(|m| crate::index::query::own_line(&serde_json::Value::Object(m)))
         })
         .or_else(|| listed.get(id).cloned())
         .unwrap_or_else(|| page.field("type").unwrap_or("").to_string());

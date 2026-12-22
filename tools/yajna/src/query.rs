@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::index::{Entity, Index};
+use crate::index::query::Entity;
+use crate::index::Index;
 use crate::vault::{Res, Vault};
 
 pub fn cmd_index(vault: &Vault) -> Res<i32> {
@@ -259,7 +260,7 @@ pub fn cmd_runs(vault: &Vault, experiment: &str, by: Option<&str>, desc: bool) -
     // runs without a results.tsv row still appear, with their status
     for r in &pages {
         if !rows.iter().any(|row| row.run == r.id) {
-            rows.push(crate::index::RunRow {
+            rows.push(crate::index::query::RunRow {
                 run: r.id.clone(),
                 finished: r
                     .meta
