@@ -260,9 +260,11 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
         if head == old {
             return Ok(());
         }
-        // the head moved from starts the next round, to read what came since
+        // the head moved from starts the next round, to read what came since; one that is gone, as
+        // after a rebase, can start none
         let mut rounds = rounds_of(&page);
         rounds.push(old.clone());
+        rounds.retain(|r| rev(&home.root, r).is_ok());
         set_line(fm, &format!("rounds: {}", flow_list(&rounds)), "head");
         if let Some(r) = &moved_ref {
             if let Some(i) = fm.iter().position(|l| l.starts_with("  ref:")) {

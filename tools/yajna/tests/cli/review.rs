@@ -2274,4 +2274,11 @@ fn merge_takes_only_what_the_approval_covered() {
     let force = ["review", "merge", &id, "--dry-run", "--force"];
     let out = home.run(&main.join("nb"), &force, &[]);
     assert_eq!(out.code, 0, "{}", out.stderr);
+    // the way out the message names: the lost head starts no round, and the page validates
+    let head = regex::Regex::new(r"(?m)^head: .*$").unwrap();
+    let lost = head.replace(&gone, format!("head: 0123abc{}", "0".repeat(33)));
+    fs::write(&rev_page, lost.as_ref()).unwrap();
+    approve();
+    let out = merge();
+    assert_eq!(out.code, 0, "{}\n{}", out.stderr, lab.read(&rev_page));
 }
