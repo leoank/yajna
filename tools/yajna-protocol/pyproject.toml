@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yajna-protocol"
-version = "0.66.0"
+version = "0.67.0"
 description = "Protocols as code for humans, robots and everything in between (docs/protocol-framework.md)"
 requires-python = ">=3.11"
 dependencies = []
