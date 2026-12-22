@@ -1253,3 +1253,41 @@ fn a_phase_page_belongs_under_its_projects_directory() {
         out.stdout
     );
 }
+
+#[test]
+fn a_date_in_the_frontmatter_is_a_day_that_exists() {
+    let v = vault();
+    fs::create_dir_all(v.root.join("references")).unwrap();
+    fs::write(v.root.join("references/library.bib"), BIB).unwrap();
+    fs::write(
+        v.root.join("yajna.toml"),
+        "shape = \"lab\"\nauthor = \"tester\"\nvault = \"notes\"\ntimezone = \"UTC\"\nbibliography = \"references/library.bib\"\n",
+    )
+    .unwrap();
+    let out = v.run(&["ref", "shih2015cloning", "--note"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let note = v.root.join("notes/references/shih2015cloning.md");
+    assert_eq!(v.run(&["new", "project", "Toy"]).code, 0);
+    for page in [
+        note,
+        v.path(&v.run(&["new", "doc", "Minutes"])),
+        v.path(&v.run(&["new", "phase", "Setup", "--project", "PRJ-0001"])),
+    ] {
+        assert_eq!(v.run(&["validate"]).code, 0);
+        let text = v.read(&page);
+        let day = text
+            .lines()
+            .find_map(|l| l.strip_prefix("created: "))
+            .unwrap();
+        let bad = text.replacen(&format!("created: {day}"), "created: 2026-13-45", 1);
+        fs::write(&page, bad).unwrap();
+        let out = v.run(&["validate"]);
+        assert_eq!(out.code, 1, "{}", page.display());
+        assert!(
+            out.stdout.contains("created: \"2026-13-45\""),
+            "{}",
+            out.stdout
+        );
+        fs::write(&page, text).unwrap();
+    }
+}

@@ -50,8 +50,11 @@ fn validators() -> Res<BTreeMap<String, Validator>> {
         };
         let schema: Value =
             serde_json::from_slice(&file.data).map_err(|e| format!("schema {name}: {e}"))?;
-        let validator =
-            jsonschema::validator_for(&schema).map_err(|e| format!("schema {name}: {e}"))?;
+        // `format: date` says a day exists, which the pattern beside it cannot
+        let validator = jsonschema::options()
+            .should_validate_formats(true)
+            .build(&schema)
+            .map_err(|e| format!("schema {name}: {e}"))?;
         out.insert(name.trim_end_matches(".json").to_string(), validator);
     }
     Ok(out)
