@@ -8,9 +8,9 @@ harness: claude-code
 session_id: 917e0e11-9f1e-44f4-b7d1-0431c7b86c92
 host: rogue
 started: 2026-12-22T16:05+00:00
-active: 2026-12-22T19:45+00:00
+active: 2026-12-22T20:05+00:00
 finished: null
-created_entities: []
+created_entities: [EXP-20261222-kjxt4k, EXP-20261222-jthe4q, EXP-20261222-mhw4m8, EXP-20261222-mw81y7, EXP-20261222-ndzkpq, PHS-20261222-hppv8z, ART-20261222-mjzjm6]
 edited_entities: []
 outcome: pending          # done | failed | aborted | pending
 created: 2026-12-22
@@ -36,3 +36,14 @@ decide. Seven phases, [[PHS-20261222-hnkpg8]] to [[PHS-20261222-hnkrhf]].
   of a page or run says that page as what it is about. Two mistakes of mine, both undone: a test made a lab in
   the source tree, and the quickstart script ran once in this checkout and put `mylab` on ank's list of
   notebooks.
+- Phase 4 ([[PHS-20261222-hnkqpc]]) closed, 0.68.0; phase 5 ([[PHS-20261222-hnkrj6]]), 0.69.0; phases 3
+  ([[PHS-20261222-hnkq8v]]) and 6 ([[PHS-20261222-hnkrhf]]), 0.70.0. Each was read by an agent with a fresh context, who found
+  things my tests had not: two regressions in the app, a run that had dropped off its project's page, an event route
+  described wrongly, two rules lost when they were written once.
+- X3 ([[EXP-20261222-ndzkpq]]) was run with twelve agents of this session, not headless as planned: `claude -p` could not
+  log in, and logging in is ank's.
+- Decided without asking: the skill's core has sessions and phases whole, and the other topics as files; the guide's app page
+  moved to `guides/web-app.md`, the old address redirecting; the build orders of design documents that are built were
+  removed; `infra` keeps the guide's meaning.
+- A rule I had added, that an agent may build on a decision nobody accepted, is out again and is a question for ank.
+- A mistake of mine: `git add -N .` marked ank's two untracked files for adding; undone at once.

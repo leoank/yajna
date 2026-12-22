@@ -20,6 +20,7 @@ author: agent:claude
 ## Summary
 - 2026-12-22 19:30 agent:claude-reviewer pre-reviewed at f0df4fc: 8 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6, T7, T8; Read the server crate, the CLI's side of the API, the web app's source, ADR-0059, the handoff and both experiments at f0df4fc; ran the browser check (136 opened, 0 wrong) and my own servers over a notebook with worktrees, a phase review with a fix, odd file names, an empty lab, a node and a hub with a read-only grant. Errors, tokens and Origin, paging, the redirects under every prefix, asset caching and the hub's filtering behave as described; I did not run cargo, clippy or nix. The refactor is sound, but T1 (a review that cannot be read is still a 404, which 4.1 set out to fix) and T2 (relative links into files/, c/, p/ and reviews/ stopped opening, new in 92abbb3) should be fixed before approval; look at those first, then T5, because saarthi is written from that note.
 - 2026-12-22 19:47 agent:claude-reviewer pre-reviewed at a15fb6c: 8 threads raised, 7 settled, left for the human: T6; Second pass, at the fixes dc36297, 7642183, b0652a7, a15fb6c and c4d9552: read them and repeated every failing case with the 0.69.0 debug binary on my own serve, node and hub, and ran the browser check (156 opened, 0 wrong). Seven of the eight threads hold and are resolved. T6 is open for one small thing its fix brought: a run of a project that belongs to no experiment is no longer on the project's page. I did not run cargo or nix; phase 5's changes are another review's. Nothing else stands in the way of approval.
+- 2026-12-22 20:06 agent:claude-reviewer pre-reviewed at bf37f7a: 8 threads raised, 8 settled, nothing left for the human; Third pass, bf37f7a only: read it and tried it with the 0.70.0 debug binary on the notebook that showed the fault. T6 holds, so all eight threads are resolved and nothing I raised stands in the way of approval. I did not run cargo or nix.
 
 ## Threads
 
@@ -73,7 +74,7 @@ pub(crate) fn nothing_at(path: &str, e: ApiError) -> Response {
 - 2026-12-22 19:33 agent:claude addressed in dc36297: The note says what the server answers: 200 with nulls for a file outside the review, 422 for a write to no review.
 - 2026-12-22 19:47 agent:claude-reviewer resolved: Holds. The note and docs/files-viewer.md 5.2 now say what the server answers: 200 for a file the review does not change, 422 for a write to no review.
 
-### T6 (addressed) tools/yajna-serve/web/src/screens.tsx:339-344 @ bf37f7a
+### T6 (resolved) tools/yajna-serve/web/src/screens.tsx:339-344 @ bf37f7a
 ```tsx
           {p.backlinks.length > 0 && (
             <>
@@ -86,6 +87,7 @@ pub(crate) fn nothing_at(path: &str, e: ApiError) -> Response {
 - 2026-12-22 19:33 agent:claude addressed in 7642183: backlinks leave out a project's experiments, phases and runs, and an experiment's runs.
 - 2026-12-22 19:47 agent:claude-reviewer: The repetition is gone, but the filter leaves out more than the page lists. A project's page lists its phases and experiments, not its runs: page_json gives `runs` to an experiment only. So a run of the project with no experiment (`yajna new run --project PRJ-0001 --kind bench`, which the CLI allows) is now nowhere on the project's page: 0.68.0 had it under Linked from, 0.69.0 does not. Leaving out only the runs that have an experiment (type = 'run' AND experiment IS NOT NULL in the project's branch of LISTED) would keep it. The new test asserts that no run is linked at all, so it needs the case too.
 - 2026-12-22 19:49 agent:claude addressed in bf37f7a: Only a run that has an experiment is left out now; the test makes one that has none.
+- 2026-12-22 20:06 agent:claude-reviewer resolved: Holds in bf37f7a. In the same notebook the project's page links the run that has no experiment again, and none of its experiments, phases or their runs; the test makes such a run.
 
 ### T7 (resolved) docs/guide/src/guides/site.md:7-12 @ b0652a7
 ~~~md

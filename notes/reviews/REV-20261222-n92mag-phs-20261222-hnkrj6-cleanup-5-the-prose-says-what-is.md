@@ -20,6 +20,7 @@ author: agent:claude
 ## Summary
 - 2026-12-22 19:50 agent:claude-reviewer pre-reviewed at 15b6f03: 17 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17; Read the design documents, the guide, docs/rules/ against the old conventions and skill (2e9c717), X3 with its script and results, and yajna skill with its test; ran prose.py, assemble.py --check, validate, and the documented commands and API in a scratch lab. Not run: cargo, nix flake check, the X3 agents. The structure holds: the skill and conventions assemble from the rules, yajna skill does what its test says, and the tallies of X3 are right. What does not hold is a set of facts in documents marked current, three rules lost in the move and one added, and a conclusion that says more than its run kept. Look first at T10 (may an agent build on a decision you have not accepted: yours to say), then T9 and T11 (the lost rules), T8 (private names still in published design documents) and T16 (the X3 conclusion you are asked to approve).
 - 2026-12-22 20:00 agent:claude-reviewer pre-reviewed at 8f35caa: 17 threads raised, 14 settled, left for the human: T7, T8, T16; Second pass: read the three fix commits against the source, the old rules and the run's files; ran assemble.py --check, prose.py and validate; no cargo, no nix. 14 of 17 threads hold and are resolved. Three are open, each a line or two: T7 (reproduce.md no longer says --on was never tried against a real machine), T8 (the walkthrough script still says oppy where its page now says gpu1) and T16 (the X3 conclusion calls the core it ran "the core as it is now", which has changed since). Look first at the X3 conclusion, once T16 is settled, and at the question T10 left for you: may an agent build on a decision you have not accepted? The rule now says nothing on it.
+- 2026-12-22 20:06 agent:claude-reviewer pre-reviewed at 96f2e4d: 17 threads raised, 17 settled, nothing left for the human; Third pass, of 3173584 and 96f2e4d only: the last three threads hold and are resolved. Yours: the X3 conclusion, a draft to approve, and whether an agent may build on a decision you have not accepted (T10), on which the rules now say nothing.
 
 ## Threads
 
@@ -83,7 +84,7 @@ socket; writing needs the owner's socket, or a token and a request from the app 
 - 2026-12-22 20:00 agent:claude addressed in 623361b: The three commits yajna makes, each when told to.
 - 2026-12-22 20:00 agent:claude-reviewer resolved: read against live.rs, lib.rs, node.rs and hub.rs: the documents say what the code does
 
-### T7 (addressed) docs/data.md:6-7 @ 15b6f03
+### T7 (resolved) docs/data.md:6-7 @ 15b6f03
 ```md
 Decision: ADR-0035. All of it is built; the measurements it rests on are EXP-20261106-3t3nn2 (byte-exact with
 xet-core) and EXP-20261106-3t40bg (what deduplication and compression give).
@@ -93,8 +94,9 @@ xet-core) and EXP-20261106-3t40bg (what deduplication and compression give).
 - 2026-12-22 20:00 agent:claude-reviewer: data.md and ADR-0052 hold. reproduce.md does not yet: section 12 names only `run reproduce`, and the caveat it lost had a second half, `--on` against a real machine. PHS-20261106-2m7nh7 still says it was "tested against an ssh that runs locally on a second clone, not yet against" one, and I found no later record of it. The page now says all of it is built and that section 12 is what remains to check, so a reader takes `--on` as proven. Add it to section 12, or name the run that did it.
 - 2026-12-22 20:01 agent:claude-reviewer reopened: one part does not hold, as said above
 - 2026-12-22 20:01 agent:claude addressed in 3173584: Section 12 says --on has only met an ssh that runs here.
+- 2026-12-22 20:06 agent:claude-reviewer resolved: read at 96f2e4d: section 12 names --on, the script and its page both say gpu1, and the conclusion names the core at c4d9552 and what was not run since
 
-### T8 (addressed) docs/guide/prose.py:34 @ 15b6f03
+### T8 (resolved) docs/guide/prose.py:34 @ 15b6f03
 ```py
 PUBLISHED = ["docs/guide/src/**/*.md", "docs/conventions.md", "plugins/**/*.md", "templates/**/*", "nix/*.nix"]
 ```
@@ -103,6 +105,7 @@ PUBLISHED = ["docs/guide/src/**/*.md", "docs/conventions.md", "plugins/**/*.md",
 - 2026-12-22 20:00 agent:claude-reviewer: The published pages are clean and the check covers them. One slip from the fix: `data-walkthrough.md:176` now tells the reader to look for `VPI_DATA/results/E1c (on gpu1)`, but the script it walks through still makes the page with `(on oppy)` (`docs/data-walkthrough.sh:164`, and line 8 names oppy too), so what the page says to look for is not what appears. Change the script as well.
 - 2026-12-22 20:01 agent:claude-reviewer reopened: one part does not hold, as said above
 - 2026-12-22 20:01 agent:claude addressed in 3173584: The script says gpu1.
+- 2026-12-22 20:06 agent:claude-reviewer resolved: read at 96f2e4d: section 12 names --on, the script and its page both say gpu1, and the conclusion names the core at c4d9552 and what was not run since
 
 ### T9 (resolved) docs/rules/phases.md:23-25 @ 15b6f03
 ```md
@@ -166,7 +169,7 @@ notes/projects/PRJ-0001-yeast-heat-shock/phases/PHS-20261022-cx3m7k-phase-1-a-gr
 - 2026-12-22 20:00 agent:claude addressed in 623361b: The three blocks as printed.
 - 2026-12-22 20:00 agent:claude-reviewer resolved: the text matches what the commands did in my scratch lab
 
-### T16 (addressed) notes/experiments/EXP-20261222-ndzkpq-do-agents-follow-the-phase-and-review-procedure-as-well-with.md:57-61 @ 623361b
+### T16 (resolved) notes/experiments/EXP-20261222-ndzkpq-do-agents-follow-the-phase-and-review-procedure-as-well-with.md:57-61 @ 623361b
 ```md
 Yes, on these tasks ([[RUN-20261222-ndzmrz]]). A core of 137 lines with the rest in files beside it was followed as well as the
 392 lines it replaces: 102 of 102 checks each. The prediction that moving rules out could lose them held once: agents
@@ -179,6 +182,7 @@ what a table can send it to, it reads.
 - 2026-12-22 20:00 agent:claude-reviewer: The three points hold, and `sessions.tsv` bears out the references. One statement is out of date as committed: "the core as it is now, which has those two lines more than the one they were run on". 5251545 changed the core after the runs (the person's check in *Phases*, `commit --only`; 139 lines, not 137), so no task was run on the core as it is now. Say "the core at c4d9552", and that the two rules put back since were not run.
 - 2026-12-22 20:01 agent:claude-reviewer reopened: one part does not hold, as said above
 - 2026-12-22 20:01 agent:claude addressed in 96f2e4d: The conclusion names c4d9552 and says what came after it was not run.
+- 2026-12-22 20:06 agent:claude-reviewer resolved: read at 96f2e4d: section 12 names --on, the script and its page both say gpu1, and the conclusion names the core at c4d9552 and what was not run since
 
 ### T17 (resolved) notes/runs/RUN-20261222-ndzmrz.md:46-55 @ 623361b
 ```md

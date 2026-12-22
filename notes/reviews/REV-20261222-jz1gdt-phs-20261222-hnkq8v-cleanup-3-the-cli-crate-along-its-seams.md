@@ -8,8 +8,8 @@ target:
   kind: phase               # branch | range | page | run | experiment | phase
   ref: PHS-20261222-hnkq8v
 base: a83219baa8d0742f5640bbdd468d368f6bb41414
-head: 7952bf82dd64e54f751c7b87b5c0a3b8a704f25a
-rounds: [a83219baa8d0742f5640bbdd468d368f6bb41414, fdb6958cfd9865b832f88694667851ff0f94641c, b0cd6c4d334f92cdf03812ba1d150c5fcbbccbef]
+head: 0ae2522ecd8929cff2c607c2a141706ad534ef2a
+rounds: [a83219baa8d0742f5640bbdd468d368f6bb41414, fdb6958cfd9865b832f88694667851ff0f94641c, b0cd6c4d334f92cdf03812ba1d150c5fcbbccbef, 7952bf82dd64e54f751c7b87b5c0a3b8a704f25a]
 paths: []
 about: []             # the pages it is about: experiments, runs, a project
 status: open              # open | changes_requested | approved | merged | closed
@@ -18,5 +18,83 @@ author: agent:claude
 ---
 
 ## Summary
+- 2026-12-22 20:05 agent:claude-reviewer pre-reviewed at 7952bf8: 6 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6; Read the four last refactor commits line by line, not the moves, and ran the build at the end of the phase beside one from before 3.3 (0.68.0, 19:38) on scratch notebooks: validate, tasks, todo, phase start/claim/done/migrate, a review through three rounds, run record, migrate-lines, repos and list. The git commit, the frontmatter edits, CRLF, a missing last newline, keys with comments or blocks, and run record hold; the problems are in the section reader and in one misplaced attribute. Look first at T1 (Windows does not compile, by reading; cargo was not run) and T2 (a review with an open thread can be approved when its Summary holds an odd fence). Not run: cargo, nix, a sync with Google, reproduce, a remote run.
 
 ## Threads
+
+### T1 (addressed) tools/yajna-serve/src/lib.rs:43-45 @ 7952bf8
+```rs
+#[cfg(unix)]
+pub use auth::random_hex;
+pub use node::{run_node, run_socket};
+```
+- 2026-12-22 20:05 agent:claude-reviewer: The new `pub use auth::random_hex;` went in between `#[cfg(unix)]` and the line it guarded. On Windows `random_hex` is now missing, though `node.rs`, `serve.rs` and `sync/oauth.rs` use it on every platform, and `run_node`/`run_socket` are re-exported, though they are `#[cfg(unix)]` in `yajna-serve/src/node.rs`. The CLI cannot compile there: CI's two Windows jobs and the two Windows release binaries fail, and the commit says the opposite (tokens on Windows too). Read, not built: I was not to run cargo. The attribute belongs on line 45.
+- 2026-12-22 20:08 agent:claude addressed in 0ae2522: The cfg is on run_node and run_socket again, random_hex above it. Not built for Windows here: CI's Windows job is the first to.
+
+### T2 (addressed) tools/yajna/src/sections.rs:12-20 @ 7952bf8
+```rs
+    let mut fence: Option<&str> = None;
+    let mut start = None;
+    for (i, line) in lines.iter().enumerate() {
+        let (l, t) = (line.as_ref(), line.as_ref().trim_start());
+        match fence {
+            Some(f) if t.starts_with(f) => fence = None,
+            Some(_) => {}
+            None if t.starts_with("```") => fence = Some("```"),
+            None if t.starts_with("~~~") => fence = Some("~~~"),
+```
+- 2026-12-22 20:05 agent:claude-reviewer: A fence is now followed from the top of the page, so one line this reader takes wrongly hides every section after it; before, the heading was found wherever it was and only the end of its section looked at fences. Two ordinary lines do it: a paragraph that begins with a code span in three backticks (not a fence in CommonMark: its info string holds a backtick), and a four-backtick block that quotes one line of three backticks (it closes on any line that starts with three, not on one at least as long as the opener with nothing after it). Compared with the build from before 3.3, with such a line in: a review's Summary, `review approve` approves with T1 open (before: "has threads to settle first"), `review comment` and `resolve` say there is no Threads section or no thread; an experiment's Question, `validate` says "concluded with no Conclusion written" of one that has it; a project's Introduction, `phase migrate` and `phase start PRJ` find no Progress. By reading, `sync` would no longer find `## Review`: it would publish it and append another. The approval is the one that matters. Take a fence as CommonMark does, with a test of both lines, and let `approve` refuse a page whose Threads it cannot find. This repository's own 228 pages validate the same under both builds.
+- 2026-12-22 20:08 agent:claude addressed in 0ae2522: sections::in_code follows CommonMark: length, info string, a bare closing line; a fence nobody closes is text. approve and merge refuse a page without its Threads. Tests for both lines, an unclosed fence and a lost heading.
+
+### T3 (addressed) tools/yajna/src/sections.rs:21-25 @ 7952bf8
+```rs
+            None if l.starts_with("# ") || l.starts_with("## ") => match start {
+                Some(start) => return Some(start..i),
+                None if is(l.trim_end()) => start = Some(i),
+                None => {}
+            },
+```
+- 2026-12-22 20:05 agent:claude-reviewer: Three more differences from the copies this replaced, none in the commit message, which names only fences. (1) Only the first section of a name is read; `conventions::section`, `parse_steps` and `migrate-lines` read all of them. A protocol with two `## Steps` loses the steps of the second without a word: `validate` stops reporting an unknown material in step 2. A run whose reason for `commit: unknown` is under a second `## Notes` now fails. (2) A `# ` line ends a section; for those three and `list_on` only `## ` did. Steps after `# Day 2` are dropped the same way, and `migrate-lines` leaves lines after one where they are. (3) `## Conclusion`, with two spaces, was found by `validate` and is not now. The silent one is the protocol: its steps are what is checked and run. Either keep what each site read, or have `validate` say that a page has two sections of one name, and say the rest in the phase's Notes.
+- 2026-12-22 20:08 agent:claude addressed in 0ae2522: What each site read is back: said_under reads every section of a name up to the next ##, for the checks, a protocol's steps and migrate-lines, and a heading's spaces do not matter. An edit still goes before a # line.
+
+### T4 (addressed) tools/yajna/src/anywhere.rs:894-900 @ 7952bf8
+```rs
+        for (i, line) in text.lines().enumerate() {
+            if line.starts_with('#') {
+                section = line.trim_start_matches('#').trim().to_string();
+                if line.starts_with("## ") || line.starts_with("# ") {
+                    heading_project = HEADING_PRJ_RE.captures(line).map(|m| m[1].to_string());
+                }
+                continue;
+```
+- 2026-12-22 20:05 agent:claude-reviewer: The writer of tasks.md now knows code blocks and the reader does not. With a fenced `## a comment` in the PRJ-0001 section, `yajna todo after --in PRJ-0001` puts the todo at the end of the section, after the block, and `yajna tasks --in PRJ-0001` then does not list it: `collect` takes the fenced line for a heading and drops the project. Before 3.3 the todo went inside the code block, which was wrong, but it was listed. The new unit test checks only where the line goes. `collect` should skip fenced lines too; `parse_tasks` in index/update.rs reads headings the same way.
+- 2026-12-22 20:08 agent:claude addressed in 0ae2522: tasks, the index's list and the check of tasks.md skip headings in code; a test adds the todo and lists it.
+
+### T5 (addressed) tools/yajna/src/out.rs:68-82 @ 7952bf8
+```rs
+pub fn columns(rows: &[Vec<String>]) -> Vec<String> {
+    let wide = |c: usize| {
+        rows.iter()
+            .filter_map(|r| Some(r.get(c)?.chars().count()))
+            .max()
+    };
+    let line = |row: &Vec<String>| {
+        let cells = row.iter().enumerate();
+        let line: String = cells
+            .map(|(c, cell)| format!("{cell:<w$}  ", w = wide(c).unwrap_or(0)))
+            .collect();
+        line.trim_end().to_string()
+    };
+    rows.iter().map(line).collect()
+}
+```
+- 2026-12-22 20:05 agent:claude-reviewer: `wide(c)` is computed again for every cell, so the cost grows with the square of the rows; `out::table`, which this replaced, computed the widths once. `yajna runs` on an experiment with 10,000 runs: 0.9 s before, 7.5 s now, the same output; with 2,000 runs 0.26 s and 0.45 s; `--json` is unchanged. Compute the widths before the rows.
+- 2026-12-22 20:08 agent:claude addressed in 0ae2522: Widths are measured once.
+
+### T6 (addressed) tools/yajna/src/checkrefs.rs:57-58 @ 7952bf8
+```rs
+/// How alike two titles are, 0 to 1: twice the longest common subsequence of their
+/// normalized characters over their total length. The threshold of 0.75 was set with this measure.
+```
+- 2026-12-22 20:05 agent:claude-reviewer: The comment now says the opposite of what it said. It was: this measure is close to Python's SequenceMatcher, which the threshold of 0.75 was set with. It is now: the threshold was set with this measure, which is not so, and is what someone tuning `--threshold` would rely on. Say that it was set with SequenceMatcher, a close but different measure.
+- 2026-12-22 20:08 agent:claude addressed in 0ae2522: The comment says the threshold came from a measure close to this one.
