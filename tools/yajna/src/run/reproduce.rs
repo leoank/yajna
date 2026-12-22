@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::frontmatter::{edit_frontmatter, set_field};
+use crate::frontmatter::{edit_frontmatter, edit_page, set_field, split};
 use crate::result::RESULT_MARK;
 use crate::run::diff::{metrics, results_tsv};
 use crate::run::record::{host, put_fields};
@@ -220,16 +220,14 @@ pub(crate) fn reproduce(
         Some(r) => Some(r.host.clone()),
         None => host(),
     };
-    let text = crate::vault::read_text(&path).at(&path)?;
-    let text = edit_frontmatter(&text, |fm| {
+    edit_page(&path, |fm| {
         set_field(fm, "status", "in_progress");
         set_field(fm, "started", &started);
         set_field(fm, "commit", &tree.commit);
         set_field(fm, "script", &script);
         set_field(fm, "reproduces", &id);
         put_fields(fm, runs_on.as_deref(), &env, &[], &Default::default());
-    });
-    fs::write(&path, text).at(&path)?;
+    })?;
     match &tree.remote {
         None => {
             for f in &stale {
@@ -456,7 +454,7 @@ pub(crate) fn reproduce(
         set_field(fm, "found", &format!("reproduces {id}: {verdict}"));
         put_fields(fm, None, &[], &own, &Default::default());
     });
-    let (head, rest) = text.split_at(text.find("\n---\n").map(|i| i + 5).unwrap_or(text.len()));
+    let (head, rest) = split(&text);
     fs::write(&path, format!("{head}{body}{rest}")).at(&path)?;
     if let (Some(r), Some(tsv)) = (&result, results_tsv(vault, &page)) {
         let mut row: Vec<(String, Value)> = vec![

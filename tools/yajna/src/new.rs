@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::commands::PROJECTS_MARK;
+use crate::sections::last_in;
 use crate::vault::{
     canonical_type, date_of, entity, iso_minutes, lives, rel, slugify, At, Home, Res, Vault,
 };
@@ -240,18 +241,8 @@ pub(crate) fn list_on(vault: &Vault, parent: &str, section: &str, id: &str, what
     let item = format!("- {tick}[[{id}]] {}", what.trim());
     let mut lines: Vec<&str> = text.lines().collect();
     let heading = format!("## {section}");
-    let at = match lines.iter().position(|l| l.trim_end() == heading) {
-        Some(h) => {
-            let end = lines[h + 1..]
-                .iter()
-                .position(|l| l.starts_with("## "))
-                .map_or(lines.len(), |i| h + 1 + i);
-            // after the section's last non-blank line
-            (h + 1..end)
-                .rev()
-                .find(|&i| !lines[i].trim().is_empty())
-                .map_or(h + 1, |i| i + 1)
-        }
+    let at = match crate::sections::section(&lines, &heading) {
+        Some(under) => last_in(&lines, &under),
         None => {
             lines.extend(["", heading.as_str()]);
             lines.len()

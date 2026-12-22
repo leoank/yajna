@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use crate::frontmatter::{edit_frontmatter, set_field};
+use crate::frontmatter::{edit_page, replace_block, set_field};
 use crate::git::{head, rev};
 use crate::vault::{At, Res, Vault};
 use crate::yamlfmt::dump_scalar;
@@ -111,20 +111,6 @@ fn slashed(p: &Path) -> String {
         .join("/")
 }
 
-/// Replace `key` and the indented lines under it, in place, or add it at the end.
-fn put_block(lines: &mut Vec<String>, key: &str, block: Vec<String>) {
-    let head = format!("{key}:");
-    match lines.iter().position(|l| l.starts_with(&head)) {
-        Some(i) => {
-            let end = (i + 1..lines.len())
-                .find(|&j| !(lines[j].starts_with(' ') || lines[j].starts_with("- ")))
-                .unwrap_or(lines.len());
-            lines.splice(i..end, block);
-        }
-        None => lines.extend(block),
-    }
-}
-
 /// Store in `local` the outputs at least `[data] outputs_min` large (docs/data.md section
 /// 9): their Xet hashes by recorded path. `paths` are as given, `outputs` what
 /// `outputs_of` made of them.
@@ -159,7 +145,7 @@ pub(crate) fn put_fields(
             env.iter()
                 .map(|(k, v)| format!("  {k}: {}", dump_scalar(v))),
         );
-        put_block(lines, "env", block);
+        replace_block(lines, "env", block);
     }
     if !outputs.is_empty() {
         let mut block = vec!["outputs:".to_string()];
@@ -170,7 +156,7 @@ pub(crate) fn put_fields(
                 block.push(format!("    xet: {x}"));
             }
         }
-        put_block(lines, "outputs", block);
+        replace_block(lines, "outputs", block);
     }
 }
 
@@ -204,14 +190,12 @@ pub(crate) fn record(
     let outputs = outputs_of(vault, given, &env)?;
     let xet = store(vault, given, &outputs)?;
 
-    let text = crate::vault::read_text(&page.path).at(&page.path)?;
-    let text = edit_frontmatter(&text, |fm| {
+    edit_page(&page.path, |fm| {
         if let Some(c) = &commit {
             set_field(fm, "commit", c);
         }
         put_fields(fm, host.as_deref(), &env, &outputs, &xet);
-    });
-    fs::write(&page.path, text).at(&page.path)?;
+    })?;
 
     let mut done = Vec::new();
     if let Some(c) = &commit {

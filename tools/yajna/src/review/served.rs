@@ -7,13 +7,14 @@ use crate::git::{commit_of, git, git_bytes};
 use crate::phase::set_phase;
 use crate::review::inbox::inbox_data;
 use crate::review::page::{
-    about_of, all_reviews, find, parse, rounds_of, section_end, target_of, worktree_roots, Action,
-    Anchor, Thread,
+    about_of, all_reviews, find, parse, rounds_of, target_of, worktree_roots, Action, Anchor,
+    Thread,
 };
 use crate::review::resolve::open_said;
 use crate::review::show::{fixes, listed, own_path, parent_of, review_set, segments, Segment};
 use crate::review::update::{act, comment, Act};
 use crate::review::verdict::{sign_pages, verdict};
+use crate::sections::section_text;
 use crate::vault::{collect_md, rel, At, Page, Vault};
 
 // --- the viewer (serve --review) -------------------------------------------------------
@@ -432,16 +433,7 @@ impl yajna_serve::reviews::Reviews for Served {
                 v
             })
             .collect();
-        let summary = lines
-            .iter()
-            .position(|l| l.trim_end() == "## Summary")
-            .map(|s| {
-                lines[s + 1..section_end(&lines, s)]
-                    .join("\n")
-                    .trim()
-                    .to_string()
-            })
-            .unwrap_or_default();
+        let summary = section_text(&page.body, "## Summary").join("\n");
         Ok(Some(serde_json::json!({
             "id": id,
             "title": page.field("title"),
@@ -454,7 +446,7 @@ impl yajna_serve::reviews::Reviews for Served {
             "about": about_of(&page),
             "page": page.path.display().to_string(),
             "author": viewer(&vault),
-            "summary": summary,
+            "summary": summary.trim(),
             "files": files,
             "commits": commits,
             "rounds": rounds,

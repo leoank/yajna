@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::frontmatter::{edit_frontmatter, insert_after, set_field};
+use crate::frontmatter::{edit_frontmatter, insert_after, remove_key, set_field};
 use crate::git::{git, rev};
 use crate::vault::{At, Res, Vault};
 
@@ -139,7 +139,7 @@ pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path, dry_run: bool)
                         set_field(fm, "commit", to);
                     }
                     if let Some(full) = &origin {
-                        fm.retain(|l| !l.starts_with("origin_commit:"));
+                        remove_key(fm, "origin_commit");
                         insert_after(fm, "commit", &format!("origin_commit: {lab_ns}@{full}"));
                     }
                 });

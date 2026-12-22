@@ -32,11 +32,12 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{json, Value};
 
-use crate::frontmatter::edit_frontmatter;
+use crate::frontmatter::{edit_frontmatter, replace_block, split};
 use crate::git::{git, git_bytes, head};
+use crate::sections::section_bytes;
 use crate::sync::drive::{drive_path, shown, Api, Folders, DOC_MIME};
 use crate::sync::oauth::urlencode;
-use crate::sync::render::{cites, find_section, hash, render, without_review};
+use crate::sync::render::{cites, hash, render, without_review};
 use crate::vault::{rel, split_frontmatter, without_code, At, Page, Res, Vault};
 use crate::{mirror, refs};
 
@@ -75,16 +76,7 @@ pub fn doc_url(doc_id: &str) -> String {
 fn set_doc_id(text: &str, mode: &str, doc_id: &str) -> String {
     edit_frontmatter(text, |lines| {
         let line = format!("sync: {{provider: gdoc, mode: {mode}, doc_id: {doc_id}}}");
-        match lines.iter().position(|l| l.starts_with("sync:")) {
-            Some(i) => {
-                let mut j = i + 1;
-                while j < lines.len() && lines[j].starts_with([' ', '\t']) {
-                    j += 1;
-                }
-                lines.splice(i..j, [line]);
-            }
-            None => lines.push(line),
-        }
+        replace_block(lines, "sync", vec![line]);
     })
 }
 
@@ -95,13 +87,7 @@ fn one_line(s: &str) -> String {
 /// Merge the doc's comments into the page's `## Review` section. Returns the new text, the
 /// comment IDs ticked in the repo but still open in the doc, and how many items are new.
 fn merge_review(text: &str, comments: &[Value]) -> (String, Vec<String>, usize) {
-    let (fm, body) = match text
-        .strip_prefix("---\n")
-        .and_then(|r| r.find("\n---\n").map(|i| i + 4 + 5))
-    {
-        Some(end) => (&text[..end], &text[end..]),
-        None => ("", text),
-    };
+    let (fm, body) = split(text);
     // what the repo already has: ticks, and items whose comment is gone from the doc
     let mut ticked = BTreeSet::new();
     let mut known = BTreeSet::new();
@@ -109,8 +95,8 @@ fn merge_review(text: &str, comments: &[Value]) -> (String, Vec<String>, usize) 
     let mut section_rest = String::from(
         "Comments from the Google Doc, pulled by `yajna sync`. Tick a box to resolve the comment there.\n",
     );
-    if let Some((s, e)) = find_section(body) {
-        let section = &body[s..e];
+    if let Some(at) = section_bytes(body, REVIEW) {
+        let section = &body[at];
         let mut current: Option<(String, Vec<String>)> = None;
         let mut intro = String::new();
         for line in section.lines().skip(1) {
@@ -210,15 +196,15 @@ fn merge_review(text: &str, comments: &[Value]) -> (String, Vec<String>, usize) 
             items.push(item);
         }
     }
-    if items.is_empty() && find_section(body).is_none() {
+    if items.is_empty() && section_bytes(body, REVIEW).is_none() {
         return (text.to_string(), to_resolve, 0);
     }
     let section = format!("{REVIEW}\n{section_rest}\n{}", items.concat());
-    let new_body = match find_section(body) {
-        Some((s, e)) => {
-            let tail = &body[e..];
+    let new_body = match section_bytes(body, REVIEW) {
+        Some(at) => {
+            let tail = &body[at.end..];
             let sep = if tail.is_empty() { "" } else { "\n" };
-            format!("{}{section}{sep}{tail}", &body[..s])
+            format!("{}{section}{sep}{tail}", &body[..at.start])
         }
         None => format!(
             "{}\n{section}",
@@ -753,8 +739,8 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
         // the page around the merged body: its frontmatter and its review section, untouched
         let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let fm = &text[..text.len() - page.body.len()];
-        let review = find_section(&page.body)
-            .map(|(s, e)| &page.body[s..e])
+        let review = section_bytes(&page.body, REVIEW)
+            .map(|at| &page.body[at])
             .unwrap_or("");
         let mut body = m.text;
         if !review.is_empty() {

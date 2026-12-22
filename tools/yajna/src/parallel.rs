@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::frontmatter::{edit_page, insert_after};
 use crate::git::{git, show_prefix};
 use crate::out;
 use crate::vault::{
@@ -452,11 +453,9 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
         move_id(vault, &page, old, new, false)?;
         // the page has moved; keep the old ID on it so old references still find it
         let moved = vault.find(new)?;
-        let text = crate::vault::read_text(&moved.path).at(&moved.path)?;
-        let text = crate::frontmatter::edit_frontmatter(&text, |lines| {
-            crate::frontmatter::insert_after(lines, "id", &format!("previous_id: {old}"));
-        });
-        fs::write(&moved.path, text).at(&moved.path)?;
+        edit_page(&moved.path, |fm| {
+            insert_after(fm, "id", &format!("previous_id: {old}"))
+        })?;
     }
     if dry_run {
         println!(

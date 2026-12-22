@@ -6,18 +6,20 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::cli::PhaseAction;
-use crate::frontmatter::{edit_frontmatter, set_field};
+use crate::frontmatter::{edit_frontmatter, edit_page, remove_key, set_fields, set_line};
 use crate::git::{git, is_ancestor, rev, short};
 use crate::history::History;
-use crate::review::page::{all_reviews, section_end, strings, target_of};
+use crate::review::page::{all_reviews, strings, target_of};
 use crate::review::resolve::open;
 use crate::review::update::{one_line, update};
+use crate::sections::section;
 use crate::tui::Prompter;
 use crate::vault::{rel, At, Page, Res, Vault};
 
@@ -76,16 +78,6 @@ fn phase_page(page: &Page) -> Res<String> {
     }
 }
 
-fn write_fields(page: &Page, fields: &[(&str, &str)]) -> Res<()> {
-    let text = crate::vault::read_text(&page.path).at(&page.path)?;
-    let text = edit_frontmatter(&text, |fm| {
-        for (k, v) in fields {
-            set_field(fm, k, v);
-        }
-    });
-    fs::write(&page.path, text).at(&page.path)
-}
-
 fn start(vault: &Vault, page: &Page, at: Option<&str>) -> Res<i32> {
     let id = phase_page(page)?;
     let status = page.field("status").unwrap_or("");
@@ -107,10 +99,10 @@ fn start(vault: &Vault, page: &Page, at: Option<&str>) -> Res<i32> {
     }
     let since = rev(&vault.root, at.unwrap_or("HEAD"))?;
     if finished {
-        write_fields(page, &[("since", &since)])?;
+        set_fields(&page.path, &[("since", &since)])?;
         println!("{id} ({status}) started at {}", short(&since));
     } else {
-        write_fields(page, &[("status", "active"), ("since", &since)])?;
+        set_fields(&page.path, &[("status", "active"), ("since", &since)])?;
         crate::out::note(format!("{id} active since {}", short(&since)));
         // the review it opens is the page it makes; without one, the page it changed
         if !follow_review(vault, &id) {
@@ -131,7 +123,7 @@ fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
         ));
     }
     let until = rev(&vault.root, at.unwrap_or("HEAD"))?;
-    write_fields(&page, &[("status", "done"), ("until", &until)])?;
+    set_fields(&page.path, &[("status", "done"), ("until", &until)])?;
     println!("{id} done at {}", short(&until));
     let open = crate::phase::progress(&page.body)
         .iter()
@@ -241,21 +233,8 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
         added.push(full);
     }
     if !added.is_empty() || missing {
-        let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let line = format!("commits: [{}]", listed.join(", "));
-        let text = edit_frontmatter(&text, |fm| {
-            match fm.iter().position(|l| l.starts_with("commits:")) {
-                Some(i) => fm[i] = line,
-                None => {
-                    let at = fm
-                        .iter()
-                        .position(|l| l.starts_with("until:"))
-                        .map_or(fm.len(), |i| i + 1);
-                    fm.insert(at, line);
-                }
-            }
-        });
-        fs::write(&page.path, text).at(&page.path)?;
+        edit_page(&page.path, |fm| set_line(fm, &line, "until"))?;
         crate::out::note(format!(
             "{id}: {} claimed",
             crate::vault::plural(added.len(), "commit")
@@ -424,10 +403,9 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
     let project = prj.id().unwrap_or(project);
     let text = crate::vault::read_text(&prj.path).at(&prj.path)?;
     let lines: Vec<&str> = text.lines().collect();
-    let Some(start) = lines.iter().position(|l| l.trim_end() == "## Progress") else {
+    let Some(Range { start, end }) = section(&lines, "## Progress") else {
         return Err(format!("{project} has no ## Progress section"));
     };
-    let end = section_end(&lines, start);
     let entries = entries_of(&lines, start, end);
     // items already pointing at a phase page stay as they are
     let phs = Regex::new(r"\[\[(?:[a-z][a-z0-9_-]*/)?PHS-").unwrap();
@@ -545,11 +523,11 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
         if let Some(u) = &until {
             fields.push(("until", u));
         }
-        write_fields(&page, &fields)?;
+        set_fields(&page.path, &fields)?;
         // its past work never changed its page: a migrated phase is its since..until until
         // `phase claim` names its commits (ADR-0047)
         let body = crate::vault::read_text(&path).at(&path)?;
-        let body = edit_frontmatter(&body, |fm| fm.retain(|l| !l.starts_with("commits:")));
+        let body = edit_frontmatter(&body, |fm| remove_key(fm, "commits"));
         let mut body = body.replacen(
             "\n## Notes\n",
             &format!(
@@ -623,10 +601,9 @@ pub(crate) struct Item {
 /// The items of the project page's `## Progress` section.
 pub(crate) fn progress(text: &str) -> Vec<Item> {
     let lines: Vec<&str> = text.lines().collect();
-    let Some(start) = lines.iter().position(|l| l.trim_end() == "## Progress") else {
+    let Some(Range { start, end }) = section(&lines, "## Progress") else {
         return Vec::new();
     };
-    let end = section_end(&lines, start);
     (start + 1..end)
         .filter_map(|i| {
             let m = ITEM_RE.captures(lines[i])?;

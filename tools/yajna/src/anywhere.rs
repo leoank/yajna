@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::io::{IsTerminal, Read, Seek, Write};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
@@ -15,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cli::{Cmd, ReposAction, TodoAction};
 use crate::git::git;
+use crate::sections::section_range;
 use crate::tui::{self, Check, Prompter};
 use crate::user::{
     config_path, is_notebook, known, load_state, lookup, main_checkout, save_state, state_dir,
@@ -646,8 +648,8 @@ fn insert_item(text: &str, section: Option<(&str, &str)>, item: &str) -> String 
                 .position(|l| l.starts_with("## "))
                 .unwrap_or(lines.len()),
         ),
-        Some((id, title)) => match section_start(&lines, id) {
-            Some(h) => (h + 1, section_end(&lines, h)),
+        Some((id, title)) => match todos_of(&lines, id) {
+            Some(todos) => (todos.start + 1, todos.end),
             None => {
                 while lines.last().is_some_and(|l| l.trim().is_empty()) {
                     lines.pop();
@@ -677,21 +679,10 @@ fn insert_item(text: &str, section: Option<(&str, &str)>, item: &str) -> String 
     lines.join("\n") + "\n"
 }
 
-fn section_start(lines: &[impl AsRef<str>], id: &str) -> Option<usize> {
-    lines.iter().position(|l| {
-        HEADING_PRJ_RE
-            .captures(l.as_ref())
-            .is_some_and(|m| &m[1] == id)
-    })
-}
-
-fn section_end(lines: &[impl AsRef<str>], heading: usize) -> usize {
-    (heading + 1..lines.len())
-        .find(|&i| {
-            let l = lines[i].as_ref();
-            l.starts_with("# ") || l.starts_with("## ")
-        })
-        .unwrap_or(lines.len())
+/// The section of tasks.md that is `prj`'s.
+fn todos_of(lines: &[impl AsRef<str>], prj: &str) -> Option<Range<usize>> {
+    let named = |l: &str| HEADING_PRJ_RE.captures(l).is_some_and(|m| &m[1] == prj);
+    section_range(lines, named)
 }
 
 // --- tokens ----------------------------------------------------------------------------
@@ -1166,10 +1157,9 @@ pub fn move_todos(lab: &Vault, prj: &str, into: &Path, continued: &str) -> Res<(
         return Ok(());
     };
     let lines: Vec<&str> = text.lines().collect();
-    let Some(h) = section_start(&lines, prj) else {
+    let Some(Range { start: h, end }) = todos_of(&lines, prj) else {
         return Ok(());
     };
-    let end = section_end(&lines, h);
     let items: Vec<&str> = lines[h + 1..end]
         .iter()
         .filter(|l| TASK_RE.is_match(l))
@@ -1227,6 +1217,11 @@ mod tests {
         assert!(t.contains("- [ ] two\n- [ ] three\n\n## PRJ-0005"), "{t}");
         let t = insert_item(&t, Some(("PRJ-0005", "Vesicles")), "- [ ] again");
         assert!(t.ends_with("- [ ] image\n- [ ] again\n"), "{t}");
+        // a heading in a code block of the project's section does not end it
+        let fenced =
+            "# Tasks\n\n## PRJ-0005 Vesicles\n\n- [ ] image\n```\n## a comment\n```\n- [ ] fit\n";
+        let t = insert_item(fenced, Some(("PRJ-0005", "Vesicles")), "- [ ] again");
+        assert!(t.ends_with("```\n- [ ] fit\n- [ ] again\n"), "{t}");
         // a list that has only prose before it gets a blank line
         let t = insert_item("# Tasks\n\nLoose todos.\n", None, "- [ ] x");
         assert_eq!(t, "# Tasks\n\nLoose todos.\n\n- [ ] x\n");

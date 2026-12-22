@@ -4,12 +4,12 @@
 use std::fs;
 use std::path::Path;
 
+use crate::frontmatter::{edit_frontmatter, line_of, set_line, split};
 use crate::git::{git, is_ancestor, rev, short};
 use crate::phase::set_phase;
-use crate::review::page::{
-    body_offset, find, parse, rounds_of, section_end, shown, target_of, Anchor, Thread,
-};
+use crate::review::page::{find, parse, rounds_of, shown, target_of, Anchor, Thread};
 use crate::review::resolve::{flow_list, resolve};
+use crate::sections::{last_in, section};
 use crate::vault::{At, Page, Res, Vault, AUTHOR_RE};
 use crate::yamlfmt::title_scalar;
 
@@ -251,17 +251,11 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
         );
         headings.push((t.start, format!("### T{} ({state}) {now}", t.n)));
     }
-    let offset = body_offset(&page)?;
-    rewrite(&page, |lines| {
-        let at = lines[..offset]
-            .iter()
-            .position(|l| l.starts_with("head:"))
-            .ok_or("no head: in the frontmatter")?;
-        lines[at] = format!("head: {head}");
-        if let Some(b) = &new_base {
-            if let Some(i) = lines[..offset].iter().position(|l| l.starts_with("base:")) {
-                lines[i] = format!("base: {b}");
-            }
+    rewrite(&page, |fm, body| {
+        let at = line_of(fm, "head").ok_or("no head: in the frontmatter")?;
+        fm[at] = format!("head: {head}");
+        if let (Some(b), Some(i)) = (&new_base, line_of(fm, "base")) {
+            fm[i] = format!("base: {b}");
         }
         if head == old {
             return Ok(());
@@ -269,27 +263,14 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
         // the head moved from starts the next round, to read what came since
         let mut rounds = rounds_of(&page);
         rounds.push(old.clone());
-        let line = format!("rounds: {}", flow_list(&rounds));
-        let offset = match lines[..offset]
-            .iter()
-            .position(|l| l.starts_with("rounds:"))
-        {
-            Some(i) => {
-                lines[i] = line;
-                offset
-            }
-            None => {
-                lines.insert(at + 1, line);
-                offset + 1
-            }
-        };
+        set_line(fm, &format!("rounds: {}", flow_list(&rounds)), "head");
         if let Some(r) = &moved_ref {
-            if let Some(i) = lines[..offset].iter().position(|l| l.starts_with("  ref:")) {
-                lines[i] = format!("  ref: {}", title_scalar(r));
+            if let Some(i) = fm.iter().position(|l| l.starts_with("  ref:")) {
+                fm[i] = format!("  ref: {}", title_scalar(r));
             }
         }
         for (start, heading) in headings {
-            lines[offset + start] = heading;
+            body[start] = heading;
         }
         Ok(())
     })?;
@@ -326,13 +307,18 @@ pub(crate) fn one_line(words: &[String]) -> String {
         .join(" ")
 }
 
-/// Rewrite the body of a review page with `edit` and write it back, keeping the
-/// frontmatter as it is.
-fn rewrite(page: &Page, edit: impl FnOnce(&mut Vec<String>) -> Res<()>) -> Res<()> {
+/// Rewrite a review page: `edit` is given the lines of its frontmatter and those of its body.
+fn rewrite(
+    page: &Page,
+    edit: impl FnOnce(&mut Vec<String>, &mut Vec<String>) -> Res<()>,
+) -> Res<()> {
     let text = crate::vault::read_text(&page.path).at(&page.path)?;
-    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-    edit(&mut lines)?;
-    fs::write(&page.path, lines.join("\n") + "\n").at(&page.path)
+    let mut body: Vec<String> = split(&text).1.lines().map(str::to_string).collect();
+    let mut done = Ok(());
+    let text = edit_frontmatter(&text, |fm| done = edit(fm, &mut body));
+    done?;
+    let text = format!("{}{}\n", split(&text).0, body.join("\n"));
+    fs::write(&page.path, text).at(&page.path)
 }
 
 /// The fenced quote of `lines` with a fence they do not contain.
@@ -455,16 +441,9 @@ pub(crate) fn comment(
     };
     let (threads, _) = parse(&page.body);
     let n = threads.len() + 1;
-    let offset = body_offset(&page)?;
-    rewrite(&page, |lines| {
-        let start = (offset..lines.len())
-            .find(|&i| lines[i].trim_end() == "## Threads")
-            .ok_or("no ## Threads section")?;
-        let end = section_end(lines, start);
-        let at = (start..end)
-            .rev()
-            .find(|&i| !lines[i].trim().is_empty())
-            .map_or(start + 1, |i| i + 1);
+    rewrite(&page, |_, lines| {
+        let threads = section(lines, "## Threads").ok_or("no ## Threads section")?;
+        let at = last_in(lines, &threads);
         let mut new = vec![
             String::new(),
             format!("### T{n} (open) {}", anchor.render()),
@@ -587,14 +566,9 @@ pub(crate) fn act(
             ("open".to_string(), format!("{author} reopened{tail}"))
         }
     };
-    let offset = body_offset(&page)?;
-    rewrite(&page, |lines| {
-        let heading = offset + t.start;
-        lines[heading] = format!("### T{n} ({state}) {}", t.raw_anchor);
-        let at = (offset + t.start..offset + t.end)
-            .rev()
-            .find(|&i| !lines[i].trim().is_empty())
-            .map_or(offset + t.end, |i| i + 1);
+    rewrite(&page, |_, lines| {
+        lines[t.start] = format!("### T{n} ({state}) {}", t.raw_anchor);
+        let at = last_in(lines, &(t.start..t.end));
         lines.insert(at, format!("- {} {line}", stamp(vault)));
         Ok(())
     })?;

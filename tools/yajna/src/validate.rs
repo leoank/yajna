@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::refs;
+use crate::sections::section_text;
 use crate::vault::without_code;
 use crate::vault::{
     is_path_field, load_yaml, prefix_to_type, rel, Page, Res, Schemas, Vault, ID_FULL_RE, LINK_RE,
@@ -190,15 +191,7 @@ pub struct Step {
 pub fn parse_steps(body: &str) -> (Vec<Step>, Vec<String>) {
     let mut steps = Vec::new();
     let mut errors = Vec::new();
-    let mut in_steps = false;
-    for line in body.lines() {
-        if line.starts_with("## ") {
-            in_steps = line.trim() == "## Steps";
-            continue;
-        }
-        if !in_steps {
-            continue;
-        }
+    for line in section_text(body, "## Steps") {
         let Some(m) = STEP_RE.captures(line) else {
             continue;
         };

@@ -2,6 +2,7 @@
 //! and in the other worktrees.
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -9,7 +10,8 @@ use regex::Regex;
 
 use crate::git::{git, show_prefix, worktrees};
 use crate::history::History;
-use crate::vault::{rel, At, Page, Res, Vault, AUTHOR_RE};
+use crate::sections::section;
+use crate::vault::{rel, Page, Res, Vault, AUTHOR_RE};
 
 static THREAD_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^### T(\d+) \((open|addressed|resolved|outdated)\) (.+?)\s*$").unwrap()
@@ -149,10 +151,9 @@ pub(crate) fn parse(text: &str) -> (Vec<Thread>, Vec<String>) {
     let lines: Vec<&str> = text.lines().collect();
     let mut problems = Vec::new();
     let mut threads: Vec<Thread> = Vec::new();
-    let Some(start) = lines.iter().position(|l| l.trim_end() == "## Threads") else {
+    let Some(Range { start, end }) = section(&lines, "## Threads") else {
         return (threads, vec!["no ## Threads section".to_string()]);
     };
-    let end = section_end(&lines, start);
     let mut i = start + 1;
     let mut fence: Option<&str> = None;
     while i < end {
@@ -271,25 +272,6 @@ pub(crate) fn parse(text: &str) -> (Vec<Thread>, Vec<String>) {
         }
     }
     (threads, problems)
-}
-
-/// One past the last line of the section whose heading is at `start`: the next `#` or `##`
-/// heading outside a code fence (a quoted markdown heading is not one).
-pub(crate) fn section_end(lines: &[impl AsRef<str>], start: usize) -> usize {
-    let mut fence: Option<&str> = None;
-    for (i, line) in lines.iter().enumerate().skip(start + 1) {
-        let l = line.as_ref();
-        let t = l.trim_start();
-        match fence {
-            Some(f) if t.starts_with(f) => fence = None,
-            Some(_) => {}
-            None if t.starts_with("```") => fence = Some("```"),
-            None if t.starts_with("~~~") => fence = Some("~~~"),
-            None if l.starts_with("## ") || l.starts_with("# ") => return i,
-            None => {}
-        }
-    }
-    lines.len()
 }
 
 /// What a review page's content says is wrong (its threads), and the commits it names,
@@ -473,12 +455,6 @@ pub(crate) fn rounds_of(page: &Page) -> Vec<String> {
     strings(page, "rounds")
 }
 
-/// Lines in the file before the page body (frontmatter).
-pub(crate) fn body_offset(page: &Page) -> Res<usize> {
-    let text = crate::vault::read_text(&page.path).at(&page.path)?;
-    Ok(text.lines().count() - page.body.lines().count())
-}
-
 // --- verdicts and merging --------------------------------------------------------------
 
 /// Threads that still need an answer or a human: `open` and `addressed`.
@@ -488,18 +464,6 @@ pub(crate) fn unsettled(page: &Page) -> Vec<String> {
         .iter()
         .filter(|t| matches!(t.state.as_str(), "open" | "addressed"))
         .map(|t| format!("T{} ({})", t.n, t.state))
-        .collect()
-}
-
-pub(crate) fn section_lines(body: &str, heading: &str) -> Vec<String> {
-    let lines: Vec<&str> = body.lines().collect();
-    let Some(start) = lines.iter().position(|l| l.trim_end() == heading) else {
-        return Vec::new();
-    };
-    let end = section_end(&lines, start);
-    lines[start + 1..end]
-        .iter()
-        .map(|l| l.to_string())
         .collect()
 }
 

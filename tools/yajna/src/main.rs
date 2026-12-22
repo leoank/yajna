@@ -31,6 +31,7 @@ mod result;
 mod review;
 mod run;
 mod scope;
+mod sections;
 mod serve;
 mod session;
 mod site;

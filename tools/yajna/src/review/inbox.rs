@@ -6,9 +6,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::git::{git, short};
-use crate::review::page::{about_of, all_reviews, parse, section_lines, target_of, unsettled};
+use crate::review::page::{about_of, all_reviews, parse, target_of, unsettled};
 use crate::review::served::version;
 use crate::review::verdict::covered;
+use crate::sections::section_text;
 use crate::vault::{date_of, Page, Res, Vault};
 
 /// `- <date> <time> agent:x pre-reviewed at <sha>: …` in a review's Summary.
@@ -18,7 +19,7 @@ static PRE_REVIEW_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 /// The last pre-review in a review's Summary: (when, who, at head, what it said).
 fn last_pre_review(page: &Page) -> Option<(String, String, String, String)> {
-    section_lines(&page.body, "## Summary")
+    section_text(&page.body, "## Summary")
         .iter()
         .rev()
         .find_map(|l| PRE_REVIEW_RE.captures(l))

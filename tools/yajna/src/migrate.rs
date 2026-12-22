@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::frontmatter::{edit_frontmatter, set_field};
+use crate::frontmatter::{edit_frontmatter, line_of, set_field};
 use crate::vault::{read_text, rel, Page, Res, Vault};
 
 /// The placeholder `yajna new run` used to list a run with: nothing to move.
@@ -54,14 +54,13 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
         let Some(pid) = parent.id() else { continue };
         let text =
             read_text(&parent.path).map_err(|e| format!("{}: {e}", parent.path.display()))?;
-        let mut inside = false;
+        let lines: Vec<&str> = text.lines().collect();
+        let within = crate::sections::section(&lines, section).unwrap_or(0..0);
         let mut kept: Vec<&str> = Vec::new();
         let mut moved = 0;
-        for line in text.lines() {
-            if line.starts_with("## ") {
-                inside = line.trim_end() == section;
-            }
-            let child = listed(line).filter(|(id, _)| inside && id.starts_with(prefix));
+        for (i, line) in lines.into_iter().enumerate() {
+            let here = within.contains(&i);
+            let child = listed(line).filter(|(id, _)| here && id.starts_with(prefix));
             let child = child.and_then(|(id, l)| Some((by_id.get(id)?, l)));
             match child {
                 // a child of this page without a line of its own: the line moves
@@ -134,11 +133,8 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
             }
             match found {
                 Some(f) => set_field(fm, "found", f),
-                None => {
-                    if !fm.iter().any(|l| l.starts_with("found:")) {
-                        fm.push("found: null".to_string());
-                    }
-                }
+                None if line_of(fm, "found").is_none() => fm.push("found: null".to_string()),
+                None => {}
             }
         });
         texts.insert(path.clone(), text);

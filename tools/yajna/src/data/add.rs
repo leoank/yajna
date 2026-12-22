@@ -18,7 +18,7 @@ use crate::data::store::{
     copy, fanned, named, shard_of, shard_ops, stores, write_atomic, Staging, Store,
 };
 use crate::data::{err, human, size_setting, xet_err};
-use crate::frontmatter::{edit_frontmatter, insert_after, set_field};
+use crate::frontmatter::{edit_page, insert_after, line_of, set_field};
 use crate::vault::{rel, Res, Vault};
 
 // --- add -------------------------------------------------------------------------------
@@ -272,7 +272,7 @@ fn put_stored(fm: &mut Vec<String>, path: &str, p: &Packed) {
     }
     let mut after = "hash";
     for (k, v) in fields {
-        if fm.iter().any(|l| l.starts_with(&format!("{k}:"))) {
+        if line_of(fm, k).is_some() {
             set_field(fm, k, &v);
         } else {
             insert_after(fm, after, &format!("{k}: {v}"));
@@ -361,14 +361,12 @@ pub(crate) fn add(
         )?;
         let id = page.file_name().unwrap().to_string_lossy()[..19].to_string();
         let path = home_of(vault, &src.path, &id)?;
-        let text = crate::vault::read_text(&page).map_err(err)?;
-        let text = edit_frontmatter(&text, |fm| {
+        edit_page(&page, |fm| {
             if let Some(r) = run_page.as_ref().and_then(|p| p.id()) {
                 set_field(fm, "run", r);
             }
             put_stored(fm, &path, p);
-        });
-        fs::write(&page, text).map_err(err)?;
+        })?;
         crate::out::note(stored_msg(&id, &name, &local.name, p));
         println!("{}", rel(&page, &vault.root));
     }
@@ -448,12 +446,7 @@ fn convert(vault: &Vault, art: &str, paths: &[PathBuf], to: Option<&str>) -> Res
     let (packed, files) = pack_local(&all[0], compression(vault)?, std::slice::from_ref(&src))?;
     let p = &packed[0];
     let path = home_of(vault, &src.path, &id)?;
-    let text = crate::vault::read_text(&page.path).map_err(err)?;
-    fs::write(
-        &page.path,
-        edit_frontmatter(&text, |fm| put_stored(fm, &path, p)),
-    )
-    .map_err(err)?;
+    edit_page(&page.path, |fm| put_stored(fm, &path, p))?;
     let name = src
         .path
         .file_name()

@@ -12,6 +12,7 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 
 use crate::refs;
+use crate::sections::section_bytes;
 use crate::site::esc;
 use crate::sync::oauth::base64;
 use crate::sync::{doc_url, sync_field, REVIEW};
@@ -19,25 +20,10 @@ use crate::vault::{map_outside_code, without_code, At, Page, Res, Vault, LINK_RE
 
 /// The body without its `## Review` section, which lives in the doc as comments already.
 pub(crate) fn without_review(body: &str) -> String {
-    match find_section(body) {
-        Some((start, end)) => format!("{}{}", &body[..start], &body[end..]),
+    match section_bytes(body, REVIEW) {
+        Some(at) => format!("{}{}", &body[..at.start], &body[at.end..]),
         None => body.to_string(),
     }
-}
-
-/// Byte range of the `## Review` section, heading included.
-pub(crate) fn find_section(body: &str) -> Option<(usize, usize)> {
-    let start = if body.starts_with(REVIEW) {
-        0
-    } else {
-        body.find(&format!("\n{REVIEW}\n")).map(|i| i + 1)?
-    };
-    let after = start + REVIEW.len();
-    let end = body[after..]
-        .find("\n## ")
-        .map(|i| after + i + 1)
-        .unwrap_or(body.len());
-    Some((start, end))
 }
 
 /// Whether a page cites papers, which sends it through pandoc.

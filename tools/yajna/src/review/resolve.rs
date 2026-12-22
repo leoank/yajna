@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::frontmatter::{edit_page, set_line};
 use crate::git::{git, is_ancestor, rev, short, show_prefix, worktrees};
 use crate::history::History;
 use crate::phase::{
@@ -670,14 +671,7 @@ pub(crate) fn add_about(vault: &Vault, id: &str, ids: &[String]) -> Res<String> 
     if about.len() == before {
         return Ok(format!("{id} is about {} already", about.join(", ")));
     }
-    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let line = format!("about: {}", flow_list(&about));
-    let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
-        match fm.iter().position(|l| l.starts_with("about:")) {
-            Some(i) => fm[i] = line,
-            None => crate::frontmatter::insert_after(fm, "paths", &line),
-        }
-    });
-    fs::write(&page.path, text).at(&page.path)?;
+    edit_page(&page.path, |fm| set_line(fm, &line, "paths"))?;
     Ok(format!("{id} is about {}", about.join(", ")))
 }

@@ -9,8 +9,9 @@ use std::str::FromStr;
 use jiff::{Timestamp, ToSpan};
 use serde_json::Value;
 
+use crate::frontmatter::set_fields;
 use crate::git::git;
-use crate::vault::{iso_minutes, At, Page, Res, Vault};
+use crate::vault::{iso_minutes, Page, Res, Vault};
 
 /// Days without activity after which a `pending` session is stale (EXP-20261221-dxqex6).
 pub const STALE_DAYS: i64 = 3;
@@ -130,16 +131,6 @@ pub fn own(vault: &Vault, author: &str) -> Option<Page> {
                 && p.field("session_id") == Some(sid.as_str())
         })
         .max_by_key(|p| p.field("started").and_then(instant))
-}
-
-fn set_fields(path: &Path, fields: &[(&str, &str)]) -> Res<()> {
-    let text = crate::vault::read_text(path).at(&path)?;
-    let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
-        for (k, v) in fields {
-            crate::frontmatter::set_field(fm, k, v);
-        }
-    });
-    fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// `yajna log`: move the caller's own session's `active:` forward to `at`.

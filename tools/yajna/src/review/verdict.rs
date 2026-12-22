@@ -6,13 +6,13 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::frontmatter::{edit_frontmatter, edit_page, insert_after, line_of, remove_key};
 use crate::git::{git, rev, short};
 use crate::history::History;
-use crate::review::page::{
-    about_of, find, parse, section_end, shown, strings, target_of, unsettled, Thread,
-};
+use crate::review::page::{about_of, find, parse, shown, strings, target_of, unsettled, Thread};
 use crate::review::show::{in_paths, review_set};
 use crate::review::update::{author_of, one_line, stamp};
+use crate::sections::{last_in, section};
 use crate::vault::{date_of, rel, At, Page, Res, Vault};
 
 /// A line of `## Summary` that approves or asks for changes: `- 2026-12-22 18:31 ada approved …`.
@@ -30,33 +30,22 @@ fn human(author: &str, what: &str) -> Res<()> {
 /// The page's text with `status` set (keeping the line's comment) and `line` appended to
 /// `## Summary`.
 fn with_verdict(text: &str, status: &str, line: &str, extra: Option<(&str, &str)>) -> Res<String> {
-    let text = crate::frontmatter::edit_frontmatter(text, |fm| {
-        if let Some(i) = fm.iter().position(|l| l.starts_with("status:")) {
+    let text = edit_frontmatter(text, |fm| {
+        if let Some(i) = line_of(fm, "status") {
             let value = format!("status: {status}");
             fm[i] = match fm[i].find(" #") {
                 Some(c) => format!("{value:<26}{}", fm[i][c..].trim_start()),
                 None => value,
             };
             if let Some((k, v)) = extra {
-                fm.retain(|l| !l.starts_with(&format!("{k}:")));
-                let at = fm
-                    .iter()
-                    .position(|l| l.starts_with("status:"))
-                    .unwrap_or(fm.len());
-                fm.insert(at + 1, format!("{k}: {v}"));
+                remove_key(fm, k);
+                insert_after(fm, "status", &format!("{k}: {v}"));
             }
         }
     });
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-    let start = lines
-        .iter()
-        .position(|l| l.trim_end() == "## Summary")
-        .ok_or("no ## Summary section")?;
-    let end = section_end(&lines, start);
-    let at = (start + 1..end)
-        .rev()
-        .find(|&i| !lines[i].trim().is_empty())
-        .map_or(start + 1, |i| i + 1);
+    let summary = section(&lines, "## Summary").ok_or("no ## Summary section")?;
+    let at = last_in(&lines, &summary);
     lines.insert(at, line.to_string());
     Ok(lines.join("\n") + "\n")
 }
@@ -308,23 +297,21 @@ pub(crate) fn pre_review(vault: &Vault, id: &str, words: &[String]) -> Res<Strin
 /// `review: pending` becomes `review: approved`, with who approved it, when, and in which
 /// review (none: on the page itself).
 fn sign(vault: &Vault, page: &Page, author: &str, review: Option<&str>) -> Res<()> {
-    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let record = format!(
         "approval: {{by: {author}, on: {}{}}}",
         date_of(&vault.now()),
         review.map(|r| format!(", in: {r}")).unwrap_or_default()
     );
-    let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
+    edit_page(&page.path, |fm| {
         if let Some(i) = fm
             .iter()
             .position(|l| l.split('#').next().unwrap_or("").trim() == "review: pending")
         {
             fm[i] = "review: approved".to_string();
-            fm.retain(|l| !l.starts_with("approval:"));
-            crate::frontmatter::insert_after(fm, "review", &record);
+            remove_key(fm, "approval");
+            insert_after(fm, "review", &record);
         }
-    });
-    fs::write(&page.path, text).at(&page.path)
+    })
 }
 
 /// `yajna approve`: a human signs pages off directly, without a review.

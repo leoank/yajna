@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::frontmatter::{edit_frontmatter, set_field};
+use crate::frontmatter::{edit_frontmatter, line_of, set_field, split};
 use crate::new::create;
 use crate::vault::{rel, slugify, At, Res, Vault};
 
@@ -529,21 +529,15 @@ fn rewrite(path: &Path, fields: &[(&str, &str)], body: &str) -> Res<()> {
     let text = crate::vault::read_text(path).at(&path)?;
     let text = edit_frontmatter(&text, |lines| {
         for (k, v) in fields {
-            if *k == "created" {
+            match (*k, line_of(lines, k)) {
                 // a date stays a plain scalar, as the templates write it
-                if let Some(l) = lines.iter_mut().find(|l| l.starts_with("created:")) {
-                    *l = format!("created: {v}");
-                }
-            } else {
-                set_field(lines, k, v);
+                ("created", Some(i)) => lines[i] = format!("created: {v}"),
+                ("created", None) => {}
+                _ => set_field(lines, k, v),
             }
         }
     });
-    let end = text[4..]
-        .find("\n---\n")
-        .map(|i| i + 4 + 5)
-        .unwrap_or(text.len());
-    fs::write(path, format!("{}{body}", &text[..end])).at(&path)
+    fs::write(path, format!("{}{body}", split(&text).0)).at(&path)
 }
 
 #[cfg(test)]
