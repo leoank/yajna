@@ -49,7 +49,7 @@ items with the rest.
 - [x] [[PHS-20261118-k4kfg6]] One web app for the notebook: pages, files and changes in one design (ADR-0041)
 - [x] [[PHS-20261124-gpczmk]] Project scope in yajna serve: pick a project, not a worktree (ADR-0043)
 - [x] [[PHS-20261216-dh6v39]] Fix architectural issues: cost follows the change, not the notebook
-- [ ] [[PHS-20261222-hnkpg8]] Cleanup 0: the record says what is true
+- [x] [[PHS-20261222-hnkpg8]] Cleanup 0: the record says what is true
 - [ ] [[PHS-20261222-hnkq83]] Cleanup 1: checks where there was prose
 - [ ] [[PHS-20261222-hnkqrr]] Cleanup 2: one voice on the command line
 - [ ] [[PHS-20261222-hnkq8v]] Cleanup 3: the CLI crate along its seams

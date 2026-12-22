@@ -8,7 +8,7 @@ harness: claude-code
 session_id: 917e0e11-9f1e-44f4-b7d1-0431c7b86c92
 host: rogue
 started: 2026-12-22T16:05+00:00
-active: 2026-12-22T16:07+00:00
+active: 2026-12-22T16:59+00:00
 finished: null
 created_entities: []
 edited_entities: []
@@ -28,3 +28,6 @@ decide. Seven phases, [[PHS-20261222-hnkpg8]] to [[PHS-20261222-hnkrhf]].
   D9 shrink the skill if X3 holds; D10 to D13 accepted, the release prepared but not tagged.
 - Checked before asking: saarthi's code links to no `.html` page and pins `yajna-serve` by revision, so D4
   breaks nothing there; nixpkgs has Playwright browsers for macOS too, which the plan did not know.
+- Phase 0 ([[PHS-20261222-hnkpg8]]) built and closed, 0.65.1. Two mistakes of mine on the way, both from a
+  script that staged parts of files: b18fbfa carries a test whose code is in fc2e474, and five commits
+  first had a bundle with the wrong chunk names. ank allowed those five, unpushed, to be redone.
