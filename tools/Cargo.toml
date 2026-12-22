@@ -8,7 +8,7 @@ resolver = "2"
 # for every package, and plugin.json and yajna-protocol's pyproject.toml carry it too (a
 # test fails when they differ). Bumped every round.
 [workspace.package]
-version = "0.68.0"
+version = "0.69.0"
 
 # No LTO and cargo's 16 codegen units: a cold build under Nix 48 s instead of 139 s, at the
 # same speed (EXP-20261218-crmb4p); the binary is about 28 MB instead of 22.
