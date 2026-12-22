@@ -11822,3 +11822,60 @@ fn validate_compares_decision_records_with_their_index() {
         assert!(out.stdout.contains(said), "{said}\n{}", out.stdout);
     }
 }
+
+#[test]
+fn validate_notes_what_waits_to_be_closed_and_passes() {
+    let v = vault();
+    assert_eq!(v.run(&["new", "project", "Toy"]).code, 0);
+    let phase = v.path(&v.run(&["new", "phase", "Setup", "--project", "PRJ-0001"]));
+    let set = |p: &Path, from: &str, to: &str| {
+        let text = v.read(p);
+        assert!(text.contains(from), "{from} not in {text}");
+        fs::write(p, text.replacen(from, to, 1)).unwrap()
+    };
+    set(&phase, "status: planned", "status: active");
+    set(&phase, "\n## Notes", "- [x] one\n- [ ] two\n\n## Notes");
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    assert!(!out.stderr.contains("note:"), "{}", out.stderr);
+    set(&phase, "- [ ] two", "- [x] two");
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    assert!(
+        out.stderr.contains("close it: yajna phase done PHS-"),
+        "{}",
+        out.stderr
+    );
+
+    // an active experiment, and its last run a month and more ago
+    let exp = v.path(&v.run(&["new", "experiment", "Q", "--project", "PRJ-0001"]));
+    let id = exp.file_name().unwrap().to_string_lossy()[..19].to_string();
+    set(&exp, "status: planned", "status: active");
+    assert_eq!(v.run(&["new", "run", "--experiment", &id]).code, 0);
+    let at = |now: &str| {
+        v.run_with(&["validate"], None, &[("YAJNA_NOW", now)])
+            .stderr
+    };
+    let run = "its last run was";
+    // `created` is the day the page was made, on the clock `new` read
+    assert!(!at("2026-01-01T12:00:00Z").contains(run));
+    assert!(at("2099-01-01T12:00:00Z").contains(run));
+}
+
+#[test]
+fn a_phase_page_belongs_under_its_projects_directory() {
+    let v = vault();
+    assert_eq!(v.run(&["new", "project", "Toy"]).code, 0);
+    let phase = v.path(&v.run(&["new", "phase", "Setup", "--project", "PRJ-0001"]));
+    let astray = v.root.join("notes/phases");
+    fs::create_dir_all(&astray).unwrap();
+    fs::rename(&phase, astray.join(phase.file_name().unwrap())).unwrap();
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 1);
+    assert!(
+        out.stdout
+            .contains("belongs to PRJ-0001 but is not under its directory"),
+        "{}",
+        out.stdout
+    );
+}
