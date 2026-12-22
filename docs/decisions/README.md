@@ -1,9 +1,10 @@
 # Decision records
 
-Short, dated records of choices that are implemented. Each has a status (`accepted`,
-`deferred`, `superseded`) and points at the design document section it came from. New
-records take the next number; a changed decision gets a new record that supersedes the old
-one rather than an edit.
+Short, dated records of choices, each pointing at the design document section it came from.
+A record's status is `proposed` (written by an agent and waiting for a human to accept it with
+`yajna adr accept`; it may already be built), `accepted`, or `superseded`. New records take the
+next number. A changed decision gets a new record that amends or supersedes the old one, which
+is never edited; the *Status* column here says what amended it.
 
 | ADR | Decision | Status |
 |-----|----------|--------|
@@ -11,21 +12,21 @@ one rather than an edit.
 | [0002](ADR-0002-journal-plus-curated-pages.md) | Daily journal plus curated entity pages | accepted |
 | [0003](ADR-0003-frontmatter-with-json-schema.md) | YAML frontmatter validated by versioned JSON Schema | accepted |
 | [0004](ADR-0004-entities-and-id-scheme.md) | Entity set; counter IDs for curated, date plus suffix for volume entities | accepted |
-| [0005](ADR-0005-repository-layout.md) | Repository layout, `lab/` as the vault | accepted |
+| [0005](ADR-0005-repository-layout.md) | Repository layout, `lab/` as the vault | accepted, amended by 0018; `lab/` renamed `notes/` by 0020 |
 | [0006](ADR-0006-tasks-as-checkboxes.md) | Tasks are markdown checkboxes | accepted |
-| [0007](ADR-0007-search-qmd-first.md) | `qmd` for search; SQLite indexer only when a query needs it | accepted, indexer built under 0019 |
+| [0007](ADR-0007-search-qmd-first.md) | `qmd` for search; SQLite indexer only when a query needs it | accepted, amended by 0019 (the indexer); `qmd` dropped, search is in the index (0053) |
 | [0008](ADR-0008-single-author.md) | One human author plus agents | accepted |
-| [0009](ADR-0009-dry-lab-code-starts-here.md) | Dry-lab code starts in `projects/`, graduates to its own repo | accepted |
+| [0009](ADR-0009-dry-lab-code-starts-here.md) | Dry-lab code starts in `projects/`, graduates to its own repo | accepted, amended by 0018; `projects/` renamed `code/` by 0020 |
 | [0010](ADR-0010-eln-exporter.md) | A plain one-way exporter satisfies the ELN requirement | accepted |
 | [0011](ADR-0011-google-docs-ownership.md) | Personal Google account owns synced docs | accepted |
-| [0012](ADR-0012-voice-and-photo-capture.md) | Server-side transcription; photos are log attachments or artifacts | accepted |
+| [0012](ADR-0012-voice-and-photo-capture.md) | Server-side transcription; photos are log attachments or artifacts | accepted; not built here, capture moved to saarthi |
 | [0013](ADR-0013-large-data-storage.md) | Large data storage, leaning git-annex | superseded by 0035 |
 | [0014](ADR-0014-two-stage-protocols.md) | Protocols jotted as text first, codified later | accepted |
 | [0015](ADR-0015-python-for-cli-and-indexer.md) | Python for the CLI and indexer | superseded by 0017 |
 | [0016](ADR-0016-references.md) | References: Zotero for capture, citation keys as identity, notes in the vault | accepted |
 | [0017](ADR-0017-rust-single-binary-cli.md) | The CLI becomes a single Rust binary with embedded schemas and templates | accepted |
 | [0018](ADR-0018-repo-shapes-and-namespaces.md) | Two repo shapes (`lab`, `project`), namespaced cross-repo links, graduation procedure | accepted |
-| [0019](ADR-0019-index-and-site-as-caches.md) | The SQLite index and the static site are caches outside the repo, rebuilt when stale | accepted, amended by 0027 |
+| [0019](ADR-0019-index-and-site-as-caches.md) | The SQLite index and the static site are caches outside the repo, rebuilt when stale | accepted, amended by 0027, superseded in part by 0052 |
 | [0020](ADR-0020-directory-names.md) | `notes/`, `code/` and `assets/` as the top-level directories; two project page templates | accepted |
 | [0021](ADR-0021-parallel-worktrees.md) | Several agents in parallel worktrees: one project per branch, IDs allocated on main, `validate --against`, `renumber`, `worktree` | accepted |
 | [0022](ADR-0022-date-ids-for-experiments.md) | Experiments and analyses take date IDs with a time-sortable suffix; `migrate-ids` | accepted |
@@ -33,11 +34,11 @@ one rather than an edit.
 | [0024](ADR-0024-sync-folders-and-citations.md) | Synced docs mirror the notebook's folders in Drive; citations render through pandoc, with a page's own bibliography | accepted |
 | [0025](ADR-0025-adopt.md) | `yajna adopt` makes an existing markdown file a page of any type, its body kept | accepted |
 | [0026](ADR-0026-mirror-sync.md) | `mirror` sync: edits made in the doc come back through `yajna sync pull` as an uncommitted three-way merge to resolve by hand | accepted |
-| [0027](ADR-0027-yajna-serve.md) | `yajna serve`: the static site plus a live files section on one port; axum in a `yajna-serve` workspace crate; loopback only; JavaScript in `files/` only | accepted, amended by 0036 |
+| [0027](ADR-0027-yajna-serve.md) | `yajna serve`: the static site plus a live files section on one port; axum in a `yajna-serve` workspace crate; loopback only; JavaScript in `files/` only | accepted, amended by 0036, 0038, 0039, 0041, 0054 |
 | [0028](ADR-0028-files-roots-and-live-updates.md) | The files viewer shows named roots on disk (in or out of the repo), everything but `.git` and excludes, symlinks followed, listed lazily, kept live by watching or polling | accepted |
 | [0029](ADR-0029-files-viewer-frontend.md) | The files viewer's frontend: dockview-core, read-only CodeMirror 6, server-rendered markdown, panzoom images; a Nix-built bundle committed and embedded | superseded by 0041 |
-| [0030](ADR-0030-code-review-in-the-notebook.md) | Code review in the notebook: `REV` pages over branches, ranges, pages, runs, experiments and phases; agents address, a human resolves; `review merge`; `serve --review` writes behind a token | accepted, amended by 0036 |
-| [0031](ADR-0031-reproducing-runs.md) | Reproducing runs: `yajna run shell`, `reproduce`, `diff` and `--on`; `host`, `env` and `outputs` on runs; resolvable commits; graduation remaps them | accepted |
+| [0030](ADR-0030-code-review-in-the-notebook.md) | Code review in the notebook: `REV` pages over branches, ranges, pages, runs, experiments and phases; agents address, a human resolves; `review merge`; `serve --review` writes behind a token | accepted, amended by 0034, 0036, 0040 |
+| [0031](ADR-0031-reproducing-runs.md) | Reproducing runs: `yajna run shell`, `reproduce`, `diff` and `--on`; `host`, `env` and `outputs` on runs; resolvable commits; graduation remaps them | accepted, `--on` amended by 0033 |
 | [0032](ADR-0032-todos-and-logs-from-anywhere.md) | Todos and log lines from anywhere: a per-user registry (config plus state), `--in <repo>[/<project>]`, `yajna todo` with todo.txt tokens, `-e`, one-file commits into other repos | accepted |
 | [0033](ADR-0033-remote-runs-from-the-laptop.md) | `--on <host>` is driven from the laptop over ssh: the worktree is made there with git, the run's directory streamed over, the new run written here; the other machine needs git and Nix, not yajna (amends 0031) | accepted |
 | [0034](ADR-0034-phases-as-pages.md) | A project's phases are `PHS` pages (status, `since`, `until`, goal, own checklist, notes); the project's *Progress* lists them one line each; `phase start`/`done`/`migrate`, and `review open PHS-…` (amends 0030) | accepted |
