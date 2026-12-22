@@ -166,7 +166,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         Cmd::Sync {
             action: Some(crate::cli::SyncAction::Login { client }),
             ..
-        } => crate::sync::login(client),
+        } => crate::sync::oauth::login(client),
         Cmd::Sync {
             action: Some(crate::cli::SyncAction::Pull { ids }),
             ..
