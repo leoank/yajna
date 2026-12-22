@@ -12,7 +12,7 @@ use crate::refs;
 use crate::tui::{self, Prompter};
 use crate::validate;
 use crate::vault::{
-    canonical_type, date_of, entity, iso_minutes, rel, slugify, Res, Vault, PROJECT_SCOPED,
+    canonical_type, date_of, entity, iso_minutes, lives, rel, slugify, Home, Res, Vault,
 };
 use crate::yamlfmt::title_scalar;
 
@@ -296,7 +296,7 @@ pub fn create(
         if etype == "project" {
             return Err("a project repo holds one project, notes/README.md".to_string());
         }
-        if ["protocol", "material", "equipment", "build"].contains(&etype.as_str()) {
+        if lives(&etype, Home::Lab) {
             return Err(format!(
                 "{etype}s live in the lab; link them as [[<namespace>/{}-xxxx]]",
                 ent.prefix
@@ -315,7 +315,7 @@ pub fn create(
         crate::vault::check_enum(&etype, "kind", k, "--kind")?;
     }
     if project.is_some()
-        && !PROJECT_SCOPED.contains(&etype.as_str())
+        && !lives(&etype, Home::Project)
         && !["build", "doc"].contains(&etype.as_str())
     {
         return Err(format!("--project does not apply to {etype} pages"));
@@ -327,10 +327,10 @@ pub fn create(
     if let (Some(exp), None) = (experiment, &project) {
         project = vault.find(exp)?.field("project").map(str::to_string);
     }
-    if vault.is_project() && PROJECT_SCOPED.contains(&etype.as_str()) && project.is_none() {
+    if vault.is_project() && lives(&etype, Home::Project) && project.is_none() {
         project = Some(vault.single_project()?);
     }
-    if PROJECT_SCOPED.contains(&etype.as_str()) && project.is_none() {
+    if lives(&etype, Home::Project) && project.is_none() {
         return Err(format!(
             "a {etype} needs --project PRJ-xxxx (or --experiment EXP-xxxx)"
         ));
@@ -386,7 +386,7 @@ pub fn create(
     } else if etype == "doc" && kind == "meeting" {
         "doc-meeting"
     } else {
-        ent.template
+        ent.name
     };
     let text = vault.render(
         template,
@@ -426,7 +426,7 @@ pub fn create(
         };
         if etype == "doc" {
             doc_dir(vault, dir.unwrap_or("notes/docs"))?.join(name)
-        } else if PROJECT_SCOPED.contains(&etype.as_str()) {
+        } else if lives(&etype, Home::Project) {
             vault
                 .project_dir(project.as_deref().unwrap())?
                 .join(ent.subdir)

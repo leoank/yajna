@@ -89,7 +89,7 @@ pub fn cmd_adopt(vault: &Vault, file: &Path, o: &Options) -> Res<i32> {
     let template = if etype == "doc" && o.kind == Some("meeting") {
         "doc-meeting".to_string()
     } else {
-        ent.template.to_string()
+        ent.name.to_string()
     };
     let ttext = vault.template(&template)?;
     let template_keys: BTreeSet<String> = split_raw(&ttext)

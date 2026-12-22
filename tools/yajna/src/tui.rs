@@ -14,7 +14,7 @@ use inquire::{CustomUserError, InquireError, Text};
 
 use crate::cli::{Cli, Cmd};
 use crate::commands;
-use crate::vault::{canonical_type, enum_values, is_type, new_types, Res, Vault};
+use crate::vault::{canonical_type, enum_values, is_type, lives, new_types, Home, Res, Vault};
 
 pub type Check = std::rc::Rc<dyn Fn(&str) -> Result<(), String>>;
 
@@ -294,11 +294,7 @@ fn exists(ids: BTreeSet<String>, required: bool) -> Check {
 pub fn new(vault: &Vault, p: &mut dyn Prompter, author: Option<&str>) -> Res<PathBuf> {
     let types: Vec<String> = new_types()
         .into_iter()
-        .filter(|t| {
-            !vault.is_project()
-                || crate::vault::PROJECT_SCOPED.contains(t)
-                || ["agent", "doc"].contains(t)
-        })
+        .filter(|t| !vault.is_project() || lives(t, Home::Project) || ["agent", "doc"].contains(t))
         .map(str::to_string)
         .collect();
     let etype = p.ask(
@@ -333,10 +329,7 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter, author: Option<&str>) -> Res<Pat
         )?;
         experiment = Some(e).filter(|s| !s.is_empty());
     }
-    if crate::vault::PROJECT_SCOPED.contains(&etype.as_str())
-        && experiment.is_none()
-        && !vault.is_project()
-    {
+    if lives(&etype, Home::Project) && experiment.is_none() && !vault.is_project() {
         project = Some(p.ask(
             "project",
             Some(Completer::ids(vault, &["PRJ"], None, false)?),

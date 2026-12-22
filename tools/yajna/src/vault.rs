@@ -32,48 +32,108 @@ pub struct Schemas;
 #[folder = "../../plugins/yajna/skills"]
 pub struct Skills;
 
+/// How a page type's IDs are made.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Ids {
+    /// `PRO-0012`, from `counters.yaml`: made on `main`
+    Counter,
+    /// `RUN-20261021-0k3m9x`: made on any branch
+    Dated,
+    /// dated since ADR-0022; an ID from before (`EXP-0012`) is still read
+    DatedOnceCounter,
+}
+
+/// Where a page type lives.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Home {
+    /// shared by a lab's projects, and in no project repo
+    Lab,
+    /// under its project's directory
+    Project,
+    /// in a lab or a project repo, under no project's directory of necessity
+    Any,
+}
+
+/// A page type. Its schema and its template have its name.
 pub struct Entity {
     pub name: &'static str,
     pub prefix: &'static str,
-    pub template: &'static str,
+    /// its directory, in the project's or the notebook's
     pub subdir: &'static str,
+    pub ids: Ids,
+    pub home: Home,
 }
 
-macro_rules! entity {
-    ($n:literal, $p:literal, $t:literal, $s:literal) => {
-        Entity {
-            name: $n,
-            prefix: $p,
-            template: $t,
-            subdir: $s,
-        }
-    };
+const fn entity_of(
+    name: &'static str,
+    prefix: &'static str,
+    subdir: &'static str,
+    ids: Ids,
+    home: Home,
+) -> Entity {
+    Entity {
+        name,
+        prefix,
+        subdir,
+        ids,
+        home,
+    }
 }
 
-/// Entity type -> ID prefix, template, where it lives. Project-scoped entities live under the
-/// project directory; the others under a shared directory in the vault.
+/// Every page type, and the one place these facts are written: the ID pattern, the lists of
+/// types below and the checks derive from it, and tests hold the schemas and templates to it.
 pub const ENTITIES: &[Entity] = &[
-    entity!("project", "PRJ", "project", "projects"),
-    entity!("experiment", "EXP", "experiment", "experiments"),
+    entity_of("project", "PRJ", "projects", Ids::Counter, Home::Any),
+    entity_of(
+        "experiment",
+        "EXP",
+        "experiments",
+        Ids::DatedOnceCounter,
+        Home::Project,
+    ),
     // a project's phase, listed on one line of its Progress (ADR-0034)
-    entity!("phase", "PHS", "phase", "phases"),
-    entity!("run", "RUN", "run", "runs"),
-    entity!("analysis", "ANA", "analysis", "analyses"),
-    entity!("artifact", "ART", "artifact", "artifacts"),
-    entity!("protocol", "PRO", "protocol", "protocols"),
-    entity!("material", "MAT", "material", "materials"),
-    entity!("equipment", "EQP", "equipment", "equipment"),
-    entity!("build", "BLD", "build", "builds"),
-    entity!("agent_session", "AGS", "agent_session", "agents"),
-    entity!("doc", "DOC", "doc", "docs"),
+    entity_of("phase", "PHS", "phases", Ids::Dated, Home::Project),
+    entity_of("run", "RUN", "runs", Ids::Dated, Home::Project),
+    entity_of(
+        "analysis",
+        "ANA",
+        "analyses",
+        Ids::DatedOnceCounter,
+        Home::Project,
+    ),
+    entity_of("artifact", "ART", "artifacts", Ids::Dated, Home::Project),
+    entity_of("protocol", "PRO", "protocols", Ids::Counter, Home::Lab),
+    entity_of("material", "MAT", "materials", Ids::Counter, Home::Lab),
+    entity_of("equipment", "EQP", "equipment", Ids::Counter, Home::Lab),
+    entity_of("build", "BLD", "builds", Ids::Counter, Home::Lab),
+    entity_of("agent_session", "AGS", "agents", Ids::Dated, Home::Any),
+    entity_of("doc", "DOC", "docs", Ids::Dated, Home::Any),
     // opened with `yajna review open`, not `yajna new` (ADR-0030)
-    entity!("review", "REV", "review", "reviews"),
+    entity_of("review", "REV", "reviews", Ids::Dated, Home::Any),
 ];
-pub const PROJECT_SCOPED: &[&str] = &["experiment", "phase", "run", "analysis", "artifact"];
-pub const VOLUME_PREFIXES: &[&str] = &["RUN", "ART", "AGS", "REV"];
-/// Curated entities that take date IDs instead of counter IDs (ADR-0022): the ones created
-/// on branches, where a shared counter collides.
-pub const DATED_PREFIXES: &[&str] = &["EXP", "PHS", "ANA", "DOC"];
+
+/// Whether pages of the type `name` live as `home` says.
+pub fn lives(name: &str, home: Home) -> bool {
+    entity(name).is_some_and(|e| e.home == home)
+}
+
+/// Whether new IDs with this prefix are date IDs.
+pub fn is_dated(prefix: &str) -> bool {
+    ENTITIES
+        .iter()
+        .any(|e| e.prefix == prefix && e.ids != Ids::Counter)
+}
+
+/// The prefixes `keep` accepts, as a regex alternation: `PRJ|PRO`.
+pub fn prefixes(keep: impl Fn(&Entity) -> bool) -> String {
+    let kept: Vec<&str> = ENTITIES
+        .iter()
+        .filter(|e| keep(e))
+        .map(|e| e.prefix)
+        .collect();
+    kept.join("|")
+}
+
 /// Frontmatter fields whose IDs are not links: paths (an ID there is a directory name), a
 /// run's `env` and `outputs`, which hold paths, and `previous_id`, the counter ID a page had
 /// before `yajna migrate-ids`.
@@ -93,20 +153,6 @@ pub const PATH_FIELDS: &[&str] = &[
 pub fn is_path_field(page_type: Option<&str>, key: &str) -> bool {
     PATH_FIELDS.contains(&key) || (page_type == Some("protocol") && key == "source")
 }
-const ALIASES: &[(&str, &str)] = &[
-    ("agent", "agent_session"),
-    ("exp", "experiment"),
-    ("pro", "protocol"),
-    ("mat", "material"),
-    ("eqp", "equipment"),
-    ("bld", "build"),
-    ("prj", "project"),
-    ("ana", "analysis"),
-    ("art", "artifact"),
-    ("ags", "agent_session"),
-    ("run", "run"),
-];
-
 pub fn entity(name: &str) -> Option<&'static Entity> {
     ENTITIES.iter().find(|e| e.name == name)
 }
@@ -167,10 +213,13 @@ pub fn prefix_to_type(prefix: &str) -> Option<&'static str> {
 /// Canonical entity type for a user-typed name: lowercased, aliases resolved.
 pub fn canonical_type(name: &str) -> String {
     let lower = name.to_lowercase();
-    ALIASES
+    if lower == "agent" {
+        return "agent_session".to_string();
+    }
+    ENTITIES
         .iter()
-        .find(|(a, _)| *a == lower)
-        .map(|(_, t)| t.to_string())
+        .find(|e| e.prefix.eq_ignore_ascii_case(&lower))
+        .map(|e| e.name.to_string())
         .unwrap_or(lower)
 }
 
@@ -180,12 +229,18 @@ pub fn is_type(name: &str) -> bool {
 
 // Date IDs first, so `EXP-20261021-0k3m9x` is never read as the counter ID `EXP-20261021`.
 // A date ID's suffix is 4 characters (older IDs) or 6 (time-sortable, ADR-0022).
-const ID_PATTERN: &str = r"\b(?:RUN|ART|AGS|EXP|PHS|ANA|DOC|REV)-\d{8}-[0-9a-z]{4}(?:[0-9a-z]{2})?\b|\b(?:PRJ|EXP|PRO|MAT|ANA|EQP|BLD)-\d{4,}\b";
+pub static ID_PATTERN: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        r"\b(?:{})-\d{{8}}-[0-9a-z]{{4}}(?:[0-9a-z]{{2}})?\b|\b(?:{})-\d{{4,}}\b",
+        prefixes(|e| e.ids != Ids::Counter),
+        prefixes(|e| e.ids != Ids::Dated)
+    )
+});
 pub static ID_FULL_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!("^(?:{ID_PATTERN})$")).unwrap());
+    LazyLock::new(|| Regex::new(&format!("^(?:{})$", *ID_PATTERN)).unwrap());
 /// An ID with an optional `namespace/` in front, as it appears in frontmatter and links.
 pub static NS_ID_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"(?:\b([a-z][a-z0-9_-]*)/)?({ID_PATTERN})")).unwrap());
+    LazyLock::new(|| Regex::new(&format!(r"(?:\b([a-z][a-z0-9_-]*)/)?({})", *ID_PATTERN)).unwrap());
 pub static LINK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]").unwrap());
 /// Base 32 in ASCII order (Crockford's letters, lowercase), so suffixes sort as they read.
@@ -783,7 +838,7 @@ impl Vault {
     }
 
     pub fn allocate(&self, prefix: &str) -> Res<String> {
-        if VOLUME_PREFIXES.contains(&prefix) || DATED_PREFIXES.contains(&prefix) {
+        if is_dated(prefix) {
             // `YAJNA_FIXED_TIME` makes IDs reproducible (tests, examples): that time, and a
             // sequence per prefix in place of the random characters
             if let Some(fixed) = std::env::var("YAJNA_FIXED_TIME")
@@ -951,6 +1006,128 @@ mod tests {
     }
 
     use super::*;
+
+    fn schema(name: &str) -> Value {
+        let file =
+            Schemas::get(&format!("{name}.json")).unwrap_or_else(|| panic!("no schema {name}"));
+        serde_json::from_slice(&file.data).unwrap()
+    }
+
+    #[test]
+    fn every_page_type_has_a_schema_for_its_ids_and_a_template() {
+        let date = r"\d{8}-[0-9a-z]{4}([0-9a-z]{2})?";
+        for e in ENTITIES {
+            let want = match e.ids {
+                Ids::Counter => format!(r"^{}-\d{{4,}}$", e.prefix),
+                Ids::Dated => format!("^{}-{date}$", e.prefix),
+                Ids::DatedOnceCounter => format!(r"^{}-(\d{{4,}}|{date})$", e.prefix),
+            };
+            let schema = schema(e.name);
+            assert_eq!(schema["properties"]["id"]["pattern"], want, "{}", e.name);
+            assert_eq!(schema["properties"]["type"]["const"], e.name);
+            let file = Templates::get(&format!("{}.md", e.name));
+            assert!(file.is_some(), "no template for {}", e.name);
+        }
+    }
+
+    /// The values a template lists after a field (`status: open   # open | closed`) are the
+    /// schema's, in its order.
+    #[test]
+    fn the_values_a_template_lists_are_the_schemas() {
+        let listed =
+            Regex::new(r"^( *)([a-z_]+):[^#]*# ([a-z][\w-]*(?: \| [a-z][\w-]*)+)").unwrap();
+        let mut seen = 0;
+        for file in Templates::iter().filter(|f| f.ends_with(".md") && !f.contains('/')) {
+            let text = String::from_utf8(Templates::get(&file).unwrap().data.to_vec()).unwrap();
+            let front = &text[..text[4..].find("\n---\n").unwrap() + 4];
+            let field = |key: &str| front.lines().find_map(|l| l.strip_prefix(key));
+            let schema = schema(field("type: ").unwrap());
+            let mut parent = "";
+            for line in front.lines() {
+                if line.ends_with(':') && !line.starts_with(' ') {
+                    parent = line.trim_end_matches(':');
+                }
+                let Some(m) = listed.captures(line) else {
+                    continue;
+                };
+                let mut at = &schema["properties"];
+                if !m[1].is_empty() {
+                    at = &at[parent]["properties"];
+                }
+                let values = at[&m[2]]["enum"].as_array();
+                let values = values.unwrap_or_else(|| panic!("{file}: {} has no enum", &m[2]));
+                let values: Vec<&str> = values
+                    .iter()
+                    .map(|v| v.as_str().unwrap_or("null"))
+                    .collect();
+                assert_eq!(
+                    m[3].split(" | ").collect::<Vec<_>>(),
+                    values,
+                    "{file}: {}",
+                    &m[2]
+                );
+                seen += 1;
+            }
+        }
+        assert!(
+            seen > 15,
+            "{seen} lists found: the pattern no longer reads the templates"
+        );
+    }
+
+    #[test]
+    fn ids_of_every_age_are_read_and_nothing_else_is() {
+        for id in [
+            "PRJ-0001",
+            "EXP-0012",
+            "ANA-0003",
+            "PRO-0012",
+            "MAT-12345",
+            "EQP-0001",
+            "BLD-0004",
+            "RUN-20261016-abcd",
+            "RUN-20261021-0k3m9x",
+            "EXP-20261021-0k3m9x",
+            "PHS-20261106-2m7gv6",
+            "ART-20261021-0k3m",
+            "AGS-20261021-0k3m9x",
+            "ANA-20261021-0k3m9x",
+            "DOC-20261021-0k3m9x",
+            "REV-20261021-0k3m9x",
+        ] {
+            assert!(ID_FULL_RE.is_match(id), "{id}");
+        }
+        for not in [
+            "RUN-0001",
+            "PHS-0001",
+            "DOC-0002",
+            "PRJ-20261021-0k3m9x",
+            "EXP-12",
+            "XYZ-0001",
+            "EXP-20261021-0k3",
+        ] {
+            assert!(!ID_FULL_RE.is_match(not), "{not}");
+        }
+        let found: Vec<&str> = NS_ID_RE
+            .find_iter("see yajna/PRO-0012, EXP-20261021-0k3m9x.")
+            .map(|m| m.as_str())
+            .collect();
+        assert_eq!(found, ["yajna/PRO-0012", "EXP-20261021-0k3m9x"]);
+    }
+
+    #[test]
+    fn a_type_is_named_by_its_name_its_prefix_or_agent() {
+        for (given, want) in [
+            ("PHS", "phase"),
+            ("doc", "doc"),
+            ("rev", "review"),
+            ("agent", "agent_session"),
+            ("Exp", "experiment"),
+        ] {
+            assert_eq!(canonical_type(given), want);
+        }
+        assert!(!is_type("entry"));
+    }
 
     /// Threads of one process (the service answering two writes at once) each with its own
     /// handle on the vault get distinct numbers too.

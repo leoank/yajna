@@ -10,7 +10,9 @@ use jiff::tz::TimeZone;
 
 use crate::cli::InitShape;
 use crate::refs;
-use crate::vault::{counters_text, rel, slugify, Res, Vault, CONFIG_NAME, LINK_RE, NS_ID_RE};
+use crate::vault::{
+    counters_text, rel, slugify, Ids, Res, Vault, CONFIG_NAME, ENTITIES, LINK_RE, NS_ID_RE,
+};
 use crate::yamlfmt::{dump_scalar, title_scalar};
 
 const LAB_DIRS: &[&str] = &[
@@ -85,9 +87,10 @@ fn init_lab(root: &Path, ns: &str, author: &str) -> Res<()> {
     let vault = Vault::open(root.to_path_buf())?;
     put(root, "notes/README.md", &vault.template("init/README.md")?)?;
     put(root, "notes/tasks.md", &vault.template("init/tasks.md")?)?;
-    let zero: Vec<(String, i64)> = ["PRJ", "PRO", "MAT", "EQP", "BLD"]
+    let zero: Vec<(String, i64)> = ENTITIES
         .iter()
-        .map(|p| (p.to_string(), 0))
+        .filter(|e| e.ids == Ids::Counter)
+        .map(|e| (e.prefix.to_string(), 0))
         .collect();
     put(root, "notes/counters.yaml", &counters_text(&zero))?;
     put_if_absent(root, "references/library.bib", "")?;
@@ -807,6 +810,16 @@ pub fn relative(from: &Path, to: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The directories `init` makes hold page types (and the log and the references, which
+    /// are not pages with an ID) under the registry's names.
+    #[test]
+    fn the_directories_made_are_the_page_types_own() {
+        for d in LAB_DIRS.iter().chain(PROJECT_DIRS) {
+            let own = ENTITIES.iter().any(|e| e.subdir == *d);
+            assert!(own || ["log", "references"].contains(d), "{d}");
+        }
+    }
 
     #[test]
     fn rewrite() {

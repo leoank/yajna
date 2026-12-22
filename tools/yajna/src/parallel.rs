@@ -10,16 +10,23 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::vault::{rel, slugify, Res, Vault, NS_ID_RE};
+use crate::vault::{
+    is_dated, lives, prefix_to_type, prefixes, rel, slugify, Home, Ids, Res, Vault, NS_ID_RE,
+};
 
 /// Counter IDs come from `counters.yaml` and are the ones two branches can both allocate.
+static CURATED: LazyLock<String> = LazyLock::new(|| prefixes(|e| e.ids == Ids::Counter));
 static CURATED_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^((PRJ|PRO|MAT|EQP|BLD)-(\d+))$").unwrap());
+    LazyLock::new(|| Regex::new(&format!(r"^(({})-(\d+))$", *CURATED)).unwrap());
 static CURATED_FILE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^((?:PRJ|PRO|MAT|EQP|BLD)-\d+)(?:-.*)?\.md$").unwrap());
+    LazyLock::new(|| Regex::new(&format!(r"^((?:{})-\d+)(?:-.*)?\.md$", *CURATED)).unwrap());
 static CURATED_DIR_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(PRJ-\d+)(?:-.*)?$").unwrap());
-const SHARED: &[&str] = &["PRO", "MAT", "EQP", "BLD"];
+
+/// Whether pages with this ID prefix are shared by a lab's projects.
+fn lab_wide(prefix: &str) -> bool {
+    prefix_to_type(prefix).is_some_and(|t| lives(t, Home::Lab))
+}
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Res<String> {
     let out = Command::new("git")
@@ -132,7 +139,7 @@ pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)
             _ => {}
         }
         let prefix = id.split('-').next().unwrap_or("");
-        if SHARED.contains(&prefix) && !at_ref.contains_key(id) {
+        if lab_wide(prefix) && !at_ref.contains_key(id) {
             problems.push(format!(
                 "{path}: {id} is a shared entity created on this branch; create it on {reference} and merge it in"
             ));
@@ -163,7 +170,7 @@ pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)
     );
     for (id, path) in &at_base {
         let prefix = id.split('-').next().unwrap_or("");
-        if SHARED.contains(&prefix) && changed.contains(path) {
+        if lab_wide(prefix) && changed.contains(path) {
             problems.push(format!(
                 "{path}: {id} is a shared entity edited on this branch; edit it on {reference}"
             ));
@@ -482,9 +489,7 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
         println!("{repaired} file(s) still named an old ID in a path; rewritten");
     }
     // experiments and analyses no longer count
-    vault.update_counters(|counters| {
-        counters.retain(|(k, _)| !crate::vault::DATED_PREFIXES.contains(&k.as_str()))
-    })?;
+    vault.update_counters(|counters| counters.retain(|(k, _)| !is_dated(k)))?;
     println!(
         "{} page(s) migrated; next: yajna validate, then commit",
         plan.len()

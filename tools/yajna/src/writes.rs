@@ -152,7 +152,7 @@ impl yajna_serve::writes::Writes for Served {
                 let title = text(body, "title");
                 let experiment = text(body, "experiment");
                 // the scope's project for a page that belongs to one, when none is named
-                let scoped = crate::vault::PROJECT_SCOPED.contains(&etype)
+                let scoped = crate::vault::lives(etype, crate::vault::Home::Project)
                     && experiment.is_none()
                     && !vault.is_project();
                 let project = match text(body, "project") {

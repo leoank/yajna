@@ -16,7 +16,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::parallel::git;
-use crate::vault::{date_of, rel, without_code, Page, Res, Vault, LINK_RE};
+use crate::vault::{date_of, lives, rel, without_code, Home, Page, Res, Vault, LINK_RE};
 
 static LOG_LINE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^- \d{2}:\d{2} \S").unwrap());
 static PIN_RE: LazyLock<Regex> =
@@ -614,17 +614,17 @@ impl Checks<'_> {
         }
     }
 
-    /// Experiments, runs, analyses and artifacts sit under their project; a project repo
-    /// keeps no protocols, materials, equipment or builds of its own.
+    /// A project's pages (its experiments, phases, runs, …) sit under its directory; a project
+    /// repo keeps none of the pages a lab's projects share.
     fn placement(&mut self, page: &Page, kind: &str) {
         let project = self.vault.is_project();
-        if project && matches!(kind, "protocol" | "material" | "equipment" | "build") {
+        if project && lives(kind, Home::Lab) {
             self.add(
                 &page.path,
                 format!("a project repo has no {kind} pages of its own; they live in the lab"),
             );
         }
-        if project || !matches!(kind, "experiment" | "run" | "analysis" | "artifact") {
+        if project || !lives(kind, Home::Project) {
             return;
         }
         let Some(prj) = page.field("project") else {
