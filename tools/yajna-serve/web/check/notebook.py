@@ -111,4 +111,10 @@ class Notebook:
         (self.root / "grow.sh").write_text((self.root / "grow.sh").read_text() + "# read twice\n")
         self.git("add", "grow.sh")
         (self.root / "code/plates.csv").write_text("well,od\nA1,0.31\n")
+        # names that an address has to encode, and a link that reads as one of the app's own
+        odd = self.root / "code/odd"
+        (odd / "files").mkdir(parents=True)
+        (odd / "files/data.csv").write_text("well,od\nB2,0.47\n")
+        (odd / "50% done #1.md").write_text("Half of the plates are read.\n")
+        (odd / "README.md").write_text("The [readings](files/data.csv) of the odd plates.\n")
         return self

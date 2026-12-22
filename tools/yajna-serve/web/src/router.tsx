@@ -17,28 +17,37 @@ export type Route =
   | { name: 'search'; q: string }
   | { name: 'missing'; path: string };
 
-/** The route of a path relative to the base, `p/EXP-…`. */
+/** The address of a file or directory, `<root>/<path>`, in the files view: each part encoded, for a
+ * name may hold a `%`, a `#` or a `?`. */
+export const fileTo = (path: string) => `files/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+/** The route of a path relative to the base, `p/EXP-…`; one that does not decode names nothing. */
 export function parse(rel: string, search = ''): Route {
   const path = rel.replace(/^\/+/, '');
   const [head, ...rest] = path.split('/');
-  const tail = rest.join('/');
+  let tail: string;
+  try {
+    tail = decodeURIComponent(rest.join('/'));
+  } catch {
+    return { name: 'missing', path };
+  }
   switch (head) {
     case '':
       return { name: 'home' };
     case 'p':
-      return tail ? { name: 'page', id: decodeURIComponent(tail) } : { name: 'home' };
+      return tail ? { name: 'page', id: tail } : { name: 'home' };
     case 'c':
-      return { name: 'collection', type: decodeURIComponent(tail) };
+      return { name: 'collection', type: tail };
     case 'log':
       return { name: 'log' };
     case 'tasks':
       return { name: 'tasks' };
     case 'reviews':
-      return tail ? { name: 'review', id: decodeURIComponent(tail), search: new URLSearchParams(search) } : { name: 'reviews' };
+      return tail ? { name: 'review', id: tail, search: new URLSearchParams(search) } : { name: 'reviews' };
     case 'changes':
       return { name: 'changes', search: new URLSearchParams(search) };
     case 'files':
-      return { name: 'files', path: decodeURIComponent(tail) };
+      return { name: 'files', path: tail };
     case 'search':
       return { name: 'search', q: new URLSearchParams(search).get('q') ?? '' };
     default:
@@ -46,13 +55,17 @@ export function parse(rel: string, search = ''): Route {
   }
 }
 
+/** The address this page was loaded at, when the server said nothing is there. */
+const nowhere = 'missing' in document.documentElement.dataset ? location.pathname : null;
+
 function current(): Route {
   const rel = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : location.pathname;
+  if (location.pathname === nowhere) return { name: 'missing', path: rel };
   // an address of the viewer there was before the app, `files/#root/path`, with a line at its end
   if (/^\/files\/?$/.test(rel) && location.hash.length > 1) {
-    const path = decodeURIComponent(location.hash.slice(1)).replace(/:L\d+(-\d+)?$/, '');
-    history.replaceState(null, '', `${base}/files/${path}`);
-    return parse(`files/${path}`);
+    const to = `files/${location.hash.slice(1).replace(/:L\d+(-\d+)?$/, '')}`;
+    history.replaceState(null, '', `${base}/${to}`);
+    return parse(to);
   }
   return parse(rel, location.search);
 }

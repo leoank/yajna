@@ -464,7 +464,8 @@ fn the_classic_addresses_lead_to_the_app() {
         .find(|p| p.ends_with("README.md"))
         .unwrap();
     let old = "\n[by hand](EXP-20261021-000001.html) and [a file](files/#notes/tasks.md), \\
-               [[EXP-20261021-000001]], @shih2015cloning, [no page](nope.html)\n";
+               [[EXP-20261021-000001]], @shih2015cloning, [no page](nope.html), \
+               [beside](files/data.csv), [beside](reviews/x.md)\n";
     fs::write(&prj, v.read(&prj) + old).unwrap();
     let (mut child, addr) = spawn_server(&v, &["serve"]);
     for (path, to) in [
@@ -488,11 +489,26 @@ fn the_classic_addresses_lead_to_the_app() {
         r#"<a href="p/EXP-20261021-000001">EXP-20261021-000001</a>"#,
         r#"<a href="p/@shih2015cloning">@shih2015cloning</a>"#,
         r#"<a href="nope.html">no page</a>"#,
+        r#"<a href="./files/data.csv">beside</a>"#,
+        r#"<a href="./reviews/x.md">beside</a>"#,
     ] {
         assert!(html.contains(link), "{link}: {html}");
     }
     let (status, _) = api_json(&addr, "/api/pages/@shih2015cloning");
     assert!(status.contains("200"), "{status}");
+    // the app's page is asked for each time, and sent when it changed
+    for path in ["/", "/log"] {
+        let (_, headers, _) = http_req(&addr, path, &[]);
+        let tag = headers
+            .lines()
+            .find_map(|l| l.strip_prefix("etag: "))
+            .unwrap();
+        let (status, _, body) = http_req(&addr, path, &[&format!("If-None-Match: {tag}")]);
+        assert!(
+            status.contains("304") && body.is_empty(),
+            "{path}: {status}"
+        );
+    }
     child.kill().unwrap();
     let _ = child.wait();
 }

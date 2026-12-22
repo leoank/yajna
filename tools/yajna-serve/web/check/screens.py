@@ -106,6 +106,9 @@ def screens(nb: Notebook) -> list[tuple[str, str, str, str]]:
         ("files", "write", "files", "notes"),
         ("folder", "write", "files/code", "fit.py"),
         ("file", "write", "files/code/fit.py", "doubling"),
+        ("folder-odd-names", "write", "files/code/odd", "50% done #1.md"),
+        ("file-odd-name", "write", "files/code/odd/50%25%20done%20%231.md", "Half of the plates"),
+        ("file-old-address", "write", "files/#code/odd/50%25%20done%20%231.md", "Half of the plates"),
         ("node", "node", "", "mylab"),
         ("node-notebook", "node", "n/mylab/", "Yeast heat shock"),
         ("hub", "hub", "", "bench1"),
@@ -113,6 +116,8 @@ def screens(nb: Notebook) -> list[tuple[str, str, str, str]]:
         ("missing-path", "write", "nowhere/at/all", "There is nothing here"),
         ("missing-page", "write", "p/EXP-20200101-nopage", "There is nothing here"),
         ("missing-notebook", "node", "n/nobody/", "There is nothing here"),
+        ("missing-on-node", "node", "log", "There is nothing here"),
+        ("missing-malformed", "write", "p/%E0%A4%A", "There is nothing here"),
         ("missing-review", "write", "reviews/REV-20200101-nopage", "There is nothing here"),
     ]
 
@@ -186,6 +191,22 @@ async def comment_by_keyboard(context, nb: Notebook, at: str) -> list[str]:
     return []
 
 
+async def follow_links(context, at: str) -> list[str]:
+    """A file opens from its folder whatever its name is, and from a link beside it."""
+    page, wrong = await context.new_page(), []
+    for start, link, words in [
+        ("files/code/odd", "50% done #1.md", "Half of the plates"),
+        ("files/code/odd/README.md", "readings", "B2,0.47"),
+    ]:
+        await page.goto(at + start)
+        await page.get_by_role("link", name=link).first.click()
+        try:
+            await page.get_by_text(words).first.wait_for(timeout=5000)
+        except Exception:
+            wrong.append(f"{link!r} in {start} does not open the file")
+    return wrong
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", type=Path)
@@ -235,9 +256,10 @@ async def main() -> int:
                     await page.goto(urls["write"])
                     held = dict(await page.evaluate("() => Object.entries(sessionStorage)"))
                     await context.add_init_script(f"for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)")
-                    for w in await comment_by_keyboard(context, nb, urls["write"].partition("?")[0]):
+                    at = urls["write"].partition("?")[0]
+                    for w in await comment_by_keyboard(context, nb, at) + await follow_links(context, at):
                         failed += 1
-                        print(f"keyboard: {w}")
+                        print(f"by hand: {w}")
                 await browser.close()
         finally:
             for s in servers:

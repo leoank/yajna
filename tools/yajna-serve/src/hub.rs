@@ -35,7 +35,7 @@ use http_body_util::BodyExt;
 use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::assets::{shell, web_asset};
+use crate::assets::{shell, unless_kept, web_asset};
 use crate::auth::{cookie, from_here, header_of, reads, same, set_cookie, token_header, token_in};
 use crate::response::{errors_as_json, nowhere, ApiError};
 
@@ -357,7 +357,7 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
 /// `GET /`: the app; `?token=` with a client's token sets the hub's cookie, as `yajna node
 /// url`'s address does on a node's port.
 async fn root(State(hub): State<Hub>, req: Request) -> Response {
-    let mut res = shell("/");
+    let mut res = unless_kept(req.headers(), shell("/"));
     let token = token_in(req.uri().query());
     if hub.tokens.find(token, "client").is_some() {
         set_cookie(&mut res, HUB_COOKIE, token);

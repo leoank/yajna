@@ -7,7 +7,7 @@ import { ArrowRight, Check, FileCode2, GitBranch, Info } from 'lucide-react';
 import { ApiError, keys, postJson, useInfo, useList, useLog, useOverview, usePage, useProjects, useTasks, writeId, type Overview as OverviewData, type Page, type ProjectScope, type Task } from './api';
 import { at, scope } from './base';
 import { Command, Empty, Field, Head, More, NotFound, Row, Section, Segmented, Sk, Skeleton, States, WriteError } from './parts';
-import { Link } from './router';
+import { fileTo, Link } from './router';
 import { dirty, Shell, useShown } from './Shell';
 import { Folders, Html, Inline, Log, Meter, PageLink, PageRow, Status } from './ui';
 import { line, plural, typeLabel } from './words';
@@ -153,7 +153,7 @@ function Problems({ p }: { p: Page }) {
 
 function Fields({ p }: { p: Page }) {
   const value = (f: Page['fields'][number]) => {
-    if (f.file) return <Link to={`files/${f.file}`}><FileCode2 size={13} /> {f.value}</Link>;
+    if (f.file) return <Link to={fileTo(f.file)}><FileCode2 size={13} /> {f.value}</Link>;
     if (['asks', 'found'].includes(f.key)) return <Inline>{f.value}</Inline>;
     // the IDs in it as links, the rest as text
     const parts: (string | ReactElement)[] = [];

@@ -122,6 +122,14 @@ fn in_app(ix: Option<&Index>, link: &str) -> Option<String> {
     ix?.entity(&id).map(|e| href(For::App, &e.id))
 }
 
+/// A link written by hand to a file beside the page, `files/data.csv`, that reads as one of the
+/// app's own addresses: with `./` before it, which none of those has.
+fn beside(ix: Option<&Index>, link: &str) -> Option<String> {
+    let (first, rest) = link.split_once('/')?;
+    let page = first == "p" && ix.is_some_and(|ix| ix.entity(rest).is_some());
+    (["p", "c", "files", "reviews"].contains(&first) && !page).then(|| format!("./{link}"))
+}
+
 /// `[[ID]]`, `[[ID@3|label]]`, `[[ns/ID]]` and `@citekey` in markdown become links.
 fn linkify(ix: &Index, md: &str, to: For) -> String {
     crate::vault::map_outside_code(md, |prose| linkify_prose(ix, prose, to))
@@ -194,7 +202,7 @@ fn markdown_with(
                 }
             }
             Event::Start(Tag::Link { dest_url, .. }) if to == For::App => {
-                if let Some(at) = in_app(ix, dest_url) {
+                if let Some(at) = in_app(ix, dest_url).or_else(|| beside(ix, dest_url)) {
                     *dest_url = CowStr::from(at);
                 }
             }

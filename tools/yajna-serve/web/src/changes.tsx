@@ -11,7 +11,7 @@ import { keys, postJson, readReview, useCommits, useDiff, useGitStatus, useInfo,
 import { base, notebookBase, scope, shownWorktree } from './base';
 import { atText, CommentOn, DiffView, parseUnified, usePick, type Lines } from './diff';
 import { Empty, Failed, Field, FileStatus, Head, More, PathText, Row, Section, Sk, Skeleton, WriteError } from './parts';
-import { Link, navigate } from './router';
+import { fileTo, Link, navigate } from './router';
 import { dirty, Shell } from './Shell';
 import { Chip } from './ui';
 import { fullTime, plural, reviewTitle, short, when } from './words';
@@ -248,7 +248,7 @@ function FileDiff({ wt, wtName, path, rel, old, from, to, what, back }: { wt?: W
   return (
     <Shell title={path.slice(path.lastIndexOf('/') + 1)} wide>
       <Head title={<PathText path={path} />} crumbs={<><button type="button" className="btn small" onClick={back}><ArrowLeft size={13} /> {wtName || 'Changes'}</button> <span>{what}</span></>}>
-        {live && <Link to={`files/${path}`} className="btn small"><FileText size={13} /> Open the file</Link>}
+        {live && <Link to={fileTo(path)} className="btn small"><FileText size={13} /> Open the file</Link>}
         {act && <button type="button" className="btn small" disabled={write.isPending} onClick={() => write.mutate(undefined)}>{icon} {word} the file</button>}
         <WriteError error={write.error} />
       </Head>

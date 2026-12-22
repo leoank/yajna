@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Folder } from 'lucide-react';
 import { prefetchPage, type Folder as FolderAt, type LogLine, type Summary } from './api';
 import { base, notebookBase } from './base';
-import { Link, navigate, routeOfHref } from './router';
+import { fileTo, Link, navigate, routeOfHref } from './router';
 import { Row } from './parts';
 import { useAppearance } from './theme';
 import { line, plural, under } from './words';
@@ -125,7 +125,7 @@ function rewrite(html: string, dir?: string, mark?: string, elsewhere?: string, 
     const href = a.getAttribute('href') ?? '';
     if (routeOfHref(href)) continue;
     const p = fromDir(dir, href);
-    if (p) a.setAttribute('href', `files/${p}`);
+    if (p) a.setAttribute('href', fileTo(p));
   }
   return t.innerHTML;
 }
@@ -242,7 +242,7 @@ export function Folders({ folders }: { folders: FolderAt[] }) {
   return (
     <div className="folders">
       {folders.map((f) => (
-        <Link key={f.path} className="card folder" to={`files/${f.path}`}>
+        <Link key={f.path} className="card folder" to={fileTo(f.path)}>
           <Folder size={18} className="muted" />
           <span className="grow">
             <span className="t">{f.label}</span>

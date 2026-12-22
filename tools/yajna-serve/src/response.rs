@@ -7,7 +7,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-use crate::assets::shell;
+use crate::assets::shell_of_nothing;
 use crate::reviews::WriteError;
 
 /// A request that failed, and why.
@@ -76,7 +76,7 @@ pub(crate) fn nothing_at(path: &str, e: ApiError) -> Response {
     if path.contains("/api/") || path.contains("/assets/") {
         e.into_response()
     } else {
-        (e.0, shell(path)).into_response()
+        (e.0, shell_of_nothing(path)).into_response()
     }
 }
 

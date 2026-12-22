@@ -32,12 +32,13 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use axum::middleware::{self};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{any, get, post};
 use axum::Router;
 
-use assets::{shell, web_asset, web_index};
+use assets::{shell, unless_kept, web_asset, web_index};
 use auth::check_host;
 #[cfg(unix)]
 pub use node::{run_node, run_socket};
@@ -304,11 +305,11 @@ async fn classic(State(app): State<App>, Path(name): Path<String>) -> Response {
 
 /// The app's overview: only where there is a notebook. A directory served alone
 /// (`dir_router`) has its files and changes routes and nothing at its root.
-async fn web_root(State(app): State<App>) -> Response {
+async fn web_root(State(app): State<App>, headers: HeaderMap) -> Response {
     if app.pages.is_none() {
         return nothing_at("/", not_found("there is no notebook here"));
     }
-    shell("/")
+    unless_kept(&headers, shell("/"))
 }
 
 #[cfg(test)]
@@ -699,6 +700,12 @@ mod tests {
                 body.contains(&format!("data-below=\"{below}\"")),
                 "{path}: {body}"
             );
+        }
+        // an address with nothing says so: `/log` of a node reads as a route of the app
+        let missing = |body: &str| body.contains("data-missing");
+        for (path, is) in [("/log", true), ("/n/nobody/log", true), ("/n/p/log", false)] {
+            let (_, _, body) = get_path(r.clone(), path).await;
+            assert_eq!(missing(&body), is, "{path}");
         }
         let (s, h, body) = get_path(r, "/n/nobody/api/info").await;
         assert_eq!(s, StatusCode::NOT_FOUND);

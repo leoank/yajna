@@ -7,7 +7,7 @@ import { Check } from 'lucide-react';
 import { ApiError, keys, postJson, useInbox, useInfo, useList, useProjects, useReviews, type Inbox, type InboxReview } from './api';
 import { scope } from './base';
 import { Command, Empty, Field, Head, More, Row, Section, States, WriteError } from './parts';
-import { navigate } from './router';
+import { fileTo, navigate } from './router';
 import { Shell } from './Shell';
 import { Chip } from './ui';
 import { plural, reviewOf, reviewTitle } from './words';
@@ -210,7 +210,7 @@ function Waiting({ project }: { project?: string }) {
           <h3 className="group">Decisions to accept <span className="aside">Proposed by an agent; accepting puts your name and the date on them.</span></h3>
           <div className="card">
             {decisions.map((d) => (
-              <Row key={d.path} to={`files/${d.path}`} className="page-row" side={<Act label="Accept" text={`Accept ${d.number}`} busy={write.isPending} go={can ? () => write.mutate({ decisions: [d.path] }) : undefined} command={`yajna adr accept ${d.path}`} />}>
+              <Row key={d.path} to={fileTo(d.path)} className="page-row" side={<Act label="Accept" text={`Accept ${d.number}`} busy={write.isPending} go={can ? () => write.mutate({ decisions: [d.path] }) : undefined} command={`yajna adr accept ${d.path}`} />}>
                 <span className="id">{d.number}</span>
                 <span className="grow">
                   <span className="t">{d.title}</span>

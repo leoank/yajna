@@ -9,7 +9,7 @@ import { keys, rawUrl, useDir, useOverview, useProjects, useRendered, useRoots, 
 import { at, scope } from './base';
 import { useLive } from './live';
 import { Empty, Head, More, Row, Section, Skeleton, States } from './parts';
-import { Link } from './router';
+import { fileTo, Link } from './router';
 import { dirty, Shell } from './Shell';
 import { Chip, Folders, Html } from './ui';
 import { plural } from './words';
@@ -31,7 +31,7 @@ export function Files({ path }: { path: string }) {
     <>
       <Link to="files">Files</Link>
       {parts.slice(0, -1).map((p, i) => (
-        <span key={i} className="crumb"><ChevronRight size={13} /> <Link to={`files/${parts.slice(0, i + 1).join('/')}`}>{p}</Link></span>
+        <span key={i} className="crumb"><ChevronRight size={13} /> <Link to={fileTo(parts.slice(0, i + 1).join('/'))}>{p}</Link></span>
       ))}
     </>
   );
@@ -57,7 +57,7 @@ function NewerElsewhere({ path }: { path: string }) {
     <div className="banner">
       <Info size={15} />
       <span className="grow">{p.title} is worked on in <b>{home.name}</b>{more.length > 0 && `, ${more.join(' and ')}`}.</span>
-      <a className="btn small" href={at(p.url, `files/${path}`)}>Open it there <ArrowRight size={13} /></a>
+      <a className="btn small" href={at(p.url, fileTo(path))}>Open it there <ArrowRight size={13} /></a>
     </div>
   );
 }
@@ -89,7 +89,7 @@ function Start() {
                   <span className="t2">{p.home ?? 'no worktree of its own'}</span>
                 </span>
                 <span className="chips">
-                  {p.folders.map((f) => <a key={f.path} className="chip" href={at(p.url, `files/${f.path}`)} title={f.path}><Folder size={12} /> {f.label}</a>)}
+                  {p.folders.map((f) => <a key={f.path} className="chip" href={at(p.url, fileTo(f.path))} title={f.path}><Folder size={12} /> {f.label}</a>)}
                 </span>
               </Row>
             ))}
@@ -101,7 +101,7 @@ function Start() {
         {(all) => (
           <div className="card">
             {all.map((r) => (
-              <Row key={r.name} to={r.exists ? `files/${r.name}` : undefined} className={r.exists ? '' : 'off'}>
+              <Row key={r.name} to={r.exists ? fileTo(r.name) : undefined} className={r.exists ? '' : 'off'}>
                 <Folder size={16} className="folder-icon" />
                 <span className="grow">
                   <span className="t">{r.name}</span>
@@ -144,7 +144,7 @@ function Dir({ path }: { path: string }) {
           entries.length ? (
             <div className="card">
               {entries.map((e) => (
-                <Row key={e.name} to={`files/${path}/${e.name}`}>
+                <Row key={e.name} to={fileTo(`${path}/${e.name}`)}>
                   {icon(e)}
                   <span className="grow t">{e.name}</span>
                   <span className="aside">{e.kind === 'dir' ? '' : size(e.size)}</span>

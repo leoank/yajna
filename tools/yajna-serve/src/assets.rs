@@ -20,14 +20,28 @@ pub(crate) async fn web_index(uri: Uri, headers: HeaderMap) -> Response {
     unless_kept(&headers, shell(uri.path()))
 }
 
-/// The app's page for the address `path` below the notebook, whatever the status it goes with. The
-/// page is told `path`, so that it knows where in its own address the notebook begins: at the
-/// root, or under any prefix (`/n/<namespace>/`, `/w/<branch>/`, a relay's path).
+/// The app's page for the address `path` below the notebook. The page is told `path`, so that it
+/// knows where in its own address the notebook begins: at the root, or under any prefix
+/// (`/n/<namespace>/`, `/w/<branch>/`, a relay's path).
 pub(crate) fn shell(path: &str) -> Response {
+    index(path, "")
+}
+
+/// The app's page at an address that has nothing, `path` as for `shell`. The page is told that too:
+/// `/log` on a node's port reads as a route of the app, and there is no notebook there to show.
+pub(crate) fn shell_of_nothing(path: &str) -> Response {
+    index(path, " data-missing")
+}
+
+fn index(path: &str, and: &str) -> Response {
     let page = Web::get("index.html").map(|f| f.data).unwrap_or_default();
     let below = path.replace('&', "&amp;").replace('"', "&quot;");
     let page = String::from_utf8_lossy(&page);
-    let page = page.replacen(r#"data-below="/""#, &format!("data-below=\"{below}\""), 1);
+    let page = page.replacen(
+        r#"data-below="/""#,
+        &format!("data-below=\"{below}\"{and}"),
+        1,
+    );
     let hash = Sha256::digest(page.as_bytes()).into();
     answer(page.into(), "index.html", hash)
 }
@@ -60,7 +74,7 @@ fn answer(body: Bytes, name: &str, hash: [u8; 32]) -> Response {
 }
 
 /// `res`, or that nothing changed when the browser holds the same file already.
-fn unless_kept(asked: &HeaderMap, mut res: Response) -> Response {
+pub(crate) fn unless_kept(asked: &HeaderMap, mut res: Response) -> Response {
     let held = header_of(asked, header::IF_NONE_MATCH);
     let tag = header_of(res.headers(), header::ETAG);
     if !tag.is_empty() && held.split(',').any(|t| t.trim() == tag) {
