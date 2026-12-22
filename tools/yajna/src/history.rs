@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection};
 
-use crate::parallel::{git, git_with_input};
+use crate::git::{git, git_with_input};
 
 const DDL: &str = "
 PRAGMA journal_mode=WAL;

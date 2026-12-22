@@ -272,7 +272,7 @@ pub fn cmd_serve_socket(_socket: &Path) -> Res<i32> {
 pub(crate) fn registered_notebooks() -> (Vec<yajna_serve::Notebook>, Vec<(String, PathBuf)>) {
     let mut notebooks = Vec::new();
     let mut served = Vec::new();
-    for (namespace, path) in crate::anywhere::registered().unwrap_or_default() {
+    for (namespace, path) in crate::user::registered().unwrap_or_default() {
         let opened = Vault::open(path.clone()).and_then(|v| {
             let cfg = notebook_config(&v, site_dir(&v), None)?;
             Ok((v.shape().to_string(), cfg))
@@ -298,7 +298,7 @@ pub(crate) fn registered_notebooks() -> (Vec<yajna_serve::Notebook>, Vec<(String
 pub fn cmd_serve_socket(socket: &Path) -> Res<i32> {
     let socket = PathBuf::from(expand(&socket.to_string_lossy()));
     let mut notebooks = Vec::new();
-    for (namespace, path) in crate::anywhere::registered()? {
+    for (namespace, path) in crate::user::registered()? {
         let opened = Vault::open(path.clone()).and_then(|v| {
             let cfg = notebook_config(&v, site_dir(&v), None)?;
             Ok((v.shape().to_string(), cfg))

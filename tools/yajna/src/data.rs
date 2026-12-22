@@ -20,9 +20,9 @@ use yajna_xet::shard::{FileInfo, Layout, Shard, XorbInfo, GLOBAL_DEDUP};
 use yajna_xet::xorb::{Compression, Footer, Xorb};
 use yajna_xet::Hash;
 
-use crate::anywhere::{user_config, xdg, UserStore};
 use crate::cli::DataAction;
 use crate::init::{edit_frontmatter, insert_after, set_field};
+use crate::user::{user_config, xdg, UserStore};
 use crate::vault::{rel, Page, Res, Vault};
 
 const FORMAT: &str = "yajna-xet/1";
@@ -758,7 +758,7 @@ fn named<'a>(all: &'a [Store], name: &str) -> Res<&'a Store> {
     all.iter().find(|s| s.name == name).ok_or_else(|| {
         format!(
             "no store {name}: name it under [stores] in {}",
-            crate::anywhere::config_path().display()
+            crate::user::config_path().display()
         )
     })
 }

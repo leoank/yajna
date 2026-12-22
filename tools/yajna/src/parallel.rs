@@ -5,74 +5,30 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::git::git;
 use crate::vault::{
     is_dated, lives, prefix_to_type, prefixes, rel, slugify, Home, Ids, Res, Vault, NS_ID_RE,
 };
 
 /// Counter IDs come from `counters.yaml` and are the ones two branches can both allocate.
 static CURATED: LazyLock<String> = LazyLock::new(|| prefixes(|e| e.ids == Ids::Counter));
+
 static CURATED_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"^(({})-(\d+))$", *CURATED)).unwrap());
+
 static CURATED_FILE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"^((?:{})-\d+)(?:-.*)?\.md$", *CURATED)).unwrap());
+
 static CURATED_DIR_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(PRJ-\d+)(?:-.*)?$").unwrap());
 
 /// Whether pages with this ID prefix are shared by a lab's projects.
 fn lab_wide(prefix: &str) -> bool {
     prefix_to_type(prefix).is_some_and(|t| lives(t, Home::Lab))
-}
-
-pub(crate) fn git(dir: &Path, args: &[&str]) -> Res<String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
-}
-
-/// `git` with `input` on its standard input: one process for a question about many
-/// objects (`diff-tree --stdin`, `cat-file --batch`).
-pub(crate) fn git_with_input(dir: &Path, args: &[&str], input: &str) -> Res<String> {
-    use std::io::Write;
-    use std::process::Stdio;
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("git: {e}"))?;
-    // written from a thread, so a large answer cannot block git while it still reads
-    let mut stdin = child.stdin.take().expect("piped");
-    let input = input.to_string();
-    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let out = child.wait_with_output().map_err(|e| format!("git: {e}"))?;
-    let _ = writer.join();
-    if !out.status.success() {
-        return Err(format!(
-            "git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
 }
 
 /// The curated ID a page path stands for: `EXP-0007-slug.md`, or `PRJ-0002-slug/README.md`.

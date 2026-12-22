@@ -10,39 +10,49 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::cli::ReviewAction;
+use crate::git::git;
+use crate::git::{is_ancestor, rev, short};
 use crate::history::{Change, History, NO_BLOB};
-use crate::parallel::git;
 use crate::vault::{date_of, rel, slugify, Page, Res, Vault, AUTHOR_RE, ID_FULL_RE};
 use crate::yamlfmt::title_scalar;
 
 static THREAD_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^### T(\d+) \((open|addressed|resolved|outdated)\) (.+?)\s*$").unwrap()
 });
+
 static LINES_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(.+?):(\d+)(?:-(\d+))? @ ([0-9a-f]{7,40}|work)$").unwrap());
+
 static HEADING_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(.+?)#(.+?) @ ([0-9a-f]{7,40}|work)$").unwrap());
+
 static REPLY_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"^- (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) (\S+?)(?: (addressed in ([0-9a-f]{7,40})|resolved|reopened))?(?:: (.*))?$",
     )
     .unwrap()
 });
+
 pub(crate) static ITEM_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*- \[([ xX])\] (.*)$").unwrap());
+
 static PHS_LINK_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\[\[((?:[a-z][a-z0-9_-]*/)?PHS-[0-9a-z-]+)(?:\|[^\]]*)?\]\]").unwrap()
 });
+
 pub(crate) static SINCE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\s*\(since ([0-9a-f]{7,40})\)").unwrap());
+
 /// A review's ID, possibly in another namespace: words like it after `review approve
 /// REV-…` approve those reviews too.
 static REV_ID_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[a-z0-9_-]+/)?REV-[0-9A-Za-z-]+$").unwrap());
+
 /// `- <date> <time> agent:x pre-reviewed at <sha>: …` in a review's Summary.
 static PRE_REVIEW_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- (\S+ \S+) (agent:\S+) pre-reviewed at ([0-9a-f]+): (.*)$").unwrap()
 });
+
 static THREAD_ID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[Tt]\d+$").unwrap());
 
 pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
@@ -628,31 +638,6 @@ struct Resolved {
     phase: Option<String>,
     /// how the base was found, when it is a guess
     note: Option<String>,
-}
-
-pub(crate) fn rev(root: &Path, r: &str) -> Res<String> {
-    git(
-        root,
-        &["rev-parse", "--verify", "-q", &format!("{r}^{{commit}}")],
-    )
-    .map_err(|_| {
-        // a short SHA that names several commits
-        let candidates = git(root, &["rev-parse", &format!("--disambiguate={r}")])
-            .unwrap_or_default()
-            .lines()
-            .map(short)
-            .collect::<Vec<_>>()
-            .join(", ");
-        if candidates.contains(", ") {
-            format!("{r}: names several commits ({candidates}); give more of it")
-        } else {
-            format!("{r}: not a commit here")
-        }
-    })
-}
-
-pub(crate) fn short(sha: &str) -> &str {
-    &sha[..sha.len().min(7)]
 }
 
 /// The worktree that has `branch` checked out, at the notebook's root inside it.
@@ -1425,12 +1410,6 @@ fn about_of(page: &Page) -> Vec<String> {
 /// The heads a review had before each `review update` (`rounds:`), oldest first.
 fn rounds_of(page: &Page) -> Vec<String> {
     strings(page, "rounds")
-}
-
-// --- a phase's commits (ADR-0047) ------------------------------------------------------
-
-fn is_ancestor(root: &Path, a: &str, b: &str) -> bool {
-    git(root, &["merge-base", "--is-ancestor", a, b]).is_ok()
 }
 
 /// The work of a phase whose page has `commits:` (ADR-0047): the commits that changed its

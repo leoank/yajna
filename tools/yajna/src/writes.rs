@@ -11,7 +11,8 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 use yajna_serve::reviews::WriteError;
 
-use crate::anywhere::{add_todos, append_log, parse_due, state_dir, user_config, with_tokens};
+use crate::anywhere::{add_todos, append_log, parse_due, with_tokens};
+use crate::user::{state_dir, user_config};
 use crate::vault::{date_of, rel, Vault, AUTHOR_RE};
 
 pub(crate) struct Served {

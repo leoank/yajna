@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::parallel::git;
+use crate::git::git;
 use crate::vault::{Res, Vault};
 
 /// The port a node listens on unless told otherwise.
@@ -18,13 +18,13 @@ pub const PORT: u16 = 7464;
 
 /// Where the node answers by default: the socket `yajna serve --socket` has used (ADR-0036).
 pub fn default_socket() -> PathBuf {
-    crate::anywhere::state_dir().join("serve.sock")
+    crate::user::state_dir().join("serve.sock")
 }
 
 /// The token writes on the node's port carry: made once, kept for this user only, so the
 /// address `yajna node url` prints survives a restart of the service.
 fn token() -> Res<String> {
-    let path = crate::anywhere::state_dir().join("node.token");
+    let path = crate::user::state_dir().join("node.token");
     if let Ok(t) = fs::read_to_string(&path) {
         let t = t.trim().to_string();
         if t.len() >= 32 {
@@ -414,7 +414,7 @@ fn read_secret(path: &Path) -> Res<String> {
 fn hub_state(given: &Option<PathBuf>) -> PathBuf {
     given
         .clone()
-        .unwrap_or_else(|| crate::anywhere::state_dir().join("hub"))
+        .unwrap_or_else(|| crate::user::state_dir().join("hub"))
 }
 
 /// `yajna hub …` (ADR-0050).

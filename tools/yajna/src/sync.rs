@@ -34,9 +34,9 @@ use regex::Regex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::git::git;
 use crate::init::edit_frontmatter;
 use crate::mirror;
-use crate::parallel::git;
 use crate::refs;
 use crate::site::esc;
 use crate::vault::{
@@ -416,7 +416,7 @@ fn credentials_path() -> PathBuf {
     }
     let base = std::env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| crate::anywhere::home().join(".config"));
+        .unwrap_or_else(|_| crate::user::home().join(".config"));
     base.join("yajna").join("gdoc.json")
 }
 

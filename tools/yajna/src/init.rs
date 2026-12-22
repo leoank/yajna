@@ -601,7 +601,7 @@ pub fn graduate(
     let continued = format!("{ns}/{SOLE_PROJECT}");
     crate::anywhere::move_todos(vault, prj, &into, &continued)?;
     if let Ok(new) = Vault::open(into.clone()) {
-        crate::anywhere::remember(&new);
+        crate::user::remember(&new);
     }
     let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
     let text = edit_frontmatter(&text, |lines| {

@@ -18,10 +18,10 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::commands::RESULT_MARK;
+use crate::git::git;
+use crate::git::rev;
 use crate::init::{edit_frontmatter, set_field};
-use crate::parallel::git;
 use crate::reproduce::{host, put_fields};
-use crate::review::rev;
 use crate::vault::{iso_minutes, rel, Page, Res, Vault};
 
 /// Another machine to run on (section 9, as amended by ADR-0033): reached over ssh, with a

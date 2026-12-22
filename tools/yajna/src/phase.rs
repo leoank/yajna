@@ -11,8 +11,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::cli::PhaseAction;
+use crate::git::{rev, short};
 use crate::init::{edit_frontmatter, set_field};
-use crate::review::{rev, section_end, short, tick_commit, ITEM_RE, SINCE_RE};
+use crate::review::{section_end, tick_commit, ITEM_RE, SINCE_RE};
 use crate::tui::Prompter;
 use crate::vault::{rel, Page, Res, Vault};
 
@@ -184,7 +185,7 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
     for c in &wanted {
         let full = rev(root, c)?;
         let subject =
-            crate::parallel::git(root, &["log", "-1", "--format=%s", &full]).unwrap_or_default();
+            crate::git::git(root, &["log", "-1", "--format=%s", &full]).unwrap_or_default();
         if listed
             .iter()
             .any(|l| full.starts_with(l.as_str()) || l.starts_with(&full))
@@ -192,7 +193,7 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
             println!("{} is {id}'s already: {}", short(&full), subject.trim());
             continue;
         }
-        let changes_page = crate::parallel::git(
+        let changes_page = crate::git::git(
             root,
             &[
                 "diff-tree",
@@ -259,7 +260,7 @@ fn log(vault: &Vault, id: &str) -> Res<i32> {
         );
         print!(
             "{}",
-            crate::parallel::git(
+            crate::git::git(
                 root,
                 &[
                     "log",
@@ -287,7 +288,7 @@ fn log(vault: &Vault, id: &str) -> Res<i32> {
         println!("{id}: no commits yet; one that changes its page, or yajna phase claim {id} <sha>, is its work");
     }
     for c in &all {
-        let line = crate::parallel::git(
+        let line = crate::git::git(
             root,
             &["log", "-1", "--format=%h %ad %s", "--date=short", c],
         )
@@ -590,5 +591,5 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
 }
 
 fn is_ancestor(root: &std::path::Path, a: &str, b: &str) -> bool {
-    crate::parallel::git(root, &["merge-base", "--is-ancestor", a, b]).is_ok()
+    crate::git::git(root, &["merge-base", "--is-ancestor", a, b]).is_ok()
 }

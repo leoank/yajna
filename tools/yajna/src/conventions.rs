@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::Value;
 
-use crate::parallel::git;
+use crate::git::git;
 use crate::vault::{date_of, lives, rel, without_code, Home, Page, Res, Vault, LINK_RE};
 
 static LOG_LINE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^- \d{2}:\d{2} \S").unwrap());
@@ -422,7 +422,7 @@ impl Checks<'_> {
                 ),
                 Some("unknown") | None => {}
                 Some(c) if self.history && self.unknown.contains(c) => {
-                    if let Err(e) = crate::review::rev(&self.vault.root, c) {
+                    if let Err(e) = crate::git::rev(&self.vault.root, c) {
                         self.add(&page.path, format!("commit {e}"));
                     }
                 }
@@ -513,7 +513,7 @@ impl Checks<'_> {
             if !self.unknown.contains(c) {
                 continue;
             }
-            if let Err(e) = crate::review::rev(&self.vault.root, c) {
+            if let Err(e) = crate::git::rev(&self.vault.root, c) {
                 self.add(&page.path, format!("commits: {e}"));
             }
         }

@@ -8,6 +8,7 @@ mod complete;
 mod conventions;
 mod data;
 mod export;
+mod git;
 mod history;
 mod import;
 mod index;
@@ -30,6 +31,7 @@ mod site;
 mod sync;
 mod tree;
 mod tui;
+mod user;
 mod validate;
 mod vault;
 mod writes;
@@ -60,7 +62,7 @@ fn run() -> Result<i32, String> {
             _ => here,
         };
         if let Ok(vault) = Vault::open(made) {
-            anywhere::remember(&vault);
+            user::remember(&vault);
         }
         return Ok(code);
     }
@@ -75,7 +77,7 @@ fn run() -> Result<i32, String> {
     // log, todo, tasks and repos also run outside any notebook (ADR-0032)
     if let Some(cmd) = args.cmd.as_ref().filter(|c| anywhere::handles(c)) {
         if let Some(vault) = root.clone().and_then(|r| Vault::open(r).ok()) {
-            anywhere::remember(&vault);
+            user::remember(&vault);
         }
         return anywhere::run(root.as_deref(), cmd, prompter.as_mut());
     }
@@ -86,7 +88,7 @@ fn run() -> Result<i32, String> {
     }) = &args.cmd
     {
         if let Some(vault) = root.clone().and_then(|r| Vault::open(r).ok()) {
-            anywhere::remember(&vault);
+            user::remember(&vault);
         }
         return serve::cmd_serve_socket(socket);
     }
@@ -96,7 +98,7 @@ fn run() -> Result<i32, String> {
     }
     if let Some(cli::Cmd::Node { action }) = &args.cmd {
         if let Some(vault) = root.clone().and_then(|r| Vault::open(r).ok()) {
-            anywhere::remember(&vault);
+            user::remember(&vault);
         }
         return node::run(action);
     }
@@ -105,7 +107,7 @@ fn run() -> Result<i32, String> {
         None => find_root()?,
     };
     let vault = Vault::open(root)?;
-    anywhere::remember(&vault);
+    user::remember(&vault);
     match args.cmd {
         None => tui::menu(&vault, prompter.as_mut()),
         Some(cmd) => commands::run(&vault, &cmd, prompter.as_mut()),
