@@ -523,18 +523,24 @@ impl Index {
     }
 
     /// The first `n` distinct pages linking to `id`, with the context of each link, and
-    /// how many there are.
+    /// how many there are; without the pages a project's or an experiment's own page lists
+    /// already, its experiments, phases and runs.
     pub fn backlinks_first(&self, id: &str, n: usize) -> (Vec<(String, String)>, usize) {
+        const LISTED: &str = "AND src NOT IN (SELECT id FROM entity WHERE \
+             (project = ?1 AND type IN ('experiment', 'phase', 'run')) \
+             OR (experiment = ?1 AND type = 'run'))";
         let total = self
             .conn
             .query_row(
-                "SELECT count(DISTINCT src) FROM link WHERE dst = ?1 AND ns IS NULL",
+                &format!(
+                    "SELECT count(DISTINCT src) FROM link WHERE dst = ?1 AND ns IS NULL {LISTED}"
+                ),
                 [id],
                 |r| r.get::<_, i64>(0),
             )
             .unwrap_or(0) as usize;
         let Ok(mut st) = self.conn.prepare(&format!(
-            "SELECT src, min(context) FROM link WHERE dst = ?1 AND ns IS NULL GROUP BY src ORDER BY src LIMIT {n}"
+            "SELECT src, min(context) FROM link WHERE dst = ?1 AND ns IS NULL {LISTED} GROUP BY src ORDER BY src LIMIT {n}"
         )) else {
             return (Vec::new(), total);
         };

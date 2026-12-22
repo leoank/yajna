@@ -556,6 +556,14 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
         "{e}"
     );
     assert!(e["runs"]["rows"].is_array());
+    // a project's experiments, phases and runs are on its page once, not among its links too
+    let linked = pr["backlinks"].as_array().unwrap();
+    let listed = |b: &serde_json::Value| {
+        ["experiment", "phase", "run"]
+            .iter()
+            .any(|t| b["type"] == *t)
+    };
+    assert!(!linked.iter().any(listed), "{linked:?}");
     // every list is a window, `{items, next, total}` (ADR-0053)
     let (_, list) = api_json(&addr, "/api/pages?type=experiment&project=PRJ-0001");
     assert_eq!(
