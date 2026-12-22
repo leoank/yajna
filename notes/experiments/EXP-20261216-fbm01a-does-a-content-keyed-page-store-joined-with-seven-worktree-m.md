@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [scale, index]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261216-dhaghp}
 asks: does a content-keyed page store joined with seven worktree manifests answer the heavy readers within 50 ms at 100 k pages
 found: yes for every reader that reaches few rows, and with counts kept per worktree, the project inside FTS5 and membership per row for the aggregates (D2 holds); draft conclusion for ank
 ---

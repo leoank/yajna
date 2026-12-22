@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [data, xet]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261222-hnwd1j}
 asks: how much chunk-level dedup saves
 found: 'dedup pays for appended rows and local edits (0.5 to 1%), not for scattered row edits (22%), deleted rows (96%), full-training checkpoints or a second sample; zstd per chunk beats LZ4; public stand-ins, no lab data'
 ---

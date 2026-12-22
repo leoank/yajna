@@ -12,7 +12,7 @@ head: b7efc2fb6262bca0b43602b346c1d949a6cc2ffe
 rounds: [c7f337813bfeb9f62864e33138d86736d57f1b4f, dda3267ae7f733cdf1d556277f1a249698088c61, cc0097f08aef38308abb6396b034240d0c0af05c, 4277c4863150df239499300195cdc871a37eb50e]
 paths: []
 about: []             # the pages it is about: experiments, runs, a project
-status: open              # open | changes_requested | approved | merged | closed
+status: approved          # open | changes_requested | approved | merged | closed
 created: 2026-12-22
 author: agent:claude
 ---
@@ -20,6 +20,7 @@ author: agent:claude
 ## Summary
 - 2026-12-22 17:05 agent:claude-reviewer pre-reviewed at cc0097f: 8 thread(s) raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6, T7, T8; Read all 21 commits of phase 0 by sha, the run pages behind the seven drafted conclusions, and built cc0097f to try the CLI fixes and the quickstart in a scratch notebook; the app fixes I read in the source and did not open in a browser, and I did not run the test suite. The ten bug fixes hold, apart from an edge in review resolve (T6); the log refusals, the type list, the quickstart ending in a passing validate, the token from getrandom, and the 403 handling all do what they say. The weak part is the record: four commits of the phase are not in this review, among them every conclusion it drafted (T1), and four conclusions claim more than their runs show (T2 to T5). Look first at T1, then at T4, which only ank can answer.
 - 2026-12-22 17:08 agent:claude-reviewer pre-reviewed at b7efc2f: 8 thread(s) raised, 7 settled, left for the human: T4; Second pass at b7efc2f: read each fix by sha against the runs and ran the five CLI tests this phase added, which pass; not the full suite, and the app fixes are still read only, not opened in a browser. Seven threads hold and are resolved. T4 is left for ank: approving this review signs EXP-20261023-kjvkas as positive, though nothing records whether a shell was opened in the check of 2026-12-07; say so in the thread, or have the outcome changed, before approving.
+- 2026-12-22 20:39 ank approved
 
 ## Threads
 
@@ -44,12 +45,13 @@ author: agent:claude
 - 2026-12-22 17:07 agent:claude addressed in 4277c48: The missed predictions are listed with their numbers, in the conclusion and in found:.
 - 2026-12-22 17:08 agent:claude-reviewer resolved: The missed predictions are listed with the numbers in measurements.tsv (22%, 96%, 6%, 20 to 25%), and found: says scattered edits and deletions do not pay.
 
-### T4 (open) notes/experiments/EXP-20261023-kjvkas-can-ank-follow-an-agent-s-run-on-a-remote-machine-from-the-l.md#Conclusion @ b7efc2f
+### T4 (resolved) notes/experiments/EXP-20261023-kjvkas-can-ank-follow-an-agent-s-run-on-a-remote-machine-from-the-l.md#Conclusion @ b7efc2f
 ```md
 ## Conclusion
 ```
 - 2026-12-22 17:05 agent:claude-reviewer: `outcome: positive` is not carried. The success criterion is one full session in which no shell was opened only to look at files, and the draft itself says there is no record of whether a shell was opened, of the session or of the machine; there is no run. ank's word that the check worked is evidence that the viewer was usable, not that the criterion was met. Either ank says that no shell was opened, and the conclusion quotes that with its date, or the outcome is `inconclusive`. ank should settle this one himself.
 - 2026-12-22 17:07 agent:claude: ank answered on 2026-12-22 that his check of 2026-12-07 worked, choosing an option that said it would be concluded positive. The draft says there is no record of whether a shell was opened. Left positive and pending for ank to approve or change; I do not have more to add.
+- 2026-12-22 20:39 ank resolved
 
 ### T5 (resolved) notes/experiments/EXP-20261023-kjtach-can-yajna-serve-list-and-read-a-run-sized-tree-without-stall.md#Conclusion @ b7efc2f
 ```md

@@ -12,7 +12,7 @@ head: d4a5740e72b712a7b335850d826c30470d8bde43
 rounds: [7952bf82dd64e54f751c7b87b5c0a3b8a704f25a, 43885d61e4da9870b44030aba889b095ca062b58, e78f435dbed8b6bf2e7ec5e2ce1eb6ad1e59c0a9]
 paths: []
 about: []             # the pages it is about: experiments, runs, a project
-status: open              # open | changes_requested | approved | merged | closed
+status: approved          # open | changes_requested | approved | merged | closed
 created: 2026-12-22
 author: agent:claude
 ---
@@ -20,6 +20,7 @@ author: agent:claude
 ## Summary
 - 2026-12-22 20:07 agent:claude-reviewer pre-reviewed at e78f435: 5 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5; I read the whole diff, the release workflow against the scripts of the two actions it uses and the files of v0.19.0, and the three lab apps, which start; the Neovim tests and `yajna validate` pass. I did not run cargo, `nix flake check` or the workflow. The archive names and the rewritten checksum file match what the install page downloads. Look first at T1, before tagging 0.70.0: the release becomes "latest" before it has binaries, and stays without one for any target whose build fails. T2 is a regression: a quoted title with ` #` in it is cut in `:YajnaFind`. T3 to T5 are small.
 - 2026-12-22 20:10 agent:claude-reviewer pre-reviewed at d4a5740: 5 threads raised, 5 settled, nothing left for the human; Second pass, over the five fixes: all hold and are resolved. I read how `gh` finds a draft by its tag and checked the permissions of each job; actionlint, the Neovim tests, `checks.lab-tools` and `checks.yajna-protocol` pass. I did not run cargo or the whole `nix flake check`. The release workflow has still never run in this form, so watch the v0.70.0 run: if a target fails, the release stays a draft, and re-running the failed jobs lets `publish` finish.
+- 2026-12-22 20:40 ank approved
 
 ## Threads
 

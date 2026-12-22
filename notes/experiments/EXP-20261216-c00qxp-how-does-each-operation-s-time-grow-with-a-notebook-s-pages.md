@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [serve, scale, performance]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22}
 asks: how does each operation's time grow with a notebook's pages and commits
 found: at least linearly in pages per request (16 s after one edit at 100 k pages, validate quadratic to 213 s) and 472 git processes per phase review at any history size; draft conclusion for ank
 ---

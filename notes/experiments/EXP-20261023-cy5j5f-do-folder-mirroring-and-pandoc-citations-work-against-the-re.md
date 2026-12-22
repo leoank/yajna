@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [sync]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261222-hnwd1j}
 asks: do folder mirroring and pandoc citations work against the real Drive
 found: yes, folders found again from a second clone and a moved doc kept its ID and comment; reference lists needed a fix (0bc0c54) and cannot have a hanging indent
 ---

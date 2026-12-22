@@ -14,7 +14,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [scale, acceptance]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261216-dhaghp}
 ---
 
 ## Question

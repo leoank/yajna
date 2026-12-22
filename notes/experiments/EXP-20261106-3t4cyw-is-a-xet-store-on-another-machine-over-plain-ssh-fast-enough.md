@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [data, xet]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261222-hnwd1j}
 asks: is a store on another machine over plain ssh fast enough
 found: 'yes once batched: a push 2.4 times faster than scp to oppy on a slow link, 16k existence checks in 1.9 s; tried with 0.56 GB, not 10'
 ---

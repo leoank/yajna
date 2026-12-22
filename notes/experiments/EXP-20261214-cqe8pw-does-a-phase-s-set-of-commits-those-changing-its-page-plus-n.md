@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [review, phases]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22}
 asks: does a phase's set of commits capture its work better than since..until when work switches between phases
 found: 'yes: ranges were 0.11 to 0.37 precise on yajna''s own history, the page rule always right but 0.45 of the work, so commits are claimed (ADR-0047); draft conclusion for ank'
 ---

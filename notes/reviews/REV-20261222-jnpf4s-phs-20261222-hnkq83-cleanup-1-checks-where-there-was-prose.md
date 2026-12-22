@@ -12,7 +12,7 @@ head: 05093d1b2e797d173db29b22139dc564656e046e
 rounds: [4ba8d98679073fa06607a032e03d2dfa5492f24f, bd401f8fe6bb73cc600bf1bb7e9ec5fb5e465156, fdfe3d3f81a479fecbe0ee2608785778266040e4, d2334e96c4bd1a09d2e4d3934712a4be7f1be8b3, 0a30d8a6a9cc5a1f61849a29c9b9c20579fee941, 408283ef5d62fce350bd10eb0365b1f4ad2263c6]
 paths: []
 about: []             # the pages it is about: experiments, runs, a project
-status: open              # open | changes_requested | approved | merged | closed
+status: approved          # open | changes_requested | approved | merged | closed
 created: 2026-12-22
 author: agent:claude
 ---
@@ -21,6 +21,7 @@ author: agent:claude
 - 2026-12-22 17:23 agent:claude-reviewer pre-reviewed at fdfe3d3: 7 thread(s) raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6, T7; Read the registry, the decision-index check, the notes, the prose check, the release workflow, AGENTS.md and the experiment with its run, on a build of bd401f8; the full tests and nix flake check were not run here. cargo fmt on the parent of 4846e85 gives exactly its tree, and the build validates all eight notebooks of the run. Seven threads. Look at T1 first: the new date rule never fires, because validate does not check formats for any page type, so the experiment has no evidence for it (T2). T3 is the other one in behaviour: the decision-index check fails valid rows written in another style. T4 to T7 are docs that lag and gaps in what the prose check sees. The release workflow reads right against the names and checksum files of v0.19.0, but its new step has never run.
 - 2026-12-22 17:28 agent:claude-reviewer pre-reviewed at 0a30d8a: 7 thread(s) raised, 5 settled, left for the human: T1, T3; Second pass, at 0a30d8a: read the four fix commits and the new run, and tried the fixes on a build of 0a30d8a in scratch copies; the full tests and nix flake check were not run here. Five of the seven threads hold and are resolved. Two stay open, both small. T1: the date rule works, but a cache written by an earlier 0.66.0 build hides bad dates, because the index `SCHEMA` was not bumped. T3: the wider index check now misreads a row with an escaped pipe, which passed before. Look at T1 first.
 - 2026-12-22 17:32 agent:claude-reviewer pre-reviewed at 05093d1: 7 thread(s) raised, 7 settled, nothing left for the human; Third pass, at 05093d1: read 634e0da and 408283e and tried both on a build of 2e3a9c6, which contains them; the full tests and nix flake check were not run here. All seven threads are resolved. Left for the human: approving the draft conclusion of EXP-20261222-jthe4q. The new step of the release workflow has never run, so watch it at the next release.
+- 2026-12-22 20:38 ank approved
 
 ## Threads
 

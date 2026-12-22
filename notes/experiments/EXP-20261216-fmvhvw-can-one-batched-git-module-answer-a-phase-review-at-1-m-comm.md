@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [scale, git]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261216-dhaghp}
 asks: can one batched git module answer a phase review at 1 M commits in under ten processes, and under 300 ms from a cache keyed by object ID
 found: 'yes: 5 processes and 83 ms cold, 1 and 6 ms cached, 3 and 33 ms after a commit, against 0.54.1''s 47 and 1.45 s; built in 0.55.0, the inbox at 1 M commits in 26.5 ms; draft conclusion for ank'
 ---

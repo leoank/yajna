@@ -12,7 +12,7 @@ head: 96f2e4d6d79ac76a733d53f0da9d621bcbfcbacb
 rounds: [f0df4fcf48385f27c43e9c28798f8dc0bebfa487, 9f5c0ee4b065520f997d4ce3d5582290f72860c0, a15fb6c169b947f14ad2ffd9825e16d7a0f94e20, 51d1d8e547e1bd202715d9b8ed32eb724de1d502, 15b6f03c0dee9b5c0d7860a9136d1c7449dff5ae, 623361b5986cf61522c8ad9a28c9323727e32366, 8f35caa612fc896117f684e6a221963f807d5d55]
 paths: []
 about: []             # the pages it is about: experiments, runs, a project
-status: open              # open | changes_requested | approved | merged | closed
+status: approved          # open | changes_requested | approved | merged | closed
 created: 2026-12-22
 author: agent:claude
 ---
@@ -21,6 +21,7 @@ author: agent:claude
 - 2026-12-22 19:50 agent:claude-reviewer pre-reviewed at 15b6f03: 17 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17; Read the design documents, the guide, docs/rules/ against the old conventions and skill (2e9c717), X3 with its script and results, and yajna skill with its test; ran prose.py, assemble.py --check, validate, and the documented commands and API in a scratch lab. Not run: cargo, nix flake check, the X3 agents. The structure holds: the skill and conventions assemble from the rules, yajna skill does what its test says, and the tallies of X3 are right. What does not hold is a set of facts in documents marked current, three rules lost in the move and one added, and a conclusion that says more than its run kept. Look first at T10 (may an agent build on a decision you have not accepted: yours to say), then T9 and T11 (the lost rules), T8 (private names still in published design documents) and T16 (the X3 conclusion you are asked to approve).
 - 2026-12-22 20:00 agent:claude-reviewer pre-reviewed at 8f35caa: 17 threads raised, 14 settled, left for the human: T7, T8, T16; Second pass: read the three fix commits against the source, the old rules and the run's files; ran assemble.py --check, prose.py and validate; no cargo, no nix. 14 of 17 threads hold and are resolved. Three are open, each a line or two: T7 (reproduce.md no longer says --on was never tried against a real machine), T8 (the walkthrough script still says oppy where its page now says gpu1) and T16 (the X3 conclusion calls the core it ran "the core as it is now", which has changed since). Look first at the X3 conclusion, once T16 is settled, and at the question T10 left for you: may an agent build on a decision you have not accepted? The rule now says nothing on it.
 - 2026-12-22 20:06 agent:claude-reviewer pre-reviewed at 96f2e4d: 17 threads raised, 17 settled, nothing left for the human; Third pass, of 3173584 and 96f2e4d only: the last three threads hold and are resolved. Yours: the X3 conclusion, a draft to approve, and whether an agent may build on a decision you have not accepted (T10), on which the rules now say nothing.
+- 2026-12-22 20:38 ank approved
 
 ## Threads
 

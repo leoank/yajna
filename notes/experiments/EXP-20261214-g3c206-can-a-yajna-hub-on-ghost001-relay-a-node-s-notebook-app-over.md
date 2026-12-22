@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [node, hub, sandhi]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261214-dg8abz}
 asks: can a hub on ghost001 relay a node over sandhi, saarthi-style
 found: 'yes: one hub-node round trip per request, SSE unbuffered, the network''s rate, back within 2 s of a restart; large answers hold small ones up on a hairpin (ADR-0050 proposed); draft conclusion for ank'
 ---

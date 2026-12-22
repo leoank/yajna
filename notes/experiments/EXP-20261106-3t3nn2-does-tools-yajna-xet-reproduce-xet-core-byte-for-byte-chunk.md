@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [data, xet]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261222-hnwd1j}
 asks: does our own Xet crate match xet-core byte for byte
 found: yes, all 88 fields of 11 cases match xet-core 1.8.0, and Hugging Face's reference xorb and four shards are rebuilt byte for byte
 ---

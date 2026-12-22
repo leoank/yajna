@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [serve]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261222-hnwd1j}
 asks: does filesystem watching see what runs write, per filesystem and host
 found: on the laptop events take 0.27 s and polling 0.5 s with nothing missed, once open files are looked at every second; network storage, the half that decides `auto`, not measured
 ---

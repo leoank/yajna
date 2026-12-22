@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [cli, serve]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22}
 asks: do concurrent `yajna new` share counter IDs or lose counters.yaml
 found: yes, 20 of 20 trials unlocked, none with a lock on counters.yaml (ADR-0044); draft conclusion for ank
 ---

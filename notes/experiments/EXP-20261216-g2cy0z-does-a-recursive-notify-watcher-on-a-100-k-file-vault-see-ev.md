@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [scale, serve]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261216-dhaghp}
 asks: does a recursive notify watcher on a 100 k-file vault see every change, and how late, for editor saves, a git checkout of thousands of files and appends to an open file
 found: yes on FSEvents and inotify, nothing missed and no overflow, a checkout reported before it returned; FSEvents reports writes through an open handle only at the close; draft conclusion for ank
 ---

@@ -12,7 +12,7 @@ head: c23d3ee35115a9c7bf1b033764d911d81e45040a
 rounds: [a83219baa8d0742f5640bbdd468d368f6bb41414, fdb6958cfd9865b832f88694667851ff0f94641c, b0cd6c4d334f92cdf03812ba1d150c5fcbbccbef, 7952bf82dd64e54f751c7b87b5c0a3b8a704f25a, 0ae2522ecd8929cff2c607c2a141706ad534ef2a]
 paths: []
 about: []             # the pages it is about: experiments, runs, a project
-status: open              # open | changes_requested | approved | merged | closed
+status: approved          # open | changes_requested | approved | merged | closed
 created: 2026-12-22
 author: agent:claude
 ---
@@ -21,6 +21,7 @@ author: agent:claude
 - 2026-12-22 20:05 agent:claude-reviewer pre-reviewed at 7952bf8: 6 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6; Read the four last refactor commits line by line, not the moves, and ran the build at the end of the phase beside one from before 3.3 (0.68.0, 19:38) on scratch notebooks: validate, tasks, todo, phase start/claim/done/migrate, a review through three rounds, run record, migrate-lines, repos and list. The git commit, the frontmatter edits, CRLF, a missing last newline, keys with comments or blocks, and run record hold; the problems are in the section reader and in one misplaced attribute. Look first at T1 (Windows does not compile, by reading; cargo was not run) and T2 (a review with an open thread can be approved when its Summary holds an odd fence). Not run: cargo, nix, a sync with Google, reproduce, a remote run.
 - 2026-12-22 20:14 agent:claude-reviewer pre-reviewed at 0ae2522: 6 threads raised, 5 settled, left for the human: T2; Second pass, over 0ae2522: read the fix and the new sections.rs, reran every failing case and nine new ones against the build from before 3.3. T1 and T3 to T6 hold; T2 holds for the approval and for the lines I gave, but a code block that opens on the line of a list item still hides the sections up to the next block. Look at T2 first: it blocks or misreports, it no longer approves wrongly. This repository validates the same (228 pages) under both builds. Windows is read, not built; cargo and nix were not run.
 - 2026-12-22 20:17 agent:claude-reviewer pre-reviewed at c23d3ee: 6 threads raised, 6 settled, nothing left for the human; Third pass, over c23d3ee: read the new in_code, which asks the markdown parser, and reran every earlier case. T2 holds, so nothing I raised is open. Windows is still read, not built: look at the first CI run of its job. cargo and nix were not run.
+- 2026-12-22 20:40 ank approved
 
 ## Threads
 

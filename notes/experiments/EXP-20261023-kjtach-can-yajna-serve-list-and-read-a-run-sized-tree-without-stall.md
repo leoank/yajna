@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [serve]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261222-hnwd1j}
 asks: can `yajna serve` list a million-entry directory and read ranges of a 10 GB file fast enough
 found: on the laptop, after a fix it found, 0.3 s at 100 000 entries and 4 s at a million (3.5 s of it the disk), ranges 0.2 ms anywhere in 10 GB; network storage not measured
 ---

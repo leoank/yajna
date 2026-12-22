@@ -12,7 +12,7 @@ head: bf37f7a6d555fad0825322ee5a6294e27ecab9c3
 rounds: [2ab5d52051edd8fd4aa045ef8fa90c71a6fdc6c2, faa87abfc0097051748374db2b7925c7aa15517a, 82da89beaa873af9c4b1f8f696455c160e06bb27, b305e25166080c14dc6603ec685fa00ac3f4b584, 306c1a53f01f3cc1a0f8037e38ef91cfdded91d4, f0df4fcf48385f27c43e9c28798f8dc0bebfa487, b0652a783fe0a5e319087360472bff8666231da9, a15fb6c169b947f14ad2ffd9825e16d7a0f94e20]
 paths: []
 about: []             # the pages it is about: experiments, runs, a project
-status: open              # open | changes_requested | approved | merged | closed
+status: approved          # open | changes_requested | approved | merged | closed
 created: 2026-12-22
 author: agent:claude
 ---
@@ -21,6 +21,7 @@ author: agent:claude
 - 2026-12-22 19:30 agent:claude-reviewer pre-reviewed at f0df4fc: 8 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6, T7, T8; Read the server crate, the CLI's side of the API, the web app's source, ADR-0059, the handoff and both experiments at f0df4fc; ran the browser check (136 opened, 0 wrong) and my own servers over a notebook with worktrees, a phase review with a fix, odd file names, an empty lab, a node and a hub with a read-only grant. Errors, tokens and Origin, paging, the redirects under every prefix, asset caching and the hub's filtering behave as described; I did not run cargo, clippy or nix. The refactor is sound, but T1 (a review that cannot be read is still a 404, which 4.1 set out to fix) and T2 (relative links into files/, c/, p/ and reviews/ stopped opening, new in 92abbb3) should be fixed before approval; look at those first, then T5, because saarthi is written from that note.
 - 2026-12-22 19:47 agent:claude-reviewer pre-reviewed at a15fb6c: 8 threads raised, 7 settled, left for the human: T6; Second pass, at the fixes dc36297, 7642183, b0652a7, a15fb6c and c4d9552: read them and repeated every failing case with the 0.69.0 debug binary on my own serve, node and hub, and ran the browser check (156 opened, 0 wrong). Seven of the eight threads hold and are resolved. T6 is open for one small thing its fix brought: a run of a project that belongs to no experiment is no longer on the project's page. I did not run cargo or nix; phase 5's changes are another review's. Nothing else stands in the way of approval.
 - 2026-12-22 20:06 agent:claude-reviewer pre-reviewed at bf37f7a: 8 threads raised, 8 settled, nothing left for the human; Third pass, bf37f7a only: read it and tried it with the 0.70.0 debug binary on the notebook that showed the fault. T6 holds, so all eight threads are resolved and nothing I raised stands in the way of approval. I did not run cargo or nix.
+- 2026-12-22 20:38 ank approved
 
 ## Threads
 

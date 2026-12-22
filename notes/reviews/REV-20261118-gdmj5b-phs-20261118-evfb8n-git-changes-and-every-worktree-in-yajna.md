@@ -11,7 +11,7 @@ base: 72215c51da42b735cfc0df3fdf3f2d6f5f36b46a
 head: b327d376ad1884930f1e5ff2d76acebcd3682e3f
 paths: []
 about: [PRJ-0001]             # the pages it is about: experiments, runs, a project
-status: open              # open | changes_requested | approved | merged | closed
+status: approved          # open | changes_requested | approved | merged | closed
 created: 2026-11-18
 author: agent:claude
 ---
@@ -53,5 +53,6 @@ viewer saves is shared by all worktrees of the notebook.
 
 **Also in it:** your socket test from 0.31.0 failed once in the Nix sandbox and passed on
 the rerun; it now says why its server stopped (in f2e6c26).
+- 2026-12-22 20:39 ank approved
 
 ## Threads

@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [scale, index]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261216-dhaghp}
 asks: can the node's updater and CLI commands update and read one SQLite index in WAL at once with no lost update, no reader error and bounded waits
 found: 'yes with stat, read, stat and a racy mark for entries written within 1 s of their mtime: 0 lost in 3 trials against 1 to 3 for the control, no reader error, reads p99 0.02 ms; draft conclusion for ank'
 ---

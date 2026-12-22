@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [serve]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-22, in: REV-20261222-hnwd1j}
 asks: can ank follow an agent's run on a remote machine from the laptop without a shell
 found: yes, by ank's own check of 2026-12-07; no run was recorded
 ---
