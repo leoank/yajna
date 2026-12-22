@@ -49,17 +49,17 @@ and, where it applies, what it ran with:
 run:
 
 ```console
-$ export VPI_DATA=/data/vpi
-$ yajna run record RUN-20261022-d1a9p0 --env VPI_DATA \
+$ export GROWTH_DATA=/data/growth
+$ yajna run record RUN-20261022-d1a9p0 --env GROWTH_DATA \
     --outputs notes/projects/PRJ-0001-yeast-heat-shock/runs/RUN-20261022-d1a9p0/manifest.tsv \
-              $VPI_DATA/results/E1/maps.png
-RUN-20261022-d1a9p0: commit 4f1c…, host oppy, env 1, outputs 2
+              $GROWTH_DATA/results/curves.png
+RUN-20261022-d1a9p0: commit 4f1c…, host gpu1, env 1, outputs 2
 ```
 
 For a run that ran on another machine, say which, and give the values it ran with there:
 
 ```console
-$ yajna run record RUN-20261023-nvfv0n --host oppy --env VPI_DATA=/data/ank/vpi HF_HUB_OFFLINE=1
+$ yajna run record RUN-20261023-nvfv0n --host gpu1 --env GROWTH_DATA=/data/growth HF_HUB_OFFLINE=1
 ```
 
 `--env NAME` takes the value from your environment, `--env NAME=VALUE` records the one
@@ -165,21 +165,21 @@ with a table of what did not agree, or `failed` when the script exits non-zero. 
 that the original did not list are reported. A run that recorded neither outputs nor a
 `results.tsv` row is refused: there would be nothing to compare, and nothing would say where
 its script writes, so record them first with `yajna run record --outputs`. A recorded output under an `env` root, such as
-`$VPI_DATA/results/…`, would be written over, so reproduce refuses unless `--out-root
-VPI_DATA=/scratch/me` sends what is written there to a scratch directory.
+`$GROWTH_DATA/results/…`, would be written over, so reproduce refuses unless `--out-root
+GROWTH_DATA=/scratch/me` sends what is written there to a scratch directory.
 
 `yajna run diff RUN-a RUN-b` shows what differs between two runs: commit, host, `env`,
 outputs, metrics, the code between their commits, their scripts and their pages. `yajna run
 clean` removes the worktrees; one with changes outside the run's directory is kept unless
 `--force`.
 
-When the data is on another machine, `--on oppy` does `run shell`, `run reproduce` or `run
+When the data is on another machine, `--on gpu1` does `run shell`, `run reproduce` or `run
 clean` there, driven from your machine over ssh. That machine is only a runner: it needs a
 checkout of the notebook, git, tar and Nix, not yajna. Name its checkout in
 `.yajna/hosts.toml`, a file of your own that is not committed:
 
 ```toml
-[oppy]
+[gpu1]
 root = "~/workspace/mylab"
 ssh = "-A"            # options for every ssh to it: agent forwarding, -J bastion, -p 2222
 ```

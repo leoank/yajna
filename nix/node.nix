@@ -1,6 +1,6 @@
 # The yajna node as a user service (ADR-0049): a home-manager module, a launchd agent on
 # macOS and a systemd user unit on Linux, running `yajna node run`. Imported by a home
-# configuration (neusis) from this flake's `homeManagerModules.node`.
+# configuration from this flake's `homeManagerModules.node`.
 self:
 { config, lib, pkgs, ... }:
 let
@@ -36,19 +36,19 @@ in
       url = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
-        example = "http://sandhi-ghost001.tail73031.ts.net:7465";
+        example = "http://hub.example.org:7465";
         description = "A hub to dial and hold a link to (ADR-0050); null for none.";
       };
       tokenFile = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
-        description = "The file with this node's token for the hub (`yajna hub token new node <name>` on the hub), an agenix secret.";
+        description = "The file with this node's token for the hub (`yajna hub token new node <name>` on the hub); a secret, kept out of the store.";
       };
       proxyCommand = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
-        example = "sandhi connect %h %p";
-        description = "Reach the hub through this command's stdin and stdout, where its name does not resolve (sandhi without a TUN).";
+        example = "ssh -W %h:%p gateway";
+        description = "Reach the hub through this command's stdin and stdout, where its name does not resolve.";
       };
     };
     path = lib.mkOption {

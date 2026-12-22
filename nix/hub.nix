@@ -1,5 +1,5 @@
 # The yajna hub as a user service (ADR-0050): a home-manager module, a systemd user unit on
-# Linux (ghost001's, lingering) and a launchd agent on macOS, running `yajna hub run`. Its
+# Linux (its user lingering) and a launchd agent on macOS, running `yajna hub run`. Its
 # tokens live in its state directory; issue them with `yajna hub token new` there.
 self:
 { config, lib, pkgs, ... }:
@@ -20,7 +20,7 @@ in
     listen = lib.mkOption {
       type = lib.types.str;
       default = "127.0.0.1:7465";
-      description = "Where to listen: loopback, where sandhi forwards the hub's port (neusis).";
+      description = "Where to listen: loopback, for a VPN, a tunnel or a reverse proxy to bring requests to.";
     };
     state = lib.mkOption {
       type = lib.types.nullOr lib.types.str;

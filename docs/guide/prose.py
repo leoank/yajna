@@ -6,7 +6,8 @@ Fails, naming each file and line, on: a `yajna` command, subcommand or type of p
 binary does not have, or a flag the command does not take, in a code span or a shell block;
 an ADR-NNNN with no record here (another repo's is written with its name before it,
 `saarthi's ADR-0082`); a page type missing from a page that lists them all; and a `YAJNA_*`
-variable the source reads that `reference/environment.md` does not name. What the binary
+variable the source reads that `reference/environment.md` does not name. And, in what is published
+or installed, on a name that is ours: the example lab there is ada's, mylab, with bench1 and gpu1. What the binary
 has comes from `yajna __tree`. The rules were measured in EXP-20261222-fdfkad: a command
 named in running prose is not checked, so a sentence about a command that does not exist
 keeps it out of a code span.
@@ -29,6 +30,10 @@ PROSE = [
 TYPE_LISTS = ["docs/conventions.md", "docs/guide/src/concepts/notebook.md"]
 # pages that say which types have counter IDs, each as its prefix in brackets
 COUNTED = ["docs/conventions.md", "docs/guide/src/concepts/ids-and-links.md", "plugins/yajna/skills/yajna/SKILL.md"]
+# text that leaves this repo: published, or written into someone's notebook or machine
+PUBLISHED = ["docs/guide/src/**/*.md", "docs/conventions.md", "plugins/**/*.md", "templates/**/*", "nix/*.nix"]
+# our network, our programs and our notebooks; our machines are those this repo's runs name
+OURS_ALONE = r"[\w-]+\.ts\.net|\bsandhi\b|\bsaarthi\b|\bmanthan\b|\bneusis\b|\bghost\d+\b|\bl?g?spark\d+\b|\boppy\b"
 SHELL = {"", "sh", "bash", "zsh", "console", "text", "shell", "powershell"}
 SPAN = re.compile(r"(?<!`)`((?:[^`\n]|\n(?!\s*\n))+)`(?!`)")  # not across an empty line
 # `yajna` as a word of its own: not a path (`…/yajna`), a flag or `yajna-serve`
@@ -98,8 +103,14 @@ def helps(node):
 
 
 def check(root, tree):
+    hosts = {m for p in root.glob("notes/runs/RUN-*.md") for m in re.findall(r"^host: (\S+)", p.read_text(), re.M)}
+    author = re.search(r'^author = "(\w+)"', (root / "yajna.toml").read_text(), re.M).group(1)
+    named = "|".join(map(re.escape, sorted(hosts)))
+    # a machine may have the name of a common word: only where a machine is named
+    ours = re.compile(rf"{OURS_ALONE}|/data/{author}\b|\b{author}\b|(?<=host )(?:{named})\b|(?<=--on )(?:{named})\b")
+    published = {p for g in PUBLISHED for p in root.glob(g) if p.is_file()}
     records = {p.name[4:8] for p in (root / "docs/decisions").glob("ADR-*.md")}
-    files = sorted({p for g in PROSE for p in root.glob(g) if p.is_file()})
+    files = sorted({p for g in PROSE for p in root.glob(g) if p.is_file()} | published)
     for path in files:
         name, text = path.relative_to(root), path.read_text()
         for n, code in code_of(text):
@@ -109,7 +120,13 @@ def check(root, tree):
         for m in OURS.finditer(flat):
             if m.group(1) not in records:
                 yield f"{name}:{text.count(chr(10), 0, m.start()) + 1}: ADR-{m.group(1)} is not in docs/decisions/"
+        if path in published:
+            for n, line in enumerate(text.splitlines(), 1):
+                for name_ in ours.findall(line):
+                    yield f"{name}:{n}: {name_} is a name of ours; the example lab is ada's mylab, on bench1 and gpu1"
     for command, text in helps(tree["commands"]):
+        for name_ in ours.findall(text):
+            yield f"{command} --help: {name_} is a name of ours"
         for span in SPAN.findall(text):
             for wrong in wrong_commands(span, tree):
                 yield f"{command} --help: {wrong}"

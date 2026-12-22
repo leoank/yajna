@@ -12,7 +12,7 @@ timezone = "Europe/London"              # for log times and dates
 bibliography = "references/library.bib" # the BibTeX file citations are checked against
 
 [repos]                                 # other notebooks this one links to
-rc2s2 = "github:leoank/rc2s2"
+growth = "github:ada/growth"
 yajna = { url = "github:leoank/yajna", path = "../yajna/main" }
 
 [docs]                                  # directories outside notes/ that hold doc pages
@@ -50,7 +50,7 @@ table with where it lives and where it is checked out:
 
 ```toml
 [repos]
-rc2s2 = "github:leoank/rc2s2"
+growth = "github:ada/growth"
 yajna = { url = "github:leoank/yajna", path = "../yajna/main" }
 ```
 
@@ -119,13 +119,13 @@ repo, and lets `yajna log`, `todo` and `tasks` reach any notebook with `--in` (A
 yajna only reads it, so it can come from a home-manager module.
 
 ```toml
-author = "ank"          # the human handle when a notebook names none
-default = "manthan"     # where entries go outside any notebook
+author = "ada"          # the human handle when a notebook names none
+default = "mylab"       # where entries go outside any notebook
 editor = "nvim"         # for -e, after $VISUAL and $EDITOR
 
 [repos]                 # pinned notebooks; they win over the ones yajna recorded
-manthan = "~/workspace/chaos/manthan/main"
-rc2s2 = { path = "~/workspace/hub/leoank/rc2s2" }
+mylab = "~/notebooks/mylab"
+growth = { path = "~/code/growth" }
 ```
 
 Every notebook yajna runs in is also recorded by namespace in the state file above; when

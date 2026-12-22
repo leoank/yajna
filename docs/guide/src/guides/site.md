@@ -35,7 +35,7 @@ and open `http://localhost:8765/` on the laptop. `tailscale serve 8765` on the s
 too; it forwards requests addressed to the server's tailnet name, so tell yajna that name:
 
 ```sh
-yajna serve --host server.tail1234.ts.net
+yajna serve --host server.example.org
 ```
 
 Requests addressed to any other name are refused, so that a web page you visit cannot

@@ -67,9 +67,9 @@ it points at in the review's head commit. The page then reads:
 ```py
 os.environ["OMP_NUM_THREADS"] = "32"
 ```
-- 2026-10-27 14:02 ank: why a fixed 32?
+- 2026-10-27 14:02 ada: why a fixed 32?
 - 2026-10-27 14:31 agent:claude-vpi addressed in 5e6f7a8: reads the job's cores
-- 2026-10-27 15:10 ank resolved
+- 2026-10-27 15:10 ada resolved
 ````
 
 | Command | Who | Does |
@@ -106,7 +106,7 @@ every page in `about`, and for a phase or a branch every page its diff changed):
 
 ```yaml
 review: approved
-approval: {by: ank, on: 2026-10-27, in: REV-20261027-k3m8vd}
+approval: {by: ada, on: 2026-10-27, in: REV-20261027-k3m8vd}
 ```
 
 A page is signed off without a review with `yajna approve EXP-20261021-0k3m9x`, which

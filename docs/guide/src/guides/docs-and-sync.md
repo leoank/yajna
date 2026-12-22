@@ -248,7 +248,7 @@ secret and point `YAJNA_GDOC_CREDENTIALS` at it.
 ## Sharing
 
 On the first sync yajna creates a folder in My Drive named after the notebook (its
-`namespace`, such as `manthan`), and builds the folders below it as pages need them. Share
+`namespace`, such as `mylab`), and builds the folders below it as pages need them. Share
 that one folder with your readers; everything in it inherits the sharing, and stays
 shared through every update and move.
 

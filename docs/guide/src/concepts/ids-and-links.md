@@ -83,11 +83,11 @@ A notebook can link into another one by its *namespace*, the name it gives itsel
 namespace = "mylab"
 
 [repos]
-rc2s2 = "github:leoank/rc2s2"                                   # where it lives
+growth = "github:ada/growth"                                   # where it lives
 yajna = { url = "github:leoank/yajna", path = "../yajna/main" }  # and where it is checked out
 ```
 
-Then `[[rc2s2/EXP-20261003-k7f3x1]]` links into `rc2s2`. A namespace missing from `[repos]`
+Then `[[growth/EXP-20261003-k7f3x1]]` links into `growth`. A namespace missing from `[repos]`
 fails validation; the target ID itself is checked only when the other repository has a
 `path` that exists on disk. A project repository links to its lab's protocols and
 materials this way.

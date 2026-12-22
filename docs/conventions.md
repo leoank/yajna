@@ -37,14 +37,14 @@ Enter the tooling with `nix develop` at the repo root; `yajna` is then on the pa
 
 ```toml
 shape = "lab"             # or "project"
-namespace = "manthan"     # this repo's name in links from other repos
-author = "ank"
+namespace = "mylab"     # this repo's name in links from other repos
+author = "ada"
 vault = "lab"
 timezone = "Europe/London"
 bibliography = "references/library.bib"
 
 [repos]                   # namespaces this repo links to
-rc2s2 = "github:leoank/rc2s2"
+growth = "github:ada/growth"
 ```
 
 `yajna init lab [dir]` creates a lab's layout (`--namespace` and `--author` default to
@@ -99,7 +99,7 @@ when no other page's begins so.
   new one on a stale link.
 - Link with `[[EXP-20261021-0k3m9x]]` or `[[EXP-20261021-0k3m9x|the timing experiment]]`. Pin a protocol version
   with `[[PRO-0012@3]]`. A link to an ID that does not exist fails validation.
-- Link into another repo with its namespace: `[[rc2s2/EXP-20261003-a7k2m1]]`, `[[yajna/PRO-0012@3]]`.
+- Link into another repo with its namespace: `[[growth/EXP-20261003-a7k2m1]]`, `[[yajna/PRO-0012@3]]`.
   The namespace must be in `[repos]`; the target is checked only when that repo's `path`
   is on disk. Frontmatter ID fields accept namespaced IDs too.
 - Never reuse or hand-edit an ID. The one sanctioned change is `yajna renumber`, which
@@ -155,8 +155,8 @@ Lines are `- HH:MM text`, appended, never reordered. Link anything you mention. 
 is created with its frontmatter on first use. An agent logs with `--author agent:<name>`,
 which goes to a separate file for the same day so that merges stay trivial.
 
-From anywhere on the machine, `--in` names the notebook: `yajna log --in manthan "…"`, or
-`--in manthan/vesicle` for a project of a lab, whose line then starts with `[[PRJ-0005]]`
+From anywhere on the machine, `--in` names the notebook: `yajna log --in mylab "…"`, or
+`--in mylab/growth` for a project of a lab, whose line then starts with `[[PRJ-0005]]`
 in the lab's log. `-e` opens the editor, one line per paragraph. Written from outside its
 checkout, the log file is committed there on its own (section *From anywhere*).
 
@@ -180,7 +180,7 @@ page, whether the file is here and which stores hold it. `local` is
 ```toml
 [stores]
 lab  = "/mnt/lab-storage/yajna-store"
-oppy = { ssh = "oppy", path = "/data/yajna-store" }   # needs only ssh, sh and tar there
+gpu1 = { ssh = "gpu1", path = "/data/yajna-store" }   # needs only ssh, sh and tar there
 ```
 
 `yajna data push [--to <store>]` copies what `local` holds to another store (by default
@@ -240,7 +240,7 @@ yajna new run --experiment EXP-20261021-0k3m9x --kind compute
 Write what was done and what came out under `Notes`, tick the checklist, set `status`, and
 record what it ran with: `yajna run record RUN-… --env VPI_DATA --outputs <file>…` writes the
 full `commit` (HEAD, or `--commit <sha>`; `unknown` when it cannot be found, with the reason
-under `Notes`), this machine as `host` (`--host oppy` for a run that ran elsewhere), the
+under `Notes`), this machine as `host` (`--host gpu1` for a run that ran elsewhere), the
 variables the run depended on outside git as `env` (data roots, offline flags; `NAME` takes
 the value here, `NAME=VALUE` gives the one it ran with; names that look like credentials are
 refused), and the
@@ -279,8 +279,8 @@ unless `--out-root VAR=<scratch dir>` redirects them, so it never writes over th
 original's. `yajna run diff RUN-a RUN-b` shows what differs between two runs, and `yajna run
 clean` removes the worktrees. `--on <host>` (alone: the run's `host`) does `shell`,
 `reproduce` or `clean` on another machine, driven from here over ssh (ADR-0033): the
-worktree is made in the checkout named in the machine-local `.yajna/hosts.toml` (`[oppy]
-root = "~/workspace/manthan"`, cloned from this repository's `origin` when it is missing;
+worktree is made in the checkout named in the machine-local `.yajna/hosts.toml` (`[gpu1]
+root = "~/workspace/mylab"`, cloned from this repository's `origin` when it is missing;
 `ssh = "-A"` there and `--ssh "<options>"` pass options to ssh)
 after a `git fetch`, and a reproduction's page, logs and outputs come back here. That machine needs git, tar and Nix, not yajna.
 
@@ -397,8 +397,8 @@ When a code-bearing project is ready for its own repository (ADR-0018):
 5. Record the move with a `yajna log` line in the lab. The lab's copy of the project directory stays
    as history and is never edited again.
 
-`yajna graduate PRJ-0002 --to github:leoank/rc2s2` does steps 2 to 4: check out the new,
-empty repo first (default `../rc2s2` next to the lab, or `--into <path>`; the namespace
+`yajna graduate PRJ-0002 --to github:ada/growth` does steps 2 to 4: check out the new,
+empty repo first (default `../growth` next to the lab, or `--into <path>`; the namespace
 defaults to the last segment of `--to`). It splits the code directory with its history
 into that checkout, imports the notebook there, edits the lab page, removes the flake
 input and registers the namespace in `[repos]`. The split rewrites every commit, so the
@@ -491,7 +491,7 @@ and under a topic; tag it `to-read`, `skimmed` or `read` and by role.
 
 Any `- [ ]` on any page is a task. Put it next to the thing it is about. Loose ones go in
 `notes/tasks.md`, through `yajna todo "<text>"` or by hand; a lab project's loose ones sit
-under a `## PRJ-0005 <title>` heading there (`yajna todo --in manthan/vesicle …` writes
+under a `## PRJ-0005 <title>` heading there (`yajna todo --in mylab/growth …` writes
 it). A todo may end in `due:YYYY-MM-DD` and `p:1` (highest) to `p:3`; `--due fri` and
 `-p 1` write them, and `yajna validate` checks them.
 
@@ -535,7 +535,7 @@ REV-… <ID>…`); `review list --target <ID>` finds those reviews too. A human 
 (`yajna review approve REV-… [REV-…] [<text>]`, refused while a thread is open or
 addressed; several are approved together or not at all), which signs every page that has
 `review: pending` of its target, its `about` and, for a phase or a branch, of the pages its
-diff changed: it becomes `review: approved` with `approval: {by: ank, on: <date>, in:
+diff changed: it becomes `review: approved` with `approval: {by: ada, on: <date>, in:
 REV-…}`. A page is signed off without a
 review with `yajna approve <ID>…` (no `in`); anyone may `request-changes REV-… <reason>`;
 both verdicts are dated lines in `## Summary`.
@@ -674,7 +674,7 @@ yajna sync [ID ...]                             # publish, and pull comments bac
   pull thrown away still blocks it) unless given `--overwrite`.
   `import` (the doc is the truth) is not built.
 - Credentials are a refresh token in `~/.config/yajna/gdoc.json` (or wherever
-  `YAJNA_GDOC_CREDENTIALS` points, such as a secret from neusis), never in a repo. The
+  `YAJNA_GDOC_CREDENTIALS` points), never in a repo. The
   token's scope is `drive.file`: yajna sees only the docs it created.
 
 ## Docs: meetings, proposals and admin

@@ -7,9 +7,9 @@ links into that notebook's own app.
 
 ```console
 $ yajna node run
-notebook: manthan -> /Users/you/workspace/manthan
-notebook: yajna -> /Users/you/workspace/yajna
-node on /Users/you/.local/state/yajna/serve.sock
+notebook: mylab -> /Users/ada/workspace/mylab
+notebook: yajna -> /Users/ada/workspace/yajna
+node on /Users/ada/.local/state/yajna/serve.sock
 node on http://127.0.0.1:7464/ (yajna node url gives the address that can write)
 ```
 
@@ -19,7 +19,7 @@ two places:
 
 - **The unix socket** (`serve.sock` in yajna's state directory, `--socket` to change it).
   Only you can open it, so everything works there, writes included, with no token. Other
-  programs on the machine use it, such as saarthi's node while it moves onto this one.
+  programs of yours on the machine can use it.
 - **A loopback port**, 7464 by default (`--port`; `--no-port` for the socket only), for a
   browser on this machine. Other users of the machine can reach a loopback port too, so
   every request needs the node's token, reading as much as writing. Open the address
@@ -59,19 +59,20 @@ caches, never the only copy of anything.
 
 A hub serves every machine's notebooks in one place (ADR-0050). Each machine's node dials it
 and holds one link, so no machine opens a port to the network, and the hub relays a
-browser's request for `/m/<node>/…` down that link. sandhi carries the link: the hub listens
-on loopback on ghost001, where sandhi forwards `sandhi-ghost001.tail73031.ts.net:7465` to it.
+browser's request for `/m/<node>/…` down that link. The hub listens on loopback; what brings
+requests to it is yours: a VPN, a tunnel, or a reverse proxy with a certificate. Here it is
+reached as `hub.example.org:7465`.
 
 On the hub's machine, issue a token for each node and for each device that will read:
 
 ```console
-$ yajna hub token new node rogue
+$ yajna hub token new node bench1
 yn_5c1f…
-$ yajna hub token new client phone --grant rogue:manthan:write --grant 'lgspark1:*:read'
+$ yajna hub token new client phone --grant bench1:mylab:write --grant 'gpu1:*:read'
 yc_9a07…
 $ yajna hub token list
-3f1a09bc  node   rogue
-8d22e410  client phone            rogue:manthan:write lgspark1:*:read
+3f1a09bc  node   bench1
+8d22e410  client phone            bench1:mylab:write gpu1:*:read
 $ yajna hub token revoke 8d22e410
 ```
 
@@ -85,9 +86,9 @@ once. A grant is `<node>:<notebook>:<read|write>`, with `*` for every node or no
 Each node gets its token and dials the hub:
 
 ```console
-$ yajna node run --hub http://sandhi-ghost001.tail73031.ts.net:7465 --hub-token-file ~/.config/yajna/hub-token
-$ yajna node run --hub http://sandhi-ghost001.tail73031.ts.net:7465 --hub-token-file … \
-    --hub-proxy-command 'sandhi connect %h %p'    # where sandhi has no TUN, as on a spark
+$ yajna node run --hub http://hub.example.org:7465 --hub-token-file ~/.config/yajna/hub-token
+$ yajna node run --hub http://hub.example.org:7465 --hub-token-file … \
+    --hub-proxy-command 'ssh -W %h:%p gateway'    # where the hub is reached through another machine
 ```
 
 A browser opens `http://<hub>/?token=<client token>` once and keeps the token in a cookie:

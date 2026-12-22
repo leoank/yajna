@@ -117,8 +117,8 @@ what it shows (ADR-0040). A typical round with an agent working in a worktree:
    comment becomes a thread on the review of the agent's branch (opened for you when there
    is none), anchored `@ work` because the lines are not committed. The review names the
    agent's session (its `AGS` page records which session of which harness, on which
-   machine), so saarthi can send the thread to that session as a prompt; an agent working
-   without saarthi finds it with `yajna review show`.
+   machine), so a program of yours can send the thread to that session as a prompt; an agent
+   finds it with `yajna review show`.
 3. **See the fix.** The diff updates as the agent works, and the thread shows its reply
    when it marks it addressed.
 4. **Stage.** *Stage* on a file, or on one hunk of it. A hunk is staged only as you saw it:
@@ -186,7 +186,7 @@ the client's choosing, so a write sent again after a lost answer is not applied 
 after the server was restarted.
 
 ```console
-$ curl --unix-socket ~/.local/state/yajna/serve.sock http://x/n/manthan/api/log \
+$ curl --unix-socket ~/.local/state/yajna/serve.sock http://x/n/mylab/api/log \
     -H 'content-type: application/json' \
     -d '{"id": "2f1c9a4e", "text": "plated the transformants [[EXP-20261021-0k3m9x]]"}'
 ```
@@ -195,8 +195,8 @@ $ curl --unix-socket ~/.local/state/yajna/serve.sock http://x/n/manthan/api/log 
 
 `yajna serve --socket <path>` serves every notebook in your registry (the ones pinned in
 `~/.config/yajna/config.toml` and the ones yajna has run in, as `yajna repos` lists them)
-from one server on a unix socket that only you can open, for another program to reach
-them: saarthi's node relays your phone to it (ADR-0036). `GET /api/notebooks` lists them,
+from one server on a unix socket that only you can open, for another program of yours
+to reach them. `GET /api/notebooks` lists them,
 and each is served under `/n/<namespace>/` as `yajna serve` serves one at `/`: its site,
 `files/` and the API. It runs from any directory, needs no `--review` token for writing to
 reviews, since the socket is yours alone, and renders every site in the background from the
