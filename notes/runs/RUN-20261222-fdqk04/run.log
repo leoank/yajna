@@ -1,0 +1,2 @@
+===RESULT=== {"commands": 88, "top_level": 36, "flags_distinct": 84, "command_hits": 19, "flag_hits": 1, "decision_hits": 2, "version_hits": 4, "retired_hits": 48, "history_command_flag_hits": 2, "no_guide_page": 16, "no_guide_or_skill": 6, "named_nowhere": 1, "about_over_100": 41, "about_longest": 313, "help_citing": 18, "undocumented_args": 51, "version": "0.65.0"}
+seconds: 2

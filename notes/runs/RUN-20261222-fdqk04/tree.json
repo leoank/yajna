@@ -1,0 +1,1683 @@
+{
+ "path": [],
+ "about": "yajna: create, check and query a markdown lab notebook. Run it without a command for an interactive menu.",
+ "positionals": [],
+ "flags": {
+  "root": "repo root (default: nearest yajna.toml upwards)",
+  "help": "Print help",
+  "version": "Print version"
+ },
+ "undocumented": [],
+ "subs": {
+  "init": {
+   "path": [
+    "init"
+   ],
+   "about": "create a repo of either shape: a lab, or one project inside a code repo",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "lab": {
+     "path": [
+      "init",
+      "lab"
+     ],
+     "about": "a lab: notes/ with projects, protocols, materials, equipment, builds, agents, log",
+     "positionals": [
+      "[PATH]"
+     ],
+     "flags": {
+      "namespace": "this repo's name in links from other repos (default: the directory name)",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "author": "author handle written into every page (default: $USER)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "a lab: notes/ with projects, protocols, materials, equipment, builds, agents, log"
+    },
+    "project": {
+     "path": [
+      "init",
+      "project"
+     ],
+     "about": "one project at the root of a code repo: yajna.toml and notes/ next to the code",
+     "positionals": [
+      "<NAME>"
+     ],
+     "flags": {
+      "from": "a lab repo to copy the project's notebook from (graduation, ADR-0018)",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "namespace": "this repo's name in links from other repos (default: the directory name)",
+      "author": "author handle (default: the lab's with --from, else $USER)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "one project at the root of a code repo: yajna.toml and notes/ next to the code"
+    }
+   },
+   "listed": "create a repo of either shape: a lab, or one project inside a code repo"
+  },
+  "new": {
+   "path": [
+    "new"
+   ],
+   "about": "create a page from its template and allocate an ID",
+   "positionals": [
+    "[TYPE]",
+    "[TITLE]"
+   ],
+   "flags": {
+    "project": "PRJ-xxxx the page belongs to: required for experiments, runs, analyses and artifacts (implied in a project repo), optional for builds and docs",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "experiment": "EXP-xxxx the run belongs to; implies --project",
+    "kind": "run: bench (default), compute, assembly, calibration. material: reagent (default), strain, plasmid, cell_line, stock, library, antibody, dataset, model, checkpoint, part, other. protocol: bench (default), assembly, compute. doc: note (default), meeting, proposal, report, admin, logistics. Projects have no kind; see --code",
+    "code": "project: a code project, with code/<slug>/ scaffolded (flake, README, design docs) and the code template for the page",
+    "dir": "doc: the directory to create it in, relative to the repo root (default notes/docs; asked for when interactive). A directory outside the vault is registered under [docs] in yajna.toml",
+    "author": "author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml); agents pass agent:<name>",
+    "script": "run: the executable that re-creates it, relative to the repo root; a stub is written there when the file does not exist",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "create a page from its template and allocate an ID"
+  },
+  "adopt": {
+   "path": [
+    "adopt"
+   ],
+   "about": "make an existing markdown file a page: the type's frontmatter on top, its body kept, the file renamed to start with its new ID (a doc stays in its directory, other types move to where they live)",
+   "positionals": [
+    "<FILE>"
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "type": "page type: doc, experiment, analysis, artifact, run, protocol, material, equipment, build or project [default: doc]",
+    "title": "the title (default: the file's own title, else its first heading, else its name)",
+    "kind": "the kind, as for `yajna new`",
+    "project": "PRJ-xxxx the page belongs to, as for `yajna new`",
+    "experiment": "EXP-xxxx, for a run",
+    "author": "author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)",
+    "dry-run": "say what would happen and stop",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "make an existing markdown file a page: the type's frontmatter on top, its body kept, the file renamed to start with its new ID (a doc stays in its directory, other types move to where they live)"
+  },
+  "log": {
+   "path": [
+    "log"
+   ],
+   "about": "append a timestamped line to today's log, here or in any notebook on the machine",
+   "positionals": [
+    "[TEXT]..."
+   ],
+   "flags": {
+    "in": "the notebook: a repo by namespace, a project as <repo>/<PRJ-xxxx or slug>, or a project of this repo (default: this repo, else `default` in the user config)",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "pick": "choose the notebook from a list",
+    "edit": "write the entries in $VISUAL/$EDITOR, one per paragraph",
+    "date": "YYYY-MM-DD (default today)",
+    "time": "HH:MM (default now)",
+    "author": "author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "append a timestamped line to today's log, here or in any notebook on the machine"
+  },
+  "result": {
+   "path": [
+    "result"
+   ],
+   "about": "turn a ===RESULT=== JSON line into a RUN page and a results.tsv row",
+   "positionals": [
+    "[FILE]"
+   ],
+   "flags": {
+    "experiment": "EXP-xxxx the run belongs to",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "kind": "run kind: compute, bench, assembly or calibration [default: compute]",
+    "author": "author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)",
+    "note": "free text for the run page",
+    "script": "the executable that re-created this run, relative to the repo root",
+    "env": "variables the run depended on (data roots, offline flags), recorded as `env`: NAME takes its value from this environment, NAME=VALUE gives it; names that look like credentials are refused",
+    "outputs": "files the result rests on, recorded with their sha256 as `outputs`: inside the repo, or under the value of a variable given to --env",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "turn a ===RESULT=== JSON line into a RUN page and a results.tsv row"
+  },
+  "run": {
+   "path": [
+    "run"
+   ],
+   "about": "work with compute runs: record what they ran with, open one at its commit, compare two, run one again (docs/reproduce.md)",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "record": {
+     "path": [
+      "run",
+      "record"
+     ],
+     "about": "fill in what a run created by `yajna new run` ran with: the full commit, this machine as `host` (when the page has none), `env` and `outputs`",
+     "positionals": [
+      "[RUN]"
+     ],
+     "flags": {
+      "commit": "the commit it ran at (default HEAD when the page has none), or `unknown`",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "host": "the machine it ran on (default this one, when the page names none)",
+      "env": "variables the run depended on: NAME takes its value from this environment, NAME=VALUE gives it (for a run on another machine); names that look like credentials are refused",
+      "outputs": "files the result rests on, recorded with their sha256: inside the repo, or under the value of a variable given to --env",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "fill in what a run created by `yajna new run` ran with: the full commit, this machine as `host` (when the page has none), `env` and `outputs`"
+    },
+    "shell": {
+     "path": [
+      "run",
+      "shell"
+     ],
+     "about": "open a shell at the run's commit: a worktree in the cache with the run's directory copied in from now, the project's dev shell, YAJNA_RUN, YAJNA_RUN_DIR, YAJNA_RUN_COMMIT and the run's env",
+     "positionals": [
+      "[RUN]"
+     ],
+     "flags": {
+      "command": "run this instead of an interactive shell",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "working-tree": "copy the run's directory from the working tree instead of HEAD, to try an uncommitted fix to its script",
+      "on": "on another machine: the worktree is made there over ssh, in its checkout named in .yajna/hosts.toml (alone: the run's host); it needs git, tar and Nix, not yajna",
+      "ssh": "options for ssh to that machine, added to `ssh` for it in .yajna/hosts.toml: --ssh \"-J bastion -A\"",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "open a shell at the run's commit: a worktree in the cache with the run's directory copied in from now, the project's dev shell, YAJNA_RUN, YAJNA_RUN_DIR, YAJNA_RUN_COMMIT and the run's env"
+    },
+    "clean": {
+     "path": [
+      "run",
+      "clean"
+     ],
+     "about": "remove run worktrees, all or one; one with changes outside the run's directory is kept unless --force",
+     "positionals": [
+      "[RUN]"
+     ],
+     "flags": {
+      "force": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "on": "the worktrees on that machine, made by --on there",
+      "ssh": "options for ssh to that machine, added to `ssh` for it in .yajna/hosts.toml: --ssh \"-J bastion -A\"",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--force"
+     ],
+     "subs": {},
+     "listed": "remove run worktrees, all or one; one with changes outside the run's directory is kept unless --force"
+    },
+    "diff": {
+     "path": [
+      "run",
+      "diff"
+     ],
+     "about": "what differs between two runs: commit, host, env, outputs, metrics, the code between their commits, their scripts and pages",
+     "positionals": [
+      "[A]",
+      "[B]"
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "what differs between two runs: commit, host, env, outputs, metrics, the code between their commits, their scripts and pages"
+    },
+    "reproduce": {
+     "path": [
+      "run",
+      "reproduce"
+     ],
+     "about": "run a compute run's script again at its commit into a new run that `reproduces` it, and compare the outputs' hashes and the metrics: verdict reproduced, differs or failed",
+     "positionals": [
+      "[RUN]"
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "tolerance": "relative difference allowed between numeric metrics (default: exact)",
+      "out-root": "write what the run wrote under $VAR to this directory instead (required for outputs outside the repo, which are never overwritten)",
+      "on": "on another machine: it runs there over ssh, in its checkout named in .yajna/hosts.toml (alone: the run's host), and the new run's page is written here",
+      "ssh": "options for ssh to that machine, added to `ssh` for it in .yajna/hosts.toml: --ssh \"-J bastion -A\"",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "run a compute run's script again at its commit into a new run that `reproduces` it, and compare the outputs' hashes and the metrics: verdict reproduced, differs or failed"
+    }
+   },
+   "listed": "work with compute runs: record what they ran with, open one at its commit, compare two, run one again (docs/reproduce.md)"
+  },
+  "tasks": {
+   "path": [
+    "tasks"
+   ],
+   "about": "list open checkboxes across the vault, numbered for `yajna todo done`; overdue first, then by priority (p:1-3) and due date (due:YYYY-MM-DD)",
+   "positionals": [],
+   "flags": {
+    "done": "include completed tasks",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "in": "one notebook or project, as for `yajna log --in`",
+    "all": "every notebook in the user registry (`yajna repos`)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "list open checkboxes across the vault, numbered for `yajna todo done`; overdue first, then by priority (p:1-3) and due date (due:YYYY-MM-DD)"
+  },
+  "todo": {
+   "path": [
+    "todo"
+   ],
+   "about": "add a loose todo to a notebook's tasks.md, here or anywhere on the machine",
+   "positionals": [
+    "[TEXT]..."
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "in": "the notebook, as for `yajna log --in`",
+    "pick": "choose the notebook from a list",
+    "edit": "write the todos in $VISUAL/$EDITOR, one per paragraph",
+    "due": "due date: YYYY-MM-DD, today, tomorrow, a weekday, +3d, +2w",
+    "priority": "priority, 1 (highest) to 3",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "done": {
+     "path": [
+      "todo",
+      "done"
+     ],
+     "about": "tick a todo: item <n> of the last `yajna tasks`, or the one matching the words",
+     "positionals": [
+      "[WHAT]..."
+     ],
+     "flags": {
+      "in": "the notebook to look in, as for `yajna log --in`",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "tick a todo: item <n> of the last `yajna tasks`, or the one matching the words"
+    }
+   },
+   "listed": "add a loose todo to a notebook's tasks.md, here or anywhere on the machine"
+  },
+  "repos": {
+   "path": [
+    "repos"
+   ],
+   "about": "the labs and projects this machine knows: ~/.config/yajna/config.toml, and every repo yajna has run in",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "forget": {
+     "path": [
+      "repos",
+      "forget"
+     ],
+     "about": "drop a repo yajna recorded (repos in the user config stay)",
+     "positionals": [
+      "<NAME>"
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "<NAME>"
+     ],
+     "subs": {},
+     "listed": "drop a repo yajna recorded (repos in the user config stay)"
+    }
+   },
+   "listed": "the labs and projects this machine knows: ~/.config/yajna/config.toml, and every repo yajna has run in"
+  },
+  "ref": {
+   "path": [
+    "ref"
+   ],
+   "about": "show a reference by citation key; --note creates its reading note",
+   "positionals": [
+    "<KEY>"
+   ],
+   "flags": {
+    "note": "create the reading note, notes/references/<key>.md",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "show a reference by citation key; --note creates its reading note"
+  },
+  "checkrefs": {
+   "path": [
+    "checkrefs"
+   ],
+   "about": "check that cited references are real: each entry's DOI resolved at doi.org, or its title searched on Crossref, and compared with what the entry says; exits 1 when one does not match (network)",
+   "positionals": [
+    "[TARGETS]..."
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "threshold": "title similarity, 0 to 1, below which an entry fails [default: 0.75]",
+    "update": "with a .bib target: rewrite each entry that checks out from its DOI's bibtex, keeping its key",
+    "json": "the report as JSON on stdout",
+    "mailto": "an address for Crossref's polite pool, sent with each request",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "check that cited references are real: each entry's DOI resolved at doi.org, or its title searched on Crossref, and compared with what the entry says; exits 1 when one does not match (network)"
+  },
+  "validate": {
+   "path": [
+    "validate"
+   ],
+   "about": "check every page against the schemas, IDs and links",
+   "positionals": [],
+   "flags": {
+    "against": "also check this branch against another (e.g. main): a curated ID created on both sides since they diverged is a collision",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "since": "check the conventions (session pages, runs, approvals, ...) only for pages created and logs dated on or after this day, for a notebook still being backfilled; the form of every page is checked regardless",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "check every page against the schemas, IDs and links"
+  },
+  "export": {
+   "path": [
+    "export"
+   ],
+   "about": "a dated, read-only bundle of pages for an institutional ELN (ADR-0010); by default every page changed since the last export recorded in notes/exports.tsv",
+   "positionals": [
+    "[IDS]..."
+   ],
+   "flags": {
+    "all": "export every page",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "since": "export pages changed since this commit instead of since the last export",
+    "out": "directory to write the bundle into (default: <cache>/exports)",
+    "dry-run": "list what would be exported and stop",
+    "allow-dirty": "export even with uncommitted changes in the notebook (marked dirty in the manifest)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "a dated, read-only bundle of pages for an institutional ELN (ADR-0010); by default every page changed since the last export recorded in notes/exports.tsv"
+  },
+  "import": {
+   "path": [
+    "import"
+   ],
+   "about": "one-off import of files exported from another tool, written as ordinary pages",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "benchling": {
+     "path": [
+      "import",
+      "benchling"
+     ],
+     "about": "GenBank files (.gb/.gbk/.genbank) become materials; entry JSON from the Benchling API (GET /entries/{id}, one entry, a list, or {\"entries\": [...]}) becomes experiments",
+     "positionals": [
+      "<PATHS>..."
+     ],
+     "flags": {
+      "project": "PRJ-xxxx the imported notebook entries belong to",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "kind": "material kind for GenBank records [default: plasmid]",
+      "status": "status of imported experiments [default: concluded]",
+      "dry-run": "list what would be imported and stop",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "GenBank files (.gb/.gbk/.genbank) become materials; entry JSON from the Benchling API (GET /entries/{id}, one entry, a list, or {\"entries\": [...]}) becomes experiments"
+    }
+   },
+   "listed": "one-off import of files exported from another tool, written as ordinary pages"
+  },
+  "sync": {
+   "path": [
+    "sync"
+   ],
+   "about": "publish pages marked `sync: {provider: gdoc, mode: publish|mirror}` to Google Docs and pull their comments back under `## Review` (ADR-0011); `sync pull` brings edits made in mirror docs back",
+   "positionals": [
+    "[IDS]..."
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "dry-run": "say what would happen, offline",
+    "no-comments": "publish without pulling comments",
+    "overwrite": "publish mirror pages even when their doc has edits not pulled yet, discarding them",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "login": {
+     "path": [
+      "sync",
+      "login"
+     ],
+     "about": "sign in once with the Google account that owns the docs; stores a refresh token outside the repo",
+     "positionals": [],
+     "flags": {
+      "client": "the OAuth client JSON (type Desktop app) from the Google Cloud console",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "sign in once with the Google account that owns the docs; stores a refresh token outside the repo"
+    },
+    "pull": {
+     "path": [
+      "sync",
+      "pull"
+     ],
+     "about": "bring edits made in the docs of `mode: mirror` pages into the pages as uncommitted changes, three-way merged with the repo; conflicts are left as markers to resolve",
+     "positionals": [
+      "[IDS]..."
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "bring edits made in the docs of `mode: mirror` pages into the pages as uncommitted changes, three-way merged with the repo; conflicts are left as markers to resolve"
+    }
+   },
+   "listed": "publish pages marked `sync: {provider: gdoc, mode: publish|mirror}` to Google Docs and pull their comments back under `## Review` (ADR-0011); `sync pull` brings edits made in mirror docs back"
+  },
+  "migrate-lines": {
+   "path": [
+    "migrate-lines"
+   ],
+   "about": "move the line a project page gives each experiment, and an experiment page each run, into the page's own `asks:` and `found:` (ADR-0056); a change to review and commit",
+   "positionals": [],
+   "flags": {
+    "dry-run": "list what would move and stop",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "move the line a project page gives each experiment, and an experiment page each run, into the page's own `asks:` and `found:` (ADR-0056); a change to review and commit"
+  },
+  "migrate-ids": {
+   "path": [
+    "migrate-ids"
+   ],
+   "about": "give counter-ID experiments and analyses date IDs, and older date IDs the time-sortable suffix; every reference follows and each page keeps its old ID (ADR-0022)",
+   "positionals": [],
+   "flags": {
+    "dry-run": "list the new IDs and stop",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "give counter-ID experiments and analyses date IDs, and older date IDs the time-sortable suffix; every reference follows and each page keeps its old ID (ADR-0022)"
+  },
+  "renumber": {
+   "path": [
+    "renumber"
+   ],
+   "about": "give a page with a counter ID (PRJ, PRO, MAT, EQP, BLD) a new number and rewrite every reference (resolves a branch collision)",
+   "positionals": [
+    "<OLD>",
+    "[NEW]"
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "give a page with a counter ID (PRJ, PRO, MAT, EQP, BLD) a new number and rewrite every reference (resolves a branch collision)"
+  },
+  "worktree": {
+   "path": [
+    "worktree"
+   ],
+   "about": "start a branch <project-slug>/<topic> in its own git worktree with its own agent author",
+   "positionals": [
+    "<PROJECT>",
+    "<TOPIC>"
+   ],
+   "flags": {
+    "agent": "the agent that will work there; the author becomes agent:<agent>-<slug>-<topic> [default: claude]",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "from": "the branch to start from [default: main]",
+    "path": "where to put the worktree (default: <container>/<branch> in a bare-repo layout, else <repo>-<slug>-<topic> beside the repo; in a project repo <container>/<topic> and <repo>-<topic>)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "start a branch <project-slug>/<topic> in its own git worktree with its own agent author"
+  },
+  "review": {
+   "path": [
+    "review"
+   ],
+   "about": "review a branch, a commit range, a page, a run, an experiment or a project phase in the notebook: REV pages with threads anchored to lines (ADR-0030)",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "open": {
+     "path": [
+      "review",
+      "open"
+     ],
+     "about": "open a review: of a branch against its base (written on the branch, in its worktree), of a commit range A..B, of a page, run or experiment by ID, or of a project's phase (PRJ-xxxx --phase \"<item>\")",
+     "positionals": [
+      "<TARGET>"
+     ],
+     "flags": {
+      "base": "the branch a branch review is against [default: main]",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "phase": "with a project ID: the Progress item whose phase is reviewed (words from its text)",
+      "paths": "limit the diff to these paths, relative to the repo root",
+      "title": "the review's title (default: from the target)",
+      "project": "PRJ-xxxx the review belongs to (default: the page's, or the branch's <slug>/); a commit range without --paths is then limited to the project's code and notes",
+      "about": "the pages the review is about: experiments, runs, a project (its phase)",
+      "author": "author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "open a review: of a branch against its base (written on the branch, in its worktree), of a commit range A..B, of a page, run or experiment by ID, or of a project's phase (PRJ-xxxx --phase \"<item>\")"
+    },
+    "about": {
+     "path": [
+      "review",
+      "about"
+     ],
+     "about": "add pages to what a review is about",
+     "positionals": [
+      "<REVIEW>",
+      "<IDS>..."
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "<REVIEW>",
+      "<IDS>..."
+     ],
+     "subs": {},
+     "listed": "add pages to what a review is about"
+    },
+    "list": {
+     "path": [
+      "review",
+      "list"
+     ],
+     "about": "the reviews in this checkout and the repo's other worktrees",
+     "positionals": [],
+     "flags": {
+      "open": "only open and changes-requested reviews",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "target": "only reviews of this branch, range or ID",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "the reviews in this checkout and the repo's other worktrees"
+    },
+    "update": {
+     "path": [
+      "review",
+      "update"
+     ],
+     "about": "move a review's head to where its target is now and re-anchor its threads",
+     "positionals": [
+      "<REVIEW>"
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "to": "a commit range's new head: a commit after its current one",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "<REVIEW>"
+     ],
+     "subs": {},
+     "listed": "move a review's head to where its target is now and re-anchor its threads"
+    },
+    "show": {
+     "path": [
+      "review",
+      "show"
+     ],
+     "about": "a review's threads, or with --diff the changes under review",
+     "positionals": [
+      "<REVIEW>"
+     ],
+     "flags": {
+      "diff": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "round": "only what changed since the last review update: the previous head to the head",
+      "fixes": "each commit named in an `addressed in` reply, as its own diff, whatever came between them",
+      "files": "the changed files, one per line: status, path, and the two commits it is read between, tab-separated; a phase's review by its commits gives each file its own",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--diff",
+      "<REVIEW>"
+     ],
+     "subs": {},
+     "listed": "a review's threads, or with --diff the changes under review"
+    },
+    "comment": {
+     "path": [
+      "review",
+      "comment"
+     ],
+     "about": "start a thread: on lines (--at path:from-to), a heading (--at path#Heading), or the whole review",
+     "positionals": [
+      "<REVIEW>",
+      "[TEXT]..."
+     ],
+     "flags": {
+      "at": "<path>:<from>[-<to>] or <path>#<heading>, at the review's head; omit for a general thread",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "commit": "read --at at this commit instead of the head: a fix seen with show --fixes; `work` reads it in the working tree, for lines not committed yet (anchored `@ work`)",
+      "author": "",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author",
+      "<REVIEW>",
+      "[TEXT]..."
+     ],
+     "subs": {},
+     "listed": "start a thread: on lines (--at path:from-to), a heading (--at path#Heading), or the whole review"
+    },
+    "reply": {
+     "path": [
+      "review",
+      "reply"
+     ],
+     "about": "answer in a thread",
+     "positionals": [
+      "<REVIEW>",
+      "<THREAD>",
+      "[TEXT]..."
+     ],
+     "flags": {
+      "author": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author",
+      "<REVIEW>",
+      "[TEXT]..."
+     ],
+     "subs": {},
+     "listed": "answer in a thread"
+    },
+    "address": {
+     "path": [
+      "review",
+      "address"
+     ],
+     "about": "mark a thread addressed by a commit (on the branch, for a branch review)",
+     "positionals": [
+      "<REVIEW>",
+      "<THREAD>",
+      "[TEXT]..."
+     ],
+     "flags": {
+      "commit": "the commit that addresses it (default HEAD)",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "author": "",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author",
+      "<REVIEW>",
+      "<THREAD>"
+     ],
+     "subs": {},
+     "listed": "mark a thread addressed by a commit (on the branch, for a branch review)"
+    },
+    "resolve": {
+     "path": [
+      "review",
+      "resolve"
+     ],
+     "about": "resolve a thread: a human, or the agent that started it (a pre-reviewer settling its own thread once it is fixed or answered)",
+     "positionals": [
+      "<REVIEW>",
+      "<THREAD>",
+      "[TEXT]..."
+     ],
+     "flags": {
+      "author": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author",
+      "<REVIEW>",
+      "<THREAD>",
+      "[TEXT]..."
+     ],
+     "subs": {},
+     "listed": "resolve a thread: a human, or the agent that started it (a pre-reviewer settling its own thread once it is fixed or answered)"
+    },
+    "reopen": {
+     "path": [
+      "review",
+      "reopen"
+     ],
+     "about": "reopen an addressed or resolved thread",
+     "positionals": [
+      "<REVIEW>",
+      "<THREAD>",
+      "[TEXT]..."
+     ],
+     "flags": {
+      "author": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author",
+      "<REVIEW>",
+      "<THREAD>",
+      "[TEXT]..."
+     ],
+     "subs": {},
+     "listed": "reopen an addressed or resolved thread"
+    },
+    "approve": {
+     "path": [
+      "review",
+      "approve"
+     ],
+     "about": "approve a review once no thread is open or addressed (a human only); it signs the pages with `review: pending` it covers: its target, what it is about, and the pages its diff changes. `approve REV-a REV-b \u2026 [text]` approves several, or none if one is not ready",
+     "positionals": [
+      "<REVIEW>",
+      "[TEXT]..."
+     ],
+     "flags": {
+      "author": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author",
+      "<REVIEW>"
+     ],
+     "subs": {},
+     "listed": "approve a review once no thread is open or addressed (a human only); it signs the pages with `review: pending` it covers: its target, what it is about, and the pages its diff changes. `approve REV-a REV-b \u2026 [text]` approves several, or none if one is not ready"
+    },
+    "request-changes": {
+     "path": [
+      "review",
+      "request-changes"
+     ],
+     "about": "ask for changes before the review can be approved",
+     "positionals": [
+      "<REVIEW>",
+      "[TEXT]..."
+     ],
+     "flags": {
+      "author": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author",
+      "<REVIEW>",
+      "[TEXT]..."
+     ],
+     "subs": {},
+     "listed": "ask for changes before the review can be approved"
+    },
+    "merge": {
+     "path": [
+      "review",
+      "merge"
+     ],
+     "about": "merge an approved branch review into the branch checked out here, with --no-ff, after validating the branch against it (a human only)",
+     "positionals": [
+      "<REVIEW>"
+     ],
+     "flags": {
+      "force": "merge although threads are open or the review is not approved; the page says so",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "author": "",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author",
+      "<REVIEW>"
+     ],
+     "subs": {},
+     "listed": "merge an approved branch review into the branch checked out here, with --no-ff, after validating the branch against it (a human only)"
+    },
+    "todo": {
+     "path": [
+      "review",
+      "todo"
+     ],
+     "about": "the open threads you owe: on reviews of the branch you are on, and on this checkout's other reviews, oldest first",
+     "positionals": [],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "the open threads you owe: on reviews of the branch you are on, and on this checkout's other reviews, oldest first"
+    },
+    "pre-review": {
+     "path": [
+      "review",
+      "pre-review"
+     ],
+     "about": "an agent other than the review's author records its pass before the human's: the threads it raised, those it settled, and what is left for the human (ADR-0046)",
+     "positionals": [
+      "<REVIEW>",
+      "[TEXT]..."
+     ],
+     "flags": {
+      "author": "the reviewer's handle, other than the author's: agent:<name>-reviewer",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "<REVIEW>"
+     ],
+     "subs": {},
+     "listed": "an agent other than the review's author records its pass before the human's: the threads it raised, those it settled, and what is left for the human (ADR-0046)"
+    },
+    "inbox": {
+     "path": [
+      "review",
+      "inbox"
+     ],
+     "about": "what waits for the human, in the order it unblocks work: branches to merge, reviews whose approval signs pages, reviews only to read; and pages waiting for a signature that no open review covers",
+     "positionals": [],
+     "flags": {
+      "json": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--json"
+     ],
+     "subs": {},
+     "listed": "what waits for the human, in the order it unblocks work: branches to merge, reviews whose approval signs pages, reviews only to read; and pages waiting for a signature that no open review covers"
+    }
+   },
+   "listed": "review a branch, a commit range, a page, a run, an experiment or a project phase in the notebook: REV pages with threads anchored to lines (ADR-0030)"
+  },
+  "approve": {
+   "path": [
+    "approve"
+   ],
+   "about": "sign curated pages off by hand: `review: pending` becomes `review: approved` with an approval record (a human only; `yajna review approve` does this for the pages a review covers)",
+   "positionals": [
+    "<IDS>..."
+   ],
+   "flags": {
+    "author": "",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [
+    "--author",
+    "<IDS>..."
+   ],
+   "subs": {},
+   "listed": "sign curated pages off by hand: `review: pending` becomes `review: approved` with an approval record (a human only; `yajna review approve` does this for the pages a review covers)"
+  },
+  "node": {
+   "path": [
+    "node"
+   ],
+   "about": "this machine's node (ADR-0049): every registered notebook, always on, on the owner's unix socket and a loopback port, with a home page across them",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "run": {
+     "path": [
+      "node",
+      "run"
+     ],
+     "about": "serve until stopped; what the launchd agent or systemd unit runs",
+     "positionals": [],
+     "flags": {
+      "root": "",
+      "socket": "",
+      "port": "",
+      "no-port": "",
+      "hub": "",
+      "hub-token-file": "",
+      "hub-proxy-command": "",
+      "help": ""
+     },
+     "undocumented": [
+      "--root",
+      "--socket",
+      "--port",
+      "--no-port",
+      "--hub",
+      "--hub-token-file",
+      "--hub-proxy-command",
+      "--help"
+     ],
+     "subs": {},
+     "listed": "serve until stopped; what the launchd agent or systemd unit runs"
+    },
+    "url": {
+     "path": [
+      "node",
+      "url"
+     ],
+     "about": "the node's address with its token, for a browser on this machine",
+     "positionals": [],
+     "flags": {
+      "port": "[default: 7464]",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "the node's address with its token, for a browser on this machine"
+    }
+   },
+   "listed": "this machine's node (ADR-0049): every registered notebook, always on, on the owner's unix socket and a loopback port, with a home page across them"
+  },
+  "hub": {
+   "path": [
+    "hub"
+   ],
+   "about": "the hub (ADR-0049): every machine's notebooks, through the link each node holds to it",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "run": {
+     "path": [
+      "hub",
+      "run"
+     ],
+     "about": "serve until stopped: nodes link to it, clients reach a node at /m/<node>/",
+     "positionals": [],
+     "flags": {
+      "listen": "where to listen; sandhi forwards the hub's port here (ADR-0050) [default: 127.0.0.1:7465]",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "state": "the hub's state directory, with its tokens (default: hub/ in yajna's state directory)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "serve until stopped: nodes link to it, clients reach a node at /m/<node>/"
+    },
+    "token": {
+     "path": [
+      "hub",
+      "token"
+     ],
+     "about": "the hub's tokens: one per node and one per client device, kept as their SHA-256",
+     "positionals": [],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {
+      "new": {
+       "path": [
+        "hub",
+        "token",
+        "new"
+       ],
+       "about": "issue a token, printed this once: `node <name>`, or `client <device> --grant \u2026`",
+       "positionals": [
+        "<KIND>",
+        "<NAME>"
+       ],
+       "flags": {
+        "grant": "a client's grant, `<node>:<notebook>:<read|write>`, `*` for every node or notebook",
+        "root": "repo root (default: nearest yajna.toml upwards)",
+        "state": "",
+        "help": "Print help"
+       },
+       "undocumented": [
+        "--state"
+       ],
+       "subs": {},
+       "listed": "issue a token, printed this once: `node <name>`, or `client <device> --grant \u2026`"
+      },
+      "list": {
+       "path": [
+        "hub",
+        "token",
+        "list"
+       ],
+       "about": "every token: its id, kind, name, grants, and whether it is revoked",
+       "positionals": [],
+       "flags": {
+        "root": "repo root (default: nearest yajna.toml upwards)",
+        "state": "",
+        "help": "Print help"
+       },
+       "undocumented": [
+        "--state"
+       ],
+       "subs": {},
+       "listed": "every token: its id, kind, name, grants, and whether it is revoked"
+      },
+      "revoke": {
+       "path": [
+        "hub",
+        "token",
+        "revoke"
+       ],
+       "about": "revoke a token by its id: a node's link and a client's requests end at once",
+       "positionals": [
+        "<ID>"
+       ],
+       "flags": {
+        "root": "repo root (default: nearest yajna.toml upwards)",
+        "state": "",
+        "help": "Print help"
+       },
+       "undocumented": [
+        "--state",
+        "<ID>"
+       ],
+       "subs": {},
+       "listed": "revoke a token by its id: a node's link and a client's requests end at once"
+      }
+     },
+     "listed": "the hub's tokens: one per node and one per client device, kept as their SHA-256"
+    }
+   },
+   "listed": "the hub (ADR-0049): every machine's notebooks, through the link each node holds to it"
+  },
+  "adr": {
+   "path": [
+    "adr"
+   ],
+   "about": "decision records an agent proposed (`Status: proposed` in docs/decisions/, and in each code project's), and accepting them",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "list": {
+     "path": [
+      "adr",
+      "list"
+     ],
+     "about": "the proposed decision records, with their project",
+     "positionals": [],
+     "flags": {
+      "json": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--json"
+     ],
+     "subs": {},
+     "listed": "the proposed decision records, with their project"
+    },
+    "accept": {
+     "path": [
+      "adr",
+      "accept"
+     ],
+     "about": "accept proposed decisions: `Status: accepted (<you>, <date>)` and `accepted` in the README's row (a human only)",
+     "positionals": [
+      "<PATHS>..."
+     ],
+     "flags": {
+      "author": "",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--author"
+     ],
+     "subs": {},
+     "listed": "accept proposed decisions: `Status: accepted (<you>, <date>)` and `accepted` in the README's row (a human only)"
+    }
+   },
+   "listed": "decision records an agent proposed (`Status: proposed` in docs/decisions/, and in each code project's), and accepting them"
+  },
+  "agent": {
+   "path": [
+    "agent"
+   ],
+   "about": "agent sessions (ADR-0057): close one, list the stale ones",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "finish": {
+     "path": [
+      "agent",
+      "finish"
+     ],
+     "about": "close a session: `outcome` and `finished` on its page, and with TEXT a closing log line naming it. A stale session is dated from its last activity (or its page's last commit, when later), any other from now",
+     "positionals": [
+      "[TEXT]..."
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "session": "AGS-\u2026 (default: your own, found by the harness's session ID)",
+      "outcome": "done, failed or aborted [default: done]",
+      "at": "when it ended, like 2026-12-21T12:40+00:00 (default: see above)",
+      "author": "author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "close a session: `outcome` and `finished` on its page, and with TEXT a closing log line naming it. A stale session is dated from its last activity (or its page's last commit, when later), any other from now"
+    },
+    "stale": {
+     "path": [
+      "agent",
+      "stale"
+     ],
+     "about": "the stale sessions: pending, with nothing for 3 days",
+     "positionals": [],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "the stale sessions: pending, with nothing for 3 days"
+    }
+   },
+   "listed": "agent sessions (ADR-0057): close one, list the stale ones"
+  },
+  "phase": {
+   "path": [
+    "phase"
+   ],
+   "about": "a project's phases: PHS pages, each listed on one line of the project's Progress",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "start": {
+     "path": [
+      "phase",
+      "start"
+     ],
+     "about": "mark a phase as started, before its first change: its page gets `status: active` and `since: <HEAD>`, the commit before its work; on a project not yet migrated, `PRJ-\u2026 \"<item>\"` appends `(since <sha>)` to the item",
+     "positionals": [
+      "<TARGET>",
+      "[ITEM]..."
+     ],
+     "flags": {
+      "at": "the commit before its work, for a phase started late (`<first sha>~1`), or one closed without a start (default: HEAD)",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "mark a phase as started, before its first change: its page gets `status: active` and `since: <HEAD>`, the commit before its work; on a project not yet migrated, `PRJ-\u2026 \"<item>\"` appends `(since <sha>)` to the item"
+    },
+    "done": {
+     "path": [
+      "phase",
+      "done"
+     ],
+     "about": "mark a phase as finished, after its last commit and once every item is ticked: `status: done`, `until: <HEAD>`, and its line ticked on the project's Progress",
+     "positionals": [
+      "[PHASE]"
+     ],
+     "flags": {
+      "at": "its last commit, also to move the end of a phase closed too early (default: HEAD)",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "mark a phase as finished, after its last commit and once every item is ticked: `status: done`, `until: <HEAD>`, and its line ticked on the project's Progress"
+    },
+    "claim": {
+     "path": [
+      "phase",
+      "claim"
+     ],
+     "about": "name commits as the phase's work (ADR-0047): they go into its page's `commits:`. A commit that changes the phase's page is its work already; claim the code commits a later notes commit records, before committing the page",
+     "positionals": [
+      "<PHASE>",
+      "[COMMITS]..."
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "name commits as the phase's work (ADR-0047): they go into its page's `commits:`. A commit that changes the phase's page is its work already; claim the code commits a later notes commit records, before committing the page"
+    },
+    "log": {
+     "path": [
+      "phase",
+      "log"
+     ],
+     "about": "the phase's work: the commits that changed its page and those it claims, newest first, or its `since..until` for a page without `commits:`",
+     "positionals": [
+      "<PHASE>"
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "the phase's work: the commits that changed its page and those it claims, newest first, or its `since..until` for a page without `commits:`"
+    },
+    "migrate": {
+     "path": [
+      "phase",
+      "migrate"
+     ],
+     "about": "turn a project's Progress items into phase pages: items whose label before `:` is the same (`Phase 1e`, `Phase 1e designed`, `Phase 1e verified`) become one phase, each item a checkbox on it; Progress keeps one line per phase",
+     "positionals": [
+      "[PROJECT]"
+     ],
+     "flags": {
+      "dry-run": "show the phases it would make and stop",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "turn a project's Progress items into phase pages: items whose label before `:` is the same (`Phase 1e`, `Phase 1e designed`, `Phase 1e verified`) become one phase, each item a checkbox on it; Progress keeps one line per phase"
+    }
+   },
+   "listed": "a project's phases: PHS pages, each listed on one line of the project's Progress"
+  },
+  "data": {
+   "path": [
+    "data"
+   ],
+   "about": "large files in Xet-format stores, named by ART pages (docs/data.md, ADR-0035)",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {
+    "add": {
+     "path": [
+      "data",
+      "add"
+     ],
+     "about": "store files in this machine's `local` store, deduplicated against what it holds, and write an ART page for each naming it by its Xet hash; the file stays where it is. A folder becomes one bundle: one ART for every file under it, named by a manifest. With --art, an existing `store: path` page is converted instead",
+     "positionals": [
+      "[PATHS]..."
+     ],
+     "flags": {
+      "art": "convert this ART page of `store: path`: store the data at its `path` (or the one path given) and rewrite the page as `store: xet`",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "project": "",
+      "run": "the run that produced them",
+      "title": "the page's title (default: the file's name; one file only)",
+      "author": "",
+      "to": "also push them to this store",
+      "help": "Print help"
+     },
+     "undocumented": [
+      "--project",
+      "--author"
+     ],
+     "subs": {},
+     "listed": "store files in this machine's `local` store, deduplicated against what it holds, and write an ART page for each naming it by its Xet hash; the file stays where it is. A folder becomes one bundle: one ART for every file under it, named by a manifest. With --art, an existing `store: path` page is converted instead"
+    },
+    "push": {
+     "path": [
+      "data",
+      "push"
+     ],
+     "about": "copy what `local` holds of these artifacts to another store: the xorbs it lacks, a shard with their recipes, the index entries",
+     "positionals": [
+      "[TARGETS]..."
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "to": "the store (default: every store in `[data] push` of yajna.toml)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "copy what `local` holds of these artifacts to another store: the xorbs it lacks, a shard with their recipes, the index entries"
+    },
+    "pull": {
+     "path": [
+      "data",
+      "pull"
+     ],
+     "about": "copy these artifacts from another store into `local`, without writing them out",
+     "positionals": [
+      "[TARGETS]..."
+     ],
+     "flags": {
+      "from": "the store (default: the first that holds each whole)",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "copy these artifacts from another store into `local`, without writing them out"
+    },
+    "get": {
+     "path": [
+      "data",
+      "get"
+     ],
+     "about": "write each page's file at its `path` from the first store that holds it whole, checked against its hashes",
+     "positionals": [
+      "[TARGETS]..."
+     ],
+     "flags": {
+      "from": "the store to read from (default: `local`, then the others by name)",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "only": "only a bundle's files whose path inside it matches this glob (`*.tif`, `QC/**`); a single file's page is matched by its file name",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "write each page's file at its `path` from the first store that holds it whole, checked against its hashes"
+    },
+    "drop": {
+     "path": [
+      "data",
+      "drop"
+     ],
+     "about": "free these artifacts' data from one store, when `[data] copies` other stores (1 by default) hold each whole; xorbs other files still use stay",
+     "positionals": [
+      "<TARGETS>..."
+     ],
+     "flags": {
+      "from": "the store to free them from",
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "free these artifacts' data from one store, when `[data] copies` other stores (1 by default) hold each whole; xorbs other files still use stay"
+    },
+    "free": {
+     "path": [
+      "data",
+      "free"
+     ],
+     "about": "delete the files written out at these artifacts' paths, when they are unchanged and a store holds them whole (`data get` brings them back)",
+     "positionals": [
+      "<TARGETS>..."
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "delete the files written out at these artifacts' paths, when they are unchanged and a store holds them whole (`data get` brings them back)"
+    },
+    "check": {
+     "path": [
+      "data",
+      "check"
+     ],
+     "about": "list the files larger than `[data] git_max` (5 MB by default) that git would take, each with the command that stores it instead; exits 1 when there are any",
+     "positionals": [],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "staged": "only what is staged: for a pre-commit hook (default: every tracked file)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "list the files larger than `[data] git_max` (5 MB by default) that git would take, each with the command that stores it instead; exits 1 when there are any"
+    },
+    "status": {
+     "path": [
+      "data",
+      "status"
+     ],
+     "about": "for each stored artifact: whether it is here at its path, and which stores hold it",
+     "positionals": [
+      "[TARGETS]..."
+     ],
+     "flags": {
+      "root": "repo root (default: nearest yajna.toml upwards)",
+      "help": "Print help"
+     },
+     "undocumented": [],
+     "subs": {},
+     "listed": "for each stored artifact: whether it is here at its path, and which stores hold it"
+    }
+   },
+   "listed": "large files in Xet-format stores, named by ART pages (docs/data.md, ADR-0035)"
+  },
+  "index": {
+   "path": [
+    "index"
+   ],
+   "about": "rebuild the SQLite index (a cache outside the repo; queries rebuild it when stale)",
+   "positionals": [],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "rebuild the SQLite index (a cache outside the repo; queries rebuild it when stale)"
+  },
+  "show": {
+   "path": [
+    "show"
+   ],
+   "about": "one entity: frontmatter, links out, links in, log mentions",
+   "positionals": [
+    "[ID]"
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "one entity: frontmatter, links out, links in, log mentions"
+  },
+  "timeline": {
+   "path": [
+    "timeline"
+   ],
+   "about": "everything that happened to an entity, in date order: log mentions, pages that link it, runs",
+   "positionals": [
+    "[ID]"
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "everything that happened to an entity, in date order: log mentions, pages that link it, runs"
+  },
+  "tree": {
+   "path": [
+    "tree"
+   ],
+   "about": "a project's experiments by theme with status, outcome, runs and influence",
+   "positionals": [
+    "[PROJECT]"
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "a project's experiments by theme with status, outcome, runs and influence"
+  },
+  "runs": {
+   "path": [
+    "runs"
+   ],
+   "about": "an experiment's runs with their metrics from results.tsv",
+   "positionals": [
+    "<EXPERIMENT>"
+   ],
+   "flags": {
+    "by": "metric to sort by (ascending; --desc for descending)",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "desc": "sort descending",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "an experiment's runs with their metrics from results.tsv"
+  },
+  "skill": {
+   "path": [
+    "skill"
+   ],
+   "about": "write the agent skill (how to use yajna and its conventions) into .claude/skills/yajna/",
+   "positionals": [],
+   "flags": {
+    "print": "print it instead of writing it",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "write the agent skill (how to use yajna and its conventions) into .claude/skills/yajna/"
+  },
+  "site": {
+   "path": [
+    "site"
+   ],
+   "about": "render the static site from the index; --serve is `yajna serve`",
+   "positionals": [],
+   "flags": {
+    "out": "output directory (default: <cache>/<hash of the repo path>.site, beside the index)",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "serve": "serve the site over HTTP, re-rendering when a page changes (as `yajna serve`)",
+    "port": "port for --serve (0 picks a free one) [default: 8765]",
+    "open": "with --serve: open the browser",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "render the static site from the index; --serve is `yajna serve`"
+  },
+  "serve": {
+   "path": [
+    "serve"
+   ],
+   "about": "serve the site on 127.0.0.1, re-rendered whenever a page changes (ADR-0027)",
+   "positionals": [],
+   "flags": {
+    "out": "where the rendered site goes (default: <cache>/<hash of the repo path>.site)",
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "port": "port (0 picks a free one) [default: 8765]",
+    "open": "open the browser, at the writable files viewer with --review",
+    "host": "also answer requests addressed to this host name, e.g. the name `tailscale serve` forwards for; repeatable",
+    "review": "let the files viewer write to reviews: prints a URL carrying a one-time token",
+    "socket": "serve every notebook in the registry on this unix socket instead, each under /n/<namespace>/, for this user only (ADR-0036); runs outside any notebook",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "serve the site on 127.0.0.1, re-rendered whenever a page changes (ADR-0027)"
+  },
+  "graduate": {
+   "path": [
+    "graduate"
+   ],
+   "about": "move a code-bearing project into its own repo, notebook included (ADR-0018)",
+   "positionals": [
+    "<PROJECT>"
+   ],
+   "flags": {
+    "root": "repo root (default: nearest yajna.toml upwards)",
+    "to": "where the new repo will live, e.g. github:leoank/rc2s2",
+    "into": "the new repo's checkout (default: ../<namespace> next to this repo)",
+    "namespace": "the new repo's namespace (default: the last path segment of --to)",
+    "commits-only": "for a project that has graduated already: only map the lab commits its pages name to the new repo's commits with the same code",
+    "help": "Print help"
+   },
+   "undocumented": [],
+   "subs": {},
+   "listed": "move a code-bearing project into its own repo, notebook included (ADR-0018)"
+  }
+ }
+}

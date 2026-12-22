@@ -1,0 +1,74 @@
+kind	group	file	line	text	reason
+retired	readme	README.md	9	(a uv workspace with the `sspoc` package) are preserved on the `v1` branch.	sspoc
+version	readme	README.md	28	tag=v0.19.0 target=aarch64-apple-darwin	pinned v0.19.0, the workspace is 0.65.0
+version	readme	README.md	37	"$tag = ""v0.19.0""; $target = ""x86_64-pc-windows-msvc""   # or aarch64-pc-windows-msvc"	pinned v0.19.0, the workspace is 0.65.0
+command	design	docs/architecture.md	317	yajna use	no command `use`
+retired	design	docs/architecture.md	362	| **YAML frontmatter, validated by JSON Schema (recommended)** | Standard, readable, every tool supports it, and `qmd` i	qmd
+retired	design	docs/architecture.md	378	| **git-annex (recommended)** | Content-addressed, many remotes at once (LMB storage, NFS, laptop, S3), partial checkout	git-annex
+retired	design	docs/architecture.md	385	Recommendation: git-annex under `data/`, with `ART` pages recording the annex key (a content	git-annex
+retired	design	docs/architecture.md	399	Your `neusis` agent harness already installs `qmd`, a local markdown search tool with BM25,	qmd
+retired	design	docs/architecture.md	400	embeddings, and a scheduled reindex (`qmd-reindex` module, hourly). That changes the plan:	qmd
+retired	design	docs/architecture.md	405	| **`qmd` for full-text and semantic search (recommended)** | Already deployed on your machines, already an MCP server f	qmd
+retired	design	docs/architecture.md	406	"| **Small SQLite index built by `yajna index` for structured queries (recommended, Phase 1)** | `qmd` answers ""find page"	qmd
+retired	design	docs/architecture.md	566	ANNEX[(git-annex data/)]	git-annex
+retired	design	docs/architecture.md	569	QMD[(qmd search + embeddings)]	qmd
+retired	design	docs/architecture.md	600	3. **Search.** `qmd` pointed at `notes/`, via the existing `qmd-reindex` module. No code.	qmd
+retired	design	docs/architecture.md	610	edges), material usage, search box backed by `qmd`. No backend needed.	qmd
+retired	design	docs/architecture.md	637	"`qmd` search for ""what do we know about X"", and the server's structured tools `get(ID)`,"	qmd
+retired	design	docs/architecture.md	850	- Hold a git-annex remote for data, or proxy to LMB storage or NFS.	git-annex
+retired	design	docs/architecture.md	878	- `flake.nix` at the repo root with `devShells.default` (CLI, indexer, git-annex, sqlite,	git-annex
+retired	design	docs/architecture.md	879	`qmd`, pandoc, typst), `packages.yajna` (the CLI), `checks.validate` (runs the	qmd
+command	design	docs/architecture.md	906	yajna migrate	no command `migrate`
+retired	design	docs/architecture.md	912	index is disposable. `qmd` reindexes on its own schedule.	qmd
+retired	design	docs/architecture.md	930	| 0. Conventions | `notes/` layout, templates, `docs/conventions.md`, `schema/` v1 including the protocol step conventio	qmd
+retired	design	docs/architecture.md	938	| 2. Data and runs | Xet-format stores and `yajna data` (`docs/data.md`, ADR-0035; was git-annex), `ART` pages, AutoGo-s	git-annex
+retired	design	docs/architecture.md	950	- Large data storage: deferred to Phase 2, leaning git-annex (ADR-0013); decided on	git-annex
+retired	design	docs/architecture.md	955	- `qmd` versus the SQLite indexer: `qmd` alone until a structured query it cannot answer	qmd
+retired	design	docs/architecture.md	988	`qmd-reindex`, `claude-remote`), `agnosticModules` (tailscale, secrets, build server and	qmd
+retired	design	docs/architecture.md	993	- Search is `qmd`, not a custom index. The SQLite indexer is narrowed to structured queries.	qmd
+command	conventions	docs/conventions.md	337	yajna new phase	`new` names no type `phase` in its help
+retired	conventions	docs/conventions.md	566	`qmd` indexes `notes/` as the collection `yajna`:	qmd
+retired	conventions	docs/conventions.md	569	"qmd search ""induction stressed""          # keyword"	qmd
+retired	conventions	docs/conventions.md	570	"qmd query ""when did the chamber take long to equilibrate""   # hybrid, with reranking"	qmd
+retired	conventions	docs/conventions.md	590	#   page changes (--port picks another port; `site --serve`	site --serve
+retired	design	docs/data.md	12	ADR-0035, superseding ADR-0013's leaning towards git-annex.	git-annex
+retired	design	docs/data.md	41	| Role | Xet-style storage is yajna's data layer and replaces git-annex; the `ART` page is the pointer, no annex, LFS or	git-annex
+flag	design	docs/data.md	145	yajna data status [ART…] [--verify]	`data status` takes no `--verify`
+command	history	docs/decisions/ADR-0034-phases-as-pages.md	33	yajna new phase	`new` names no type `phase` in its help
+decision	history	docs/decisions/ADR-0050-the-hub-relays-nodes-over-sandhi.md	41	ADR-0082	no such record
+decision	history	docs/decisions/ADR-0050-the-hub-relays-nodes-over-sandhi.md	56	ADR-0081	no such record
+retired	design	docs/files-viewer.md	32	| Command | `yajna serve` serves the rendered site, re-rendered when pages change, plus `files/` and its API, on one por	site --serve
+retired	design	docs/files-viewer.md	42	| Text and code | CodeMirror 6, read-only, loaded when a file opens; above 4 MB the last 1 MB; growing files followed by	CodeMirror
+retired	design	docs/files-viewer.md	76	site when a page changed since the last render (what `site --serve` does today); requests	site --serve
+retired	design	docs/files-viewer.md	241	Until 0.40.0 this was a workbench of its own (ADR-0029): a tree, dockview tabs and splits,	dockview
+retired	design	docs/files-viewer.md	274	| Text up to 4 MB | CodeMirror 6, read-only, line numbers, highlighting by extension (the language packages are chunks l	CodeMirror
+retired	design	docs/files-viewer.md	309	and `package-lock.json` pinning React, TanStack Query, lucide icons and CodeMirror:	CodeMirror
+retired	design	docs/files-viewer.md	327	need an index of the roots; later, and `qmd` already searches the vault.	qmd
+retired	design	docs/files-viewer.md	340	| 1 | The workspace; `yajna-serve` with axum serving the rendered site and re-rendering it when stale; `yajna serve`, `s	site --serve
+retired	design	docs/files-viewer.md	342	| 3 | The UI: shell, tree, dockview, the text, markdown, image and binary viewers; `nix run .#ui`, the committed bundle,	dockview
+command	guide	docs/guide/src/guides/projects.md	43	yajna new phase	`new` names no type `phase` in its help
+command	guide	docs/guide/src/guides/protocols-as-code.md	173	yajna protocol	no command `protocol`
+retired	guide	docs/guide/src/guides/queries.md	89	yajna does not search text; [qmd](https://github.com/tobi/qmd) does it well. Index the	qmd
+retired	guide	docs/guide/src/guides/queries.md	93	"qmd search ""induction stressed""                                # keywords"	qmd
+retired	guide	docs/guide/src/guides/queries.md	94	"qmd query ""when did the chamber take long to equilibrate""     # hybrid, reranked"	qmd
+retired	guide	docs/guide/src/guides/site.md	11	changes. `--port` picks another port (`0` for any free one). `yajna site --serve` is the	site --serve
+version	guide	docs/guide/src/install.md	60	tag=v0.19.0	pinned v0.19.0, the workspace is 0.65.0
+version	guide	docs/guide/src/install.md	74	"$tag = ""v0.19.0"""	pinned v0.19.0, the workspace is 0.65.0
+retired	guide	docs/guide/src/install.md	143	- **[qmd](https://github.com/tobi/qmd)** for full-text and semantic search over the	qmd
+command	design	docs/protocol-framework.md	262	yajna protocol render	no command `protocol`
+command	design	docs/protocol-framework.md	464	yajna protocol render	no command `protocol`
+command	history	docs/reports/2026-12-16-scaling-handoff.md	226	yajna migrate	no command `migrate`
+retired	design	docs/reproduce.md	204	- **Fetch data.** Inputs outside git are named in `env`, not moved. git-annex in Phase 2	git-annex
+command	design	docs/review.md	77	yajna new review	`new` names no type `review` in its help
+decision	design	docs/review.md	392	ADR-0067	no such record
+command	skill	plugins/yajna/commands/code-project.md	47	yajna new phase	`new` names no type `phase` in its help
+command	skill	plugins/yajna/commands/project.md	55	yajna new phase	`new` names no type `phase` in its help
+command	skill	plugins/yajna/skills/yajna/SKILL.md	110	yajna new phase	`new` names no type `phase` in its help
+command	skill	plugins/yajna/skills/yajna/SKILL.md	304	yajna new phase	`new` names no type `phase` in its help
+command	readme	templates/project-code.md	19	yajna new phase	`new` names no type `phase` in its help
+command	readme	templates/project.md	19	yajna new phase	`new` names no type `phase` in its help
+retired	source	tools/yajna-protocol/src/yajna_protocol/notebook.py	37	"""""""Materials and equipment pages under `notes/` (or `lab/` in older notebooks)."""""""	`lab/`
+decision	source	tools/yajna-serve/src/hub.rs	129	ADR-0082	no such record
+retired	source	tools/yajna-serve/web/src/code.tsx	1	// A read-only code view (CodeMirror 6, ADR-0029), loaded only when a file is opened. When	CodeMirror
+retired	source	tools/yajna/src/init.rs	135	/// `yajna.toml` and the `lab/` directories of a project repo; `repos` are `(namespace,	`lab/`
+retired	source	tools/yajna/src/vault.rs	1	//! Paths, configuration, IDs and frontmatter for the notebook under `lab/`.	`lab/`

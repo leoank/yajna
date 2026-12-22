@@ -1,0 +1,89 @@
+command	about_chars	flags	undocumented	cites	about
+init	71	2			create a repo of either shape: a lab, or one project inside a code repo
+init lab	81	4			a lab: notes/ with projects, protocols, materials, equipment, builds, agents, log
+init project	78	5		ADR-0018	one project at the root of a code repo: yajna.toml and notes/ next to the code
+new	50	9			create a page from its template and allocate an ID
+adopt	194	9			make an existing markdown file a page: the type's frontmatter on top, its body kept, the file rename
+log	80	8			append a timestamped line to today's log, here or in any notebook on the machine
+result	67	9			turn a ===RESULT=== JSON line into a RUN page and a results.tsv row
+run	121	2		docs/reproduce.md	work with compute runs: record what they ran with, open one at its commit, compare two, run one agai
+run record	141	6			fill in what a run created by `yajna new run` ran with: the full commit, this machine as `host` (whe
+run shell	188	6			open a shell at the run's commit: a worktree in the cache with the run's directory copied in from no
+run clean	101	5	--force		remove run worktrees, all or one; one with changes outside the run's directory is kept unless --forc
+run diff	123	2			what differs between two runs: commit, host, env, outputs, metrics, the code between their commits, 
+run reproduce	170	6			run a compute run's script again at its commit into a new run that `reproduces` it, and compare the 
+tasks	140	5			list open checkboxes across the vault, numbered for `yajna todo done`; overdue first, then by priori
+todo	74	7			add a loose todo to a notebook's tasks.md, here or anywhere on the machine
+todo done	78	3			tick a todo: item <n> of the last `yajna tasks`, or the one matching the words
+repos	102	2			the labs and projects this machine knows: ~/.config/yajna/config.toml, and every repo yajna has run 
+repos forget	58	2	<NAME>		drop a repo yajna recorded (repos in the user config stay)
+ref	65	3			show a reference by citation key; --note creates its reading note
+checkrefs	191	6			check that cited references are real: each entry's DOI resolved at doi.org, or its title searched on
+validate	51	4			check every page against the schemas, IDs and links
+export	153	7		ADR-0010	a dated, read-only bundle of pages for an institutional ELN (ADR-0010); by default every page change
+import	77	2			one-off import of files exported from another tool, written as ordinary pages
+import benchling	167	6			GenBank files (.gb/.gbk/.genbank) become materials; entry JSON from the Benchling API (GET /entries/
+sync	191	5		ADR-0011	publish pages marked `sync: {provider: gdoc, mode: publish|mirror}` to Google Docs and pull their co
+sync login	96	3			sign in once with the Google account that owns the docs; stores a refresh token outside the repo
+sync pull	164	2			bring edits made in the docs of `mode: mirror` pages into the pages as uncommitted changes, three-wa
+migrate-lines	167	3		ADR-0056	move the line a project page gives each experiment, and an experiment page each run, into the page's
+migrate-ids	161	3		ADR-0022	give counter-ID experiments and analyses date IDs, and older date IDs the time-sortable suffix; ever
+renumber	126	2			give a page with a counter ID (PRJ, PRO, MAT, EQP, BLD) a new number and rewrite every reference (re
+worktree	87	5			start a branch <project-slug>/<topic> in its own git worktree with its own agent author
+review	149	2		ADR-0030 ADR-0046	review a branch, a commit range, a page, a run, an experiment or a project phase in the notebook: RE
+review open	197	9			open a review: of a branch against its base (written on the branch, in its worktree), of a commit ra
+review about	35	2	<REVIEW> <IDS>...		add pages to what a review is about
+review list	59	4			the reviews in this checkout and the repo's other worktrees
+review update	73	3	<REVIEW>		move a review's head to where its target is now and re-anchor its threads
+review show	59	6	--diff <REVIEW>		a review's threads, or with --diff the changes under review
+review comment	96	5	--author <REVIEW> [TEXT]...		start a thread: on lines (--at path:from-to), a heading (--at path#Heading), or the whole review
+review reply	18	3	--author <REVIEW> [TEXT]...		answer in a thread
+review address	72	4	--author <REVIEW> <THREAD>		mark a thread addressed by a commit (on the branch, for a branch review)
+review resolve	125	3	--author <REVIEW> <THREAD> [TEXT]...		resolve a thread: a human, or the agent that started it (a pre-reviewer settling its own thread once
+review reopen	38	3	--author <REVIEW> <THREAD> [TEXT]...		reopen an addressed or resolved thread
+review approve	260	3	--author <REVIEW>		approve a review once no thread is open or addressed (a human only); it signs the pages with `review
+review request-changes	49	3	--author <REVIEW> [TEXT]...		ask for changes before the review can be approved
+review merge	133	4	--author <REVIEW>		merge an approved branch review into the branch checked out here, with --no-ff, after validating the
+review todo	113	2			the open threads you owe: on reviews of the branch you are on, and on this checkout's other reviews,
+review pre-review	159	3	<REVIEW>	ADR-0046	an agent other than the review's author records its pass before the human's: the threads it raised, 
+review inbox	194	3	--json		what waits for the human, in the order it unblocks work: branches to merge, reviews whose approval s
+approve	179	3	--author <IDS>...		sign curated pages off by hand: `review: pending` becomes `review: approved` with an approval record
+node	146	2		ADR-0049	this machine's node (ADR-0049): every registered notebook, always on, on the owner's unix socket and
+node run	64	8	--root --socket --port --no-port --hub --hub-token-file --hub-proxy-command --help	ADR-0049	serve until stopped; what the launchd agent or systemd unit runs
+node url	64	3			the node's address with its token, for a browser on this machine
+hub	85	2		ADR-0049	the hub (ADR-0049): every machine's notebooks, through the link each node holds to it
+hub run	73	4		ADR-0050	serve until stopped: nodes link to it, clients reach a node at /m/<node>/
+hub token	79	2			the hub's tokens: one per node and one per client device, kept as their SHA-256
+hub token new	79	4	--state		issue a token, printed this once: `node <name>`, or `client <device> --grant …`
+hub token list	66	3	--state		every token: its id, kind, name, grants, and whether it is revoked
+hub token revoke	75	3	--state <ID>		revoke a token by its id: a node's link and a client's requests end at once
+adr	122	2			decision records an agent proposed (`Status: proposed` in docs/decisions/, and in each code project'
+adr list	49	3	--json		the proposed decision records, with their project
+adr accept	111	3	--author		accept proposed decisions: `Status: accepted (<you>, <date>)` and `accepted` in the README's row (a 
+agent	57	2		ADR-0057	agent sessions (ADR-0057): close one, list the stale ones
+agent finish	206	6			close a session: `outcome` and `finished` on its page, and with TEXT a closing log line naming it. A
+agent stale	52	2			the stale sessions: pending, with nothing for 3 days
+phase	80	2		ADR-0047	a project's phases: PHS pages, each listed on one line of the project's Progress
+phase start	213	3			mark a phase as started, before its first change: its page gets `status: active` and `since: <HEAD>`
+phase done	157	3			mark a phase as finished, after its last commit and once every item is ticked: `status: done`, `unti
+phase claim	220	2		ADR-0047	name commits as the phase's work (ADR-0047): they go into its page's `commits:`. A commit that chang
+phase log	138	2			the phase's work: the commits that changed its page and those it claims, newest first, or its `since
+phase migrate	225	3			turn a project's Progress items into phase pages: items whose label before `:` is the same (`Phase 1
+data	77	2		ADR-0035 docs/data.md	large files in Xet-format stores, named by ART pages (docs/data.md, ADR-0035)
+data add	313	8	--project --author		store files in this machine's `local` store, deduplicated against what it holds, and write an ART pa
+data push	126	3			copy what `local` holds of these artifacts to another store: the xorbs it lacks, a shard with their 
+data pull	78	3			copy these artifacts from another store into `local`, without writing them out
+data get	105	4			write each page's file at its `path` from the first store that holds it whole, checked against its h
+data drop	141	3			free these artifacts' data from one store, when `[data] copies` other stores (1 by default) hold eac
+data free	138	2			delete the files written out at these artifacts' paths, when they are unchanged and a store holds th
+data check	155	3			list the files larger than `[data] git_max` (5 MB by default) that git would take, each with the com
+data status	82	2			for each stored artifact: whether it is here at its path, and which stores hold it
+index	82	2			rebuild the SQLite index (a cache outside the repo; queries rebuild it when stale)
+show	58	2			one entity: frontmatter, links out, links in, log mentions
+timeline	92	2			everything that happened to an entity, in date order: log mentions, pages that link it, runs
+tree	73	2			a project's experiments by theme with status, outcome, runs and influence
+runs	56	4			an experiment's runs with their metrics from results.tsv
+skill	87	3			write the agent skill (how to use yajna and its conventions) into .claude/skills/yajna/
+site	63	6			render the static site from the index; --serve is `yajna serve`
+serve	75	8		ADR-0027 ADR-0036	serve the site on 127.0.0.1, re-rendered whenever a page changes (ADR-0027)
+graduate	75	6		ADR-0018	move a code-bearing project into its own repo, notebook included (ADR-0018)

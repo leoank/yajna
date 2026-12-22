@@ -1,0 +1,89 @@
+command	guide_pages	skill	conventions	readme	design	guide_files
+init	5	0	1	2	1	concepts/notebook.md guides/claude-code.md guides/projects.md quickstart.md reference/config.md
+init lab	1	0	1	1	0	quickstart.md
+init project	3	0	1	1	1	concepts/notebook.md guides/projects.md quickstart.md
+new	15	5	1	4	4	concepts/authors.md concepts/notebook.md guides/claude-code.md guides/docs-and-sync.md guides/experiments.md guides/files.md guides/neovim.md guides/projects.md guides/protocols-as-code.md guides/protocols-materials.md guides/runs.md introduction.md quickstart.md reference/config.md reference/environment.md
+adopt	2	1	1	0	1	concepts/notebook.md guides/docs-and-sync.md
+log	6	1	1	4	2	concepts/log.md guides/files.md introduction.md quickstart.md reference/config.md reference/environment.md
+result	3	2	1	2	4	guides/runs.md introduction.md quickstart.md
+run	3	1	1	1	4	guides/runs.md install.md reference/environment.md
+run record	1	1	1	0	2	guides/runs.md
+run shell	3	1	1	1	2	guides/runs.md install.md reference/environment.md
+run clean	0	0	0	0	1	
+run diff	1	0	1	0	2	guides/runs.md
+run reproduce	1	0	1	0	2	guides/runs.md
+tasks	4	2	1	3	2	guides/docs-and-sync.md guides/projects.md guides/queries.md reference/config.md
+todo	3	1	1	0	2	guides/files.md reference/config.md reference/environment.md
+todo done	1	0	1	0	1	reference/config.md
+repos	3	0	0	0	1	guides/files.md guides/node.md reference/config.md
+repos forget	1	0	0	0	0	reference/config.md
+ref	1	1	1	1	0	guides/references.md
+checkrefs	2	1	0	0	0	guides/references.md reference/environment.md
+validate	12	3	1	4	6	concepts/ids-and-links.md concepts/notebook.md guides/claude-code.md guides/docs-and-sync.md guides/parallel.md guides/protocols-as-code.md guides/references.md guides/review.md guides/runs.md introduction.md quickstart.md reference/config.md
+export	2	0	1	1	1	concepts/notebook.md guides/export-import.md
+import	1	0	1	1	1	guides/export-import.md
+import benchling	1	0	1	1	1	guides/export-import.md
+sync	4	1	1	1	2	concepts/notebook.md guides/docs-and-sync.md reference/config.md reference/environment.md
+sync login	3	0	1	0	0	guides/docs-and-sync.md reference/config.md reference/environment.md
+sync pull	1	1	1	0	1	guides/docs-and-sync.md
+migrate-lines	0	1	1	0	0	
+migrate-ids	1	1	1	0	0	concepts/ids-and-links.md
+renumber	2	1	1	1	0	concepts/ids-and-links.md guides/parallel.md
+worktree	5	1	1	1	0	concepts/authors.md guides/claude-code.md guides/files.md guides/parallel.md reference/config.md
+review	4	2	1	1	3	guides/files.md guides/neovim.md guides/projects.md guides/review.md
+review open	2	1	1	0	2	guides/projects.md guides/review.md
+review about	1	1	1	0	1	guides/review.md
+review list	1	1	1	0	1	guides/review.md
+review update	1	1	1	0	1	guides/review.md
+review show	2	2	0	0	1	guides/files.md guides/review.md
+review comment	2	2	1	0	1	guides/neovim.md guides/review.md
+review reply	1	1	0	0	1	guides/review.md
+review address	1	1	0	0	0	guides/review.md
+review resolve	1	1	0	0	0	guides/review.md
+review reopen	1	0	0	0	0	guides/review.md
+review approve	1	0	1	0	1	guides/review.md
+review request-changes	1	0	0	0	1	guides/review.md
+review merge	1	0	1	0	1	guides/review.md
+review todo	1	1	1	0	1	guides/review.md
+review pre-review	1	2	1	0	1	guides/review.md
+review inbox	1	2	1	0	2	guides/review.md
+approve	3	1	1	0	1	concepts/authors.md guides/files.md guides/review.md
+node	1	0	0	0	1	guides/node.md
+node run	1	0	0	0	1	guides/node.md
+node url	1	0	0	0	0	guides/node.md
+hub	1	0	0	0	1	guides/node.md
+hub run	0	0	0	0	0	
+hub token	1	0	0	0	0	guides/node.md
+hub token new	1	0	0	0	0	guides/node.md
+hub token list	1	0	0	0	0	guides/node.md
+hub token revoke	1	0	0	0	0	guides/node.md
+adr	1	1	1	0	1	guides/review.md
+adr list	0	0	1	0	0	
+adr accept	0	1	1	0	1	
+agent	0	1	1	0	0	
+agent finish	0	1	1	0	0	
+agent stale	0	1	1	0	0	
+phase	2	2	1	2	1	guides/projects.md guides/review.md
+phase start	2	1	1	2	1	guides/projects.md guides/review.md
+phase done	2	1	0	1	1	guides/projects.md guides/review.md
+phase claim	2	1	1	1	1	guides/projects.md guides/review.md
+phase log	2	2	1	0	0	guides/projects.md guides/review.md
+phase migrate	1	1	1	0	0	guides/projects.md
+data	1	1	1	1	4	reference/environment.md
+data add	0	1	1	1	2	
+data push	0	1	1	0	2	
+data pull	0	0	1	0	2	
+data get	0	1	1	0	3	
+data drop	0	1	1	0	2	
+data free	0	0	1	0	2	
+data check	0	1	1	0	2	
+data status	0	0	1	0	2	
+index	1	0	1	0	2	guides/queries.md
+show	2	3	1	0	0	guides/queries.md install.md
+timeline	4	0	1	1	0	concepts/log.md guides/queries.md introduction.md quickstart.md
+tree	5	2	1	1	0	concepts/authors.md guides/claude-code.md guides/experiments.md guides/queries.md quickstart.md
+runs	5	2	1	2	1	guides/claude-code.md guides/queries.md guides/runs.md quickstart.md reference/config.md
+skill	2	0	1	2	0	guides/claude-code.md reference/config.md
+site	3	0	1	0	2	concepts/notebook.md guides/files.md guides/site.md
+serve	8	1	1	2	4	concepts/ids-and-links.md guides/files.md guides/node.md guides/review.md guides/site.md quickstart.md reference/config.md reference/environment.md
+graduate	1	0	1	1	1	guides/projects.md

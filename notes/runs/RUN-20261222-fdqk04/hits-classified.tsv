@@ -1,0 +1,21 @@
+kind	group	file	line	text	verdict	why
+command	readme	README.md	120	yajna via cargo run	false	a path, tools/yajna, in a comment of a code block; rule: `yajna` after `/` is not the command
+command	design	docs/architecture.md	317	yajna use	true	a planned command described as existing; never built
+command	design	docs/architecture.md	906	yajna migrate	true	the commands are migrate-ids and migrate-lines
+command	conventions	docs/conventions.md	337	yajna new phase	true	`yajna new phase` works; the help of `new` omits `phase` from its list of types
+flag	design	docs/data.md	145	yajna data status [ART…] [--verify]	true	`data status` has no --verify
+command	design	docs/files-viewer.md	62	yajna markdown renderer	false	a node label in a mermaid block; rule: only shell-like fenced blocks hold commands
+command	design	docs/from-anywhere.md	46	yajna has seen	false	a comment in a toml block; same rule
+command	guide	docs/guide/src/guides/projects.md	43	yajna new phase	true	as conventions.md:337
+command	guide	docs/guide/src/guides/protocols-as-code.md	173	yajna protocol	false	the sentence says the command is not there yet; needs an inline marker or rewording, not a rule
+command	guide	docs/guide/src/reference/config.md	22	yajna makes	false	a comment in a toml block
+command	guide	docs/guide/src/reference/config.md	126	yajna recorded	false	a comment in a toml block
+command	design	docs/protocol-framework.md	262	yajna protocol render	true	the tool is `yajna-protocol render` (ADR-0037); the doc gives a command that was never built
+command	design	docs/protocol-framework.md	464	yajna protocol render	true	as line 262
+command	design	docs/review.md	77	yajna new review	false	the sentence says `yajna new review` refuses, which it does (commands.rs:261); needs an inline marker
+command	skill	plugins/yajna/commands/code-project.md	47	yajna new phase	true	as conventions.md:337
+command	skill	plugins/yajna/commands/project.md	55	yajna new phase	true	as conventions.md:337
+command	skill	plugins/yajna/skills/yajna/SKILL.md	110	yajna new phase	true	as conventions.md:337
+command	skill	plugins/yajna/skills/yajna/SKILL.md	304	yajna new phase	true	as conventions.md:337
+command	readme	templates/project-code.md	19	yajna new phase	true	as conventions.md:337
+command	readme	templates/project.md	19	yajna new phase	true	as conventions.md:337
