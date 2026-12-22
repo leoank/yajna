@@ -13,6 +13,8 @@ tags: []
 ---
 
 ## Goal
+Deferred on 2026-12-22 by ank (cleanup plan, D2). Nothing of it is built.
+
 Plan bench work in the notebook: run sheets, inventory and schedules.
 
 ## Progress
@@ -21,4 +23,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [ ] Bench planning (run sheets, inventory, schedules)
 
 ## Notes
+2026-12-22, ank (cleanup plan, D2): deferred before it started. The run-sheet events of ADR-0036 wait
+for it.
+
 Migrated from PRJ-0001's Progress by `yajna phase migrate`.

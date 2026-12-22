@@ -13,6 +13,8 @@ tags: []
 ---
 
 ## Goal
+Deferred on 2026-12-22 by ank (cleanup plan, D2). The package works; its last commit is from 2026-11-17.
+
 Phase 0 of `docs/protocol-framework.md`: a protocol written as a Python program renders
 into the `## Steps` convention a `PRO` page already uses, through a JSON command stream
 (the IR) that later phases (simulate, execute, the Opentrons and chip compilers) consume.
@@ -45,6 +47,9 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [ ] `yajna-protocol page` fills the page's `materials` and `equipment` from the code (the example lists them by hand)
 
 ## Notes
+2026-12-22, ank (cleanup plan, D2): the seven open items are deferred. `tools/yajna-protocol`, its tests
+and the worked example stay.
+
 - The corpus and `tools/corpus/corpus.py` run from a lab root (`leoank/manthan`), so the
   three-protocol verification happens there; this repo carries the package, its tests and
   the worked example.

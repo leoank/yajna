@@ -13,6 +13,8 @@ tags: []
 ---
 
 ## Goal
+Deferred on 2026-12-22 by ank (cleanup plan, D2). The stores are built; the `experiment` and `autoresearch` commands are not started.
+
 Large data and run outputs stay out of git but reachable from the pages that describe them:
 stored once however many versions, runs and notebooks share their bytes, in Xet-format
 stores on this machine and others, with enough copies to be safe (`docs/data.md`,
@@ -35,4 +37,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [ ] Verified: from a fresh clone, an imaging session and a training run's checkpoints materialize from the lab store with matching sha256, and the checkpoints take measurably less space than whole copies
 
 ## Notes
+2026-12-22, ank (cleanup plan, D2): the `experiment` and `autoresearch` commands are deferred. The data
+stores stay as they are; their verification from a fresh clone is still ank's to make.
+
 Migrated from PRJ-0001's Progress by `yajna phase migrate`.
