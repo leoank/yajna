@@ -4,9 +4,9 @@
 
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getJson } from './api';
+import { ApiError, getJson } from './api';
 import { base } from './base';
-import { Empty, Sk } from './ui';
+import { Empty, Failed, Sk } from './ui';
 
 interface HomeData {
   notebooks: { namespace: string; shape: string; url: string }[];
@@ -54,12 +54,14 @@ export function NodeHome() {
             <a key={n.namespace} className="chip" href={at(n.url)}>
               {n.namespace}
             </a>
-          )) : <Sk w={240} />}
+          )) : home.error ? null : <Sk w={240} />}
         </div>
       </div>
 
       <h2 className="section">Waiting for you</h2>
-      {!waiting.data ? (
+      {waiting.error && !waiting.data ? (
+        <Failed error={waiting.error} retry={() => void waiting.refetch()} />
+      ) : !waiting.data ? (
         <div className="card pad"><Sk w="60%" /></div>
       ) : !waiting.data.waiting.length ? (
         <div className="card"><Empty>Nothing waits for you.</Empty></div>
@@ -83,6 +85,15 @@ export function NodeHome() {
         </div>
       )}
 
+      {home.error && !d ? <Failed error={home.error} retry={() => void home.refetch()} /> : <Home d={d} />}
+    </div>
+  );
+}
+
+/** The projects, the agents at work and what happened lately. */
+function Home({ d }: { d?: HomeData }) {
+  return (
+    <>
       <h2 className="section">Projects</h2>
       {!d ? (
         <div className="grid">{[0, 1, 2].map((i) => <div key={i} className="card pad"><Sk w="70%" /></div>)}</div>
@@ -162,7 +173,7 @@ export function NodeHome() {
           ))}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -187,7 +198,9 @@ export function HubHome() {
         <h1 className="title">All machines</h1>
         <div className="sub">{q.data ? `As ${q.data.client}.` : ''}</div>
       </div>
-      {q.error ? (
+      {q.error && !(q.error instanceof ApiError && q.error.status === 401) ? (
+        <Failed error={q.error} retry={() => void q.refetch()} />
+      ) : q.error ? (
         <div className="card">
           <Empty>This hub needs a client token: open the address with <code>?token=</code> that <code>yajna hub token new client</code> printed.</Empty>
         </div>
