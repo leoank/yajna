@@ -6,20 +6,25 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::cli::PhaseAction;
 use crate::frontmatter::{edit_frontmatter, set_field};
-use crate::git::{is_ancestor, rev, short};
-use crate::review::{section_end, tick_commit, ITEM_RE, SINCE_RE};
+use crate::git::{git, is_ancestor, rev, short};
+use crate::history::History;
+use crate::review::page::{all_reviews, section_end, strings, target_of};
+use crate::review::resolve::open;
+use crate::review::update::{one_line, update};
 use crate::tui::Prompter;
 use crate::vault::{rel, Page, Res, Vault};
 
 /// `Phase 1e designed: …` -> `Phase 1e designed`: a short label before the first colon.
 static LABEL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([^:`\[\]()]{1,40}?):\s").unwrap());
+
 /// What a label says about the phase rather than naming it: `Phase 1c step 2` is `Phase 1c`.
 static QUALIFIER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\s+(designed|verified|later|step \d+)$").unwrap());
@@ -34,7 +39,7 @@ pub fn run(vault: &Vault, action: &PhaseAction, p: &mut dyn Prompter) -> Res<i32
                 Some("project") if at.is_some() => {
                     Err("--at applies to a phase page; migrate the project first".to_string())
                 }
-                Some("project") => crate::review::start_item(vault, target, item),
+                Some("project") => crate::phase::start_item(vault, target, item),
                 _ => Err(format!("{target} is not a phase or a project")),
             }
         }
@@ -118,7 +123,7 @@ fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
     let until = rev(&vault.root, at.unwrap_or("HEAD"))?;
     write_fields(&page, &[("status", "done"), ("until", &until)])?;
     println!("{id} done at {}", short(&until));
-    let open = crate::review::progress(&page.body)
+    let open = crate::phase::progress(&page.body)
         .iter()
         .filter(|i| !i.done)
         .count();
@@ -248,7 +253,7 @@ fn log(vault: &Vault, id: &str) -> Res<i32> {
     let page = vault.find(&vault.canonical_id(id))?;
     let id = phase_page(&page)?;
     let root = &vault.root;
-    let Some(all) = crate::review::phase_commits(root, &page) else {
+    let Some(all) = crate::phase::phase_commits(root, &page) else {
         let since = page.field("since").ok_or_else(|| {
             format!("{id} has neither `commits:` nor `since`; yajna phase claim {id} <sha>… names its work")
         })?;
@@ -305,7 +310,7 @@ fn log(vault: &Vault, id: &str) -> Res<i32> {
 
 /// The phase's review follows it; a failure is a note, the phase is recorded either way.
 fn follow_review(vault: &Vault, id: &str) {
-    if let Err(e) = crate::review::follow_phase(vault, id) {
+    if let Err(e) = crate::phase::follow_phase(vault, id) {
         println!("note: the phase's review: {e}");
     }
 }
@@ -588,4 +593,242 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
         made.len()
     );
     Ok(0)
+}
+
+pub(crate) static ITEM_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*- \[([ xX])\] (.*)$").unwrap());
+
+pub(crate) static PHS_LINK_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\[\[((?:[a-z][a-z0-9_-]*/)?PHS-[0-9a-z-]+)(?:\|[^\]]*)?\]\]").unwrap()
+});
+
+pub(crate) static SINCE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s*\(since ([0-9a-f]{7,40})\)").unwrap());
+
+/// A Progress item of a project page: its line index, whether it is ticked, and its text
+/// without the checkbox.
+#[derive(Debug)]
+pub(crate) struct Item {
+    pub(crate) line: usize,
+    pub(crate) done: bool,
+    pub(crate) text: String,
+}
+
+/// The items of the project page's `## Progress` section.
+pub(crate) fn progress(text: &str) -> Vec<Item> {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(start) = lines.iter().position(|l| l.trim_end() == "## Progress") else {
+        return Vec::new();
+    };
+    let end = section_end(&lines, start);
+    (start + 1..end)
+        .filter_map(|i| {
+            let m = ITEM_RE.captures(lines[i])?;
+            Some(Item {
+                line: i,
+                done: &m[1] != " ",
+                text: m[2].to_string(),
+            })
+        })
+        .collect()
+}
+
+/// The one Progress item whose text contains `words`, ignoring case, code spans and
+/// emphasis.
+pub(crate) fn find_item<'a>(items: &'a [Item], words: &str) -> Res<(usize, &'a Item)> {
+    let plain = |t: &str| t.replace(['`', '*'], "").to_lowercase();
+    let want = plain(words);
+    let hits: Vec<(usize, &Item)> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| plain(&it.text).contains(&want))
+        .collect();
+    match hits.as_slice() {
+        [one] => Ok(*one),
+        [] => Err(format!("no Progress item contains {words:?}")),
+        many => Err(format!(
+            "{words:?} is in {} Progress items; say more:\n{}",
+            many.len(),
+            many.iter()
+                .map(|(_, it)| format!("  {}", it.text))
+                .collect::<Vec<_>>()
+                .join("\n")
+        )),
+    }
+}
+
+/// The item's text as a phase name: without `(since …)`.
+pub(crate) fn phase_name(item: &Item) -> String {
+    SINCE_RE.replace(&item.text, "").trim().to_string()
+}
+
+/// The commit that ticked an item: the first that added its line as it is now.
+pub(crate) fn tick_commit(root: &Path, file: &str, line: &str) -> Res<String> {
+    let found = git(
+        root,
+        &[
+            "log",
+            "--reverse",
+            "--format=%H",
+            "-S",
+            line.trim(),
+            "--",
+            file,
+        ],
+    )?;
+    found.lines().next().map(str::to_string).ok_or_else(|| {
+        format!(
+            "{file}: no commit added {:?}; commit the page first",
+            line.trim()
+        )
+    })
+}
+
+/// `yajna phase start PRJ-… "<item>"` on a project not yet migrated to phase pages: append
+/// `(since <HEAD>)` to the item's line.
+pub(crate) fn start_item(vault: &Vault, project: &str, item: &[String]) -> Res<i32> {
+    let words = one_line(item);
+    let page = vault.find(project)?;
+    if page.field("type") != Some("project") {
+        return Err(format!("{project} is not a project"));
+    }
+    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let items = progress(&text);
+    let (_, it) = find_item(&items, &words)?;
+    if it.done {
+        return Err(format!("{:?} is done already", it.text));
+    }
+    if let Some(m) = SINCE_RE.captures(&it.text) {
+        return Err(format!(
+            "{:?} started already, at {}",
+            phase_name(it),
+            &m[1]
+        ));
+    }
+    let head = rev(&vault.root, "HEAD")?;
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    lines[it.line] = format!("{} (since {})", lines[it.line].trim_end(), short(&head));
+    fs::write(&page.path, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
+    println!("{}", lines[it.line].trim());
+    Ok(0)
+}
+
+/// After `phase start` or `phase done`: the phase's open review moves to where the phase
+/// is now; an agent with none opens it, so work in a phase goes under one review
+/// (ADR-0046). A human opens one with `review open PHS-…` when they want it.
+pub(crate) fn follow_phase(vault: &Vault, phase: &str) -> Res<()> {
+    let existing = all_reviews(vault).into_iter().find(|(_, p)| {
+        target_of(p) == ("phase".to_string(), phase.to_string())
+            && matches!(p.field("status"), Some("open" | "changes_requested"))
+    });
+    match existing {
+        Some((_, p)) => update(vault, p.id().unwrap_or(""), None).map(|_| ()),
+        None if vault.default_author().starts_with("agent:") => {
+            open(vault, phase, None, "main", &[], None, None, &[], None).map(|_| ())
+        }
+        None => Ok(()),
+    }
+}
+
+/// The work of a phase whose page has `commits:` (ADR-0047): the commits that changed its
+/// page since it started (`since`, when it has one) and those it claims, reachable from
+/// HEAD, newest first. `None` for a page without
+/// the field, whose work is still its `since..until`. Every walk stops at `since`, or for a
+/// claim older than that at the claim (ADR-0051).
+pub(crate) fn phase_commits(root: &Path, page: &Page) -> Option<Vec<String>> {
+    page.meta.as_ref()?.get("commits")?;
+    let h = History::open(root);
+    let file = rel(&page.path, root).to_string();
+    let Some(head) = h.head() else {
+        return Some(Vec::new());
+    };
+    let claims = strings(page, "commits");
+    let since = page.field("since").and_then(|s| full_id(&h, s));
+    // changes to the page before the phase started are its planning, not its work
+    let window = h.walk(&head, &since.iter().cloned().collect::<Vec<_>>());
+    let inwin: std::collections::HashSet<&str> = window.iter().map(String::as_str).collect();
+    let parents = h.parents(&window);
+    // the page's own commits: not --follow, since a new phase page looks like a copy of
+    // its siblings, made from the same template, and would take in their commits
+    let changes = h.changes(&window);
+    let mut set: std::collections::HashSet<String> = window
+        .iter()
+        .filter(|c| parents.get(*c).is_none_or(|p| p.len() < 2))
+        .filter(|c| {
+            changes
+                .get(*c)
+                .is_some_and(|ch| ch.iter().any(|x| x.path == file))
+        })
+        .cloned()
+        .collect();
+    let mut older = Vec::new();
+    for c in claims.iter().filter_map(|c| full_id(&h, c)) {
+        if inwin.contains(c.as_str()) {
+            set.insert(c);
+        } else {
+            older.push(c);
+        }
+    }
+    // newest first in the history's order, not by date: commits made in the same second
+    // keep their order
+    let mut out: Vec<String> = window
+        .iter()
+        .filter(|c| set.contains(*c))
+        .cloned()
+        .collect();
+    if let (Some(since), false) = (&since, older.is_empty()) {
+        // claims from before the phase started: a walk from its start down to the oldest
+        // of them orders them and proves they are reachable
+        let below: Vec<String> = h.parents(&older).into_values().flatten().collect();
+        let before: std::collections::HashSet<&String> = older.iter().collect();
+        out.extend(
+            h.walk(since, &below)
+                .into_iter()
+                .filter(|c| before.contains(c)),
+        );
+    }
+    Some(out)
+}
+
+/// A commit's full ID from a name, without asking git when it already is one.
+pub(crate) fn full_id(h: &History, name: &str) -> Option<String> {
+    if name.len() == 40 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Some(name.to_ascii_lowercase());
+    }
+    h.resolve(&[name]).pop().flatten()
+}
+
+/// The phase page a review reviews by its commits, when it is one.
+pub(crate) fn set_phase(home: &Vault, page: &Page) -> Option<Page> {
+    let (kind, reference) = target_of(page);
+    if kind != "phase" {
+        return None;
+    }
+    let phase = home.find(&reference).ok()?;
+    // a page with `commits:` is reviewed by its commits (`phase_commits`), without asking git
+    let by_commits = phase
+        .meta
+        .as_ref()
+        .is_some_and(|m| m.contains_key("commits"));
+    (phase.field("type") == Some("phase") && by_commits).then_some(phase)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_items_are_matched_by_words() {
+        let page = "## Progress\n- [x] `Setup` it\n- [ ] Speed it up (since abc1234)\n- [ ] Write it up\n\n## Lessons\n- [ ] not an item\n";
+        let items = progress(page);
+        assert_eq!(items.len(), 3);
+        assert!(items[0].done && !items[1].done);
+        assert_eq!(phase_name(&items[1]), "Speed it up");
+        assert_eq!(find_item(&items, "SPEED").unwrap().0, 1);
+        assert_eq!(find_item(&items, "setup it").unwrap().0, 0);
+        assert!(find_item(&items, "it up")
+            .unwrap_err()
+            .contains("2 Progress items"));
+        assert!(find_item(&items, "nope").is_err());
+    }
 }

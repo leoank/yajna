@@ -186,7 +186,7 @@ fn git_part(vault: &Vault, ns: &str) -> Value {
             }
         }
     }
-    let waiting = crate::review::inbox_data(vault).ok().map(|inbox| {
+    let waiting = crate::review::inbox::inbox_data(vault).ok().map(|inbox| {
         let count = |g: &str| inbox["reviews"].as_array().map_or(0, |a| a.iter().filter(|r| r["group"] == g).count());
         json!({
             "merge": count("merge"), "sign": count("sign"), "read": count("read"),
@@ -230,7 +230,7 @@ fn index_part(vault: &Vault, ix: &crate::index::Index, ns: &str) -> Value {
             )
             .first()
             .map(|q| {
-                let items = crate::review::progress(&q.body);
+                let items = crate::phase::progress(&q.body);
                 json!({
                     "id": q.id, "title": q.title,
                     "done": items.iter().filter(|i| i.done).count(), "total": items.len(),

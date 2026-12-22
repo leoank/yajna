@@ -121,7 +121,9 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         Cmd::Validate { against, since } => {
             cmd_validate(vault, against.as_deref(), since.as_deref())
         }
-        Cmd::Approve { ids, author } => crate::review::approve_pages(vault, ids, author.as_deref()),
+        Cmd::Approve { ids, author } => {
+            crate::review::verdict::approve_pages(vault, ids, author.as_deref())
+        }
         Cmd::Adr { action } => adr(vault, action),
         Cmd::Agent { action } => agent(vault, action),
         Cmd::Node { action } => crate::node::run(action),
@@ -329,7 +331,7 @@ fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>) -> Re
     if let Some(reference) = against {
         let (collisions, mut notes) = crate::parallel::against(vault, reference)?;
         problems.extend(collisions);
-        notes.extend(crate::review::unfinished(vault));
+        notes.extend(crate::review::inbox::unfinished(vault));
         for n in notes {
             eprintln!("note: {n}");
         }

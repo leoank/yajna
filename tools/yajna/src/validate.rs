@@ -208,7 +208,7 @@ pub fn checks(meta: &Map<String, Value>, body: &str, total: usize) -> Checks {
                     meta: Some(meta.clone()),
                     body: body.to_string(),
                 };
-                (c.review, c.commits) = crate::review::checks(&page, total);
+                (c.review, c.commits) = crate::review::page::checks(&page, total);
             }
             c.markers = crate::sync::has_markers(body);
         }
@@ -289,7 +289,7 @@ pub fn unclosed(vault: &Vault) -> Res<Vec<String>> {
     let ix = crate::index::Index::open(vault, false)?;
     let mut out = Vec::new();
     for p in ix.entities("WHERE type = 'phase' AND status = 'active'", &[]) {
-        let items = crate::review::progress(&p.body);
+        let items = crate::phase::progress(&p.body);
         if !items.is_empty() && items.iter().all(|i| i.done) {
             out.push(format!(
                 "{}: every item is ticked and the phase is active; close it: yajna phase done {}",
@@ -342,7 +342,7 @@ pub fn validate_with(vault: &Vault, ix: &crate::index::Index) -> Res<(Vec<String
         .collect();
 
     // every review's commits, asked of git at once
-    let missing = crate::review::unknown_commits(
+    let missing = crate::review::page::unknown_commits(
         vault,
         pages
             .iter()
@@ -420,7 +420,7 @@ pub fn page_problems(vault: &Vault, ix: &crate::index::Index, id: &str) -> Vec<S
         items: Vec::new(),
     };
     let missing =
-        crate::review::unknown_commits(vault, c.commits.iter().map(|(_, sha)| sha.as_str()));
+        crate::review::page::unknown_commits(vault, c.commits.iter().map(|(_, sha)| sha.as_str()));
     // as `validate` reports it: on the later of the two, in the order of `Vault::pages`
     let here = rel(&path, &vault.root).to_string();
     let order = |p: &str| p.split('/').map(str::to_string).collect::<Vec<_>>();

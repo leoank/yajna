@@ -43,7 +43,7 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
     // from the index, which reads only what changed (ADR-0052)
     let ix = crate::index::Index::open(vault, false)?;
     let pages: Vec<Page> = ix.pages(vault).into_iter().map(|(p, _)| p).collect();
-    let history = crate::review::history_available(&vault.root);
+    let history = crate::review::page::history_available(&vault.root);
     // every commit runs and phases name, asked of git at once
     let named: Vec<&str> = pages
         .iter()
@@ -61,7 +61,7 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
         .filter(|c| *c != "unknown")
         .collect();
     let unknown = if history {
-        crate::review::unknown_commits(vault, named.iter().copied())
+        crate::review::page::unknown_commits(vault, named.iter().copied())
     } else {
         BTreeSet::new()
     };
@@ -524,7 +524,7 @@ impl Checks<'_> {
         let summary = section(&page.body, "Summary");
         let forced = summary.iter().any(|l| l.contains("with --force"));
         if matches!(status, "approved" | "merged") && !forced {
-            let unsettled = crate::review::unsettled(page);
+            let unsettled = crate::review::page::unsettled(page);
             if !unsettled.is_empty() {
                 self.add(
                     &page.path,
@@ -546,7 +546,7 @@ impl Checks<'_> {
         let agent = page.field("author").unwrap_or("").starts_with("agent:");
         let about = list_of(page, "about");
         // a phase's review says what it serves by its target
-        let phase = crate::review::target_of(page).0 == "phase";
+        let phase = crate::review::page::target_of(page).0 == "phase";
         if agent && !phase && about.is_empty() && !summary.iter().any(|l| LINK_RE.is_match(l)) {
             self.add(
                 &page.path,
@@ -583,7 +583,7 @@ impl Checks<'_> {
         let Some(review) = by_id.get(rev) else {
             return; // an unknown ID is reported as a link
         };
-        let (kind, reference) = crate::review::target_of(review);
+        let (kind, reference) = crate::review::page::target_of(review);
         // a phase's or a branch's diff covers the pages it changed (ADR-0046); without
         // history (a shallow clone) that is unknown, and taken as covered
         let by_diff = matches!(kind.as_str(), "phase" | "branch");
@@ -591,7 +591,7 @@ impl Checks<'_> {
             || list_of(review, "about").iter().any(|a| a == id)
             || (by_diff
                 && (!self.history
-                    || crate::review::changed_pages(self.vault, review)
+                    || crate::review::verdict::changed_pages(self.vault, review)
                         .iter()
                         .any(|c| c == id)));
         if !covers {
