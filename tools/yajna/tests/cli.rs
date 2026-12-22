@@ -11786,3 +11786,39 @@ fn phase_done_help_says_open_items_do_not_stop_it() {
         "{help}"
     );
 }
+
+#[test]
+fn validate_compares_decision_records_with_their_index() {
+    let v = vault();
+    let dir = v.root.join("docs/decisions");
+    fs::create_dir_all(&dir).unwrap();
+    let adr = |n: &str, status: &str| {
+        fs::write(
+            dir.join(format!("ADR-{n}-x.md")),
+            format!("# ADR-{n}: X\n\nStatus: {status}\nDate: 2026-10-21\n"),
+        )
+        .unwrap()
+    };
+    let index = |rows: &str| {
+        let head = "# Decision records\n\n| ADR | Decision | Status |\n|---|---|---|\n";
+        fs::write(dir.join("README.md"), format!("{head}{rows}")).unwrap()
+    };
+    adr("0001", "accepted (tester, 2026-10-21)");
+    adr("0002", "proposed");
+    let row = |n: &str, s: &str| format!("| [{n}](ADR-{n}-x.md) | X | {s} |\n");
+    // what a row says after its first word is free
+    index(&(row("0001", "accepted, amended by 0002") + &row("0002", "proposed")));
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+
+    index(&(row("0001", "proposed") + &row("0003", "accepted")));
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 1);
+    for said in [
+        "docs/decisions/ADR-0001-x.md: its status is \"accepted (tester, 2026-10-21)\", its row in README.md says \"proposed\"",
+        "docs/decisions/ADR-0002-x.md: no row in docs/decisions/README.md",
+        "docs/decisions/README.md: a row for ADR-0003-x.md, which does not exist",
+    ] {
+        assert!(out.stdout.contains(said), "{said}\n{}", out.stdout);
+    }
+}

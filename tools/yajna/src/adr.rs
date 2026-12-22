@@ -84,6 +84,69 @@ fn is_adr(path: &Path) -> bool {
         .is_some_and(|n| n.starts_with("ADR-") && n.ends_with(".md"))
 }
 
+/// The first word of a status: `accepted` of `accepted (ank, 2026-12-22)`.
+fn standing(status: &str) -> String {
+    status
+        .chars()
+        .take_while(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// Where the records and their index disagree: a record with no row, or whose row starts
+/// with another status, and a row whose record is gone. What a row says after its first
+/// word (what amended the record, since an accepted record is not edited) is free.
+pub fn problems(vault: &Vault) -> Vec<String> {
+    let mut out = Vec::new();
+    for (_, dir) in decision_dirs(vault) {
+        let at = rel(&dir, &vault.root).to_string();
+        let mut files: Vec<PathBuf> = fs::read_dir(&dir)
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| is_adr(p))
+                    .collect()
+            })
+            .unwrap_or_default();
+        files.sort();
+        let index = fs::read_to_string(dir.join("README.md")).unwrap_or_default();
+        let rows: Vec<(&str, &str)> = index
+            .lines()
+            .filter(|l| l.starts_with('|'))
+            .filter_map(|l| {
+                let (_, link) = l.split_once("](")?;
+                let (name, _) = link.split_once(')')?;
+                let status = l.trim_end().strip_suffix('|')?.rsplit('|').next()?;
+                name.starts_with("ADR-").then_some((name, status.trim()))
+            })
+            .collect();
+        for f in &files {
+            let name = f.file_name().unwrap_or_default().to_string_lossy();
+            let text = fs::read_to_string(f).unwrap_or_default();
+            let Some(status) = status_of(&text) else {
+                out.push(format!("{at}/{name}: no `Status:` line"));
+                continue;
+            };
+            match rows.iter().find(|(n, _)| *n == name) {
+                None => out.push(format!("{at}/{name}: no row in {at}/README.md")),
+                Some((_, row)) if standing(row) != standing(status) => out.push(format!(
+                    "{at}/{name}: its status is {:?}, its row in README.md says {row:?}",
+                    status
+                )),
+                Some(_) => {}
+            }
+        }
+        for (name, _) in &rows {
+            if !dir.join(name).is_file() {
+                out.push(format!(
+                    "{at}/README.md: a row for {name}, which does not exist"
+                ));
+            }
+        }
+    }
+    out
+}
+
 /// The decision records whose status is `proposed`, oldest directory first.
 pub fn proposed(vault: &Vault) -> Vec<Adr> {
     let mut out = Vec::new();

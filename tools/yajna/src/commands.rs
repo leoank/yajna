@@ -952,6 +952,10 @@ fn cmd_ref(vault: &Vault, key: &str, note: bool) -> Res<i32> {
 fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>) -> Res<i32> {
     let (mut problems, counted) = validate::validate(vault)?;
     problems.extend(crate::conventions::check(vault, since)?);
+    problems.extend(crate::adr::problems(vault));
+    for n in validate::unclosed(vault)? {
+        eprintln!("note: {n}");
+    }
     for w in crate::data::large_tracked(vault) {
         eprintln!("warning: {w}");
     }
