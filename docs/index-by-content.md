@@ -213,7 +213,7 @@ The property test: a fixture notebook, a seeded sequence of random operations (e
 page's body, its frontmatter, a link, a task, a log line; add a page; delete one; rename
 one; rewrite a page with the same size within the same second; add a bad page), the index
 opened after each; then a dump of every view, ordered, compared with the same dump from a
-fresh file. It runs in `tools/yajna/tests/cli.rs` with a fixed seed, and a larger number
+fresh file. It runs in `tools/yajna/tests/cli/index.rs` with a fixed seed, and a larger number
 of steps behind an environment variable.
 
 ## 7. Validation as a query (D4)

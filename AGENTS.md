@@ -22,7 +22,8 @@ fails there. What no check holds is marked **by hand**.
   (ADR-0035, `docs/data.md`).
 - Tests, clippy without a warning, and `cargo fmt` at `tools/rustfmt.toml`'s width:
   `checks.yajna`, `checks.clippy`, `checks.fmt`. The integration tests in
-  `tools/yajna/tests/cli.rs` drive the binary against scratch vaults; add one for every
+  `tools/yajna/tests/cli/`, one file per feature on the harness in `common.rs`, drive the
+  binary against scratch notebooks; add one for every
   behaviour change (**by hand**). A test there sees only `tools/`, `schema/`, `templates/`
   and `plugins/`: a check that reads `docs/` or `notes/` is a flake check over the whole
   source, as `checks.docs` is.

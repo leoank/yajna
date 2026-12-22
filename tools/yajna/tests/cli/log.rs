@@ -1,0 +1,499 @@
+use std::fs;
+
+use crate::common::*;
+
+#[test]
+fn todos_and_log_lines_from_anywhere() {
+    let home = Home::new();
+    let lab = vault();
+    let lab_root = lab.root.canonicalize().unwrap();
+    assert_eq!(lab.run(&["new", "project", "Vesicle imaging"]).code, 0);
+    git(&lab_root, &["init", "-q", "-b", "main"]);
+    git(&lab_root, &["add", "-A"]);
+    git(&lab_root, &["commit", "-q", "-m", "lab"]);
+    let elsewhere = empty();
+    let away = elsewhere.root.as_path();
+
+    // outside any notebook, nothing is known yet
+    let out = home.run(away, &["log", "x"], &[]);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("--in"), "{}", out.stderr);
+    // running yajna in the lab records it
+    assert_eq!(home.run(&lab_root, &["validate"], &[]).code, 0);
+    let out = home.run(away, &["repos"], &[]);
+    assert!(
+        out.stdout.contains("yajna") && out.stdout.contains(lab_root.to_str().unwrap()),
+        "{}",
+        out.stdout
+    );
+
+    // a log line into a project of the lab, committed alone
+    fs::write(lab_root.join("notes/scratch.md"), "not mine\n").unwrap();
+    let out = home.run(
+        away,
+        &["log", "--in", "yajna/vesicle", "re-imaged scene 3"],
+        &[],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let log = lab.read(
+        &lab_root.join("notes/log/2026").join(
+            fs::read_dir(lab_root.join("notes/log/2026"))
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .file_name(),
+        ),
+    );
+    assert!(log.contains(" [[PRJ-0001]] re-imaged scene 3\n"), "{log}");
+    assert_eq!(
+        git(&lab_root, &["log", "-1", "--format=%s"]).trim(),
+        "docs(notes): log"
+    );
+    assert_eq!(
+        git(&lab_root, &["status", "--porcelain"]).trim(),
+        "?? notes/scratch.md"
+    );
+
+    // todos: the lab's list, a project's section, tokens
+    let out = home.run(
+        away,
+        &[
+            "todo",
+            "--in",
+            "yajna",
+            "order agarose",
+            "--due",
+            "2020-01-01",
+            "-p",
+            "2",
+        ],
+        &[],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = home.run(
+        away,
+        &["todo", "--in", "yajna/PRJ-0001", "image scene 4", "-p", "1"],
+        &[],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = home.run(away, &["todo", "--in", "yajna", "clean the bench"], &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let tasks = lab.read(&lab_root.join("notes/tasks.md"));
+    assert!(
+        tasks.ends_with(
+            "- [ ] order agarose due:2020-01-01 p:2\n- [ ] clean the bench\n\n## PRJ-0001 Vesicle imaging\n\n- [ ] image scene 4 p:1\n"
+        ),
+        "{tasks}"
+    );
+    assert_eq!(
+        git(&lab_root, &["log", "-1", "--format=%s"]).trim(),
+        "docs(notes): todo"
+    );
+    assert_eq!(home.run(&lab_root, &["validate"], &[]).code, 0);
+
+    // a project's listing, and every listing: overdue first, then priority
+    let out = home.run(away, &["tasks", "--in", "yajna/vesicle"], &[]);
+    assert!(out.stdout.contains("image scene 4"), "{}", out.stdout);
+    assert!(!out.stdout.contains("agarose"), "{}", out.stdout);
+    let out = home.run(away, &["tasks", "--all"], &[]);
+    let lines: Vec<&str> = out.stdout.lines().collect();
+    assert!(
+        lines[0].starts_with("  1! yajna:notes/tasks.md:") && lines[0].contains("order agarose"),
+        "{}",
+        out.stdout
+    );
+    assert!(lines[1].contains("image scene 4"), "{}", out.stdout);
+    assert!(lines[2].contains("clean the bench"), "{}", out.stdout);
+
+    // tick by number from that listing; a stale number is refused
+    let out = home.run(away, &["todo", "done", "2"], &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let tasks = lab.read(&lab_root.join("notes/tasks.md"));
+    assert!(tasks.contains("- [x] image scene 4 p:1 done:"), "{tasks}");
+    assert_eq!(
+        git(&lab_root, &["log", "-1", "--format=%s"]).trim(),
+        "docs(notes): todo done"
+    );
+    assert_eq!(home.run(away, &["todo", "done", "2"], &[]).code, 1);
+    // and by words
+    let out = home.run(away, &["todo", "done", "--in", "yajna", "bench"], &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(lab
+        .read(&lab_root.join("notes/tasks.md"))
+        .contains("- [x] clean the bench done:"));
+
+    // a file with changes of its own is written but not committed
+    let tasks = lab.read(&lab_root.join("notes/tasks.md"));
+    fs::write(lab_root.join("notes/tasks.md"), tasks + "- [ ] by hand\n").unwrap();
+    let out = home.run(away, &["todo", "--in", "yajna", "after the hand edit"], &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stderr.contains("left uncommitted"), "{}", out.stderr);
+    assert!(git(&lab_root, &["status", "--porcelain"]).contains("notes/tasks.md"));
+    git(&lab_root, &["checkout", "--", "notes/tasks.md"]);
+
+    // -e: one entry per paragraph
+    let editor = "sh -c 'printf \"first\\nline\\n\\nsecond\\n\" >> \"$1\"' sh";
+    let out = home.run(
+        away,
+        &["todo", "--in", "yajna", "-e"],
+        &[("EDITOR", editor)],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let tasks = lab.read(&lab_root.join("notes/tasks.md"));
+    assert!(
+        tasks.contains("- [ ] first line\n- [ ] second\n"),
+        "{tasks}"
+    );
+    let out = home.run(away, &["log", "--in", "yajna", "-e"], &[("EDITOR", "true")]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("nothing added"), "{}", out.stdout);
+
+    // the default notebook, outside any
+    home.config("default = \"yajna\"\n");
+    let out = home.run(away, &["log", "from the default"], &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.starts_with("yajna: notes/log/"),
+        "{}",
+        out.stdout
+    );
+
+    // from a worktree, --in writes to the main checkout; without it, to the worktree
+    let wt = elsewhere.root.join("wt");
+    git(
+        &lab_root,
+        &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()],
+    );
+    let out = home.run(&wt, &["todo", "--in", "yajna", "from the side branch"], &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(lab
+        .read(&lab_root.join("notes/tasks.md"))
+        .contains("from the side branch"));
+    assert!(!fs::read_to_string(wt.join("notes/tasks.md"))
+        .unwrap()
+        .contains("from the side branch"));
+    let out = home.run(&wt, &["todo", "on the branch"], &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(fs::read_to_string(wt.join("notes/tasks.md"))
+        .unwrap()
+        .contains("on the branch"));
+    assert!(
+        git(&wt, &["status", "--porcelain"]).contains("notes/tasks.md"),
+        "left uncommitted where you are"
+    );
+
+    // validation: a heading that names no project, a bad token
+    fs::write(
+        lab_root.join("notes/tasks.md"),
+        "# Tasks\n\n- [ ] x p:7\n\n## PRJ-0099 Gone\n",
+    )
+    .unwrap();
+    let out = home.run(&lab_root, &["validate"], &[]);
+    assert_eq!(out.code, 1);
+    assert!(
+        out.stdout.contains("p:7: priority is 1, 2 or 3"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("PRJ-0099 is not a project here"),
+        "{}",
+        out.stdout
+    );
+}
+
+/// An agent's session page says which session of which harness on which machine it was,
+/// and a review of the agent's branch names that session, so it can be sent back to it.
+#[test]
+fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    git(
+        &v.root,
+        &["checkout", "-q", "-b", "archaeal-division/plates"],
+    );
+    let out = v.run_with(
+        &["new", "agent", "Plate layout", "--author", "agent:claude"],
+        None,
+        &[(
+            "CLAUDE_CODE_SESSION_ID",
+            "98b826a5-8997-48d7-8bb1-ef05b362666e",
+        )],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = v.read(&v.path(&out));
+    assert!(page.contains("harness: claude-code\n"), "{page}");
+    assert!(
+        page.contains("session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e\n"),
+        "{page}"
+    );
+    assert!(
+        page.lines()
+            .any(|l| l.starts_with("host: ") && l != "host: \"\""),
+        "{page}"
+    );
+    // another harness names itself
+    let out = v.run_with(
+        &["new", "agent", "Other"],
+        None,
+        &[("YAJNA_HARNESS", "codex"), ("YAJNA_SESSION_ID", "run 7")],
+    );
+    let other = v.read(&v.path(&out));
+    assert!(
+        other.contains("harness: codex\n") && other.contains("session_id: \"run 7\"\n"),
+        "{other}"
+    );
+    fs::remove_file(v.path(&out)).unwrap();
+    // none known: left empty
+    let out = v.run(&["new", "agent", "By hand"]);
+    let none = v.read(&v.path(&out));
+    assert!(
+        none.contains("session_id: \"\"\n") && none.contains("host: \"\"\n"),
+        "{none}"
+    );
+    fs::remove_file(v.path(&out)).unwrap();
+    let out = v.run(&["validate"]);
+    assert!(
+        !out.stdout.contains("session_id") && !out.stdout.contains("host"),
+        "{}",
+        out.stdout
+    );
+
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "plates"]);
+    let out = v.run(&["review", "open", "archaeal-division/plates"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let rev = v.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
+    let (mut child, addr, _) = serve_writable(&v.root);
+    let (status, review) = api_json(&addr, &format!("/api/reviews/{rev}"));
+    assert!(status.contains("200"), "{status}");
+    let s = &review["sessions"][0];
+    assert_eq!(
+        s["session_id"], "98b826a5-8997-48d7-8bb1-ef05b362666e",
+        "{review}"
+    );
+    assert_eq!(s["harness"], "claude-code");
+    assert_eq!(review["sessions"].as_array().unwrap().len(), 1, "{review}");
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+/// ADR-0057: `yajna log` moves the caller's own session's `active:` forward; a pending
+/// session quiet for 3 days is stale, listed by `agent stale` and `new agent`, and no longer
+/// covers its author's later days in the log-day check; `agent finish` closes a session,
+/// dating a stale one from its last activity.
+#[test]
+fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command() {
+    let v = indexed_lab();
+    // a day long after the old session below went quiet, and after the check's first day
+    const NOW: (&str, &str) = ("YAJNA_NOW", "2027-01-10T12:00:00Z");
+    let me = [
+        ("CLAUDE_CODE_SESSION_ID", "s-1"),
+        ("YAJNA_AUTHOR", "agent:claude"),
+        NOW,
+    ];
+    let anon = [("YAJNA_AUTHOR", "agent:claude"), NOW];
+    let out = v.run_with(&["new", "agent", "Plate layout"], None, &me);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let mine = v.path(&out);
+    let mine_id = mine.file_name().unwrap().to_string_lossy()[..19].to_string();
+    assert!(v.read(&mine).contains("active: null"), "{}", v.read(&mine));
+
+    // the log moves its own session's active:, and only with the harness's session ID
+    assert_eq!(
+        v.run_with(&["log", "started on the plates"], None, &me)
+            .code,
+        0
+    );
+    let page = v.read(&mine);
+    let active = page
+        .lines()
+        .find(|l| l.starts_with("active: "))
+        .unwrap()
+        .to_string();
+    assert!(
+        active.len() > "active: null".len() && !active.contains("null"),
+        "{page}"
+    );
+    assert_eq!(
+        v.run_with(&["log", "no session known"], None, &anon).code,
+        0
+    );
+    assert!(v.read(&mine).contains(&active));
+
+    // another session, left open since 22 December
+    let out = v.run_with(
+        &["new", "agent", "Old task"],
+        None,
+        &[
+            ("CLAUDE_CODE_SESSION_ID", "s-0"),
+            ("YAJNA_AUTHOR", "agent:claude"),
+            NOW,
+        ],
+    );
+    let old = v.path(&out);
+    let old_id = old.file_name().unwrap().to_string_lossy()[..19].to_string();
+    let text = v.read(&old);
+    let started = text.lines().find(|l| l.starts_with("started: ")).unwrap();
+    fs::write(
+        &old,
+        text.replace(started, "started: 2026-12-22T10:00+00:00"),
+    )
+    .unwrap();
+    let out = v.run_with(&["agent", "stale"], None, &anon);
+    assert!(
+        out.stdout.contains(&old_id) && !out.stdout.contains(&mine_id),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("last active 2026-12-22"),
+        "{}",
+        out.stdout
+    );
+    let out = v.run_with(&["new", "agent", "Next task"], None, &me);
+    assert!(
+        out.stdout.contains("stale session(s)") && out.stdout.contains(&old_id),
+        "{}",
+        out.stdout
+    );
+    fs::remove_file(v.path(&out)).unwrap();
+
+    // a day logged long after it went quiet is not covered by it
+    assert_eq!(
+        v.run_with(
+            &["log", "--date", "2026-12-31", "a day with no session"],
+            None,
+            &anon
+        )
+        .code,
+        0
+    );
+    let out = v.run_with(&["validate"], None, &anon);
+    assert!(
+        out.stdout
+            .contains("agent:claude logged on 2026-12-31 but has no session page"),
+        "{}",
+        out.stdout
+    );
+    // within 3 days of its last activity it is
+    assert_eq!(
+        v.run_with(
+            &[
+                "log",
+                "--date",
+                "2026-12-24",
+                "--time",
+                "09:00",
+                "still on it"
+            ],
+            None,
+            &anon
+        )
+        .code,
+        0
+    );
+    let out = v.run_with(&["validate"], None, &anon);
+    assert!(
+        !out.stdout.contains("logged on 2026-12-24"),
+        "{}",
+        out.stdout
+    );
+
+    // closing the stale one dates it from its last activity
+    let out = v.run_with(
+        &[
+            "agent",
+            "finish",
+            "--session",
+            &old_id,
+            "--outcome",
+            "aborted",
+        ],
+        None,
+        &anon,
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = v.read(&old);
+    assert!(
+        page.contains("outcome: aborted") && page.contains("finished: 2026-12-22T10:00+00:00"),
+        "{page}"
+    );
+    assert!(!v
+        .run_with(&["agent", "stale"], None, &anon)
+        .stdout
+        .contains(&old_id));
+    let out = v.run_with(&["agent", "finish", "--session", &old_id], None, &anon);
+    assert_ne!(out.code, 0, "closing it twice: {}", out.stdout);
+
+    // closing your own: found by the session ID, finished now, the closing line names it
+    let out = v.run_with(&["agent", "finish", "plates laid out"], None, &me);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = v.read(&mine);
+    assert!(
+        page.contains("outcome: done") && !page.contains("finished: null"),
+        "{page}"
+    );
+    assert!(
+        out.stdout
+            .contains(&format!("[[{mine_id}]] plates laid out")),
+        "{}",
+        out.stdout
+    );
+    let out = v.run_with(&["agent", "finish"], None, &me);
+    assert_ne!(out.code, 0, "no session of mine left open: {}", out.stdout);
+    let out = v.run_with(
+        &[
+            "agent",
+            "finish",
+            "--session",
+            &old_id,
+            "--outcome",
+            "pending",
+        ],
+        None,
+        &me,
+    );
+    assert!(
+        out.stderr.contains("done, failed or aborted"),
+        "{}",
+        out.stderr
+    );
+}
+
+#[test]
+fn log_refuses_a_date_a_time_and_an_author_that_cannot_be() {
+    let v = vault();
+    for (args, said) in [
+        (["--date", "2026-13-45"], "not a YYYY-MM-DD date"),
+        (["--date", "20261021"], "not a YYYY-MM-DD date"),
+        (["--time", "25:99"], "not an HH:MM time"),
+        (["--time", "9:05"], "not an HH:MM time"),
+        (["--author", ""], "not an author handle"),
+        (["--author", "Agent Smith"], "not an author handle"),
+    ] {
+        let out = v.run(&[&["log", "x"][..], &args[..]].concat());
+        assert_eq!(out.code, 1, "{args:?}");
+        assert!(out.stderr.contains(said), "{args:?}: {}", out.stderr);
+    }
+    assert_eq!(fs::read_dir(v.root.join("notes/log")).unwrap().count(), 0);
+    let out = v.run(&[
+        "log",
+        "x",
+        "--date",
+        "2026-10-20",
+        "--time",
+        "09:05",
+        "--author",
+        "agent:a-b",
+    ]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(v
+        .root
+        .join("notes/log/2026/2026-10-20.agent-a-b.md")
+        .is_file());
+}

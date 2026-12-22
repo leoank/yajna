@@ -1,0 +1,2255 @@
+use std::fs;
+use std::process::{Command, Stdio};
+
+use crate::common::*;
+
+/// Start `yajna <args> --port 0 --out <root>/site` and return the child and its address.
+fn spawn_server(v: &Vault, args: &[&str]) -> (std::process::Child, String) {
+    spawn_server_with(v, args, &[])
+}
+
+fn spawn_server_with(
+    v: &Vault,
+    args: &[&str],
+    env: &[(&str, &str)],
+) -> (std::process::Child, String) {
+    use std::io::{BufRead, BufReader};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .envs(env.iter().copied())
+        .arg("--root")
+        .arg(&v.root)
+        .args(args)
+        .args(["--port", "0", "--out"])
+        .arg(v.root.join("site"))
+        .env("YAJNA_CACHE", v.root.join(".cache"))
+        // the user registry (ADR-0032) stays out of the real home
+        .env("XDG_STATE_HOME", v.root.join(".cache/state"))
+        .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let url = loop {
+        let line = lines.next().unwrap().unwrap();
+        if let Some(rest) = line.strip_prefix("serving http://") {
+            break rest
+                .split(' ')
+                .next()
+                .unwrap()
+                .trim_end_matches('/')
+                .to_string();
+        }
+    };
+    (child, url)
+}
+
+/// A raw HTTP/1.1 GET with the given Host header; the whole response as text.
+fn http_get(addr: &str, host: &str, path: &str) -> String {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    write!(
+        s,
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut body = String::new();
+    s.read_to_string(&mut body).unwrap();
+    body
+}
+
+#[test]
+fn serve_answers_http_rerenders_and_checks_the_host() {
+    let v = indexed_lab();
+    let (mut child, addr) = spawn_server(&v, &["serve", "--host", "box.tail1234.ts.net"]);
+    let get = |path: &str| http_get(&addr, "localhost:8765", path);
+    // the web app at the root (ADR-0041), the static site's pages beside it
+    let app = get("/");
+    assert!(
+        app.starts_with("HTTP/1.1 200 OK") && app.contains("assets/app.js"),
+        "{app}"
+    );
+    let home = get("/index.html");
+    assert!(home.starts_with("HTTP/1.1 200 OK"), "{home}");
+    assert!(
+        home.contains("text/html") && home.contains("Archaeal division"),
+        "{home}"
+    );
+    assert!(get("/EXP-20261021-000001.html").contains("ESCRT timing"));
+    assert!(get("/nope.html").starts_with("HTTP/1.1 404"));
+    assert!(
+        get("/../yajna.toml").starts_with("HTTP/1.1 404"),
+        "no traversal"
+    );
+    assert!(
+        get("/..%2Fyajna.toml").starts_with("HTTP/1.1 404"),
+        "no encoded traversal"
+    );
+    // DNS rebinding: a page elsewhere reaching the port by another name is refused
+    let foreign = http_get(&addr, "evil.example", "/");
+    assert!(foreign.starts_with("HTTP/1.1 403"), "{foreign}");
+    assert!(!foreign.contains("Archaeal"));
+    assert!(http_get(&addr, "box.tail1234.ts.net", "/").starts_with("HTTP/1.1 200"));
+    // a change in the vault shows up on the next request
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    assert_eq!(v.run(&["new", "equipment", "Spinning disk"]).code, 0);
+    assert!(
+        get("/EQP-0001.html").contains("Spinning disk"),
+        "re-rendered after a change"
+    );
+    child.kill().unwrap();
+    let _ = child.wait();
+
+    // `site --serve` is the same server
+    let (mut child, addr) = spawn_server(&v, &["site", "--serve"]);
+    assert!(http_get(&addr, "127.0.0.1", "/EQP-0001.html").contains("Spinning disk"));
+    assert!(http_get(&addr, "evil.example", "/").starts_with("HTTP/1.1 403"));
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+#[test]
+fn serve_git_api_says_what_is_changed_staged_and_committed() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    let exp = v.root.join("notes").join(
+        fs::read_dir(v.root.join("notes/projects"))
+            .unwrap()
+            .flatten()
+            .next()
+            .unwrap()
+            .path()
+            .strip_prefix(v.root.join("notes"))
+            .unwrap(),
+    );
+    let readme = exp.join("README.md");
+    let rel = readme
+        .strip_prefix(&v.root)
+        .unwrap()
+        .to_string_lossy()
+        .to_string();
+    fs::write(
+        &readme,
+        fs::read_to_string(&readme).unwrap() + "\nA line from an agent.\n",
+    )
+    .unwrap();
+    fs::write(v.root.join("notes/scratch.md"), "untracked\n").unwrap();
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+
+    let (status, s) = api_json(&addr, "/api/git/status?path=notes");
+    assert!(status.contains("200"), "{status} {s}");
+    assert_eq!(s["branch"], "main");
+    assert_eq!(s["unstaged"][0]["rel"], rel.as_str(), "{s}");
+    assert_eq!(
+        s["unstaged"][0]["path"],
+        rel.as_str(),
+        "the vault root shows it at its own path"
+    );
+    // untracked; the server writes no site of its own any more (ADR-0054)
+    let untracked = s["untracked"].as_array().unwrap();
+    let scratch = untracked
+        .iter()
+        .find(|c| c["rel"] == "notes/scratch.md")
+        .unwrap();
+    assert_eq!(scratch["path"], "notes/scratch.md");
+    assert!(
+        !untracked
+            .iter()
+            .any(|c| c["rel"].as_str().unwrap().starts_with("site/")),
+        "{s}"
+    );
+    let (_, l) = api_json(&addr, "/api/git/log?path=notes");
+    assert_eq!(l["commits"][0]["subject"], "the lab");
+    let (_, d) = api_json(&addr, &format!("/api/git/diff?path={rel}"));
+    assert!(
+        d["diff"]
+            .as_str()
+            .unwrap()
+            .contains("+A line from an agent."),
+        "{d}"
+    );
+    let (status, _, body) = http_req(&addr, &format!("/api/git/file?path={rel}&at=HEAD"), &[]);
+    assert!(status.contains("200") && !String::from_utf8_lossy(&body).contains("from an agent"));
+    // the changes view is the viewer's app, at a page of its own
+    let (status, _, body) = http_req(&addr, "/files/changes?wt=main", &[]);
+    assert!(
+        status.contains("200") && String::from_utf8_lossy(&body).contains("app.js"),
+        "{status}"
+    );
+    // without --review the git writes are refused (ADR-0040)
+    let (status, body) = http(
+        &addr,
+        "POST",
+        "/api/git/stage",
+        &[
+            ("Content-Type", "application/json"),
+            ("Origin", &format!("http://{addr}")),
+        ],
+        &format!("{{\"path\":\"{rel}\"}}"),
+    );
+    assert_eq!(status, 403, "{body}");
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+#[test]
+fn serve_serves_every_worktree_under_its_branch() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    // an agent's branch in a worktree of its own, with a page main does not have
+    let elsewhere = tempfile::tempdir().unwrap();
+    let topic = elsewhere.path().join("topic");
+    git(
+        &v.root,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "lab/topic",
+            topic.to_str().unwrap(),
+        ],
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args([
+            "--root",
+            topic.to_str().unwrap(),
+            "new",
+            "equipment",
+            "Confocal on the branch",
+        ])
+        .env("YAJNA_CACHE", v.root.join(".cache"))
+        .env("XDG_STATE_HOME", v.root.join(".cache/state"))
+        .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+
+    // the list: both, which one is served here, and what is uncommitted in each
+    let (status, l) = api_json(&addr, "/api/worktrees");
+    assert!(status.contains("200"), "{status} {l}");
+    let wts = l["worktrees"].as_array().unwrap();
+    assert_eq!(wts.len(), 2, "{l}");
+    let main = wts.iter().find(|w| w["name"] == "main").unwrap();
+    let branch = wts.iter().find(|w| w["name"] == "lab/topic").unwrap();
+    assert_eq!(
+        (main["current"].as_bool(), branch["current"].as_bool()),
+        (Some(true), Some(false))
+    );
+    assert_eq!(branch["url"], "w/lab%2Ftopic/");
+    assert_eq!(branch["untracked"], 1, "{branch}");
+    assert_eq!(main["untracked"], 0, "{main}");
+
+    // everything a server of one checkout serves, for the branch under its prefix
+    let page = http_get(&addr, "localhost", "/w/lab%2Ftopic/EQP-0001.html");
+    assert!(
+        page.starts_with("HTTP/1.1 200") && page.contains("Confocal on the branch"),
+        "{page}"
+    );
+    assert!(
+        http_get(&addr, "localhost", "/EQP-0001.html").starts_with("HTTP/1.1 404"),
+        "not on main"
+    );
+    let (_, info) = api_json(&addr, "/w/lab%2Ftopic/api/info");
+    assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
+    let (_, s) = api_json(&addr, "/w/lab%2Ftopic/api/git/status?path=notes");
+    assert_eq!(s["branch"], "lab/topic");
+    assert!(
+        s["untracked"][0]["rel"]
+            .as_str()
+            .unwrap()
+            .starts_with("notes/equipment/EQP-0001"),
+        "{s}"
+    );
+    let (status, _, _) = http_req(&addr, "/w/lab%2Ftopic/files/", &[]);
+    assert!(status.contains("200"), "{status}");
+    // the bare prefix goes to its slash form; an unknown worktree is not found
+    let (status, headers, _) = http_req(&addr, "/w/lab%2Ftopic", &[]);
+    assert!(
+        status.contains("308") && headers.contains("location: lab%2ftopic/"),
+        "{status} {headers}"
+    );
+    assert!(http_get(&addr, "localhost", "/w/nope/").starts_with("HTTP/1.1 404"));
+    // the Host check covers the worktrees too
+    assert!(
+        http_get(&addr, "evil.example", "/w/lab%2Ftopic/EQP-0001.html").starts_with("HTTP/1.1 403")
+    );
+
+    // a worktree removed goes from the list once it is read again
+    git(
+        &v.root,
+        &["worktree", "remove", "--force", topic.to_str().unwrap()],
+    );
+    std::thread::sleep(std::time::Duration::from_millis(3100));
+    let (_, l) = api_json(&addr, "/api/worktrees");
+    assert_eq!(l["worktrees"].as_array().unwrap().len(), 1, "{l}");
+    assert!(http_get(&addr, "localhost", "/w/lab%2Ftopic/").starts_with("HTTP/1.1 404"));
+    child.kill().unwrap();
+    let _ = child.wait();
+
+    // [serve] worktrees = "this": the checkout it runs in only
+    let toml = fs::read_to_string(v.root.join("yajna.toml")).unwrap();
+    fs::write(
+        v.root.join("yajna.toml"),
+        format!("{toml}\n[serve]\nworktrees = \"this\"\n"),
+    )
+    .unwrap();
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+    assert!(api_json(&addr, "/api/worktrees").0.contains("404"));
+    child.kill().unwrap();
+    let _ = child.wait();
+    fs::write(
+        v.root.join("yajna.toml"),
+        format!("{toml}\n[serve]\nworktrees = \"some\"\n"),
+    )
+    .unwrap();
+    let out = v.run(&["validate"]);
+    assert!(
+        out.stdout.contains("[serve] worktrees") || out.stderr.contains("[serve] worktrees"),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
+}
+
+#[test]
+fn serve_review_stages_and_commits_from_the_changes_view() {
+    use std::io::BufRead;
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    fs::write(v.root.join("notes/scratch.md"), "an agent's note\n").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .arg("--root")
+        .arg(&v.root)
+        .args(["serve", "--review", "--port", "0", "--out"])
+        .arg(v.root.join("site"))
+        .env("YAJNA_CACHE", v.root.join(".cache"))
+        .env("XDG_STATE_HOME", v.root.join(".cache/state"))
+        .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let url = std::io::BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .map(|l| l.unwrap())
+        .find_map(|l| l.strip_prefix("reviews, writable: ").map(str::to_string))
+        .unwrap();
+    let (addr, token) = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split_once("/?token=")
+        .map(|(a, t)| (a.to_string(), t.to_string()))
+        .unwrap();
+    let origin = format!("http://{addr}");
+    let headers = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
+
+    let (status, body) = http(
+        &addr,
+        "POST",
+        "/api/git/stage",
+        &headers,
+        "{\"path\":\"notes/scratch.md\"}",
+    );
+    assert_eq!(status, 200, "{body}");
+    let st: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(st["staged"][0]["rel"], "notes/scratch.md", "{st}");
+    let tree = st["tree"].as_str().unwrap();
+    let (status, body) = http(
+        &addr,
+        "POST",
+        "/api/git/commit",
+        &headers,
+        &format!(
+            "{{\"path\":\"notes\",\"message\":\"an agent's note, kept\",\"tree\":\"{tree}\"}}"
+        ),
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        git(&v.root, &["log", "-1", "--format=%s"]).trim(),
+        "an agent's note, kept"
+    );
+    // a review is opened for a branch, not for the base itself
+    let (status, body) = http(
+        &addr,
+        "POST",
+        "/api/reviews",
+        &headers,
+        "{\"branch\":\"main\"}",
+    );
+    assert!(
+        status == 422 && body.contains("is the base"),
+        "{status} {body}"
+    );
+    assert!(git(&v.root, &["status", "--porcelain", "--", "notes"])
+        .trim()
+        .is_empty());
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+/// ADR-0055: a served notebook's index follows its watcher: one walk at the start, then only
+/// the paths that changed, every change made before a request seen by it; a directory made
+/// is walked.
+#[test]
+fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
+    let v = indexed_lab();
+    let trace = v.root.join(".trace");
+    let t = trace.to_string_lossy().to_string();
+    let (mut child, addr) = spawn_server_with(
+        &v,
+        &["serve"],
+        &[("YAJNA_TRACE_INDEX", &t), ("YAJNA_RECONCILE_SECS", "3600")],
+    );
+    let walks = || {
+        fs::read_to_string(&trace)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| *l == "walk")
+            .count()
+    };
+    for _ in 0..3 {
+        let (status, _) = api_json(&addr, "/api/pages/PRJ-0001");
+        assert!(status.contains("200"), "{status}");
+    }
+    // the watcher is set up in the background: a request before it is ready walks; once it
+    // is, nothing walks until something needs it
+    let kept = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut before = walks();
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let _ = api_json(&addr, "/api/pages/PRJ-0001");
+        if walks() == before || std::time::Instant::now() > kept {
+            break;
+        }
+        before = walks();
+    }
+    // an edit, seen by the very next request
+    let mat = v.root.join("notes/materials/MAT-0001-strain-xyz.md");
+    fs::write(
+        &mat,
+        v.read(&mat)
+            .replace("title: Strain xyz", "title: Strain xyz, edited"),
+    )
+    .unwrap();
+    let (_, m) = api_json(&addr, "/api/pages/MAT-0001");
+    assert_eq!(m["title"], "Strain xyz, edited", "{m}");
+    // a page removed
+    let eqp = v.run(&["new", "equipment", "Short-lived"]);
+    let (status, _) = api_json(&addr, "/api/pages/EQP-0001");
+    assert!(status.contains("200"), "{status}");
+    fs::remove_file(v.path(&eqp)).unwrap();
+    assert!(api_json(&addr, "/api/pages/EQP-0001").0.contains("404"));
+    assert_eq!(
+        walks(),
+        before,
+        "{}",
+        fs::read_to_string(&trace).unwrap_or_default()
+    );
+    // a directory made with a page in it: walked
+    let dir = v.root.join("notes/equipment/moved");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("EQP-0009-scope.md"),
+        "---\nid: EQP-0009\ntype: equipment\ntitle: Scope\n---\n",
+    )
+    .unwrap();
+    let (status, e) = api_json(&addr, "/api/pages/EQP-0009");
+    assert!(status.contains("200"), "{status} {e}");
+    assert!(
+        walks() > before,
+        "{}",
+        fs::read_to_string(&trace).unwrap_or_default()
+    );
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+/// ADR-0054: the classic site's pages are rendered when asked for, nothing beforehand, and
+/// a page shows an edit made after it was first served.
+#[test]
+fn serve_renders_a_classic_page_when_it_is_asked_for() {
+    let v = indexed_lab();
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+    assert!(
+        !v.root.join("site/PRJ-0001.html").exists(),
+        "nothing rendered before it was asked for"
+    );
+    let (status, _, body) = http_req(&addr, "/PRJ-0001.html", &[]);
+    let body = String::from_utf8_lossy(&body);
+    assert!(status.contains("200"), "{status}");
+    assert!(body.contains("Archaeal division"), "{body}");
+    let prj = walk(&v.root.join("notes/projects"))
+        .into_iter()
+        .find(|p| p.ends_with("README.md"))
+        .unwrap();
+    fs::write(
+        &prj,
+        v.read(&prj).replace(
+            "title: Archaeal division",
+            "title: Archaeal division, renamed",
+        ),
+    )
+    .unwrap();
+    let (_, _, body) = http_req(&addr, "/PRJ-0001.html", &[]);
+    let body = String::from_utf8_lossy(&body);
+    assert!(body.contains("Archaeal division, renamed"), "{body}");
+    let (status, _, body) = http_req(&addr, "/index.html", &[]);
+    let body = String::from_utf8_lossy(&body);
+    assert!(
+        status.contains("200") && body.contains("PRJ-0001"),
+        "{status} {body}"
+    );
+    assert!(http_req(&addr, "/EXP-19990101-000000.html", &[])
+        .0
+        .contains("404"));
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+#[test]
+fn serve_pages_api_gives_the_web_app_the_notebook() {
+    let v = indexed_lab();
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+    let (status, o) = api_json(&addr, "/api/notebook");
+    assert!(status.contains("200"), "{status} {o}");
+    let p = &o["projects"][0];
+    assert_eq!(
+        (p["id"].as_str(), p["experiments"].as_u64()),
+        (Some("PRJ-0001"), Some(3)),
+        "{o}"
+    );
+    assert!(
+        o["collections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["type"] == "experiment" && c["count"] == 3),
+        "{o}"
+    );
+
+    // a project: its experiments with the line the project gives each, its body rendered
+    let (_, pr) = api_json(&addr, "/api/pages/PRJ-0001");
+    assert_eq!(pr["type"], "project");
+    assert!(
+        pr["experiments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["id"] == "EXP-20261021-000001"),
+        "{pr}"
+    );
+    assert!(
+        pr["html"]
+            .as_str()
+            .unwrap()
+            .contains("href=\"EXP-20261021-000001.html\""),
+        "{pr}"
+    );
+    // and the directory its relative images and links come from, as the files view has it
+    let path = pr["path"].as_str().unwrap();
+    assert_eq!(
+        pr["dir"].as_str(),
+        path.rsplit_once('/').map(|(d, _)| d),
+        "{pr}"
+    );
+    assert!(path.starts_with("notes/projects/PRJ-0001"), "{pr}");
+    // an experiment: its fields, links to it and the project it belongs to
+    let (_, e) = api_json(&addr, "/api/pages/EXP-20261021-000001");
+    assert_eq!(e["project"], "PRJ-0001");
+    assert!(
+        e["backlinks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["id"] == "PRJ-0001"),
+        "{e}"
+    );
+    assert!(e["runs"]["rows"].is_array());
+    // every list is a window, `{items, next, total}` (ADR-0053)
+    let (_, list) = api_json(&addr, "/api/pages?type=experiment&project=PRJ-0001");
+    assert_eq!(
+        (
+            list["items"].as_array().unwrap().len(),
+            list["total"].as_u64()
+        ),
+        (3, Some(3)),
+        "{list}"
+    );
+    assert!(list["next"].is_null(), "{list}");
+    // following `next` reads every page once, newest first
+    let (_, first) = api_json(&addr, "/api/pages?type=experiment&limit=2");
+    assert_eq!(first["items"].as_array().unwrap().len(), 2, "{first}");
+    let next = first["next"].as_str().expect("a next window");
+    let (_, rest) = api_json(
+        &addr,
+        &format!("/api/pages?type=experiment&limit=2&cursor={next}"),
+    );
+    assert_eq!(rest["items"].as_array().unwrap().len(), 1, "{rest}");
+    assert!(rest["next"].is_null(), "{rest}");
+    let ids: Vec<String> = first["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(rest["items"].as_array().unwrap())
+        .map(|e| e["id"].as_str().unwrap().to_string())
+        .collect();
+    let mut sorted = ids.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(sorted.len(), 3, "{ids:?}");
+    let (_, runs) = api_json(&addr, "/api/pages?type=run&experiment=EXP-20261021-000001");
+    assert_eq!(runs["total"].as_u64(), e["runs_total"].as_u64(), "{runs}");
+    let (_, log) = api_json(&addr, "/api/log?limit=1");
+    assert!(
+        log["items"].as_array().is_some_and(|a| a.len() == 1) && log["total"].as_u64() == Some(2),
+        "{log}"
+    );
+    let (_, older) = api_json(
+        &addr,
+        &format!(
+            "/api/log?limit=1&cursor={}",
+            log["next"].as_str().expect("an older window")
+        ),
+    );
+    assert_eq!(older["items"].as_array().unwrap().len(), 1, "{older}");
+    assert_ne!(older["items"][0], log["items"][0]);
+    assert!(older["next"].is_null(), "{older}");
+    let (_, tasks) = api_json(&addr, "/api/tasks?done=true");
+    assert!(
+        tasks["items"].is_array() && tasks["total"].is_u64(),
+        "{tasks}"
+    );
+    assert!(http_req(&addr, "/api/pages/EXP-19990101-000000", &[])
+        .0
+        .contains("404"));
+    // a page with problems is served with them (ADR-0052); a valid one has none
+    assert_eq!(e["problems"].as_array().map(Vec::len), Some(0), "{e}");
+    let mat = v.root.join("notes/materials/MAT-0001-strain-xyz.md");
+    fs::write(&mat, v.read(&mat) + "\nSee [[PRO-0099]].\n").unwrap();
+    let (status, m) = api_json(&addr, "/api/pages/MAT-0001");
+    assert!(status.contains("200"), "{status} {m}");
+    assert_eq!(
+        m["problems"],
+        serde_json::json!(["link to unknown id PRO-0099"]),
+        "{m}"
+    );
+    fs::write(&mat, v.read(&mat).replace("\nSee [[PRO-0099]].\n", "")).unwrap();
+    // search: every word in a page, the ID first when asked by it, a passage as plain
+    // text, and the log lines with the words
+    // search is a window too (ADR-0053): newest first, the best first on request, the words
+    // as the starts of words
+    let (_, s) = api_json(&addr, "/api/search?q=escrt");
+    // the two experiments and the project page that lists them, all made today: by ID
+    let ids: Vec<&str> = s["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["id"].as_str())
+        .collect();
+    assert_eq!(
+        (ids, s["total"].as_u64(), s["exact"].as_bool()),
+        (
+            vec!["PRJ-0001", "EXP-20261021-000002", "EXP-20261021-000001"],
+            Some(3),
+            Some(true)
+        ),
+        "{s}"
+    );
+    // by rank, the word in a title above the word in a body
+    let (_, s) = api_json(&addr, "/api/search?q=escrt&order=rank");
+    assert_eq!(s["items"][2]["id"], "PRJ-0001", "{s}");
+    let (_, s) = api_json(&addr, "/api/search?q=esc&limit=1");
+    assert_eq!(s["items"].as_array().unwrap().len(), 1, "{s}");
+    let (_, more) = api_json(
+        &addr,
+        &format!(
+            "/api/search?q=esc&limit=1&cursor={}",
+            s["next"].as_str().expect("a next window")
+        ),
+    );
+    assert_ne!(more["items"][0]["id"], s["items"][0]["id"], "{more}");
+    let (_, s) = api_json(&addr, "/api/search?q=EXP-20261021-000001");
+    assert_eq!(s["items"][0]["id"], "EXP-20261021-000001", "{s}");
+    let (_, s) = api_json(&addr, "/api/search?in=log&q=thawed%20mat-0001");
+    assert!(
+        s["total"].as_u64() >= Some(1)
+            && s["items"][0]["html"]
+                .as_str()
+                .unwrap()
+                .contains("MAT-0001.html"),
+        "{s}"
+    );
+    let (_, s) = api_json(&addr, "/api/search?q=escrt%20zzzqqq");
+    assert_eq!(s["total"].as_u64(), Some(0), "{s}");
+    let (_, s) = api_json(&addr, "/api/search?q=archaeal");
+    let snips: Vec<&str> = s["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["snippet"].as_str())
+        .collect();
+    assert!(
+        snips.iter().all(|t| !t.contains("[[") && !t.contains("##")),
+        "{s}"
+    );
+    assert!(http_req(&addr, "/search?q=x", &[]).0.ends_with("200 OK"));
+    // the app's routes are the app's page
+    for route in [
+        "/p/PRJ-0001",
+        "/c/experiment",
+        "/log",
+        "/tasks",
+        "/search",
+        "/changes",
+        "/reviews",
+        "/reviews/REV-20261021-000001",
+    ] {
+        let (status, _, body) = http_req(&addr, route, &[]);
+        assert!(
+            status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app.js"),
+            "{route}: {status}"
+        );
+    }
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+#[test]
+fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
+    // ADR-0043: a lab of two projects, the second worked on in a worktree of its own
+    let v = indexed_lab();
+    assert_eq!(v.run(&["new", "project", "Second"]).code, 0);
+    assert_eq!(v.run(&["log", "tidied the bench, nothing named"]).code, 0);
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    let spot = tempfile::tempdir().unwrap();
+    let wt = spot.path().join("second");
+    assert_eq!(
+        v.run(&[
+            "worktree",
+            "PRJ-0002",
+            "main",
+            "--path",
+            wt.to_str().unwrap()
+        ])
+        .code,
+        0
+    );
+    let on_branch = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .arg("--root")
+            .arg(&wt)
+            .args(args)
+            .env_remove("YAJNA_AUTHOR")
+            .env("YAJNA_CACHE", v.root.join(".cache"))
+            .env("XDG_STATE_HOME", v.root.join(".cache/state"))
+            .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    let made = on_branch(&[
+        "new",
+        "experiment",
+        "Does the branch work",
+        "--project",
+        "PRJ-0002",
+    ]);
+    let exp = made.rsplit('/').next().unwrap()[..19].to_string();
+    on_branch(&["log", &format!("started [[{exp}]] on the branch")]);
+    on_branch(&["log", "an unnamed thought on the branch"]);
+    git(&wt, &["add", "-A"]);
+    git(&wt, &["commit", "-q", "-m", "work on second"]);
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+
+    // the projects, each with its worktrees and home, the branch one commit ahead
+    let (status, pj) = api_json(&addr, "/api/projects");
+    assert!(status.contains("200"), "{status} {pj}");
+    let second = pj["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "PRJ-0002")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (second["slug"].as_str(), second["home"].as_str()),
+        (Some("second"), Some("second/main")),
+        "{pj}"
+    );
+    assert_eq!(second["worktrees"][0]["ahead"].as_u64(), Some(1), "{pj}");
+    assert_eq!(second["url"], "project/second/");
+    assert!(
+        second["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["label"] == "Notes"),
+        "{pj}"
+    );
+
+    // its scope answers from the branch, for the project only
+    let (status, o) = api_json(&addr, "/project/second/api/notebook");
+    assert!(status.contains("200"), "{status} {o}");
+    assert_eq!(o["scope"]["id"], "PRJ-0002", "{o}");
+    let (_, exps) = api_json(&addr, "/project/second/api/pages?type=experiment");
+    let ids: Vec<&str> = exps["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["id"].as_str())
+        .collect();
+    assert_eq!(ids, [exp.as_str()], "{exps}");
+    // lab-wide pages stay listed in a scope
+    let (_, pros) = api_json(&addr, "/project/second/api/pages?type=protocol");
+    assert_eq!(pros["items"].as_array().unwrap().len(), 1, "{pros}");
+    // a line names the project's page: in its scope; a line that names none: only in all
+    let (_, log) = api_json(&addr, "/project/second/api/log");
+    let text = log["items"].to_string();
+    assert!(
+        text.contains("on the branch") && !text.contains("unnamed") && !text.contains("tidied"),
+        "{log}"
+    );
+    let (_, log) = api_json(&addr, "/project/archaeal-division/api/log");
+    assert!(!log["items"].to_string().contains("tidied"), "{log}");
+    let (_, s) = api_json(&addr, "/project/second/api/search?q=escrt");
+    assert_eq!(
+        (s["total"].as_u64(), s["outside"].as_u64().map(|n| n > 0)),
+        (Some(0), Some(true)),
+        "{s}"
+    );
+
+    // all projects: the branch's lines about its project merged in, marked with where
+    // they were read; its unnamed line is not guessed at
+    let (_, all) = api_json(&addr, "/api/log");
+    let entries = all["items"].as_array().unwrap();
+    let merged = entries
+        .iter()
+        .find(|e| e["html"].as_str().unwrap().contains("on the branch"))
+        .expect("the branch's line");
+    assert_eq!(
+        (merged["scope"].as_str(), merged["worktree"].as_str()),
+        (Some("second"), Some("second/main")),
+        "{all}"
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["html"].as_str().unwrap().contains("tidied")),
+        "{all}"
+    );
+    assert!(!all.to_string().contains("unnamed"), "{all}");
+    // and the card counts the experiment made on the branch
+    let (_, o) = api_json(&addr, "/api/notebook");
+    let card = o["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "PRJ-0002")
+        .unwrap();
+    assert_eq!(
+        (card["experiments"].as_u64(), card["worktree"].as_str()),
+        (Some(1), Some("second/main")),
+        "{o}"
+    );
+
+    // the app under a scope, the bare form redirected, an unknown project not found
+    let (status, _, body) = http_req(&addr, "/project/second/files/notes", &[]);
+    assert!(
+        status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app.js"),
+        "{status}"
+    );
+    assert!(http_req(&addr, "/project/second", &[]).0.contains("308"));
+    assert!(http_req(&addr, "/project/nope/api/notebook", &[])
+        .0
+        .contains("404"));
+    assert!(http_req(&addr, "/project/second/w/main/api/notebook", &[])
+        .0
+        .contains("200"));
+    assert!(
+        http_req(&addr, "/project/second/w/lab%2Felse/api/notebook", &[])
+            .0
+            .contains("404")
+    );
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+#[test]
+fn serve_files_api_lists_reads_and_refuses() {
+    let v = indexed_lab();
+    let scratch = tempfile::tempdir().unwrap();
+    let s = scratch.path();
+    // code/: a script, a binary, an image, a big directory, excluded things, a link out
+    let code = v.root.join("code");
+    fs::create_dir_all(code.join("big")).unwrap();
+    for i in 0..1203 {
+        fs::write(code.join(format!("big/f{i:04}.txt")), "").unwrap();
+    }
+    fs::write(code.join("run.py"), "print('hi')\n").unwrap();
+    fs::write(code.join("data.bin"), b"\x00\x01\x02").unwrap();
+    fs::write(code.join("plot.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+    for d in [".git", "node_modules", "out"] {
+        fs::create_dir_all(code.join(d)).unwrap();
+        fs::write(code.join(d).join("x"), "x").unwrap();
+    }
+    fs::write(code.join("out/model.ckpt"), "w").unwrap();
+    std::os::unix::fs::symlink(s, code.join("scratch-link")).unwrap();
+    // the scratch root outside the repo, with a loop back to itself
+    let log: String = (0..100).map(|i| format!("line {i:03}\n")).collect();
+    fs::write(s.join("train.log"), &log).unwrap();
+    std::os::unix::fs::symlink(s, s.join("again")).unwrap();
+    let cfg = v.root.join("yajna.toml");
+    let base = v.read(&cfg);
+    fs::write(
+        &cfg,
+        format!(
+            "{base}\n[files]\nexclude = [\"node_modules\"]\n\n[[files.roots]]\nname = \"code\"\npath = \"code\"\nexclude = [\"*.ckpt\"]\n\n[[files.roots]]\nname = \"scratch\"\npath = \"{}\"\nwatch = \"poll\"\n\n[[files.roots]]\nname = \"gone\"\npath = \"$YAJNA_TEST_SURELY_UNSET/runs\"\n",
+            s.display()
+        ),
+    )
+    .unwrap();
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+    let (status, roots) = api_json(&addr, "/api/files/roots");
+    assert!(status.ends_with("200 OK"), "{status}");
+    let names: Vec<(&str, bool, &str)> = roots
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["name"].as_str().unwrap(),
+                r["exists"].as_bool().unwrap(),
+                r["watch"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("code", true, "auto"),
+            ("scratch", true, "poll"),
+            ("gone", false, "auto")
+        ]
+    );
+
+    // directories first, excluded names absent, links resolved
+    let (_, l) = api_json(&addr, "/api/files/list?path=code");
+    let entries: Vec<(&str, &str)> = l["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["name"].as_str().unwrap(), e["kind"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("big", "dir"),
+            ("out", "dir"),
+            ("scratch-link", "dir"),
+            ("data.bin", "file"),
+            ("plot.png", "file"),
+            ("run.py", "file"),
+        ]
+    );
+    let link = &l["entries"][2];
+    assert_eq!(link["link"].as_str().unwrap(), s.to_str().unwrap());
+    assert_eq!(l["entries"][5]["size"], 12);
+    let (_, out) = api_json(&addr, "/api/files/list?path=code/out");
+    assert_eq!(out["total"], 1, "*.ckpt excluded in this root: {out}");
+
+    // pages of 500
+    let (_, p0) = api_json(&addr, "/api/files/list?path=code/big");
+    assert_eq!(
+        (p0["total"].as_u64(), p0["next"].as_u64()),
+        (Some(1203), Some(500))
+    );
+    assert_eq!(p0["entries"].as_array().unwrap().len(), 500);
+    assert_eq!(p0["entries"][0]["name"], "f0000.txt");
+    let (_, p2) = api_json(&addr, "/api/files/list?path=code/big&cursor=1000");
+    assert_eq!(p2["entries"].as_array().unwrap().len(), 203);
+    assert!(p2.get("next").is_none());
+
+    // through the link out of the repo, and a loop is shown, not entered
+    let (_, via) = api_json(&addr, "/api/files/list?path=code/scratch-link");
+    let kinds: Vec<(&str, &str)> = via["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["name"].as_str().unwrap(), e["kind"].as_str().unwrap()))
+        .collect();
+    assert_eq!(kinds, [("again", "loop"), ("train.log", "file")]);
+    assert!(http_req(&addr, "/api/files/list?path=scratch/again", &[])
+        .0
+        .contains("404"));
+
+    // stat: text, binary, image
+    let (_, st) = api_json(&addr, "/api/files/stat?path=code/run.py");
+    assert_eq!(
+        (st["kind"].as_str(), st["text"].as_bool()),
+        (Some("file"), Some(true))
+    );
+    assert_eq!(st["mime"], "text/plain; charset=utf-8");
+    let (_, st) = api_json(&addr, "/api/files/stat?path=code/data.bin");
+    assert_eq!(
+        (st["text"].as_bool(), st["mime"].as_str()),
+        (Some(false), Some("application/octet-stream"))
+    );
+    let (_, st) = api_json(&addr, "/api/files/stat?path=code/plot.png");
+    assert_eq!(st["mime"], "image/png");
+    let (_, st) = api_json(&addr, "/api/files/stat?path=code/scratch-link");
+    assert_eq!(
+        (st["kind"].as_str(), st["link"].as_str()),
+        (Some("dir"), s.to_str())
+    );
+
+    // raw: whole, a range, the tail, past the end, unchanged
+    let (status, headers, body) = http_req(&addr, "/api/files/raw?path=scratch/train.log", &[]);
+    assert!(status.ends_with("200 OK"), "{status}");
+    assert_eq!(body, log.as_bytes());
+    assert!(headers.contains("accept-ranges: bytes"), "{headers}");
+    assert!(
+        headers.contains("content-security-policy: sandbox"),
+        "{headers}"
+    );
+    assert!(
+        headers.contains("x-content-type-options: nosniff"),
+        "{headers}"
+    );
+    let (status, headers, body) = http_req(
+        &addr,
+        "/api/files/raw?path=scratch/train.log",
+        &["Range: bytes=9-17"],
+    );
+    assert!(status.contains("206"), "{status}");
+    assert!(
+        headers.contains("content-range: bytes 9-17/900"),
+        "{headers}"
+    );
+    assert_eq!(body, b"line 001\n");
+    let (_, _, body) = http_req(
+        &addr,
+        "/api/files/raw?path=scratch/train.log",
+        &["Range: bytes=-9"],
+    );
+    assert_eq!(body, b"line 099\n");
+    let (status, headers, _) = http_req(
+        &addr,
+        "/api/files/raw?path=scratch/train.log",
+        &["Range: bytes=900-"],
+    );
+    assert!(
+        status.contains("416") && headers.contains("content-range: bytes */900"),
+        "{status}"
+    );
+    let etag = headers
+        .lines()
+        .find_map(|l| l.strip_prefix("etag: "))
+        .unwrap()
+        .to_string();
+    let (status, _, body) = http_req(
+        &addr,
+        "/api/files/raw?path=scratch/train.log",
+        &[&format!("If-None-Match: {etag}")],
+    );
+    assert!(status.contains("304") && body.is_empty(), "{status}");
+
+    // refusals
+    for (path, code) in [
+        ("/api/files/raw?path=code/../yajna.toml", "400"),
+        ("/api/files/list?path=code//big", "400"),
+        ("/api/files/raw?path=code/.git/x", "404"),
+        ("/api/files/raw?path=code/node_modules/x", "404"),
+        ("/api/files/raw?path=code/out/model.ckpt", "404"),
+        ("/api/files/raw?path=nope/x", "404"),
+        ("/api/files/list?path=gone", "404"),
+        ("/api/files/raw?path=code/big", "400"),
+        ("/api/files/list?path=code/run.py", "400"),
+    ] {
+        let (status, _, body) = http_req(&addr, path, &[]);
+        assert!(
+            status.contains(code),
+            "{path}: {status} {}",
+            String::from_utf8_lossy(&body)
+        );
+    }
+    let (_, gone) = api_json(&addr, "/api/files/list?path=gone");
+    assert!(
+        gone["error"]
+            .as_str()
+            .unwrap()
+            .contains("not on this machine"),
+        "{gone}"
+    );
+    assert!(http_get(&addr, "evil.example", "/api/files/roots").starts_with("HTTP/1.1 403"));
+    child.kill().unwrap();
+    let _ = child.wait();
+
+    // a broken [files] table fails validate and stops serve from starting
+    fs::write(
+        &cfg,
+        format!("{base}\n[[files.roots]]\nname = \"a b\"\npath = \"x\"\n\n[[files.roots]]\nname = \"x\"\npath = \"x\"\nwatch = \"sometimes\"\n\n[[files.roots]]\nname = \"y\"\npath = \"y\"\nexclude = [\"[\"]\n"),
+    )
+    .unwrap();
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    let all = format!("{}{}", out.stdout, out.stderr);
+    for want in ["root name \"a b\"", "watch \"sometimes\"", "exclude \"[\""] {
+        assert!(all.contains(want), "{want}: {all}");
+    }
+    let out = v.run(&["serve", "--port", "0"]);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("watch \"sometimes\""), "{}", out.stderr);
+}
+
+#[test]
+fn serve_files_viewer_render_and_site_links() {
+    let v = indexed_lab();
+    // a project with a code directory, and a markdown file with raw HTML in it
+    let code = v.root.join("code/archaeal-division");
+    fs::create_dir_all(&code).unwrap();
+    fs::write(
+        code.join("NOTES.md"),
+        "# Notes\n\n<script>alert(1)</script>\n",
+    )
+    .unwrap();
+    let prj = v
+        .root
+        .join("notes/projects/PRJ-0001-archaeal-division/README.md");
+    let text = v.read(&prj);
+    let text = if text.contains("code: null") {
+        text.replace("code: null", "code: code/archaeal-division")
+    } else {
+        text.replacen("status:", "code: code/archaeal-division\nstatus:", 1)
+    };
+    // a figure beside the page, one in the code tree, and one that climbs out of the repo
+    let figs = prj.parent().unwrap().join("figures");
+    fs::create_dir_all(&figs).unwrap();
+    fs::write(figs.join("ring 1.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+    fs::write(
+        code.join("plot.svg"),
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+    )
+    .unwrap();
+    fs::write(figs.join("tubulation.mov"), b"\0\0\0\x14ftypqt  ").unwrap();
+    let text = format!(
+        "{text}\n![ring](figures/ring%201.png)\n![plot](../../../code/archaeal-division/plot.svg)\n![out](../../../../outside.png)\n\n![A vesicle tubulating](figures/tubulation.mov)\n"
+    );
+    fs::write(&prj, text).unwrap();
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+    // the web app's files screen and its assets (ADR-0041), from the bundle in the binary;
+    // the classic viewer is gone
+    for (page, asset) in [
+        ("/files/", "/assets/app.js"),
+        ("/files/code/run.py", "/assets/app.css"),
+    ] {
+        let (status, headers, body) = http_req(&addr, page, &[]);
+        assert!(
+            status.ends_with("200 OK") && headers.contains("text/html"),
+            "{page}: {status}"
+        );
+        assert!(String::from_utf8_lossy(&body).contains("app.js"), "{page}");
+        let (status, _, _) = http_req(&addr, asset, &[]);
+        assert!(status.ends_with("200 OK"), "{asset}: {status}");
+    }
+    let (_, headers, _) = http_req(&addr, "/assets/app.js", &[]);
+    assert!(headers.contains("text/javascript"), "{headers}");
+    assert!(http_req(&addr, "/assets/nope.js", &[]).0.contains("404"));
+    assert!(http_req(&addr, "/classic/", &[]).0.contains("404"));
+    let (_, info) = api_json(&addr, "/api/info");
+    assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
+
+    // markdown as the site renders it, with the page's ID, and raw HTML as text
+    let (status, r) = api_json(
+        &addr,
+        "/api/files/render?path=notes/projects/PRJ-0001-archaeal-division/README.md",
+    );
+    assert!(status.ends_with("200 OK"), "{status} {r}");
+    assert_eq!(r["id"], "PRJ-0001");
+    assert!(
+        r["html"]
+            .as_str()
+            .unwrap()
+            .contains("href=\"EXP-20261021-000001.html\""),
+        "{r}"
+    );
+    let (_, r) = api_json(
+        &addr,
+        "/api/files/render?path=code/archaeal-division/NOTES.md",
+    );
+    let html = r["html"].as_str().unwrap();
+    assert!(
+        html.contains("&lt;script&gt;") && !html.contains("<script>"),
+        "{html}"
+    );
+    assert!(r.get("id").is_none());
+
+    // the served site links the viewer, and the project's code into it (the app opens
+    // `files/#…` links as its own files screen)
+    let home = http_get(&addr, "localhost", "/index.html");
+    assert!(home.contains("<a href=\"files/\">files</a>"), "{home}");
+    let page = http_get(&addr, "localhost", "/PRJ-0001.html");
+    assert!(
+        page.contains("<a href=\"files/#code/archaeal-division\">code/archaeal-division</a>"),
+        "{page}"
+    );
+    // served, a page's images come from the files API, from beside the page's file
+    let src =
+        "api/files/raw?path=notes%2Fprojects%2FPRJ-0001-archaeal-division%2Ffigures%2Fring%201.png";
+    assert!(page.contains(&format!("src=\"{src}\"")), "{page}");
+    assert!(
+        page.contains("src=\"api/files/raw?path=code%2Farchaeal-division%2Fplot.svg\""),
+        "{page}"
+    );
+    assert!(http_req(&addr, &format!("/{src}"), &[])
+        .0
+        .ends_with("200 OK"));
+    assert!(
+        page.contains("src=\"../../../../outside.png\""),
+        "left as written: {page}"
+    );
+    // a video in markdown is a player, its file from the files API, served as a video
+    let src = "api/files/raw?path=notes%2Fprojects%2FPRJ-0001-archaeal-division%2Ffigures%2Ftubulation.mov";
+    assert!(
+        page.contains(&format!("<video controls playsinline preload=\"metadata\" src=\"{src}\" aria-label=\"A vesicle tubulating\"")),
+        "{page}"
+    );
+    let (status, headers, _) = http_req(&addr, &format!("/{src}"), &[]);
+    assert!(
+        status.ends_with("200 OK") && headers.contains("video/quicktime"),
+        "{status} {headers}"
+    );
+    let (_, r) = api_json(
+        &addr,
+        "/api/files/render?path=notes/projects/PRJ-0001-archaeal-division/README.md",
+    );
+    assert!(
+        r["html"].as_str().unwrap().contains(
+            "<video controls playsinline preload=\"metadata\" src=\"figures/tubulation.mov\""
+        ),
+        "{r}"
+    );
+    child.kill().unwrap();
+    let _ = child.wait();
+
+    // a static export has neither, and carries its images in media/
+    let out = v.root.join("export");
+    assert_eq!(v.run(&["site", "--out", out.to_str().unwrap()]).code, 0);
+    assert!(!v.read(&out.join("index.html")).contains("files/"));
+    let page = v.read(&out.join("PRJ-0001.html"));
+    assert!(!page.contains("files/#"));
+    let rel = "notes/projects/PRJ-0001-archaeal-division/figures/ring%201.png";
+    assert!(page.contains(&format!("src=\"media/{rel}\"")), "{page}");
+    assert!(out
+        .join("media/notes/projects/PRJ-0001-archaeal-division/figures/ring 1.png")
+        .is_file());
+    assert!(out.join("media/code/archaeal-division/plot.svg").is_file());
+    assert!(page.contains("<video controls playsinline preload=\"metadata\" src=\"media/notes/projects/PRJ-0001-archaeal-division/figures/tubulation.mov\""), "{page}");
+    assert!(out
+        .join("media/notes/projects/PRJ-0001-archaeal-division/figures/tubulation.mov")
+        .is_file());
+}
+
+/// An open `/api/events` stream: its `change` events as JSON, read until one matches.
+struct Events {
+    lines: std::io::Lines<std::io::BufReader<std::net::TcpStream>>,
+}
+
+impl Events {
+    fn open(addr: &str, watch: &[&str]) -> Events {
+        let q: Vec<String> = watch.iter().map(|w| format!("watch={w}")).collect();
+        Events::query(addr, &q.join("&"))
+    }
+
+    fn query(addr: &str, query: &str) -> Events {
+        use std::io::{BufRead, Write};
+        let mut s = std::net::TcpStream::connect(addr).unwrap();
+        write!(
+            s,
+            "GET /api/events?{query} HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream\r\n\r\n"
+        )
+        .unwrap();
+        s.set_read_timeout(Some(std::time::Duration::from_millis(500)))
+            .unwrap();
+        Events {
+            lines: std::io::BufReader::new(s).lines(),
+        }
+    }
+
+    /// The first change event `want` accepts within `secs` seconds.
+    fn until(
+        &mut self,
+        secs: u64,
+        want: impl Fn(&serde_json::Value) -> bool,
+    ) -> Option<serde_json::Value> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+        while std::time::Instant::now() < deadline {
+            match self.lines.next() {
+                Some(Ok(line)) => {
+                    if let Some(data) = line
+                        .strip_prefix("data: ")
+                        .or_else(|| line.strip_prefix("data:"))
+                    {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
+                            if want(&v) {
+                                return Some(v);
+                            }
+                        }
+                    }
+                }
+                Some(Err(_)) => continue, // a read timeout: look at the clock again
+                None => return None,
+            }
+        }
+        None
+    }
+}
+
+#[test]
+fn serve_events_follow_changes_by_watching_and_polling() {
+    let v = indexed_lab();
+    let code = v.root.join("code");
+    fs::create_dir_all(&code).unwrap();
+    fs::write(code.join("train.log"), "step 1\n").unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    fs::write(scratch.path().join("out.log"), "a\n").unwrap();
+    let cfg = v.root.join("yajna.toml");
+    let base = v.read(&cfg);
+    fs::write(
+        &cfg,
+        format!(
+            "{base}\n[[files.roots]]\nname = \"code\"\npath = \"code\"\n\n[[files.roots]]\nname = \"scratch\"\npath = \"{}\"\nwatch = \"poll\"\n",
+            scratch.path().display()
+        ),
+    )
+    .unwrap();
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+    let (_, roots) = api_json(&addr, "/api/files/roots");
+    assert_eq!(roots[0]["live"], "notify", "{roots}");
+    assert_eq!(roots[1]["live"], "poll", "{roots}");
+
+    let mut ev = Events::open(
+        &addr,
+        &["code/train.log", "code", "scratch/out.log", "code/nope.log"],
+    );
+    // first, each path as it is now
+    let mut initial = std::collections::BTreeMap::new();
+    while initial.len() < 4 {
+        let e = ev
+            .until(5, |_| true)
+            .expect("the initial state of every path");
+        initial.insert(e["path"].as_str().unwrap().to_string(), e);
+    }
+    let log = &initial["code/train.log"];
+    assert_eq!(
+        (log["kind"].as_str(), log["size"].as_u64()),
+        (Some("file"), Some(7))
+    );
+    assert_eq!(initial["code"]["kind"], "dir");
+    assert_eq!(initial["scratch/out.log"]["size"], 2);
+    assert_eq!(initial["code/nope.log"]["exists"], false);
+    let is = |p: &'static str| move |e: &serde_json::Value| e["path"] == p;
+
+    // a log that grows, watched through filesystem events
+    let mut f = fs::OpenOptions::new()
+        .append(true)
+        .open(code.join("train.log"))
+        .unwrap();
+    std::io::Write::write_all(&mut f, b"step 2\n").unwrap();
+    drop(f);
+    let grew = ev
+        .until(5, |e| e["path"] == "code/train.log" && e["size"] == 14)
+        .expect("the append arrives");
+    assert_eq!(grew["exists"], true);
+    // a new file in a watched directory
+    fs::write(code.join("plot.png"), "x").unwrap();
+    assert!(ev.until(5, is("code")).is_some(), "the directory changed");
+    // a polled root sees an append within its two seconds
+    fs::write(scratch.path().join("out.log"), "a\nb\n").unwrap();
+    assert!(ev
+        .until(6, |e| e["path"] == "scratch/out.log" && e["size"] == 4)
+        .is_some());
+    // a removed file
+    fs::remove_file(code.join("train.log")).unwrap();
+    assert!(ev
+        .until(5, |e| e["path"] == "code/train.log" && e["exists"] == false)
+        .is_some());
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+#[test]
+fn serve_review_writes_only_with_the_token_and_never_over_a_change() {
+    use std::io::BufRead;
+    let lab = vault();
+    let root = lab.root.canonicalize().unwrap();
+    fs::create_dir_all(root.join("code")).unwrap();
+    fs::write(root.join("code/x.py"), "a = 1\n").unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "one"]);
+    fs::write(root.join("code/x.py"), "a = 1\nb = 2\n").unwrap();
+    git(&root, &["commit", "-q", "-am", "two"]);
+    let out = lab.run(&["review", "open", "HEAD~1..HEAD"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = lab.path(&out);
+    let id = page.file_name().unwrap().to_string_lossy()[..19].to_string();
+    assert_eq!(
+        lab.run(&["review", "comment", &id, "--at", "code/x.py:2", "why b?"])
+            .code,
+        0
+    );
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .arg("--root")
+        .arg(&root)
+        .args(["serve", "--review", "--port", "0"])
+        .env("YAJNA_CACHE", root.join(".cache"))
+        .env("XDG_STATE_HOME", root.join(".cache/state"))
+        .env("YAJNA_REMEMBER_TEMP", "1")
+        .env("XDG_CONFIG_HOME", root.join(".cache/config"))
+        // started from an agent's shell: the viewer still writes as the notebook's author
+        .env("YAJNA_AUTHOR", "agent:claude")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let url = lines
+        .by_ref()
+        .map(|l| l.unwrap())
+        .find_map(|l| l.strip_prefix("reviews, writable: ").map(str::to_string))
+        .unwrap();
+    let (addr, token) = {
+        let rest = url.strip_prefix("http://").unwrap();
+        let (addr, q) = rest.split_once("/?token=").unwrap();
+        (addr.to_string(), q.to_string())
+    };
+    let origin = format!("http://{addr}");
+    let version = |body: &str| {
+        let v: serde_json::Value = serde_json::from_str(body).unwrap();
+        v["version"].as_str().unwrap().to_string()
+    };
+    let (status, body) = http(&addr, "GET", "/api/info", &[], "");
+    assert!(
+        status == 200 && body.contains("\"review\":true"),
+        "{status} {body}"
+    );
+    // a window of reviews, unfinished first (ADR-0053)
+    let (status, body) = http(&addr, "GET", "/api/reviews", &[], "");
+    let list: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        status == 200
+            && list["items"][0]["id"] == id.as_str()
+            && list["total"] == 1
+            && list["next"].is_null(),
+        "{status} {body}"
+    );
+    let (_, body) = http(&addr, "GET", &format!("/api/reviews/{id}"), &[], "");
+    assert!(body.contains("\"quote\":[\"b = 2\"]"), "{body}");
+    let v = version(&body);
+    let reply =
+        |v: &str| format!("{{\"version\":\"{v}\",\"thread\":\"T1\",\"text\":\"from the viewer\"}}");
+    let post = |headers: &[(&str, &str)], body: &str| {
+        let mut h = vec![("Content-Type", "application/json")];
+        h.extend_from_slice(headers);
+        http(&addr, "POST", &format!("/api/reviews/{id}/reply"), &h, body)
+    };
+    // no token, a wrong one, another origin
+    assert_eq!(post(&[("Origin", &origin)], &reply(&v)).0, 403);
+    assert_eq!(
+        post(&[("Origin", &origin), ("X-Yajna-Token", "0")], &reply(&v)).0,
+        403
+    );
+    assert_eq!(
+        post(
+            &[("Origin", "http://evil.example"), ("X-Yajna-Token", &token)],
+            &reply(&v)
+        )
+        .0,
+        403
+    );
+    // an agent replies from the CLI meanwhile: the viewer's write is refused, not lost
+    assert_eq!(
+        lab.run(&[
+            "review",
+            "reply",
+            &id,
+            "T1",
+            "--author",
+            "agent:claude",
+            "b is new"
+        ])
+        .code,
+        0
+    );
+    let (status, body) = post(
+        &[("Origin", &origin), ("X-Yajna-Token", &token)],
+        &reply(&v),
+    );
+    assert!(
+        status == 409 && body.contains("changed since you read it"),
+        "{status} {body}"
+    );
+    let (_, body) = http(&addr, "GET", &format!("/api/reviews/{id}"), &[], "");
+    let (status, body) = post(
+        &[("Origin", &origin), ("X-Yajna-Token", &token)],
+        &reply(&version(&body)),
+    );
+    assert!(
+        status == 200 && body.contains("from the viewer"),
+        "{status} {body}"
+    );
+    assert!(
+        fs::read_to_string(&page)
+            .unwrap()
+            .contains(" tester: from the viewer"),
+        "the viewer writes as the notebook's author"
+    );
+    // what is not in the review yet: a change in the working tree and a new file, but not
+    // the review page, which is not committed either
+    fs::write(root.join("code/x.py"), "a = 1\nb = 3\n").unwrap();
+    fs::write(root.join("code/y.py"), "c = 1\n").unwrap();
+    let (_, body) = http(&addr, "GET", &format!("/api/reviews/{id}"), &[], "");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let later: Vec<String> = v["unreviewed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            format!(
+                "{} {}",
+                f["status"].as_str().unwrap(),
+                f["path"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert!(
+        later.contains(&"M code/x.py".to_string()) && later.contains(&"? code/y.py".to_string()),
+        "{later:?}"
+    );
+    assert!(!later.iter().any(|f| f.ends_with(".md")), "{later:?}");
+    let (status, body) = http(
+        &addr,
+        "GET",
+        &format!("/api/reviews/{id}/file?path=code/x.py&work=true"),
+        &[],
+        "",
+    );
+    let sides: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        status == 200 && sides["base"] == "a = 1\nb = 2\n" && sides["head"] == "a = 1\nb = 3\n",
+        "{status} {body}"
+    );
+    let (status, _) = http(
+        &addr,
+        "GET",
+        &format!("/api/reviews/{id}/file?path=../x.py&work=true"),
+        &[],
+        "",
+    );
+    assert_eq!(status, 404);
+    // a fix, read on its own: only between the commits the review names
+    git(&root, &["add", "code"]);
+    git(&root, &["commit", "-q", "-m", "fix"]);
+    let fix = git(&root, &["rev-parse", "HEAD"]).trim().to_string();
+    let parent = git(&root, &["rev-parse", "HEAD~1"]).trim().to_string();
+    let out = lab.run(&[
+        "review",
+        "address",
+        &id,
+        "T1",
+        "--commit",
+        &fix,
+        "--author",
+        "agent:claude",
+        "b is 3",
+    ]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let (_, body) = http(&addr, "GET", &format!("/api/reviews/{id}"), &[], "");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        v["fixes"][0]["commit"] == fix.as_str()
+            && v["fixes"][0]["threads"] == serde_json::json!([1])
+            && v["fixes"][0]["files"].to_string().contains("code/y.py"),
+        "{body}"
+    );
+    let file = |from: &str| {
+        http(
+            &addr,
+            "GET",
+            &format!("/api/reviews/{id}/file?path=code/x.py&from={from}&to={fix}"),
+            &[],
+            "",
+        )
+    };
+    let (status, body) = file(&parent);
+    let sides: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        status == 200 && sides["base"] == "a = 1\nb = 2\n" && sides["head"] == "a = 1\nb = 3\n",
+        "{status} {body}"
+    );
+    assert_eq!(file("HEAD").0, 404);
+    child.kill().unwrap();
+    let _ = child.wait();
+    let text = lab.read(&page);
+    assert!(
+        text.contains(" agent:claude: b is new\n- ") && text.contains(" tester: from the viewer\n"),
+        "{text}"
+    );
+    let out = lab.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+}
+
+/// A log line, a todo and a new page written over HTTP (ADR-0045): only with the right to
+/// write, never committed, and once per write id, even across a restart of the server.
+#[test]
+fn serve_writes_log_lines_todos_and_pages_once_per_id() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    let head = git(&v.root, &["rev-parse", "HEAD"]);
+    let (mut child, addr, token) = serve_writable(&v.root);
+    let origin = format!("http://{addr}");
+    let ok = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
+    let post = |path: &str, body: &str| http(&addr, "POST", path, &ok, body);
+
+    // the right to write: the token, as for reviews
+    let (status, _) = http(
+        &addr,
+        "POST",
+        "/api/log",
+        &[("Content-Type", "application/json")],
+        r#"{"id":"w0","text":"x"}"#,
+    );
+    assert_eq!(status, 403);
+    let (_, info) = api_json(&addr, "/api/info");
+    assert_eq!(info["write"], true, "{info}");
+    // a write names itself
+    let (status, body) = post("/api/log", r#"{"text":"fed the cells"}"#);
+    assert_eq!(status, 400, "{body}");
+
+    let log = r#"{"id":"w1","text":"fed the cells","project":"PRJ-0001"}"#;
+    let (status, first) = post("/api/log", log);
+    assert_eq!(status, 200, "{first}");
+    let wrote: serde_json::Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(wrote["author"], "tester", "{wrote}");
+    let file = v.root.join(wrote["path"].as_str().unwrap());
+    let lines = || {
+        fs::read_to_string(&file)
+            .unwrap()
+            .matches("fed the cells")
+            .count()
+    };
+    let line = format!("{}\n", wrote["lines"][0].as_str().unwrap());
+    assert!(
+        line.ends_with(" [[PRJ-0001]] fed the cells\n")
+            && fs::read_to_string(&file).unwrap().contains(&line),
+        "{line}"
+    );
+    // the retry is answered as the first was, and writes nothing
+    let (status, again) = post("/api/log", log);
+    assert_eq!((status, &again), (200, &first));
+    assert_eq!(lines(), 1);
+    // the same id for another write is refused
+    let (status, _) = post("/api/log", r#"{"id":"w1","text":"something else"}"#);
+    assert_eq!(status, 409);
+
+    let (status, body) = post(
+        "/api/tasks",
+        r#"{"id":"t1","text":"order media","project":"PRJ-0001"}"#,
+    );
+    assert_eq!(status, 200, "{body}");
+    let tasks = fs::read_to_string(v.root.join("notes/tasks.md")).unwrap();
+    assert!(tasks.contains("- [ ] order media"), "{tasks}");
+    assert!(tasks.contains("PRJ-0001"), "{tasks}");
+
+    let page =
+        r#"{"id":"p1","type":"experiment","title":"Does it grow at 42C","project":"PRJ-0001"}"#;
+    let (status, body) = post("/api/pages", page);
+    assert_eq!(status, 200, "{body}");
+    let made: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let exp = made["id"].as_str().unwrap().to_string();
+    assert!(exp.starts_with("EXP-"), "{made}");
+    let exp_path = v.root.join(made["path"].as_str().unwrap());
+    let text = fs::read_to_string(&exp_path).unwrap();
+    assert!(
+        text.contains("author: tester\n") && text.contains("project: PRJ-0001\n"),
+        "{text}"
+    );
+    // a page that cannot be made is refused, and the id can be used again once corrected
+    let (status, _) = post(
+        "/api/pages",
+        r#"{"id":"p2","type":"experiment","title":"No project"}"#,
+    );
+    assert_eq!(status, 422);
+
+    // the server stopped and started again still knows what it applied
+    child.kill().unwrap();
+    let _ = child.wait();
+    let (mut child, addr, token) = serve_writable(&v.root);
+    let origin = format!("http://{addr}");
+    let ok = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
+    let (status, body) = http(&addr, "POST", "/api/pages", &ok, page);
+    assert_eq!(status, 200, "{body}");
+    let again: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(again["id"], exp.as_str());
+    let made = fs::read_dir(exp_path.parent().unwrap())
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("does-it-grow")
+        })
+        .count();
+    assert_eq!(made, 1);
+    assert_eq!(lines(), 1);
+    // nothing committed
+    assert_eq!(git(&v.root, &["rev-parse", "HEAD"]), head);
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+/// `/api/events?threads=1` says which threads there are, then sends each new thread, reply
+/// and change of state, wherever it was written from.
+#[test]
+fn serve_events_follow_review_threads() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
+    git(&v.root, &["add", "."]);
+    git(&v.root, &["commit", "-q", "-m", "the lab"]);
+    let out = v.run(&["review", "open", "HEAD~0..HEAD", "--title", "The lab"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let rev = v.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
+    assert_eq!(
+        v.run(&["review", "comment", &rev, "what is this for?"])
+            .code,
+        0
+    );
+    let (mut child, addr, _) = serve_writable(&v.root);
+    let mut events = Events::query(&addr, "threads=1");
+    // first, every thread as it is
+    let first = events
+        .until(10, |e| e["threads"].is_array())
+        .expect("the threads event");
+    assert_eq!(
+        first["threads"],
+        serde_json::json!([{ "review": rev, "n": 1, "state": "open", "replies": 1 }])
+    );
+    // a thread from the CLI
+    let out = v.run(&[
+        "review",
+        "comment",
+        &rev,
+        "--author",
+        "agent:claude",
+        "a second look",
+    ]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let e = events.until(10, |e| e["n"] == 2).expect("the new thread");
+    assert_eq!(e["change"], "new", "{e}");
+    assert_eq!(e["review"], rev.as_str());
+    assert_eq!(e["last"]["author"], "agent:claude");
+    assert_eq!(e["last"]["text"], "a second look");
+    // a reply, then resolving it
+    assert_eq!(
+        v.run(&[
+            "review",
+            "reply",
+            &rev,
+            "T1",
+            "--author",
+            "agent:claude",
+            "the lab's notes"
+        ])
+        .code,
+        0
+    );
+    let e = events.until(10, |e| e["n"] == 1).expect("the reply");
+    assert_eq!(
+        (e["change"].as_str(), e["replies"].as_u64()),
+        (Some("reply"), Some(2)),
+        "{e}"
+    );
+    assert_eq!(v.run(&["review", "resolve", &rev, "T1"]).code, 0);
+    let e = events.until(10, |e| e["n"] == 1).expect("the resolve");
+    assert_eq!(
+        (e["state"].as_str(), e["last"]["action"].as_str()),
+        (Some("resolved"), Some("resolved")),
+        "{e}"
+    );
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_port() {
+    use std::io::{BufRead, Read, Write};
+    // a notebook with a project, its active phase, a log line, an agent at work and a
+    // page waiting for a signature; running a command registers it (ADR-0032)
+    let lab = vault();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    let phs = lab.path(&lab.run(&["new", "phase", "Phase 1: speed", "--project", "PRJ-0001"]));
+    let phs = phs.file_name().unwrap().to_string_lossy()[..19].to_string();
+    git(&lab.root, &["init", "-q", "-b", "main"]);
+    git(&lab.root, &["add", "-A"]);
+    git(&lab.root, &["commit", "-q", "-m", "the project"]);
+    assert_eq!(lab.run(&["phase", "start", &phs]).code, 0);
+    assert_eq!(lab.run(&["log", "fed the cells"]).code, 0);
+    assert_eq!(
+        lab.run_with(&["new", "agent", "speed it up"], None, &agent)
+            .code,
+        0
+    );
+    let exp = lab.path(&lab.run_with(
+        &["new", "experiment", "Faster?", "--project", "PRJ-0001"],
+        None,
+        &agent,
+    ));
+    // a conclusion drafted by the agent: what [review] sign asks a human for
+    let text = lab
+        .read(&exp)
+        .replace("status: planned  ", "status: concluded")
+        .replace("outcome: null  ", "outcome: positive")
+        .replacen("\n---\n", "\nreview: pending\n---\n", 1);
+    fs::write(&exp, text).unwrap();
+    let exp_id = exp.file_name().unwrap().to_string_lossy()[..19].to_string();
+    git(&lab.root, &["add", "-A"]);
+    git(&lab.root, &["commit", "-q", "-m", "lab"]);
+
+    let socket = lab.root.join("n.sock");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["node", "run", "--port", "0", "--socket"])
+        .arg(&socket)
+        .env_remove("YAJNA_AUTHOR")
+        .env("YAJNA_CACHE", lab.root.join(".cache"))
+        .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
+        .env("XDG_CONFIG_HOME", lab.root.join(".cache/config"))
+        .env("XDG_DATA_HOME", lab.root.join(".cache/data"))
+        .env("YAJNA_REMEMBER_TEMP", "1")
+        .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let addr = std::io::BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .map(|l| l.unwrap())
+        .find_map(|l| {
+            l.strip_prefix("node on http://")
+                .map(|r| r.split('/').next().unwrap().to_string())
+        })
+        .unwrap();
+    let token = fs::read_to_string(lab.root.join(".cache/state/yajna/node.token"))
+        .unwrap()
+        .trim()
+        .to_string();
+    let origin = format!("http://{addr}");
+    // without the token the port answers nothing: another user of the machine could reach it
+    let (no_token, _, _) = http_req(&addr, "/api/home", &[]);
+    // the address `node url` prints sets the cookie; with it, everything reads
+    let (by_link, link_headers, root_body) = http_req(&addr, &format!("/?token={token}"), &[]);
+    let cookie = format!("Cookie: yajna_node={token}");
+    let get = |path: &str| -> serde_json::Value {
+        let (status, _, body) = http_req(&addr, path, &[&cookie]);
+        assert!(status.contains("200"), "{path}: {status}");
+        serde_json::from_slice(&body).unwrap()
+    };
+    let info = get("/api/info");
+    let home = get("/api/home");
+    let waiting = get("/api/home/waiting");
+    let n_info = get("/n/yajna/api/info");
+    let body = format!(r#"{{"ids":["{exp_id}"]}}"#);
+    let by_cookie = ("Cookie", format!("yajna_node={token}"));
+    let foreign = http(
+        &addr,
+        "POST",
+        "/n/yajna/api/approve",
+        &[
+            ("Content-Type", "application/json"),
+            ("Origin", "http://evil.example"),
+            (by_cookie.0, &by_cookie.1),
+        ],
+        &body,
+    );
+    let refused = http(
+        &addr,
+        "POST",
+        "/n/yajna/api/approve",
+        &[("Content-Type", "application/json"), ("Origin", &origin)],
+        &body,
+    );
+    let signed = http(
+        &addr,
+        "POST",
+        "/n/yajna/api/approve",
+        &[
+            ("Content-Type", "application/json"),
+            ("Origin", &origin),
+            (by_cookie.0, &by_cookie.1),
+        ],
+        &body,
+    );
+    // on the owner's socket: everything, no token
+    let mut s = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+    s.write_all(b"GET /api/info HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut on_socket = String::new();
+    s.read_to_string(&mut on_socket).unwrap();
+    child.kill().unwrap();
+    let _ = child.wait();
+
+    // the port needs the token, the link sets it as a cookie; the socket is the owner's
+    assert!(no_token.contains("401"), "{no_token}");
+    assert!(
+        by_link.contains("200")
+            && String::from_utf8_lossy(&root_body).contains("<div id=\"root\">"),
+        "{by_link}"
+    );
+    assert!(
+        link_headers.contains(&format!(
+            "set-cookie: yajna_node={token}; path=/; httponly; samesite=strict"
+        )),
+        "{link_headers}"
+    );
+    assert_eq!(info["node"], true, "{info}");
+    assert!(
+        on_socket.contains(r#""local":true"#) && on_socket.contains(r#""review":true"#),
+        "{on_socket}"
+    );
+    assert_eq!(n_info["notebook"], "yajna", "{n_info}");
+    assert_eq!(foreign.0, 403, "{}", foreign.1);
+    // the home page: the project with its phase, the log line, the agent's session
+    let project = &home["projects"][0];
+    assert_eq!(project["id"], "PRJ-0001", "{home}");
+    assert_eq!(project["phase"]["id"], phs.as_str(), "{home}");
+    assert_eq!(project["url"], "/n/yajna/p/PRJ-0001", "{home}");
+    assert!(
+        home["recent"]["log"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["text"] == "fed the cells"),
+        "{home}"
+    );
+    assert!(
+        home["agents"]["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["title"] == "speed it up"),
+        "{home}"
+    );
+    assert_eq!(waiting["waiting"][0]["pages"], 1, "{waiting}");
+    // a write on the port needs the token
+    assert_eq!(refused.0, 401, "{}", refused.1);
+    assert_eq!(signed.0, 200, "{}", signed.1);
+    assert!(lab.read(&exp).contains("review: approved"));
+    // the address with the token, for a browser here
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["node", "url"])
+        .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("http://127.0.0.1:7464/?token={token}\n")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
+    use std::io::BufRead;
+    // ADR-0050: the node dials the hub, the hub relays /m/<node>/ to it, checking every
+    // request against the client's per-notebook grants
+    let lab = vault();
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    let state = lab.root.join("hub-state");
+    let st = state.to_string_lossy().to_string();
+    let token = |args: &[&str]| -> String {
+        let mut all = vec!["hub", "token", "new"];
+        all.extend(args);
+        all.extend(["--state", &st]);
+        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .args(&all)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    let rogue = token(&["node", "rogue"]);
+    let spark = token(&["node", "spark"]);
+    let phone = token(&[
+        "client",
+        "phone",
+        "--grant",
+        "rogue:yajna:read",
+        "--grant",
+        "spark:*:read",
+    ]);
+    let tablet = token(&["client", "tablet", "--grant", "rogue:other:read"]);
+    assert!(
+        rogue.starts_with("yn_") && phone.starts_with("yc_") && phone.len() == 67,
+        "{phone}"
+    );
+    // only hashes are kept
+    let kept = fs::read_to_string(state.join("tokens.json")).unwrap();
+    assert!(!kept.contains(&phone) && !kept.contains(&rogue), "{kept}");
+    // a client needs a grant, a node takes none, and a node's name is taken once
+    let refused = |args: &[&str]| {
+        let mut all = vec!["hub", "token", "new"];
+        all.extend(args);
+        all.extend(["--state", &st]);
+        !Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .args(&all)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(
+        refused(&["client", "laptop"])
+            && refused(&["node", "rogue"])
+            && refused(&["node", "x", "--grant", "a:b:read"])
+    );
+
+    let dir = lab.root.join("hub");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("node-token"), format!("{rogue}\n")).unwrap();
+    fs::write(dir.join("spark-token"), format!("{spark}\n")).unwrap();
+    let spawn = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .args(args)
+            .env("YAJNA_CACHE", lab.root.join(".cache"))
+            .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
+            .env("XDG_CONFIG_HOME", lab.root.join(".cache/config"))
+            .env("YAJNA_REMEMBER_TEMP", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let d = |f: &str| dir.join(f).to_string_lossy().to_string();
+    let mut hub = spawn(&["hub", "run", "--listen", "127.0.0.1:0", "--state", &st]);
+    let addr = std::io::BufReader::new(hub.stdout.take().unwrap())
+        .lines()
+        .map(|l| l.unwrap())
+        .find_map(|l| {
+            l.strip_prefix("hub on http://")
+                .map(|r| r.trim_end_matches('/').to_string())
+        })
+        .unwrap();
+    let socket = lab.root.join("n.sock");
+    let mut node = spawn(&[
+        "node",
+        "run",
+        "--no-port",
+        "--socket",
+        &socket.to_string_lossy(),
+        "--hub",
+        &format!("http://{addr}"),
+        "--hub-token-file",
+        &d("node-token"),
+    ]);
+    // a node whose machine reaches the hub only through a program, as `sandhi connect` on a
+    // spark: its proxy command's stdin and stdout are the connection
+    let spark_socket = lab.root.join("s.sock");
+    let mut spark_node = spawn(&[
+        "node",
+        "run",
+        "--no-port",
+        "--socket",
+        &spark_socket.to_string_lossy(),
+        "--hub",
+        &format!("http://{addr}"),
+        "--hub-token-file",
+        &d("spark-token"),
+        "--hub-proxy-command",
+        "nc %h %p",
+    ]);
+    let as_phone = format!("Authorization: Bearer {phone}");
+    let as_tablet = format!("Authorization: Bearer {tablet}");
+    let phone = as_phone.as_str();
+    let tablet = as_tablet.as_str();
+    // the nodes link within a few seconds; a loaded machine (a sandboxed build running the
+    // tests in parallel) is given longer
+    let mut linked = false;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::time::Instant::now() < deadline {
+        let (_, _, body) = http_req(&addr, "/api/hub/nodes", &[phone]);
+        let nodes: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+        if nodes["nodes"] == serde_json::json!(["rogue", "spark"]) {
+            linked = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let (info_status, _, info) = http_req(&addr, "/m/rogue/api/info", &[phone]);
+    let (no_token, _, _) = http_req(&addr, "/m/rogue/api/info", &[]);
+    let (_, _, ticks) = http_req(&addr, "/m/rogue/api/hub/tick?n=3&ms=10", &[phone]);
+    let (_, _, bytes) = http_req(&addr, "/m/rogue/api/hub/bytes?n=200000", &[phone]);
+    let (unknown, _, _) = http_req(&addr, "/m/nobody/api/info", &[phone]);
+    let (spark_status, _, _) = http_req(&addr, "/m/spark/api/info", &[phone]);
+    // grants: the phone reads yajna on rogue but writes nothing; the tablet may see only a
+    // notebook rogue does not have
+    let (granted, _, _) = http_req(&addr, "/m/rogue/n/yajna/api/notebook", &[phone]);
+    let (written, _) = http(
+        &addr,
+        "POST",
+        "/m/rogue/n/yajna/api/log",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &format!("Bearer {}", &phone[22..])),
+        ],
+        r#"{"id":"w1","text":"x"}"#,
+    );
+    let (other, _, _) = http_req(&addr, "/m/rogue/n/yajna/api/notebook", &[tablet]);
+    let (_, _, phone_home) = http_req(&addr, "/m/rogue/api/home", &[phone]);
+    let (_, _, tablet_home) = http_req(&addr, "/m/rogue/api/home", &[tablet]);
+    let (_, _, tablet_nodes) = http_req(&addr, "/api/hub/nodes", &[tablet]);
+    // revoking the phone ends its requests at once
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["hub", "token", "list", "--state", &st])
+        .output()
+        .unwrap();
+    let list = String::from_utf8_lossy(&out.stdout).to_string();
+    let phone_id = list
+        .lines()
+        .find(|l| l.contains(" phone "))
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_string();
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["hub", "token", "revoke", &phone_id, "--state", &st])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let (revoked, _, _) = http_req(&addr, "/m/rogue/api/info", &[phone]);
+    // the hub restarted a few seconds apart, three times: the node is back within 5 s each
+    // time, its backoff reset by every link it made (RUN-20261214-mqpdce)
+    let mut back = Vec::new();
+    for _ in 0..3 {
+        hub.kill().unwrap();
+        let _ = hub.wait();
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        hub = spawn(&["hub", "run", "--listen", &addr, "--state", &st]);
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < std::time::Duration::from_secs(40) {
+            if std::net::TcpStream::connect(&addr).is_err() {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                continue;
+            }
+            let (status, _, _) = http_req(&addr, "/m/rogue/api/info", &[tablet]);
+            if status.contains("200") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        back.push(t0.elapsed());
+    }
+    for c in [&mut node, &mut spark_node, &mut hub] {
+        c.kill().unwrap();
+        let _ = c.wait();
+    }
+    assert!(linked, "the nodes never linked");
+    assert!(
+        info_status.contains("200") && String::from_utf8_lossy(&info).contains(r#""node":true"#),
+        "{info_status} {}",
+        String::from_utf8_lossy(&info)
+    );
+    assert!(no_token.contains("401"), "{no_token}");
+    assert_eq!(String::from_utf8_lossy(&ticks).matches("data: ").count(), 3);
+    // the answer comes chunked: its payload, without the chunk framing
+    assert_eq!(bytes.iter().filter(|b| **b == b'y').count(), 200000);
+    assert!(unknown.contains("403"), "{unknown}");
+    assert!(spark_status.contains("200"), "{spark_status}");
+    assert!(granted.contains("200"), "{granted}");
+    assert_eq!(written, 403);
+    assert!(other.contains("403"), "{other}");
+    let projects = |b: &[u8]| {
+        String::from_utf8_lossy(b)
+            .matches(r#""id":"PRJ-0001""#)
+            .count()
+    };
+    assert_eq!(
+        projects(&phone_home),
+        1,
+        "{}",
+        String::from_utf8_lossy(&phone_home)
+    );
+    assert_eq!(
+        projects(&tablet_home),
+        0,
+        "{}",
+        String::from_utf8_lossy(&tablet_home)
+    );
+    let tablet_nodes: serde_json::Value = serde_json::from_slice(&tablet_nodes).unwrap();
+    assert_eq!(
+        tablet_nodes["nodes"],
+        serde_json::json!(["rogue"]),
+        "{tablet_nodes}"
+    );
+    assert!(revoked.contains("401"), "{revoked}");
+    assert!(
+        back.iter().all(|t| *t < std::time::Duration::from_secs(5)),
+        "{back:?}"
+    );
+}

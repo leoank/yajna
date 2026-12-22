@@ -1,0 +1,534 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::common::*;
+
+#[test]
+fn the_index_follows_the_files_and_indexes_an_invalid_vault() {
+    let v = indexed_lab();
+    let out = v.run(&["index"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("11 entities"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("3 runs results") || out.stdout.contains("6 run results"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("2 log entries"), "{}", out.stdout);
+    assert!(out.stdout.contains("3 mentions"), "{}", out.stdout);
+    let db = walk(&v.root.join(".cache"))
+        .into_iter()
+        .find(|p| p.extension().map(|e| e == "sqlite").unwrap_or(false))
+        .expect("index file");
+    let built = db.metadata().unwrap().modified().unwrap();
+    // a later page makes the index stale; the next query rebuilds it
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    assert_eq!(v.run(&["new", "equipment", "Spinning disk"]).code, 0);
+    let out = v.run(&["show", "EQP-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("Spinning disk"), "{}", out.stdout);
+    assert!(
+        db.metadata().unwrap().modified().unwrap() > built,
+        "index rebuilt"
+    );
+    // an invalid vault is indexed too (ADR-0052): its pages answer, `validate` and the site
+    // say what is wrong
+    fs::write(
+        v.root.join("notes/equipment/EQP-0001-spinning-disk.md"),
+        "---\nid: EQP-0001\ntype: equipment\n---\n",
+    )
+    .unwrap();
+    let out = v.run(&["index"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = v.run(&["show", "EQP-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = v.run(&["show", "MAT-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 1);
+    assert!(
+        out.stdout.contains("EQP-0001-spinning-disk.md: "),
+        "{}",
+        out.stdout
+    );
+    let site = v.root.join(".site");
+    let out = v.run(&["site", "--out", site.to_str().unwrap()]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("problem(s); the site is rendered with them"),
+        "{}",
+        out.stderr
+    );
+    assert!(site.join("EQP-0001.html").is_file());
+}
+
+/// ADR-0052: the index kept per file, through any sequence of edits, equals one built from
+/// scratch: the whole rendered site, which reads every table. `YAJNA_PROPERTY_STEPS` runs
+/// longer sequences.
+#[test]
+fn the_index_kept_per_file_equals_one_built_from_scratch() {
+    let v = indexed_lab();
+    let steps: usize = std::env::var("YAJNA_PROPERTY_STEPS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let mut rng = fastrand::Rng::with_seed(52);
+    let notes = v.root.join("notes");
+    let render = |cache: &Path, out: &Path| -> std::collections::BTreeMap<String, String> {
+        let _ = fs::remove_dir_all(out);
+        let c = cache.to_string_lossy().to_string();
+        let o = out.to_string_lossy().to_string();
+        let r = v.run_with(&["site", "--out", &o], None, &[("YAJNA_CACHE", &c)]);
+        assert_eq!(r.code, 0, "{}", r.stderr);
+        walk(out)
+            .into_iter()
+            .map(|p| {
+                (
+                    p.strip_prefix(out).unwrap().to_string_lossy().to_string(),
+                    fs::read_to_string(&p).unwrap_or_default(),
+                )
+            })
+            .collect::<std::collections::BTreeMap<String, String>>()
+    };
+    let pages = || -> Vec<PathBuf> {
+        let mut p: Vec<PathBuf> = walk(&notes)
+            .into_iter()
+            .filter(|p| {
+                let s = p.to_string_lossy();
+                s.ends_with(".md")
+                    && [
+                        "/experiments/",
+                        "/materials/",
+                        "/protocols/",
+                        "/projects/",
+                        "/equipment/",
+                    ]
+                    .iter()
+                    .any(|d| s.contains(d))
+            })
+            .collect();
+        p.sort();
+        p
+    };
+    let ids = ["PRJ-0001", "PRO-0001", "MAT-0001", "EXP-20261021-000001"];
+    let mut made: Vec<PathBuf> = Vec::new();
+    let mut ops = Vec::new();
+    for step in 0..steps {
+        let all = pages();
+        let page = all[rng.usize(..all.len())].clone();
+        let op = rng.usize(..10);
+        ops.push(op);
+        match op {
+            0 => {
+                let t = v.read(&page) + &format!("\nNotes of step {step}.\n");
+                fs::write(&page, t).unwrap();
+            }
+            1 => {
+                let t = v.read(&page) + &format!("\n- [ ] task of step {step}\n");
+                fs::write(&page, t).unwrap();
+            }
+            2 => {
+                let t = v.read(&page).replacen("- [ ]", "- [x]", 1);
+                fs::write(&page, t).unwrap();
+            }
+            3 => {
+                let t = v.read(&page) + &format!("\nSee [[{}]].\n", ids[rng.usize(..ids.len())]);
+                fs::write(&page, t).unwrap();
+            }
+            4 => {
+                let out = v.run(&["new", "equipment", &format!("Scope {step}")]);
+                assert_eq!(out.code, 0, "{}", out.stderr);
+                made.push(v.path(&out));
+            }
+            5 if !made.is_empty() => {
+                fs::remove_file(made.remove(rng.usize(..made.len()))).unwrap();
+            }
+            6 if !made.is_empty() => {
+                let i = rng.usize(..made.len());
+                let from = made[i].clone();
+                let name = from.file_name().unwrap().to_string_lossy().to_string();
+                let to = from.with_file_name(format!("{}-renamed-{step}.md", &name[..8]));
+                fs::rename(&from, &to).unwrap();
+                made[i] = to;
+            }
+            7 => {
+                // a rewrite of the same size within the same mtime: only the racy mark sees it
+                let t = v.read(&page) + "\nmark A\n";
+                fs::write(&page, &t).unwrap();
+                let f = fs::File::options().write(true).open(&page).unwrap();
+                let now = std::time::SystemTime::now();
+                f.set_modified(now).unwrap();
+                drop(f);
+                assert_eq!(v.run(&["show", "PRJ-0001"]).code, 0);
+                fs::write(&page, t.replace("mark A", "mark B")).unwrap();
+                let f = fs::File::options().write(true).open(&page).unwrap();
+                f.set_modified(now).unwrap();
+            }
+            8 => {
+                let out = v.run_with(
+                    &["log", &format!("step {step} with [[MAT-0001]]")],
+                    None,
+                    &[("YAJNA_AUTHOR", "agent:test")],
+                );
+                assert_eq!(out.code, 0, "{}", out.stderr);
+            }
+            _ => {
+                let tsv = walk(&notes)
+                    .into_iter()
+                    .find(|p| p.file_name().map(|n| n == "results.tsv").unwrap_or(false))
+                    .expect("results.tsv");
+                let t = v.read(&tsv);
+                let last = t.lines().last().unwrap().to_string();
+                let row = last.replacen('\t', &format!("-{step}\t"), 1);
+                fs::write(&tsv, t + &row + "\n").unwrap();
+            }
+        }
+        let kept = render(&v.root.join(".cache"), &v.root.join(".site-kept"));
+        let fresh = render(
+            &v.root.join(format!(".fresh-{step}")),
+            &v.root.join(".site-fresh"),
+        );
+        let differ: Vec<&String> = kept
+            .keys()
+            .chain(fresh.keys())
+            .filter(|k| kept.get(*k) != fresh.get(*k))
+            .collect();
+        assert!(differ.is_empty(), "after ops {ops:?}: {differ:?}");
+        let _ = fs::remove_dir_all(v.root.join(format!(".fresh-{step}")));
+    }
+    // the sequence reached every kind of edit
+    assert!((0..10).all(|op| ops.contains(&op)), "{ops:?}");
+}
+
+/// ADR-0052: the worktrees of one notebook share one index file, each seeing its own pages.
+#[test]
+fn worktrees_of_one_notebook_share_one_index_file() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q"]);
+    git(&v.root, &["add", "-A", "notes", "references", "yajna.toml"]);
+    git(&v.root, &["commit", "-q", "-m", "lab"]);
+    let wt = v.root.join(".wt");
+    git(
+        &v.root,
+        &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()],
+    );
+    // the index of the vault before it was in git is keyed by its path; count from here
+    for p in walk(&v.root.join(".cache")) {
+        if p.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("index-")
+        {
+            fs::remove_file(p).unwrap();
+        }
+    }
+    let out = v.run(&["new", "equipment", "Only on main"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let show = |root: &Path, id: &str| {
+        Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .arg("--root")
+            .arg(root)
+            .args(["show", id])
+            .env("YAJNA_CACHE", v.root.join(".cache"))
+            .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z")
+            .output()
+            .unwrap()
+    };
+    assert!(show(&v.root, "EQP-0001").status.success());
+    let side = show(&wt, "EQP-0001");
+    assert!(!side.status.success(), "the side worktree has no EQP-0001");
+    let out = show(&wt, "PRJ-0001");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let files: Vec<PathBuf> = walk(&v.root.join(".cache"))
+        .into_iter()
+        .filter(|p| {
+            let n = p.file_name().unwrap().to_string_lossy().to_string();
+            n.starts_with("index-") && n.ends_with(".sqlite")
+        })
+        .collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+}
+
+#[test]
+fn show_timeline_tree_runs() {
+    let v = indexed_lab();
+    let out = v.run(&["show", "MAT-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains("EXP-20261021-000001  (materials)"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("log mentions: 1"), "{}", out.stdout);
+
+    // "everything I did with MAT-0001": the experiment that lists it and the log line
+    let out = v.run(&["timeline", "MAT-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains("created material MAT-0001 by tester"),
+        "{}",
+        out.stdout
+    );
+    // the log line is dated before the page was created, so it comes first
+    assert!(out.stdout.starts_with("2026-10-15 09:10"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("2026-10-15 09:10 [tester] Thawed [[MAT-0001]] for [[EXP-20261021-000001]]"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout
+            .contains("experiment EXP-20261021-000001 (materials)  ESCRT timing"),
+        "{}",
+        out.stdout
+    );
+    let out = v.run(&["timeline", "EXP-20261021-000001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(out.stdout.matches("run RUN-").count(), 3, "{}", out.stdout);
+    assert!(out.stdout.contains("loss=0.31"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("experiment EXP-20261021-000002 (influenced_by)"),
+        "{}",
+        out.stdout
+    );
+
+    let out = v.run(&["tree", "PRJ-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("\ntiming\n"), "{}", out.stdout);
+    assert!(out.stdout.contains("\nmechanics\n"), "{}", out.stdout);
+    assert!(out.stdout.contains("concluded/positive"), "{}", out.stdout);
+    assert!(out.stdout.contains("(3 runs)"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("EXP-20261021-000002") && out.stdout.contains("<- EXP-20261021-000001"),
+        "{}",
+        out.stdout
+    );
+
+    // "all runs for EXP-20261021-000001 by metric"
+    let out = v.run(&["runs", "EXP-20261021-000001", "--by", "loss"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let rows: Vec<&str> = out.stdout.lines().skip(1).collect();
+    assert_eq!(rows.len(), 3, "{}", out.stdout);
+    assert!(rows[0].ends_with("0.31\t0.001"), "{}", out.stdout);
+    assert!(rows[2].contains("0.42"), "{}", out.stdout);
+    let out = v.run(&["runs", "EXP-20261021-000001", "--by", "loss", "--desc"]);
+    assert!(
+        out.stdout.lines().nth(1).unwrap().contains("0.42"),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(
+        v.run(&["runs", "EXP-20261021-000001", "--by", "nothing"])
+            .code,
+        1
+    );
+    assert_eq!(v.run(&["runs", "PRO-0001"]).code, 1);
+    assert_eq!(v.run(&["show", "EXP-0099"]).code, 1);
+}
+
+#[test]
+fn site_renders_tree_links_and_log() {
+    let v = indexed_lab();
+    let out_dir = v.root.join("site");
+    let out = v.run(&["site", "--out", out_dir.to_str().unwrap()]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("page(s)"), "{}", out.stdout);
+    let project = v.read(&out_dir.join("PRJ-0001.html"));
+    assert!(project.contains("<svg"), "tree on the project page");
+    assert!(
+        project.contains("<div class=\"card tree\"><svg")
+            && project.contains(">EXP-20261021</tspan><tspan"),
+        "date IDs label on two lines in a scrolling box"
+    );
+    assert!(
+        project.contains("stroke-dasharray"),
+        "influence edge is dotted"
+    );
+    assert!(
+        project.contains("<circle class=\"positive\""),
+        "positive outcome takes its colour from the theme"
+    );
+    assert!(
+        project.contains(">timing<") && project.contains(">mechanics<"),
+        "{project}"
+    );
+    assert!(
+        project.contains("<h2>Experiments</h2>") && project.contains("the same under confinement"),
+        "{project}"
+    );
+    let exp = v.read(&out_dir.join("EXP-20261021-000001.html"));
+    assert!(
+        exp.contains("<a href=\"PRO-0001.html\">the protocol</a>"),
+        "{exp}"
+    );
+    assert!(
+        exp.contains("<a href=\"ref-shih2015cloning.html\">@shih2015cloning</a>"),
+        "{exp}"
+    );
+    assert!(
+        exp.contains("<a href=\"MAT-0001.html\""),
+        "material in the frontmatter table"
+    );
+    assert!(
+        exp.contains("<h2>Runs</h2>") && exp.contains("0.31"),
+        "{exp}"
+    );
+    assert!(
+        exp.contains("<th>in short</th>") && exp.contains("the baseline sweep point"),
+        "{exp}"
+    );
+    assert!(
+        exp.contains("<h2>Log</h2>") && exp.contains("Thawed"),
+        "{exp}"
+    );
+    let mat = v.read(&out_dir.join("MAT-0001.html"));
+    assert!(
+        mat.contains("Linked from") && mat.contains("EXP-20261021-000001.html"),
+        "{mat}"
+    );
+    assert!(out_dir.join("ref-shih2015cloning.html").is_file());
+    let log = v.read(&out_dir.join("log.html"));
+    assert!(
+        log.contains("agent:planner") && log.contains("<a href=\"EXP-20261021-000002.html\">"),
+        "{log}"
+    );
+    assert!(v
+        .read(&out_dir.join("tasks.html"))
+        .contains("repeat at 37C"));
+    assert!(v
+        .read(&out_dir.join("index.html"))
+        .contains("Archaeal division"));
+}
+
+#[test]
+fn ids_complete_from_the_notebook_with_their_titles() {
+    let (v, id, _) = reproducible_lab();
+    // the shell calls back with the words typed so far; the notebook is the one it is in
+    let complete = |index: &str, words: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .current_dir(&v.root)
+            .env("COMPLETE", "zsh")
+            .env("_CLAP_IFS", "\n")
+            .env("_CLAP_COMPLETE_INDEX", index)
+            .env("XDG_STATE_HOME", v.root.join(".cache/state"))
+            .env("YAJNA_REMEMBER_TEMP", "1")
+            .arg("--")
+            .args(words)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let runs = complete("3", &["yajna", "run", "shell", "RUN-"]);
+    assert_eq!(runs, format!("{id}:done: seed 1, loss 0.5"));
+    let projects = complete("4", &["yajna", "new", "experiment", "--project", ""]);
+    assert!(projects.starts_with("PRJ-0001:"), "{projects}");
+    let experiments = complete("2", &["yajna", "runs", "EXP"]);
+    assert!(
+        experiments.starts_with("EXP-20261021-000001:"),
+        "{experiments}"
+    );
+    let any = complete("2", &["yajna", "show", ""]);
+    for want in ["PRJ-0001:", "EXP-20261021-000001:", &format!("{id}:")] {
+        assert!(any.contains(want), "{want}: {any}");
+    }
+    // and the hook a shell sources
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .env("COMPLETE", "zsh")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("#compdef yajna"));
+}
+
+#[test]
+fn each_command_completes_what_it_can_act_on_and_the_picker_searches_all() {
+    let (v, id, _) = reproducible_lab();
+    // another experiment with a run that has no commit yet
+    let out = v.run(&["new", "experiment", "Second", "--project", "PRJ-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let exp2 = v.path(&out).file_stem().unwrap().to_str().unwrap()[..19].to_string();
+    fill_experiments(&v.root);
+    let out = v.run(&["new", "run", "--experiment", &exp2, "--kind", "compute"]);
+    let fresh = v
+        .path(&out)
+        .file_stem()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    let complete = |index: &str, words: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .current_dir(&v.root)
+            .env("COMPLETE", "zsh")
+            .env("_CLAP_IFS", "\n")
+            .env("_CLAP_COMPLETE_INDEX", index)
+            .env("XDG_STATE_HOME", v.root.join(".cache/state"))
+            .env("YAJNA_REMEMBER_TEMP", "1")
+            .arg("--")
+            .args(words)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let ids = |s: String| -> Vec<String> {
+        s.lines()
+            .map(|l| l.split(':').next().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        ids(complete("3", &["yajna", "run", "shell", "RUN-"])),
+        vec![id.clone()]
+    );
+    assert_eq!(
+        ids(complete("3", &["yajna", "run", "reproduce", "RUN-"])),
+        vec![id.clone()]
+    );
+    assert_eq!(
+        ids(complete("3", &["yajna", "run", "record", "RUN-"])),
+        vec![fresh.clone()]
+    );
+    assert!(
+        complete("3", &["yajna", "run", "clean", "RUN-"]).is_empty(),
+        "no worktrees yet"
+    );
+    // the second run of a diff: the first one's experiment
+    assert_eq!(
+        ids(complete("4", &["yajna", "run", "diff", &id, "RUN-"])),
+        vec![id.clone()]
+    );
+    assert_eq!(
+        ids(complete("4", &["yajna", "run", "diff", &fresh, "RUN-"])),
+        vec![fresh.clone()]
+    );
+
+    // the ID left out: picked from every run, here the one shell's completion leaves out
+    let out = v.run_with(
+        &["run", "record", "--host", "rogue"],
+        None,
+        &[("YAJNA_ANSWERS", "seed 1")],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.starts_with(&format!("{id}: host rogue")),
+        "{}",
+        out.stdout
+    );
+    let out = v.run_with(&["show"], None, &[("YAJNA_ANSWERS", "second")]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains(&exp2), "{}", out.stdout);
+    // without a terminal it says what is missing
+    let out = v.run(&["run", "shell", "-c", "true"]);
+    assert_eq!(out.code, 1);
+    assert!(
+        out.stderr.contains("which run? give its ID"),
+        "{}",
+        out.stderr
+    );
+}
