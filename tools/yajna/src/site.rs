@@ -1,4 +1,4 @@
-//! The static site (architecture 6.5), rendered from the index only: a page per page, a project's
+//! The static site, rendered from the index only: a page per page, a project's
 //! with the experiment tree, the log, and reading notes. And what of it the app shows too: markdown
 //! and the tree, with the app's own links.
 

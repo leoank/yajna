@@ -42,13 +42,11 @@
 
 # Design
 
-- [Architecture](design/architecture.md)
-  - [The files viewer](design/files-viewer.md)
-  - [Code review](design/review.md)
-  - [Reproducing runs](design/reproduce.md)
-  - [Todos and logs from anywhere](design/from-anywhere.md)
-  - [Data stores](design/data.md)
-  - [Protocols as code](design/protocol-framework.md)
+<!-- DESIGN -->
 - [Conventions](design/conventions.md)
 - [Decision records](design/decisions/README.md)
 <!-- ADRS -->
+
+# Proposals
+
+<!-- PROPOSALS -->

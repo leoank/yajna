@@ -1,4 +1,4 @@
-//! The way back for `mirror` pages (architecture 5.8): edits made in a Google Doc become an
+//! The way back for `mirror` pages: edits made in a Google Doc become an
 //! edit of the page's source, which `yajna sync pull` then three-way merges with the page.
 //!
 //! Drive's Markdown export is lossy (code spans and blocks come back as plain text, lists

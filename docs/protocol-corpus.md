@@ -1,6 +1,9 @@
 # Protocol corpus: published protocols as test fixtures for the framework
 
-Status: v0.1, 2026-10-15. Companion to `docs/protocol-framework.md`.
+Status: proposal
+As of: 0.68.0
+
+Built so far: `tools/corpus`, which fetches the protocols; nothing tests the framework against them yet.
 
 ## 1. Purpose
 

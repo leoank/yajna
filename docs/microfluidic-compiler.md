@@ -1,9 +1,9 @@
 # Protocol-to-chip compiler: a microfluidic backend for codified protocols
 
-Status: draft v0.1, 2026-10-15. Companion to `docs/protocol-framework.md`, which defines
-the codified protocol and its command stream. This document designs the stage that turns
-that stream into microfluidic chip designs we can print on an MSLA printer, simulate, and
-run, for cell culture, cloning and imaging experiments.
+Status: proposal
+As of: 0.68.0
+
+None of it is built.
 
 ## 1. The idea
 

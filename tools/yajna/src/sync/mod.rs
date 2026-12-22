@@ -1,9 +1,9 @@
-//! `yajna sync` (architecture 5.8, ADR-0011): pages marked
+//! `yajna sync` (ADR-0011): pages marked
 //! `sync: {provider: gdoc, mode: publish}` become Google Docs that are updated in place, and
 //! the comments people leave there come back into the page under `## Review`. Ticking a
 //! review item resolves its comment in the doc. `import` waits until publishing is routine.
 //!
-//! `mirror` pages publish the same way and their edits come back (architecture 5.8): a
+//! `mirror` pages publish the same way and their edits come back: a
 //! mirror page is published only when it is committed, and the doc records that commit,
 //! its revision after the upload and a hash of that revision's export in `appProperties`.
 //! `yajna sync pull` carries what people changed in the doc onto the page as published

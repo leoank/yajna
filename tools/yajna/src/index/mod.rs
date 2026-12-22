@@ -1,4 +1,4 @@
-//! The derived SQLite index (architecture 5.4; ADR-0052, `docs/index-by-content.md`):
+//! The derived SQLite index (ADR-0052, `docs/index-by-content.md`):
 //! markdown in, tables out. It is a cache, never the truth: it lives outside the repo, one
 //! file per notebook in a repository, shared by its worktrees. What a file's bytes say is
 //! parsed once and kept under the file's git blob ID; each worktree has a manifest of its

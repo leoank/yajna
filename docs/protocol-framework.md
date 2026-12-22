@@ -1,8 +1,11 @@
 # Protocol framework: protocols as code for humans, robots, and everything in between
 
-Status: draft v0.1, 2026-10-15. Companion to `architecture.md`. That document decides where
-protocols live and how run sheets, planning agents, and bench monitoring consume them. This
-one designs the thing that produces them.
+Status: proposal
+As of: 0.68.0
+
+Built so far: `tools/yajna-protocol`, the kernel that runs a protocol written in Python and renders it as a
+page's steps (ADR-0037). The command stream for robots, the simulator, the library and the planning agents
+below are not.
 
 ## 1. What this is for
 
@@ -27,8 +30,8 @@ We want that, with three differences:
    steps to it. The protocol author should not write two versions.
 3. **The output feeds the notebook.** A protocol renders to a `PRO` page, a run sheet with
    a material list and schedule, a phone checklist, and a step-level ground truth that the
-   bench watcher checks against. All of that is defined in `architecture.md` sections 4, 7.1,
-   7.2, and 7.3.
+   bench watcher checks against. All of that is planned, not built, in `docs/history/architecture-v0.5.md` sections 4,
+   7.1, 7.2 and 7.3; below, `architecture.md` with a section number means that document.
 
 Goals, in priority order:
 
@@ -207,7 +210,7 @@ A transformation protocol with a conditional, mixed actors, and a sub-protocol. 
 illustrative; names will change.
 
 ```python
-from yajna.protocol import Protocol, ul, ml, minutes, C, g
+from yajna_protocol import Protocol, ul, ml, minutes, C, g
 
 requirements = {"yajna_protocol": "1"}
 metadata = {
@@ -259,7 +262,7 @@ def run(ctx: Protocol):
                      duration="overnight", checkpoint="read next morning")
 ```
 
-Rendered by `yajna protocol render PRO-0012 --params n=2,plasmid=MAT-0198`, into the step
+Rendered by `yajna-protocol render protocol.py -p n=2 -p plasmid=MAT-0198`, into the step
 convention that `architecture.md` already defines:
 
 ```markdown
@@ -312,7 +315,7 @@ sheet shows "run the generated protocol" in their place.
 
 `architecture.md` says markdown is the truth and the protocol page has a hand-written
 `## Steps` section with attribute blocks. This framework changes that for protocols written
-in it: the Python file under `lab/protocols/PRO-0012/protocol.py` is the source, and the
+in it: the Python file under `notes/protocols/PRO-0012/protocol.py` is the source, and the
 `PRO-0012.md` page is **generated** from it, with the prose sections (purpose, notes,
 history) kept in a separate hand-written file that the renderer merges in. Both are text in
 git, so the spirit of the principle holds. The rule becomes:
@@ -393,7 +396,7 @@ it possible.
 ### 5.6 Composition
 
 Sub-protocols are Python functions that take the context and resources and issue commands
-in a group. `transform()` above is one. A library under `lab/protocols/lib/` grows
+in a group. `transform()` above is one. A library under `notes/protocols/lib/` grows
 procedures such as `miniprep`, `pcr_setup`, `serial_dilution`, `passage_cells`. A
 code-native protocol that just calls one library function with parameters is the common
 case, and that is where agents start: composing known pieces, not inventing steps.
@@ -461,13 +464,13 @@ case, and that is where agents start: composing known pieces, not inventing step
 
 - Python package `yajna-protocol` under `tools/`, with `core` (resources, commands, IR
   schema, units), `render`, `simulate`, `execute` (human backend first), and optional
-  `backends/opentrons`. Exposed via `yajna protocol render|simulate|compile|run`.
+  `backends/opentrons`. A command of its own, `yajna-protocol`, gains `simulate`, `compile` and `run`.
   Phase 0's core is `tools/yajna-protocol/` (import `yajna_protocol`, command
   `yajna-protocol ir|render|page`, `packages.yajna-protocol` and `checks.yajna-protocol`);
   progress is tracked on the phase page in `notes/phases/`.
 - Nix: `packages.yajna-protocol`, a devShell with Python 3.12 so the Opentrons extra can be
   installed, and `checks.protocols` that renders and simulates every code-native protocol
-  in `lab/protocols/` with default parameters.
+  in `notes/protocols/` with default parameters.
 - Labware definitions: vendored Opentrons definitions plus `lab/labware/*.json` for
   everything else, in their schema where possible.
 
@@ -479,7 +482,7 @@ case, and that is where agents start: composing known pieces, not inventing step
 | 1. Simulate | Container state, inventory and equipment resolution, the checks in 5.5, material totals with overage, duration model, schedule. | Simulate catches a deliberately introduced overflow and a missing material. Run sheets in `architecture.md` 7.1 are produced by `render` plus `simulate`, not by hand. |
 | 2. Execute, human backend | Live execution against the phone checklist, `measure` blocking on human input, branching resolved live, events written per step key, learned durations. | A bench session runs end to end from the phone with one conditional step, and the next render's schedule uses the measured durations. |
 | 3. Robot and instruments | Opentrons compile target with `opentrons_simulate` in the loop, first instrument driver, actor routing rules. | The transformation protocol renders human-only on one run and with the pipetting compiled to an Opentrons file on another, from the same source. |
-| 4. Library and agents | `lab/protocols/lib/`, agent authoring command, IR handed to the watcher. | An agent writes a new protocol from library pieces, simulate passes, a human approves the render with few edits. |
+| 4. Library and agents | `notes/protocols/lib/`, agent authoring command, IR handed to the watcher. | An agent writes a new protocol from library pieces, simulate passes, a human approves the render with few edits. |
 | 5. Chip compile | Lowering of the IR to a fluidic operation graph, mappability and partition, netlist export, per `docs/microfluidic-compiler.md` Phase C. | The corpus transformation protocol compiles to one chip plus a plating bridge and the run sheet shows both. |
 
 Phase 0 is small and should land alongside Phase 0 of the main architecture, because the

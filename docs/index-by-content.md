@@ -1,21 +1,20 @@
 # The index by content
 
-Status: design v0.2, 2026-12-16, proposed; steps 1 to 4 built (0.56.0 to 0.57.1), section 12
-says where the build departed from the design. Stage 3 of PHS-20261216-dh6v39.
-Decisions: ADR-0052 (proposed; supersedes ADR-0019's rebuild-when-stale and validation
-gate, amends ADR-0043). Chosen by ank: `docs/reports/2026-12-16-scaling-handoff.md`, D1
-and D4; recommended there and checked here: D2 and D3. Experiments: section 11.
+Status: current
+As of: 0.68.0
+
+Decision: ADR-0052, which supersedes ADR-0019's rebuild when stale. Section 12 says where the build departed
+from the design.
 
 ## 1. What it is for
 
-Today the index is one SQLite file per checkout, either fresh or rebuilt. Every command
-that opens it walks the vault to find the newest mtime; one changed page rebuilds every
-table, behind a full validation, and a vault with one bad page has no index at all, so
-`show`, the site, `serve` and the node fail with it. manthan's seven worktrees are seven
-indexes built and invalidated apart, and the app's *All projects* opens each per request
-(ADR-0043).
+Until 0.56 the index was one SQLite file per checkout, either fresh or rebuilt. Every command
+that opened it walked the vault to find the newest mtime; one changed page rebuilt every
+table, behind a full validation, and a vault with one bad page had no index at all, so
+`show`, the site, `serve` and the node failed with it. A lab with seven worktrees had seven
+indexes, built and invalidated apart. In sections 4 to 8 "today" is that index.
 
-This design keeps one property from the handoff:
+This design keeps one property:
 
 > The cost of an operation is proportional to what it returns and to what changed since
 > the last operation, never to the size of the notebook.
@@ -25,7 +24,7 @@ node) plus the files that changed; a page's parse is done once per content, ever
 shared by every worktree that has it; a bad page is a page with problems, not a missing
 index.
 
-What does not change (handoff section 2): markdown is the only write model; the index is
+What does not change: markdown is the only write model; the index is
 a cache outside the repository that comes back identical when deleted; the CLI needs no
 node; `yajna validate` prints the same problems and exits the same way.
 
@@ -35,7 +34,7 @@ node; `yajna validate` prints the same problems and exits the same way.
 |---|---|---|
 | How many files | One per notebook in a repository: named after the git common directory and the notebook's path inside it, so every worktree shares it; a vault outside git is keyed by its path | 0052 (D1, D2) |
 | What is in it | Parsed pages keyed by the hash of their bytes, never changed, collected when nothing points at them; a manifest per worktree, path → (hash, size, mtime) | 0052 (D2) |
-| The key | Git's blob ID of the file's bytes, computed in-process with the `sha1` crate (section 4.1; ank) | 0052 (D2) |
+| The key | Git's blob ID of the file's bytes, computed in-process with the `sha1` crate (section 4.1) | 0052 (D2) |
 | What readers see | The old tables, as views over one worktree's manifest joined with the parsed pages; readers' SQL does not change in this stage | 0052 |
 | Keeping it current | Whoever opens it walks with `stat`, compares with the manifest, reads only what differs, and writes in one short transaction | 0052 (D3, step 3) |
 | Two writers | SQLite WAL, no owner; stat, read, stat; stat again inside `BEGIN IMMEDIATE`; an entry within 1 s of its mtime is racy and rehashed; an unchanged hash is not rewritten | 0052, EXP-20261216-fjqymm |
@@ -43,7 +42,7 @@ node; `yajna validate` prints the same problems and exits the same way.
 | Full rebuild | `yajna index`, a missing file, another version. Equal, table for table, to any incremental history (a property test) | 0052 (D1) |
 | Validation | Per-page problems stored with the parse; path problems with the manifest row; cross-page checks as queries; checks against the world run by `validate` | 0052 (D4) |
 | The gate | Dropped: an invalid vault is indexed; `show`, the site and the node answer | 0052 (D4) |
-| Who refuses an invalid vault | `export` only, as today (ank, 2026-12-16) | 0052 (D4) |
+| Who refuses an invalid vault | `export` only, as today | 0052 (D4) |
 
 ## 3. The file
 
@@ -85,7 +84,7 @@ never updated.
 
 The key is git's blob ID of the bytes: SHA-1 of `blob <length>\0` followed by the bytes,
 computed in-process with the `sha1` crate (RustCrypto, the family of the `sha2` already
-used); git is not asked. ank chose it on 2026-12-16 over SHA-256, which needs no new
+used); git is not asked. It was chosen on 2026-12-16 over SHA-256, which needs no new
 dependency: with git's ID a committed file's key is the one `git ls-files -s` and
 `ls-tree` print, so a later shortcut (the first walk of a new worktree taking keys from
 git's index instead of reading every file) needs no change of key. Nothing in this stage
@@ -250,7 +249,7 @@ and the node answer on an invalid vault. The app shows a page's problems on the 
 answer changes).
 
 `yajna export` already validates by itself and refuses; it is the only command that
-does (ank, section 9). `yajna site` prints the vault's problems to stderr and renders.
+does (section 9). `yajna site` prints the vault's problems to stderr and renders.
 
 ## 8. What this stage does not do
 
@@ -262,9 +261,9 @@ does (ank, section 9). `yajna site` prints the vault's problems to stderr and re
 - `Vault::pages()` as a lookup (31 call sites): stage 4, except `Vault::find`, which
   `show` uses and which becomes an index lookup here.
 
-## 9. Decided with ank
+## 9. Decided
 
-Settled by ank on 2026-12-16:
+Settled by the notebook's owner on 2026-12-16:
 
 1. **Which commands refuse an invalid vault**: only `export`, which already does. `site`
    prints the problems to stderr and renders; `graduate` copies pages as they are.
@@ -277,7 +276,7 @@ Settled by ank on 2026-12-16:
 2. Per-page and path problems stored; the cross-page queries; `validate` from the index,
    pinned against the old validator.
 3. The gate dropped; `/api/page` problems; `Vault::find` through the index.
-4. The old validator and `index::newest` removed; `docs/architecture.md` 5.4 and 6.
+4. The old validator and `index::newest` removed; the architecture's sections on it.
 
 Each step leaves every test green. Measured at the end with the report's runs for
 `show`, a page and an edit, at 100 k pages, without a node.

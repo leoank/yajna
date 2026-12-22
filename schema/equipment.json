@@ -73,7 +73,7 @@
     },
     "sync": {
       "type": "object",
-      "description": "Google Docs sync (architecture 5.8): provider, mode, and the doc ID allocated on first publish",
+      "description": "Google Docs sync: provider, mode, and the doc ID allocated on first publish",
       "required": [
         "provider"
       ],

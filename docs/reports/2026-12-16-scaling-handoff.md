@@ -1,5 +1,8 @@
 # Handoff: make yajna's cost follow the change, not the notebook
 
+Status: historical
+As of: 0.55.0
+
 Date: 2026-12-16 · for the agent that implements the scaling work · written by agent:claude
 (`AGS-20261216-d97zd5`) from `docs/reports/2026-12-16-scaling.md` (the report) and ank's
 answers of the same day.

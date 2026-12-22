@@ -6,6 +6,9 @@ A record's status is `proposed` (written by an agent and waiting for a human to 
 next number. A changed decision gets a new record that amends or supersedes the old one, which
 is never edited; the *Status* column here says what amended it.
 
+Records up to 0042 cite sections of `docs/architecture.md` as it was then, now
+`docs/history/architecture-v0.5.md`.
+
 | ADR | Decision | Status |
 |-----|----------|--------|
 | [0001](ADR-0001-markdown-is-the-write-model.md) | Markdown is the write model; everything else is derived | accepted |

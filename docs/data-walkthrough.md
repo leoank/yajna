@@ -1,5 +1,8 @@
 # Data stores: a walkthrough to test by hand
 
+Status: current
+As of: 0.68.0
+
 This walks through everything Phase 2 built (`docs/data.md`, steps 3 to 8) in a scratch
 notebook with two "machines" and a shared lab store. `docs/data-walkthrough.sh` sets the
 scenario up and this page is what to run and what to look for. It takes about 20 minutes
@@ -34,7 +37,7 @@ Run it again to start over; it only ever deletes a directory it made. To also te
 on another machine over ssh, give it one (section 12):
 
 ```sh
-WALK_SSH=oppy WALK_SSH_PATH=/tmp/yajna-walk-store docs/data-walkthrough.sh
+WALK_SSH=gpu1 WALK_SSH_PATH=/tmp/yajna-walk-store docs/data-walkthrough.sh
 ```
 
 The env files set `$WALK` (the scenario), `$S` (the samples), `$WALK_MODELS`, the IDs

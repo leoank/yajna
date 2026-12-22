@@ -1,22 +1,17 @@
 # Data: a chunked, deduplicated store for large files
 
-Status: design v0.1, 2026-11-06. Built: step 1, `tools/yajna-xet`, identical to xet-core
-1.8.0 on every case EXP-20261106-3t3nn2 tried; step 2, EXP-20261106-3t40bg's measurements
-on public stand-ins; step 3, directory stores and `yajna data add`, `get` and `status`
-(0.26.0); step 4, stores over ssh, `push` and `pull`, `[data] push`, and zstd as an option
-(0.27.0); step 5, `[data] copies`, `data drop` with its locks, `data free` (0.28.0);
-step 6, bundles and `data get --only` (0.29.0); step 7, run outputs in the store, `data get
-RUN-…` and `data add --art`; step 8, `data check` and `validate`'s warning (0.30.0). Not
-yet: the spec's fragmentation rule (section 3). Companion to `architecture.md` (section 5.3
-and Phase 2 in section 11) and `reproduce.md`, whose run `outputs` it stores. Decision:
-ADR-0035, superseding ADR-0013's leaning towards git-annex.
+Status: current
+As of: 0.68.0
+
+Decision: ADR-0035. All of it is built; the measurements it rests on are EXP-20261106-3t3nn2 (byte-exact with
+xet-core) and EXP-20261106-3t40bg (what deduplication and compression give).
 
 ## 1. What it is for
 
 Data too large for git (imaging sessions, model checkpoints, dataset versions, a
-run's outputs) has to stay reachable from the page that describes it. Today an `ART` page
-records a path and a sha256, and the bytes stay wherever the instrument or the script put
-them. Paths rot, nothing copies the bytes anywhere safe, and successive versions of a
+run's outputs) has to stay reachable from the page that describes it. An `ART` page that
+records only a path and a sha256 leaves the bytes wherever the instrument or the script put
+them: paths rot, nothing copies the bytes anywhere safe, and successive versions of a
 checkpoint or a dataset are stored whole each time.
 
 Hugging Face's Xet storage solves the storage half of this for models and datasets: files
@@ -34,21 +29,21 @@ specification (`draft-denis-xet`), Hugging Face's Xet protocol specification v1.
 
 ## 2. Decisions at a glance
 
-Decided with ank on 2026-11-06, in three rounds.
+Decided on 2026-11-06, in three rounds.
 
 | Question | Decision |
 |---|---|
-| Role | Xet-style storage is yajna's data layer and replaces git-annex; the `ART` page is the pointer, no annex, LFS or `.dvc` files |
+| Role | Xet-style storage is yajna's data layer; the `ART` page is the pointer, and there is no annex, LFS or `.dvc` file. `store: annex` on an old page is still read |
 | Format | Byte-exact Xet: gearhash chunking, keyed BLAKE3 hashes, xorbs and shards as the spec defines them, so Hugging Face or a Shardline server can later be a remote |
 | Compression | Xet's LZ4 and BG4 by default, for compatibility; zstd per chunk as a notebook's choice (`[data] compression = "zstd"`), much smaller for images and tables but readable by yajna only (decided 2026-11-06 after EXP-20261106-3t40bg) |
 | Implementation | Our own crate, `tools/yajna-xet`, written from the spec and checked against xet-core's outputs and Hugging Face's reference files; xet-core is not a dependency |
 | A checkout | Data is materialized on demand by `yajna data get` into gitignored paths; `git clone` and `checkout` never fetch data |
 | Recipes | Only in stores, as in Xet: the repo records a file's Xet hash; any store holding that file's shard can rebuild it |
 | Stores | Directories of xorbs and shards: on this machine, on a mounted path, or on another machine over plain ssh, which needs only a disk there |
-| Sharing | Stores are named per machine and shared by every notebook on it, so the same bytes in manthan, rc2s2 and a project repo are stored once |
+| Sharing | Stores are named per machine and shared by every notebook on it, so the same bytes in a lab and in a project's own repo are stored once |
 | What goes in | Files and folders added by hand, run outputs above a size threshold, large files caught before they are committed, whole instrument folders as one `ART` |
 | Removal | Stores are append-only; `yajna data drop` frees a file from one store only while enough other stores still hold it whole |
-| Interop | Kept possible, not built: no Hugging Face or Shardline client in Phase 2 |
+| Interop | Kept possible, not built: there is no Hugging Face or Shardline client |
 | Evidence first | Spikes check byte-exactness against xet-core and measure deduplication and speed on checkpoints, imaging stacks, tables and synthetic data before the commands are built |
 
 ## 3. The format, from the spec
@@ -105,8 +100,8 @@ from neusis, never written by yajna, as for `[repos]`):
 ```toml
 [stores]
 local = "~/.local/share/yajna/store"           # the default, made on first use
-lab   = "/mnt/lmb-storage/ank/yajna-store"     # a mounted path
-oppy  = { ssh = "oppy", path = "/data/yajna-store" }
+lab   = "/mnt/lab-storage/yajna-store"         # a mounted path
+gpu1  = { ssh = "gpu1", path = "/data/yajna-store" }
 ```
 
 `local` exists on every machine without configuration. A notebook says which stores it uses
@@ -240,7 +235,7 @@ back. A changed file is kept, as is one no store holds.
 
 `local` is a store like the others: freeing space on the laptop is `data drop --from
 local` once the lab store and one more hold the data. Removing what no page refers to at
-all (data of an aborted run) is not part of Phase 2.
+all (data of an aborted run) is not built.
 
 ## 8. Large files before they are committed
 
@@ -313,7 +308,7 @@ storing them; `run record --outputs` on it stores them.
   training share nothing. On sparse microscopy images zstd of each whole file keeps 6% of
   the bytes and Xet's LZ4 xorbs 32%; on daily CSVs 35% against 64%. The Xet format allows
   only LZ4 and byte-grouped LZ4 (BG4), so a store of such data is several times larger than
-  zstd'd copies would be. Open, for ank: accept it for compatibility, add a zstd scheme of
+  zstd'd copies would be. Open: accept it for compatibility, add a zstd scheme of
   our own (a xorb Hugging Face cannot read), or zstd what dedup cannot help.
 - **ssh latency.** Measured in EXP-20261106-3t4cyw over a slow link (1.1 s a round trip):
   push and get ran faster than scp of the same files, and 16k existence checks took 1.9 s

@@ -1,5 +1,8 @@
 # The state of yajna at 0.65.0: the audit behind the cleanup plan
 
+Status: historical
+As of: 0.65.0
+
 Date: 2026-12-22 · yajna 0.65.0 (commit `3325464`) · read and run on rogue · session
 `AGS-20261222-fak2q1`, review `REV-20261222-fdcsgm`, experiment `EXP-20261222-fdfkad` (runs
 `RUN-20261222-fdqk04`, `RUN-20261222-ffcmc8`) · written by agent:claude for ank and for the

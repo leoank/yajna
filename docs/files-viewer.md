@@ -1,44 +1,42 @@
-# The files viewer and `yajna serve`
+# The web app and `yajna serve`
 
-Status: design v0.3, 2026-10-24; steps 1 to 4 built (yajna 0.8.0). Companion to
-`architecture.md` (sections 6 and 11). Decisions: ADR-0027 (`yajna serve`), ADR-0028
-(what the viewer shows and how it stays live), ADR-0029 (the frontend). Experiments:
-section 10.
+Status: current
+As of: 0.68.0
+
+Decisions: ADR-0027 (`yajna serve`), ADR-0028 (files, live), ADR-0036 and ADR-0045 (writes), ADR-0038 to
+ADR-0041 (git, worktrees, the app), ADR-0043 (projects), ADR-0049 and ADR-0050 (the node and the hub),
+ADR-0053 (lists), ADR-0054 and ADR-0055 (pages when asked for, the watcher), ADR-0059 (one address).
 
 ## 1. What it is for
 
-Runs execute on a server (a GPU node, a cluster login node, a lab workstation) and write
-what they produce beside the code or to scratch storage: logs that grow for hours, metric
-files, checkpoints, images, many megabytes to many gigabytes. Agents run there too. Today
-the way to see what they are doing is to SSH in and `tail`, `ls` and copy files back. The
-static site shows the pages agents write, but nothing of the files around them.
+Runs execute on a server (a GPU node, a cluster login node, a lab workstation) and write what they produce
+beside the code or to scratch storage: logs that grow for hours, metric files, checkpoints, images. Agents work
+there too, and what they write has to be read and answered by someone who may only have a phone. Without this, that
+is an SSH session with `tail`, `ls` and `git diff`.
 
-The files viewer is a section of the site, `files/`, that shows the directories on the
-disk of the machine `yajna serve` runs on, **live**: a tree of the configured roots, files
-opening in tabs, tabs splitting into side-by-side groups the way VS Code's editor groups
-do, logs that follow as they grow, and new files that appear in the tree as runs write
-them. It is read-only. It looks like an IDE because that is the layout people already
-know for "many files, a few open at once"; it is kept clean: a tree, the editor area and a
-status line, no activity bar, no panels that do nothing yet.
+`yajna serve` answers all of it from the machine the work is on: the notebook's pages, its log and tasks; the files on
+the disk, live, so a log follows as it grows; what git has changed; and the reviews, with what waits for the owner
+first. One React app shows it, the same on a phone and a desktop. A node serves every notebook of a machine and a hub
+every machine, with the same app and the same routes under a prefix.
 
-The section is called *files*, not *assets*, because `assets/` is already a directory with
-a narrower meaning (ADR-0020).
+It began as a viewer of files beside a static site, which is why this document has its name.
 
 ## 2. Decisions at a glance
 
 | Question | Decision | Record |
 |---|---|---|
-| Static or live | The existing pages stay a static export (`yajna site`); `files/` exists only when served, and reads the disk on each request | 0027 |
-| Command | `yajna serve` serves the rendered site, re-rendered when pages change, plus `files/` and its API, on one port; `yajna site --serve` becomes its alias | 0027 |
-| Server stack | axum on tokio, in a new library crate `tools/yajna-serve`, with `tools/` made a Cargo workspace; the CLI links it, one binary | 0027 |
-| Reaching it | Binds `127.0.0.1`; reached through `ssh -L` or `tailscale serve` (`--host <name>` accepts the tunnel's name); no auth in yajna; no `--bind` until there is a token | 0027 |
-| JavaScript | Allowed in `files/` only; every other page stays plain HTML without scripts (amends ADR-0019) | 0027 |
-| What it shows | Named roots from `yajna.toml`, inside or outside the repo; by default the vault and `code/` | 0028 |
+| Static or live | `yajna serve` is the app and reads the disk on each request; `yajna site` writes the same pages as static HTML, for publishing | 0027, 0041, 0059 |
+| An address | A page has one address on a server, the app's; the addresses of the pages before it redirect | 0059 |
+| Server stack | axum on tokio, in the library crate `tools/yajna-serve`, which knows HTTP and files and nothing of notebooks; the CLI links it, one binary | 0027 |
+| Reaching it | Binds `127.0.0.1`; reached through `ssh -L` or `tailscale serve` (`--host <name>` accepts the tunnel's name), or through a node and a hub, which no port has to be opened for | 0027, 0049, 0050 |
+| Who may write | The owner, by the Unix socket only they can open; or a browser with the token of `--review`, a node or a hub, from the app the server served | 0030, 0036, 0045, 0049 |
+| What it shows of the disk | Named roots from `yajna.toml`, inside or outside the repo; by default the vault and `code/` | 0028 |
 | Filtering | Everything on disk except `.git` and the configured `exclude` patterns; no `.gitignore` | 0028 |
 | Symlinks | Followed, including out of a root; loops detected | 0028 |
-| Listing | Lazy, one directory per request, paginated | 0028 |
+| Lists | A window and a cursor, the same shape for pages, files, commits and the log | 0028, 0053 |
 | Live | Filesystem watch (notify) on open directories and files, pushed over SSE; polling where watching does not work | 0028 |
-| Layout | One web app for the notebook: a sidebar with the notebook, its worktrees and sections; a page per directory, file, diff or review; a drawer on a phone | 0041 |
+| A page made when it is asked for | No page is rendered before a request for it; the index is kept current by a watcher | 0054, 0055 |
+| Layout | One web app: a sidebar with the notebook, its worktrees and sections; a page per directory, file, diff or review; a drawer on a phone | 0041 |
 | Text and code | CodeMirror 6, read-only, loaded when a file opens; above 4 MB the last 1 MB; growing files followed by appending `Range` reads | 0029, 0041 |
 | Markdown | Rendered by yajna's own renderer with links and citations resolved | 0029 |
 | Images | `<img>` fitted to the width, drawn again when rewritten | 0041 |
@@ -50,31 +48,26 @@ a narrower meaning (ADR-0020).
 
 ```mermaid
 flowchart LR
-  subgraph browser [Browser on the laptop]
-    PAGES[site pages, plain HTML]
-    UI[files/ app: tree, tabs, splits, viewers]
-  end
-  subgraph host [Machine where runs execute]
-    SERVE[yajna serve, axum]
-    SITE[(rendered site in the cache)]
+  APP[The app, in a browser] -- "/api/…, /assets/…" --> HUB[a hub, for many machines]
+  APP --> SERVE
+  HUB -- "a link the node opened" --> SERVE
+  subgraph host [The machine the work is on]
+    SERVE[yajna serve, or a node: axum]
+    CLI[the CLI's traits: pages, reviews, markdown]
+    INDEX[(index)]
     ROOTS[(roots: notes/, code/, /scratch/...)]
+    GIT[(git)]
     WATCH[watcher: notify, or polling]
-    RENDER[yajna markdown renderer]
   end
-  PAGES -- GET /*.html --> SERVE --> SITE
-  UI -- GET /files/ embedded bundle --> SERVE
-  UI -- GET /api/files/* --> SERVE --> ROOTS
-  UI -- GET /api/events SSE --> SERVE
-  WATCH --> ROOTS
+  SERVE -- files --> ROOTS
+  SERVE -- changes --> GIT
+  SERVE -- pages, reviews --> CLI --> INDEX
   WATCH --> SERVE
-  SERVE --> RENDER
-  TUNNEL[ssh -L or tailscale serve] -.- browser
-  TUNNEL -.- SERVE
+  ROOTS --> WATCH
 ```
 
-`yajna serve` is one process. Before answering a page request it re-renders the static
-site when a page changed since the last render (what `site --serve` does today); requests
-under `/files/` and `/api/` never touch the index.
+One process answers. What the server says of files and git it reads itself; what it says of pages, projects and
+reviews comes from the CLI through traits, so the crate can serve a directory that is no notebook.
 
 ## 4. Configuration
 
@@ -114,23 +107,19 @@ watch = "poll"                          # auto (default) | poll | off
 
 ## 5. The server: `tools/yajna-serve`
 
-### 5.1 Crate and workspace
+### 5.1 The crate
 
-`tools/Cargo.toml` becomes a workspace with members `yajna` and `yajna-serve` and one
-`Cargo.lock`. `yajna-serve` is a library: the axum router, the file API, the watcher, the
-embedded UI bundle. It does not depend on `yajna`; the CLI passes what the server needs
-from the notebook in a `ServeConfig`:
+`tools/yajna-serve` is a library: the router, the file and git routes, the watcher, the node and the hub, and the
+embedded app. It does not depend on `yajna`; the CLI passes what the server needs from the notebook in a
+`ServeConfig`:
 
 - the roots and excludes, already parsed from `yajna.toml`;
-- the static site directory and a `render_site()` callback with a staleness check;
-- a `render_markdown(path, text) -> html` callback, so the markdown preview uses the same
-  renderer, `[[link]]` resolution and citations as the site.
+- `Pages` (the notebook's pages, projects, log, tasks and search), `Reviews` (reading and writing them), and
+  `Worktrees`, each a trait the CLI implements;
+- a `render_markdown` callback, so a file's markdown has the same `[[link]]` resolution and citations as a page.
 
-That keeps the dependency one way (the CLI knows the notebook, the server knows HTTP and
-files) and lets the Phase 3 server (HTTP write API, MCP) grow in the same crate with the
-same callback pattern. tokio runs only inside `yajna serve`; every other command stays
-synchronous. The `flake.nix` package builds the workspace and still produces one `yajna`
-binary.
+The dependency stays one way: the CLI knows the notebook, the server knows HTTP and files. tokio runs only inside
+`yajna serve`, `node` and `hub`; every other command is synchronous.
 
 ### 5.2 Routes
 
@@ -245,12 +234,10 @@ fast.
   The cluster's shared storage is still to measure (`EXP-20261023-kjtrwp`).
 - SSE carries a heartbeat every 15 s so that tunnels and proxies keep the connection.
 
-## 6. The frontend: `tools/yajna-serve/web`
+## 6. The app: `tools/yajna-serve/web`
 
-Until 0.40.0 this was a workbench of its own (ADR-0029): a tree, dockview tabs and splits,
-viewers in a registry, a side-by-side review diff. ADR-0041 replaced it with one React app
-for the whole notebook, the same on a phone and a desktop; the files are one of its
-sections. What follows describes the app's files, changes and review screens.
+One React app for the whole notebook (ADR-0041). Every request it makes is in `web/src/api.ts`, its colours and sizes in
+`web/src/tokens.css`, which the static site and the guide use too, and its words in `web/src/words.ts`.
 
 ### 6.1 Layout and state
 
@@ -268,7 +255,7 @@ sections. What follows describes the app's files, changes and review screens.
 - **Files**: in a scope its project's folders first, under *All projects* each project's
   folders (opening in its scope), then the roots; then a directory a page of 500 at a time, then a file; a
   breadcrumb goes back up. The address names the file (`files/<root>/<path>`), so links
-  can be pasted; `files/#<root>/<path>`, the previous viewer's form, is turned into it.
+  can be pasted; `files/#<root>/<path>`, an older form, is turned into it.
 - **Loading**: every read goes through a cache that shows what it last had while it reads
   again; skeletons stand where nothing is known yet; a thin bar shows only after 300 ms; a
   server that cannot be reached is asked again with backoff and one *Reconnecting…* line.
@@ -287,8 +274,7 @@ sections. What follows describes the app's files, changes and review screens.
 Live (5.5): the open file and directory are named in one `/api/events` stream. A file that
 grew is appended with a `Range` read from the old size, and kept at the end when it was
 there before the new lines came; a file that shrank or was rewritten in place is read
-again. Not carried over from the workbench, for now: splits and tabs, the hex view, image
-zoom, markdown's source toggle, search within a file.
+again. Not there: splits and tabs, a hex view, image zoom, markdown's source, search within a file.
 
 ### 6.3 The changes view
 
@@ -305,12 +291,11 @@ that becomes a review thread.
 
 ### 6.4 Reviews
 
-`web/src/review.tsx` (ADR-0041) reads `/api/reviews/<ID>` and its `file` route, which give
-a file at two commits rather than a diff, and diffs them itself (`linediff.ts`, Myers'
-algorithm, three lines of context; a pair of files over 25 million line pairs is shown as
-all removed and all added). Threads are drawn under the line their anchor ends at, at the
-commit shown (the head, a fix, or `work`). Writes are the same routes the CLI's
-`Reviews::write` takes, each with the page's `version`.
+`web/src/reviews.tsx` is the queue and one review; `diff.tsx` draws every diff of the app. A review's file is read
+as it is at two commits rather than as a diff, and compared here (`linediff.ts`, Myers' algorithm, three lines of
+context; a pair of files over 25 million line pairs is shown as all removed and all added). Threads are drawn under the
+line their anchor ends at, at the commit shown (the head, a fix, or `work`). Writes are the routes behind the CLI's own
+functions, each with the page's `version`. [Reviews in the notebook](review.md) 7.2 has what the screens do.
 
 ### 6.5 Building it
 
@@ -324,54 +309,25 @@ commit shown (the head, a fix, or `work`). Writes are the same routes the CLI's
   `cargo build` needs no Node and the release workflow does not change.
 - `rust-embed` includes `dist/` in the binary. The flake check `web-bundle` rebuilds the
   bundle and fails if it differs from what is committed.
-- `index.html` works out the app's base from its own address before anything loads and
-  sets `<base>`, so the same files serve `/`, `/w/<branch>/`, `/n/<namespace>/` and a
-  relay's path. The code view and each language are chunks loaded when first needed.
+- The server tells the page the address it answered below the notebook, and the app's base is what comes
+  before it, so the same files serve `/`, `/w/<branch>/`, `/n/<namespace>/` and a hub's `/m/<node>/`. The bundle's names
+  carry their hash and are kept by the browser for good; `index.html` is asked for each time. The code view and each
+  language are chunks loaded when first needed.
+- `nix run .#screens` opens every screen in a browser, on a phone and a desktop, light and dark, and fails on an error, a
+  sideways scroll or a comment that cannot be made (`checks.screens`).
 
 ## 7. What it does not do
 
-- **Edit, delete, upload or run anything.** Writes come with the Phase 3 API and its auth,
-  if ever for files.
-- **Search inside files or across the roots.** Quick open by name and full-text search
-  need an index of the roots; later, and `qmd` already searches the vault.
-- **Write to git.** ADR-0038 added a read-only view of git state, the `/api/git/` routes of
-  5.2 and a changes view; staging, committing and blame are not built.
-- **Authenticate.** It relies on binding to loopback and on the tunnel. A shared machine
-  where other users can open a loopback port needs the token (ADR-0027), which is not
-  built.
+- **Edit, delete, upload or run anything.** What it writes is what the notebook has commands for: a log line, a todo, a
+  new page, a review and its threads, an approval, and, in the changes view, staging and a commit.
+- **Search inside files or across the roots.** Search is over the notebook's pages and log, from the index.
+- **Accounts.** A notebook has one owner; a token is the owner's, and says nothing about who holds it.
 
-## 8. Build order
+## 8. Risks
 
-Each step lands with its tests and is usable on its own.
-
-| Step | Build | Verify |
-|---|---|---|
-| 1 | The workspace; `yajna-serve` with axum serving the rendered site and re-rendering it when stale; `yajna serve`, `site --serve` as its alias; the old hand-rolled server removed | The site tests pass against the new server; the binary still builds through Nix and for the release targets |
-| 2 | `[files]` in `yajna.toml` and its validation; `roots`, `list`, `stat`, `raw` with ranges; path and Host checks | Integration tests on a temporary tree: traversal, symlink out and loop, a 100 000-entry directory, ranges, an excluded path, a missing root |
-| 3 | The UI: shell, tree, dockview, the text, markdown, image and binary viewers; `nix run .#ui`, the committed bundle, the staleness check; the *files* link in the served site and from entity pages | Opening, previewing, pinning, splitting and deep links by hand on this repo; a headless browser test for the tree and a tab |
-| 4 | Watch and SSE, polling, follow mode, the changed-tab dot | A script appending to a log and writing an image; the tab follows, the tree shows the new file within a second (`watch = auto`) or three (`poll`) |
-| 5 | The large-text viewer and the cap | A 5 GB log opens at its end in under a second and follows |
-| 6 | Viewers as they are needed | Per viewer |
-
-## 9. Risks
-
-- **Watching across machines.** A run on a cluster node writing to shared storage that the
-  server watches from the login node produces no inotify events there. Polling covers it;
-  detecting the filesystem decides when to poll (`EXP-20261023-kjtrwp`).
-- **Huge directories.** Reading and sorting a million entries before the first page costs
-  seconds and memory. If it does, listings become unsorted and streamed for directories
-  over a threshold (`EXP-20261023-kjtach`).
-- **Bundle drift.** A committed bundle can disagree with its source; the flake check is the
-  guard.
-- **Binary size and compile time.** axum, tokio, notify and the embedded bundle add to a
-  binary that machines without Nix download; measured in `EXP-20261023-kjv5wy`.
-
-## 10. Experiments
-
-- `EXP-20261023-kjtach`: listing and reading at the scale of real run output.
-- `EXP-20261023-kjtrwp`: whether watching sees what runs write, on the storage they write
-  to.
-- `EXP-20261023-kjv5wy`: the largest file the text viewer opens smoothly, the bundle size
-  and the binary growth.
-- `EXP-20261023-kjvkas`: the verification: ank follows an agent's run on a remote machine
-  from the laptop without opening a shell there.
+- **Watching across machines.** A run on a cluster node writing to shared storage that the server watches from the login
+  node produces no file system events there. Polling covers it, and the file system's type decides when to poll
+  (EXP-20261023-kjtrwp, at scale EXP-20261216-g2cy0z).
+- **Huge directories.** Reading and sorting a million entries before the first page costs seconds and memory
+  (EXP-20261023-kjtach, at scale EXP-20261216-c00qxp).
+- **Bundle drift.** A committed bundle can disagree with its source; the flake check is the guard.

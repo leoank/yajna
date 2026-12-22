@@ -1,23 +1,24 @@
 # Todos and log lines from anywhere
 
-Status: design v0.2, 2026-10-27; built in yajna 0.9.0. Decision: ADR-0032.
+Status: current
+As of: 0.68.0
+
+Decision: ADR-0032.
 
 ## 1. What it is for
 
-A thought about a project arrives wherever ank happens to be: in another repo, in `~`, in
-a shell on a server. `yajna log` writes to the notebook found by walking up from the
-current directory, or to `--root <path>`; loose todos live in each notebook's
-`notes/tasks.md`, and no command adds one. So the thought either waits for a `cd` and an
-editor, or is lost.
+A thought about a project arrives wherever its owner happens to be: in another repo, in `~`, in
+a shell on a server. A command that only wrote to the notebook around the current directory would
+let it wait for a `cd` and an editor, or be lost.
 
-This adds three things: a per-user registry of the labs and projects on the machine, so a
+Three things keep it: a per-user registry of the labs and projects on the machine, so a
 notebook can be named rather than found; `--in <target>` on `log`, the new `todo` and
 `tasks`; and `-e`, which opens an editor to write the entries in.
 
 ```sh
-yajna log --in manthan/vesicle "re-imaged scene 3, the drift is gone"
-yajna todo --in manthan "order agarose" --due fri -p 1
-yajna todo --in rc2s2 -e
+yajna log --in mylab/vesicle "re-imaged scene 3, the drift is gone"
+yajna todo --in mylab "order agarose" --due fri -p 1
+yajna todo --in myproject -e
 yajna tasks --all
 yajna todo done 3
 ```
@@ -30,7 +31,7 @@ yajna todo done 3
 | The registry | `~/.config/yajna/config.toml`, by hand or from neusis, never written by yajna; `~/.local/state/yajna/repos.toml`, written by yajna; the config wins |
 | A project in a lab | Lab files, tagged: log lines start with `[[PRJ-…]]` in the lab's daily log; todos go under a `## PRJ-… <title>` heading of the lab's `tasks.md` |
 | Which checkout | The lab's main checkout, on its default branch, never a project's worktree |
-| Git | Into another repo: a local commit of only the touched file, unless it already had uncommitted changes; into the repo you are in: left uncommitted, as today. Never a push |
+| Git | Into another repo: a local commit of only the touched file, unless it already had uncommitted changes; into the repo you are in: left uncommitted. Never a push |
 | `-e` | A scratch buffer; each paragraph becomes one entry; empty aborts |
 | Todo syntax | todo.txt tokens in the line: `due:2026-11-02`, `p:1`; `done:2026-10-27` when ticked |
 | Ticking | `yajna todo done <n>` ticks item *n* of the last listing, if its line is unchanged; with words or nothing, a picker |
@@ -39,19 +40,19 @@ yajna todo done 3
 
 ```toml
 # ~/.config/yajna/config.toml (or $XDG_CONFIG_HOME/yajna/config.toml)
-author = "ank"                 # the human handle when a repo does not say
-default = "manthan"            # the target outside any repo
+author = "ada"                 # the human handle when a repo does not say
+default = "mylab"              # the target outside any repo
 editor = "nvim"                # after $VISUAL and $EDITOR
 
 [repos]                        # pinned by hand; wins over what yajna has seen
-manthan = "~/workspace/chaos/manthan/main"
-rc2s2 = { path = "~/workspace/hub/leoank/rc2s2" }
+mylab = "~/mylab"
+myproject = { path = "~/code/myproject" }
 ```
 
 ```toml
 # ~/.local/state/yajna/repos.toml (or $XDG_STATE_HOME/yajna/repos.toml), written by yajna
-[repos.manthan]
-path = "/Users/ank/workspace/chaos/manthan/main"
+[repos.mylab]
+path = "/home/ada/mylab"
 shape = "lab"
 seen = 2026-10-27T09:12:00Z
 ```
@@ -76,15 +77,15 @@ seen = 2026-10-27T09:12:00Z
 
 | Form | Means |
 |---|---|
-| `manthan` | the lab or project repo with that namespace |
-| `manthan/PRJ-0005` | that project in the lab |
-| `manthan/vesicle` | the project whose slug starts with `vesicle`; ambiguous prefixes list the candidates |
+| `mylab` | the lab or project repo with that namespace |
+| `mylab/PRJ-0005` | that project in the lab |
+| `mylab/vesicle` | the project whose slug starts with `vesicle`; ambiguous prefixes list the candidates |
 | `PRJ-0005`, `vesicle` | a project in the repo you are in, else in `default` |
 
-- **A moved project** follows its page: `manthan/PRJ-0002` has `status: moved` and
-  `continued_in: rc2s2/PRJ-0001`, so the entry goes to `rc2s2` if it is registered, and
+- **A moved project** follows its page: `mylab/PRJ-0002` has `status: moved` and
+  `continued_in: myproject/PRJ-0001`, so the entry goes to `myproject` if it is registered, and
   is refused with that name if not.
-- **In a project repo** the project is the repo: `rc2s2/PRJ-0001` and `rc2s2` are the same
+- **In a project repo** the project is the repo: `myproject/PRJ-0001` and `myproject` are the same
   target, and no tag is added.
 - **Without `--in`**: the repo containing the current directory; outside any repo,
   `default`; without one, a picker in a terminal (repos, then the lab itself or one of its
@@ -102,7 +103,7 @@ seen = 2026-10-27T09:12:00Z
 yajna log [--in <target>] [-e] [--date …] [--time …] [text…]
 ```
 
-The same command as today with a target. For a project in a lab the line is
+The same command with a target. For a project in a lab the line is
 `- 14:02 [[PRJ-0005]] re-imaged scene 3, …` in the lab's daily log for that author, which
 `timeline` and `show` already count as a mention. Without text and without `-e` it prompts
 or reads stdin, as now.
@@ -142,7 +143,7 @@ yajna tasks [--in <target> | --all] [--done]
 on a scratch `.md` file in the state directory:
 
 ```markdown
-<!-- yajna todo → manthan/PRJ-0005 (Vesicle protrusions and imaging), 2026-10-27, ank
+<!-- yajna todo → mylab/PRJ-0005 (Vesicle protrusions and imaging), 2026-10-27, ada
      One todo per paragraph; due:YYYY-MM-DD and p:1-3 work in the text.
      Link with [[ID]]. Save and quit to add; leave it empty to cancel. -->
 
@@ -160,7 +161,7 @@ is removed after a successful write and kept, with its path printed, when the wr
   `docs(notes): log`, `docs(notes): todo` or `docs(notes): todo done`. Only that file is
   committed; whatever else is uncommitted there stays. If the file already had uncommitted
   changes before the write, nothing is committed and the reply says so.
-- **Into the repo you are in**: the line is left uncommitted, as `yajna log` does today.
+- **Into the repo you are in**: the line is left uncommitted, as `yajna log` leaves it.
 - **Never a push.**
 
 ## 9. What it does not do
@@ -168,7 +169,8 @@ is removed after a successful write and kept, with its path printed, when the wr
 - Recurring todos, reminders, notifications.
 - Sync todos anywhere but git.
 - Write into a project's worktree branch.
-- Reach a notebook on another machine; that is `ssh host yajna log --in …`.
+- Reach a notebook on another machine. `ssh host yajna log --in …` does, and so does the app through a
+  [node or a hub](files-viewer.md).
 
 ## 10. Build order
 

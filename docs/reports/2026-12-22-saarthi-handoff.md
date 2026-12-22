@@ -1,5 +1,8 @@
 # Handoff: what the cleanup changes for saarthi
 
+Status: historical
+As of: 0.68.0
+
 Date: 2026-12-22 · for the agent that updates saarthi · written by agent:claude from yajna's work of
 PHS-20261222-hnkqpc (yajna 0.68.0)
 

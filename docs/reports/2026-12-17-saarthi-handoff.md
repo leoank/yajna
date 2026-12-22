@@ -1,5 +1,8 @@
 # Handoff: moving saarthi to the new yajna serve
 
+Status: historical
+As of: 0.64.4
+
 Date: 2026-12-17 · for the agent that updates saarthi · written by agent:claude from yajna's
 work of PHS-20261216-dh6v39 (yajna 0.55.0 to 0.64.4)
 

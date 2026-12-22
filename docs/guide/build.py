@@ -4,7 +4,7 @@
 
 Copies docs/guide/ to a temporary directory, adds what is generated so it cannot drift from
 the code (the CLI reference from `yajna --help` over `yajna __tree`, the page-type reference from schema/, the
-design documents from docs/ with one sidebar entry per ADR), checks every relative link
+design documents from docs/ by the status each opens with, and the decision records), checks every relative link
 and its anchor, and runs `mdbook build` into <out dir>. Needs `yajna` and `mdbook` on PATH; `nix build
 .#docs` provides both.
 """
@@ -95,24 +95,50 @@ for path in sorted((root / "schema").glob("*.json")):
     for name, spec in s.get("properties", {}).items():
         note = describe(spec)
         if spec.get("description"):
-            note += f" — {spec['description']}"
+            note += " — " + spec["description"].replace("<", "\\<")
         types.append(f"| `{name}` | {'yes' if name in required else ''} | {note} |")
     types.append("")
 (src / "reference/page-types.md").write_text("\n".join(types))
 
 # --- design documents ------------------------------------------------------------------
+# Each says what it is at its top. A current one is published under Design and a proposal under
+# Proposals, with a banner made from its status; a historical one stays in the repo.
 design = src / "design"
 (design / "decisions").mkdir(parents=True, exist_ok=True)
-for name in ("architecture.md", "files-viewer.md", "review.md", "reproduce.md", "from-anywhere.md", "data.md", "protocol-framework.md", "conventions.md"):
-    shutil.copyfile(root / "docs" / name, design / name)
+NOT_DESIGN = {"conventions.md", "style.md", "cleanup.md", "cleanup-plan.md"}
+BANNER = {
+    "current": "> **As built**, yajna {as_of}.",
+    "proposal": "> **A proposal**, as of yajna {as_of}: not how yajna works today, except for what the first paragraph says is built.",
+}
+published, unsaid = {"current": [], "proposal": []}, []
+documents = [p for p in sorted((root / "docs").glob("*.md")) if p.name not in NOT_DESIGN]
+for path in documents + sorted((root / "docs/history").glob("*.md")) + sorted((root / "docs/reports").glob("*.md")):
+    text = path.read_text()
+    said = re.match(r"# (.+)\n\nStatus: (current|proposal|historical)\nAs of: (.+)\n", text)
+    if not said:
+        unsaid.append(str(path.relative_to(root)))
+        continue
+    title, status, as_of = said.groups()
+    if status == "historical":
+        continue
+    (design / path.name).write_text(f"# {title}\n\n{BANNER[status].format(as_of=as_of)}\n{text[said.end():]}")
+    published[status].append((path.name, title))
+if unsaid:
+    sys.exit("a design document opens with its title, then `Status: current | proposal | historical` and "
+             "`As of: <version>`:\n  " + "\n  ".join(unsaid))
+shutil.copyfile(root / "docs/conventions.md", design / "conventions.md")
+published["current"].sort(key=lambda d: d[0] != "architecture.md")  # the architecture first
 adrs = []
 for path in sorted((root / "docs/decisions").glob("*.md")):
     shutil.copyfile(path, design / "decisions" / path.name)
     if path.name.startswith("ADR-"):
         title = path.read_text().splitlines()[0].lstrip("# ").strip()
-        adrs.append(f"    - [{title}](design/decisions/{path.name})")
+        adrs.append(f"  - [{title}](design/decisions/{path.name})")
 summary = src / "SUMMARY.md"
-summary.write_text(summary.read_text().replace("<!-- ADRS -->", "\n".join(adrs)))
+contents = summary.read_text().replace("<!-- ADRS -->", "\n".join(adrs))
+for mark, status in (("<!-- DESIGN -->", "current"), ("<!-- PROPOSALS -->", "proposal")):
+    contents = contents.replace(mark, "\n".join(f"- [{t}](design/{n})" for n, t in published[status]))
+summary.write_text(contents)
 
 # --- every relative link resolves, to a page and to a heading in it ----------------------
 LINK = re.compile(r"\]\(([^)\s]+)\)")

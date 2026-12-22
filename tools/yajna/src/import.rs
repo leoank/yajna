@@ -1,4 +1,4 @@
-//! `yajna import benchling` (architecture 5.5): a one-off import of files exported from
+//! `yajna import benchling`: a one-off import of files exported from
 //! Benchling by hand, never a sync. GenBank records (`.gb`, `.gbk`, `.genbank`, from the UI
 //! or the API) become `MAT` pages with the record kept beside them; notebook entries saved
 //! as the API's JSON (`GET /entries/{id}`) become `EXP` pages with one section per day.

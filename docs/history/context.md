@@ -1,3 +1,8 @@
+# The original brief
+
+Status: historical
+As of: the first commit, 2026-10-14
+
 This repo is where I will store code, data and docs related to my experiments I am doing here at the MRC Laboratory of Molecular Biology for my PhD.
 This might also include experiments unrealted to my PhD. The projects here might eventually move to their own repo if needed.
 

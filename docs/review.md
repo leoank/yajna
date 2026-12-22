@@ -1,20 +1,21 @@
-# Code review in the notebook
+# Reviews in the notebook
 
-Status: design v0.8, 2026-10-30; steps 1 to 4 built (yajna 0.10.0 to 0.13.0), `about` and approval records in 0.14.0, rounds and fixes in 0.16.0, the viewer's author in 0.20.0, Neovim (step 5) in yajna.nvim 0.2.0. Companion to `architecture.md` (section 11,
-Phase 1d) and `reproduce.md`, which shares its commit resolution. Decision: ADR-0030.
+Status: current
+As of: 0.68.0
+
+Decisions: ADR-0030, ADR-0040 (writing from the app), ADR-0042 (drafts), ADR-0046 to ADR-0048 (the inbox, a
+phase by its commits, approving pages). It shares how a commit is resolved with [reproducing runs](reproduce.md).
 
 ## 1. What it is for
 
-Agents work on branches in their own worktrees (ADR-0021) and ank reads what they did
-before it reaches main. Today that reading happens in a terminal with `git diff`, and what
-ank thinks of it goes into a chat that ends with the session: the comment, the answer and
-the fix are nowhere in the repo afterwards. The same is true of runs: asking "what changed
-in the code between these two results" is a `git log` by hand, and the remark that comes
-of it is lost.
+Agents work faster than their owner reads, in phases on `main` or on branches in their own worktrees
+(ADR-0021). Read in a terminal with `git diff`, what the owner thinks of the work goes into a chat that ends with
+the session: the comment, the answer and the fix are nowhere in the repo afterwards. The same is true of runs: asking
+"what changed in the code between these two results" is a `git log` by hand, and the remark that comes of it is lost.
 
 A review is a page in the notebook, `REV-…`, that holds the comments on a set of changes as
 threads anchored to lines, the replies, and the commits that addressed them. It lives in
-the repo it reviews, is written by the CLI, the files viewer, Neovim or by hand, validates
+the repo it reviews, is written by the CLI, the web app, Neovim or by hand, validates
 like every other page, and travels with the branch it is about. Its targets are what yajna
 knows about, not only what git knows: a branch, a commit range, a page, a run, an
 experiment, a phase of a project.
@@ -27,7 +28,7 @@ experiment, a phase of a project.
 | Where reviews live | `REV-<date>-<suffix>` pages, type `review`, beside what they review: under the project's `reviews/` when the target belongs to a project, else `notes/reviews/` |
 | Comments | Threads in the page body: a heading with the thread's number, state and anchor, the quoted lines, and replies as dated list items |
 | Anchors | Commit, path and line range, plus the quoted lines; re-anchored on the quoted lines when the head moves, `outdated` when they are gone |
-| Who resolves | Anyone opens, comments and replies; an agent marks a thread `addressed` with the commit that fixes it; only a human marks it `resolved` |
+| Who resolves | Anyone opens, comments and replies; an agent marks a thread `addressed` with the commit that fixes it; a human marks it `resolved`, or the agent that started it |
 | Merging | `yajna review merge` does the `--no-ff` merge of a branch target and refuses while threads are open or the review is not approved; `validate --against` warns about open reviews |
 | Run, experiment, phase | A run: from the previous run of its experiment to its `commit`. An experiment: from the commit that created its page to its last run. A phase: from `(since <sha>)` in the Progress item, else from the commit that ticked the item before it, to the commit that ticked it |
 | Interfaces | The CLI (`yajna review …`), a diff view in `yajna serve --review`, Neovim, and the page edited by hand. All write the same format |
@@ -37,14 +38,14 @@ experiment, a phase of a project.
 
 ## 3. The review page
 
-```markdown
+````markdown
 ---
 id: REV-20261026-q3k8vd
 type: review
 schema_version: 1
 title: E1c baselines and explore
 created: 2026-10-26
-author: ank
+author: ada
 project: PRJ-0005
 target:
   kind: branch               # branch | range | page | run | experiment | phase
@@ -64,14 +65,14 @@ What the changes do and the verdict, written by the reviewer.
 ```py
 os.environ["OMP_NUM_THREADS"] = "32"
 ```
-- 2026-10-26 14:02 ank: why a fixed 32 and not the cores the job was given?
+- 2026-10-26 14:02 ada: why a fixed 32 and not the cores the job was given?
 - 2026-10-26 14:31 agent:claude-vpi addressed in 5e6f7a8: reads `SLURM_CPUS_PER_TASK`, 32 without it
 
 ### T2 (resolved) general
-- 2026-10-26 14:05 ank: the run page should say the baselines were reused from the first attempt
+- 2026-10-26 14:05 ada: the run page should say the baselines were reused from the first attempt
 - 2026-10-26 14:40 agent:claude-vpi addressed in 9b0c1d2: added to [[RUN-20261023-nvfv0n]]
-- 2026-10-26 15:10 ank resolved
-```
+- 2026-10-26 15:10 ada resolved
+````
 
 - **IDs** are date IDs (ADR-0022), so two branches never collide on one. The file is
   `REV-<date>-<suffix>-<slug of the title>.md`; it is made by `yajna review open`, and
@@ -101,8 +102,8 @@ os.environ["OMP_NUM_THREADS"] = "32"
 - **`## Summary`** is free text; a review with nothing to say leaves it empty.
 
 `yajna validate` checks the frontmatter against `schema/review.json`, that threads parse,
-that each state matches its last state change, that only an author without the `agent:`
-prefix resolved a thread, and that `base`, `head` and the anchor commits exist, when the
+that each state matches its last state change, that a thread was resolved by a person or by the
+agent that started it, and that `base`, `head` and the anchor commits exist, when the
 repository's history is not shallow.
 
 ## 4. Targets
@@ -227,7 +228,7 @@ and each fix and its parent).
 ## 6. Who does what
 
 - **Opening** a review, commenting and replying: anyone, person or agent. An agent may
-  review another agent's branch; ank's review is the one that merges it.
+  review another agent's branch; the owner's review is the one that merges it.
 - **Addressing:** whoever made the fix appends `addressed in <sha>` with a line on what
   changed. The commit must be on the target's branch (or after the head, for other
   targets).
@@ -241,7 +242,7 @@ and each fix and its parent).
   of who signed or how.) `yajna validate` holds `review: approved` to a record by a human,
   whose `in`, when given, is an approved or merged review of or about the page. `request-changes` (anyone, with a reason) sets
   `changes_requested`. Both append a dated line to `## Summary`
-  (`- <date> <time> ank approved at <head>: <text>`), so the verdicts read in order.
+  (`- <date> <time> ada approved at <head>: <text>`), so the verdicts read in order.
 - **Merging:** `yajna review merge REV-…`, run in the checkout of the branch it goes into
   (usually main), by a human. It refuses while a thread is `open` or `addressed` or the
   review is not `approved` (`--force` overrides and says so in the page); while the
@@ -259,20 +260,20 @@ and each fix and its parent).
   reviews of the branch they are on, and on the other unfinished reviews in their checkout,
   oldest first, each with its last reply. The skill tells them to run it when they start
   and before they report a branch as done.
-- **Agents put their changes under a review** (v0.6, from ank's first pass in the
+- **Agents put their changes under a review** (v0.6, from the owner's first pass in the
   browser): one REV page per piece of work, opened before the first change
   (`review open HEAD..HEAD`, whose base stays where it was opened and whose head
   `review update` moves to each new commit, or the branch in a worktree), continued
   rather than duplicated, naming in its Summary the experiment, run or *Progress* item it
   serves. Since v0.50.0 (ADR-0046) work in a phase goes under the phase's review, which
   `phase start`, `phase claim` and `phase done` open and move, and a review never holds up the agent's
-  next piece of work: ank decides when it is finished, the agent does not wait for it.
+  next piece of work: the owner decides when it is finished, the agent does not wait for it.
 - **Pre-reviewing** (ADR-0046): another agent, with a fresh context and its own handle
   (`agent:<harness>-reviewer`), reads the review, raises threads, resolves those it started
   once the fix holds, and records the pass with `yajna review pre-review REV-… "<text>"`: a
-  Summary line with the threads it raised, those it settled and what is left for ank. It
+  Summary line with the threads it raised, those it settled and what is left for the owner. It
   refuses the review's author; a pre-reviewer never approves, requests changes or merges.
-- **What waits for ank:** `yajna review inbox` (ADR-0046) lists open reviews, branches to
+- **What waits for the owner:** `yajna review inbox` (ADR-0046) lists open reviews, branches to
   merge first, then those whose approval signs pages `[review] sign` asks for, then those
   only to read; then pending pages no open review covers. `review approve` takes several
   reviews and approves all or none.
@@ -299,65 +300,41 @@ yajna review update REV-… [--to <commit>]       # move head (a range: to a lat
 yajna review show REV-… --files                 # status, path and the two commits each file is read between
 yajna review merge REV-… [--force]
 yajna review todo
-yajna phase start PRJ-… "<item>"
+yajna phase start PHS-…                         # opens the phase's review
 yajna phase claim PHS-… [<sha>…]               # commits as the phase's work (ADR-0047)
 ```
 
-### 7.2 The diff view in `yajna serve --review`
+### 7.2 The app
 
-- Since v0.50.1 the app's *Reviews* screen opens with the inbox (ADR-0046) from `GET
-  /api/inbox`, the JSON of `yajna review inbox --json` with each review's `version`; where
-  the viewer writes, *Approve* sends the review's ordinary `approve` write, and *Approve the
-  N ready* sends one per review that is ready to approve.
-- Since v0.52.0 (ADR-0048) the inbox also signs pages no open review covers (`POST
-  /api/approve {ids}`, as `yajna approve`) and accepts proposed decision records (`POST
-  /api/decisions/accept {paths}`, as `yajna adr accept`); a page with `review: pending`
-  has *Approve* at its top; *New review* opens a review of an active phase or of any target
-  `review open` takes (`POST /api/reviews {target, title}`). Each is written by the person
-  at the viewer, with the same token and origin checks as every other write.
-- `files/` gains a *reviews* list above the tree and a tab per review (`review:<ID>`): an
-  overview (summary, verdict, every thread grouped by file, a general comment), then
-  the changed files, each a side-by-side diff (`@codemirror/merge`, unchanged stretches
-  collapsed) with its threads drawn under their lines. Reply, address, resolve, reopen,
-  approve and request-changes are buttons that call the same code as the CLI commands.
-- A new thread is started two ways: select lines on the right (or click a line number,
-  shift-click for a range) and press the button that floats over them, which opens a box
-  under those lines; or type in the comment box that stays at the top of the diff while it
-  scrolls and applies to the lines picked. Toggles in the review's header hide the file
-  list, the comment box and (Focus, Esc leaves) the viewer's top bar, sidebar and status
-  line, wrap long lines, and show the diff as one pane (*Unified*: the removed lines
-  above the lines that replaced them, threads under the head's lines); a bar between the
-  two sides sets their widths. All are remembered per browser.
-- *Since round N* and one *Fix <sha>* group per addressing commit list, under the files,
-  what the last update brought in and what each fix changed on its own (section 5.1).
-  A fix's diff takes comments, anchored at that commit.
-- *Not in the review yet* lists, under the files, what differs between the review's head
-  and the working tree of its checkout in the review's paths: later commits, uncommitted
-  changes and untracked files, but not the page itself. Each opens as a read-only diff,
-  head against the file on disk, re-read while it is open. Threads anchor to commits, so
-  these lines cannot be commented on until they are committed and `review update` brings
-  them in.
-- Reading reviews is always on; writing only with `--review`. The server then prints
-  `…/files/?token=<128 random bits>`; the page takes the token out of the address bar,
-  keeps it in memory (a reload needs the printed URL again) and sends it as
-  `X-Yajna-Token` with every `POST`, which must also carry an `Origin` naming the host it
-  was sent to. The rest of the server stays read-only (ADR-0028). The viewer writes as
-  the checkout's author (`$YAJNA_AUTHOR`, else `.yajna/author`, else `yajna.toml`) unless
-  that is an agent's, as in an agent's worktree or shell, then as `yajna.toml`'s: the
-  person at the browser is not the agent. `--open` opens the printed URL.
-- A write edits the REV page in the working tree of the right worktree and commits
-  nothing. Each write carries the version of the page the viewer read; a page that changed
-  since is refused with 409, the view reloads and keeps the unsent text. Writes from the
-  viewer are serialised.
-- An open review tab reads its review again every two seconds and redraws when the page
-  changed, keeping what is being typed, so an agent's reply appears while ank reads.
-  (v0.4 said over the SSE stream; a branch review lives in another worktree, outside the
-  roots that stream watches.)
-- `address` without a commit takes the branch's tip for a branch review, from the CLI and
-  the viewer alike, and `HEAD` otherwise.
-- `yajna-serve` knows HTTP and files, not the notebook (ADR-0027): the review routes take
-  their handlers from the CLI crate through a trait, as the site renderer already does.
-- The static site renders REV pages as pages, with the quoted lines but no diff.
+- **The queue.** *Reviews* opens with the inbox (ADR-0046) from `GET /api/inbox`, the JSON of `yajna review inbox --json`
+  with each review's `version`: what waits for the owner, by what it unblocks. *Approve* sends the review's ordinary
+  `approve` write, and *Approve the N ready* one per review that is ready. Pages no open review covers are approved here
+  (`POST /api/approve {ids}`, as `yajna approve`), and proposed decision records accepted (`POST /api/decisions/accept
+  {paths}`, as `yajna adr accept`); a page with `review: pending` has *Approve* at its top too. *New review* opens one of
+  an active phase or of any target `review open` takes (`POST /api/reviews {target, title}`).
+- **One review** shows its summary and verdict, its threads, and the changed files, each a diff in one column with the
+  threads drawn under their lines. Reply, address, resolve, reopen, approve and request changes call the same code as the
+  commands. Tap a line, and another for a range, and the comment box opens under them.
+- **Since the last round**, and each fix on its own: what the last update brought in and what each addressing commit
+  changed (section 5.1). A fix's diff takes comments, anchored at that commit.
+- **Not in the review yet** lists what differs between the review's head and the working tree of its checkout, in the
+  review's paths: later commits, uncommitted changes and untracked files, but not the page itself. A comment on a
+  line that is not committed is anchored `@ work`.
+- **Who may write.** Reading reviews is always on; writing needs the owner's socket, or `--review`. The server then
+  prints an address ending in `?token=<128 random bits>`; the page takes the token out of the address bar, keeps it for
+  as long as the tab is open, and sends it as `X-Yajna-Token` with every `POST`, which must also carry an `Origin`
+  naming the host it was sent to. The app writes as the checkout's author (`$YAJNA_AUTHOR`, else `.yajna/author`, else
+  `yajna.toml`) unless that is an agent's, as in an agent's worktree or shell, then as `yajna.toml`'s: the person at the
+  browser is not the agent.
+- **A write** edits the `REV` page in the working tree of the right worktree and commits nothing. Each carries the version
+  of the page the app read; a page that changed since is refused with 409, the view reads again and the unsent text stays.
+- An open review is read again every four seconds, keeping what is being typed, so an agent's reply appears while its
+  owner reads.
+- `address` without a commit takes the branch's tip for a branch review, from the CLI and the app alike, and `HEAD`
+  otherwise.
+- `yajna-serve` knows HTTP and files, not the notebook (ADR-0027): the review routes take their handlers from the CLI
+  through a trait.
+- `yajna site` renders `REV` pages as pages, with the quoted lines but no diff.
 
 ### 7.3 Neovim
 
@@ -372,7 +349,7 @@ left and head right, as read-only `yajna://<commit><root>//<path>` buffers read 
 `git show`. Threads are signs on their lines with the replies as virtual lines under them,
 and in the quickfix list. `:YajnaComment` (a range, or the cursor line; general from the
 overview), `:YajnaReply` and `:YajnaResolve` (the thread under the cursor, or `T<n>`) call
-`yajna review …` with `--author` set as the files viewer chooses it, and refuse comments on
+`yajna review …` with `--author` set as the app chooses it, and refuse comments on
 the base side. A file at a fix's commit takes comments with `--commit`. Not built: address,
 reopen, approve and request-changes (the CLI does them), and the *Since round N* and fix
 groups of the served view.
@@ -408,8 +385,8 @@ since the server reads the review pages themselves, every two seconds.
   could come later; the notebook stays the record.
 - **Apply suggestions.** A comment can carry a suggested change as a fenced diff; applying
   it is the addressing author's work.
-- **Notify.** Agents ask with `review todo`; ank sees open reviews in `review list --open`
-  and the served view. Notifications wait for Phase 3.
+- **Notify.** An agent asks with `review todo`; the owner looks at the inbox. A client that wants to be told listens
+  to the events of 7.5.
 - **Permissions.** One human and agents (ADR-0008): the only distinction is the `agent:`
   prefix.
 
@@ -425,7 +402,7 @@ since the server reads the review pages themselves, every two seconds.
 
 ## 10. Risks
 
-- **Two writers on one page.** An agent replying from its worktree while ank comments from
+- **Two writers on one page.** An agent replying from its worktree while the owner comments from
   the browser; the re-read before writing refuses one of them rather than losing it.
 - **Reviews as noise.** Every agent branch gaining a REV page grows the notebook. If it
   does, small reviews can stay `general`-only and short; the page is still the record.
@@ -433,12 +410,3 @@ since the server reads the review pages themselves, every two seconds.
   and the review states which base it used. For phase pages, the range itself was the
   problem (EXP-20261214-cqe8pw: 0.11 to 0.37 of a range was the phase's work); ADR-0047
   reads a phase by its commits instead.
-- **Bundle size.** `@codemirror/merge` adds to the files bundle; measured against
-  `EXP-20261023-kjv5wy`'s numbers.
-
-## 11. Verification
-
-ank reviews a real agent branch in manthan end to end: comments from the browser and from
-Neovim, the agent addresses them from the CLI on its branch, ank resolves and approves, and
-`review merge` brings it into main. A run of PRJ-0005 is reviewed against the run before
-it, and a phase of this project from its `(since …)`.

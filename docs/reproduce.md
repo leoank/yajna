@@ -1,11 +1,9 @@
 # Reproducing runs
 
-Status: design v0.1, 2026-10-26; steps 1 and 6 built in 0.21.0 (the fields, `run record`,
-the commit rule; the commit mapping in `graduate` and `--commits-only`), with manthan's and
-rc2s2's runs cleaned up; steps 2 to 5 in 0.22.0 (`run shell`, `clean`, `diff`, `reproduce`,
-`--on`); `--on` driven from the laptop in 0.23.0 (ADR-0033). Not yet done: step 5 by hand
-against oppy, and section 13's verification. Companion to `architecture.md` (section 11,
-Phase 1e) and `review.md`, whose commit resolution it shares. Decision: ADR-0031.
+Status: current
+As of: 0.68.0
+
+Decisions: ADR-0031, ADR-0033 (`--on`, driven from here). All of it is built.
 
 ## 1. What it is for
 
@@ -67,9 +65,9 @@ section 10):
 
 ```yaml
 commit: 96d84c814d3c6c09e2314a6297f7fa09a01035a5   # full SHA, or `unknown`
-host: oppy
+host: gpu1
 env:
-  VPI_DATA: /data/ank/vpi
+  VPI_DATA: /data/ada/vpi
   HF_HUB_OFFLINE: "1"
 outputs:
   - {path: notes/projects/PRJ-0005-…/runs/RUN-20261023-g78vwy/manifest.tsv, sha256: 6015176…}
@@ -183,10 +181,10 @@ under another layout) and become `unknown` with a note.
 
 ## 9. `--on <host>`
 
-The data a run needs is often only on the machine it ran on. `--on oppy` (or `--on` alone,
+The data a run needs is often only on the machine it ran on. `--on gpu1` (or `--on` alone,
 for the run's `host`) does the same there, driven from here over ssh (ADR-0033, amending
 the first version, which ran yajna on the remote). The checkout there is named in
-`.yajna/hosts.toml` (machine-local, not committed: `[oppy] root = "~/workspace/manthan"`);
+`.yajna/hosts.toml` (machine-local, not committed: `[gpu1] root = "~/mylab"`);
 when nothing is at `root`, this repository's `origin` is cloned there. An existing checkout
 is used as it is: only fetched in, and given worktrees. `ssh = "<options>"` for a host there,
 and `--ssh "<options>"` on a command, are passed to every ssh to it.
@@ -196,13 +194,13 @@ directory over as a tar archive from this repository's HEAD (or working tree), a
 `nix develop` there; `run shell --on` is an `ssh -t` session in it. `run reproduce --on`
 captures the script's output through ssh, copies the outputs in the repository back beside
 the new run's page here, and hashes the ones under an `env` root there, so the new run is
-written and committed here. `run clean --on oppy` removes the worktrees there. The remote
+written and committed here. `run clean --on gpu1` removes the worktrees there. The remote
 needs ssh, git, tar and Nix, not yajna.
 
 ## 10. What it does not do
 
-- **Fetch data.** Inputs outside git are named in `env`, not moved. git-annex in Phase 2
-  makes them part of what a commit pins.
+- **Fetch data.** Inputs outside git are named in `env`, not moved. An input kept as an `ART` page is brought to
+  where the script expects it by `yajna data get` ([data stores](data.md)).
 - **Pin what Nix does not.** The GPU, drivers outside the closure, the network and the
   time are the *Notes*' to state.
 - **Reproduce bench runs.**
