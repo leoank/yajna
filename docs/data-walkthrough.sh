@@ -5,7 +5,7 @@
 # any notebook you have.
 #
 #   docs/data-walkthrough.sh [DIR]          DIR defaults to ~/.cache/yajna-data-walkthrough
-#   WALK_SSH=oppy WALK_SSH_PATH=/tmp/walk-store docs/data-walkthrough.sh
+#   WALK_SSH=gpu1 WALK_SSH_PATH=/tmp/walk-store docs/data-walkthrough.sh
 #                                           also names a store on another machine over ssh
 #   YAJNA=/path/to/yajna docs/data-walkthrough.sh
 #                                           use this binary instead of building the checkout
@@ -161,7 +161,7 @@ head -c $((3 * MB)) /dev/urandom >raw/calibration.bin
 sha=$( (sha256sum raw/calibration.bin 2>/dev/null || shasum -a 256 raw/calibration.bin) | cut -d' ' -f1)
 echo "/raw/" >>.gitignore
 art_cal=$(legacy "Calibration frames" "raw/calibration.bin" "sha256:$sha")
-art_e1c=$(legacy "E1c maps" "VPI_DATA/results/E1c (on oppy)" "null")
+art_e1c=$(legacy "E1c maps" "VPI_DATA/results/E1c (on gpu1)" "null")
 
 "$Y" validate >/dev/null
 git add -A && git commit -qm "notebook for the data walkthrough"

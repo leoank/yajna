@@ -218,4 +218,5 @@ needs ssh, git, tar and Nix, not yajna.
 ## 12. Not yet verified
 
 On a real run, by its owner: from a fresh clone, with the run's `env` pointing at the data, `yajna run reproduce` of a run
-that recorded its manifest's sha256 gives the same hash.
+that recorded its manifest's sha256 gives the same hash; and `--on` against a machine that is really another one: its tests
+drive an ssh that runs here.
