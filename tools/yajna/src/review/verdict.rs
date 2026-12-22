@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::frontmatter::{edit_frontmatter, edit_page, insert_after, line_of, remove_key};
-use crate::git::{git, rev, short};
+use crate::frontmatter::{edit_frontmatter, edit_page, insert_after, line_of, remove_key, split};
+use crate::git::{git, rev, short, show_prefix};
 use crate::history::History;
 use crate::review::page::{about_of, find, parse, shown, strings, target_of, unsettled, Thread};
 use crate::review::show::{in_paths, review_set};
@@ -349,52 +349,61 @@ pub(crate) fn sign_pages(vault: &Vault, ids: &[String]) -> Res<Vec<String>> {
 /// The commit the last approval of a review was given at, as its line in the Summary names it; None
 /// for one written before approvals named theirs.
 fn approved_at(page: &Page) -> Option<&str> {
+    static AT_RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^- \S+ \S+ \S+ approved at ([0-9a-f]{7,40})(?::|$)").unwrap()
+    });
     let last = page.body.lines().rfind(|l| VERDICT_RE.is_match(l))?;
-    let (_, after) = last.split_once(" approved at ")?;
-    after.split([':', ' ']).next()
+    Some(AT_RE.captures(last)?.get(1)?.as_str())
 }
 
-/// The files `branch` changed after `at`, the commit its review was approved at, and that nobody has
-/// approved: not the review's own page, nor a page the approval signed and nothing else changed.
-/// What came with a merge of `into` is not the branch's.
+/// The files `branch` changed after `at`, the commit its review was approved at, anywhere in the
+/// repository, and that nobody has approved: not the review's own page, nor a page the approval
+/// signed and nothing else changed. What came with a merge of `into` is not the branch's.
 fn since_approval(
     home: &Vault,
     page: &Page,
     (at, branch, into): (&str, &str, &str),
 ) -> Res<Vec<String>> {
     let range = format!("{at}..{branch}");
-    let files = git(
-        &home.root,
-        &[
-            "log",
-            "--cc",
-            "--format=",
-            "--name-only",
-            "--relative",
-            &range,
-            &format!("^{into}"),
-        ],
-    )?;
-    let own = rel(&page.path, &home.root).to_string();
-    let review = format!("in: {}", page.id().unwrap_or(""));
-    let text = |commit: &str, file: &str| {
-        let text = git(&home.root, &["show", &format!("{commit}:./{file}")]).unwrap_or_default();
-        let signature = |l: &&str| l.starts_with("review:") || l.starts_with("approval:");
-        let signed = text
+    let not_into = format!("^{into}");
+    let args = [
+        "log",
+        "--cc",
+        "--format=",
+        "--name-only",
+        "-z",
+        &range,
+        &not_into,
+    ];
+    let files = git(&home.root, &args)?;
+    // as git names files here: from the top of the checkout
+    let own = format!(
+        "{}{}",
+        show_prefix(&home.root)?,
+        rel(&page.path, &home.root)
+    );
+    let signed = format!("in: {}", page.id().unwrap_or(""));
+    // a page's frontmatter without its approval, its body, and whether this review signed it
+    let read = |commit: &str, file: &str| {
+        let text = git(&home.root, &["show", &format!("{commit}:{file}")]).unwrap_or_default();
+        let (front, body) = split(&text);
+        let mark = |l: &&str| l.starts_with("review:") || l.starts_with("approval:");
+        let ours = front.lines().filter(mark).any(|l| l.contains(&signed));
+        let rest: Vec<String> = front
             .lines()
-            .any(|l| l.starts_with("approval:") && l.contains(&review));
-        let rest: Vec<String> = text
-            .lines()
-            .filter(|l| !signature(l))
+            .filter(|l| !mark(l))
             .map(str::to_string)
             .collect();
-        (signed, rest)
+        (ours, (rest, body.to_string()))
     };
     let only_signed = |file: &str| {
-        let ((_, before), (signed, after)) = (text(at, file), text(branch, file));
-        signed && before == after
+        let ((_, before), (ours, after)) = (read(at, file), read(branch, file));
+        ours && before == after
     };
-    let files: std::collections::BTreeSet<&str> = files.lines().filter(|f| !f.is_empty()).collect();
+    let files: std::collections::BTreeSet<&str> = files
+        .split(['\0', '\n'])
+        .filter(|f| !f.is_empty())
+        .collect();
     let unseen = files.into_iter().filter(|f| *f != own && !only_signed(f));
     Ok(unseen.map(str::to_string).collect())
 }
@@ -432,6 +441,10 @@ pub(crate) fn merge(vault: &Vault, id: &str, force: bool, dry_run: bool) -> Res<
     }
     if status == "approved" {
         match approved_at(&page) {
+            Some(at) if rev(&home.root, at).is_err() => {
+                held.push(format!("{at}, where it was approved, is not a commit here"));
+                again = format!("; `yajna review update {id}` and approve it as it is, or");
+            }
             Some(at) => {
                 let new = since_approval(&home, &page, (at, &branch, &into))?;
                 if let Some(first) = new.first() {

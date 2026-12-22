@@ -2159,3 +2159,119 @@ fn a_review_whose_threads_are_open_or_lost_is_not_approved() {
         out.stderr
     );
 }
+
+/// What `review merge` takes for approved: a page the approval signed, not one edited after it, and
+/// nothing outside the notebook, when it is in a subdirectory; an approval that names no commit, or
+/// one that is gone, is said.
+#[test]
+fn merge_takes_only_what_the_approval_covered() {
+    let home = Home::new();
+    let Vault { _dir, root: top } = empty();
+    let lab = Vault {
+        _dir,
+        root: top.join("nb"),
+    };
+    let make = [
+        "init",
+        "lab",
+        "nb",
+        "--namespace",
+        "nb",
+        "--author",
+        "tester",
+    ];
+    assert_eq!(home.run(&top, &make, &[]).code, 0);
+    let run = |args: &[&str]| home.run(&lab.root, args, &[]);
+    assert_eq!(run(&["new", "project", "Toy"]).code, 0);
+    let out = run(&["new", "material", "Buffer"]);
+    let page = lab.root.join(out.stdout.trim());
+    let pending = lab
+        .read(&page)
+        .replacen("\n---\n", "\nreview: pending\n---\n", 1);
+    git(&top, &["init", "-q", "-b", "main"]);
+    git(&top, &["add", "nb"]);
+    git(&top, &["commit", "-q", "-m", "lab"]);
+    git(&top, &["checkout", "-q", "-b", "work"]);
+    fs::write(&page, &pending).unwrap();
+    git(&top, &["commit", "-q", "-am", "a draft"]);
+    let out = run(&["review", "open", "work"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let rev_page = PathBuf::from(out.stdout.lines().last().unwrap());
+    let rev_page = lab.root.join(rev_page);
+    let id = rev_page.file_name().unwrap().to_string_lossy()[..19].to_string();
+    git(&top, &["add", "nb"]);
+    git(&top, &["commit", "-q", "-m", "its review"]);
+    let approve = || {
+        assert_eq!(run(&["review", "update", &id]).code, 0);
+        let out = run(&["review", "approve", &id]);
+        assert_eq!(out.code, 0, "{}", out.stderr);
+        git(&top, &["commit", "-q", "-am", "approved"]);
+    };
+    // merged into main, which another worktree has out
+    let spot = empty();
+    let main = spot.root.join("main");
+    git(
+        &top,
+        &["worktree", "add", "-q", main.to_str().unwrap(), "main"],
+    );
+    let merge = || {
+        home.run(
+            &main.join("nb"),
+            &["review", "merge", &id, "--dry-run"],
+            &[],
+        )
+    };
+    approve();
+    assert!(
+        lab.read(&page).contains(&format!("in: {id}")),
+        "{}",
+        lab.read(&page)
+    );
+    let out = merge();
+    assert_eq!(out.code, 0, "signed, nothing else: {}", out.stderr);
+    let refused = |file: &str| {
+        let out = merge();
+        assert_eq!(out.code, 1, "{file}: {}", out.stdout);
+        let said =
+            out.stderr.contains(file) && out.stderr.contains(" changed after it was approved");
+        assert!(said, "{file}: {}", out.stderr);
+    };
+    // a body line that looks like the approval's is a change like any other
+    fs::write(&page, lab.read(&page) + "review: twice the salt\n").unwrap();
+    git(&top, &["commit", "-q", "-am", "edited"]);
+    refused("nb/notes/materials/");
+    approve();
+    assert_eq!(merge().code, 0, "{}", merge().stderr);
+    fs::create_dir_all(top.join("src")).unwrap();
+    fs::write(top.join("src/out.py"), "x = 1\n").unwrap();
+    git(&top, &["add", "src"]);
+    git(&top, &["commit", "-q", "-m", "outside the notebook"]);
+    refused("src/out.py");
+    // an approval from before approvals named their commit, with words like one that does
+    let named = regex::Regex::new(r"approved at [0-9a-f]{7,}").unwrap();
+    let text = lab.read(&rev_page);
+    let old = named.replace_all(&text, "approved: as bob approved at noon");
+    fs::write(&rev_page, old.as_ref()).unwrap();
+    git(&top, &["commit", "-q", "-am", "as before"]);
+    let out = merge();
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stderr.contains("does not name the commit"),
+        "{}",
+        out.stderr
+    );
+    let gone = named.replace_all(&text, "approved at 0123abc");
+    fs::write(&rev_page, gone.as_ref()).unwrap();
+    git(&top, &["commit", "-q", "-am", "rebased"]);
+    let out = merge();
+    assert_eq!(out.code, 1);
+    assert!(
+        out.stderr
+            .contains("0123abc, where it was approved, is not"),
+        "{}",
+        out.stderr
+    );
+    let force = ["review", "merge", &id, "--dry-run", "--force"];
+    let out = home.run(&main.join("nb"), &force, &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+}
