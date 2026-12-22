@@ -1773,10 +1773,10 @@ fn add_about(vault: &Vault, id: &str, ids: &[String]) -> Res<String> {
     }
     let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
     let line = format!("about: {}", flow_list(&about));
-    let text = crate::init::edit_frontmatter(&text, |fm| {
+    let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
         match fm.iter().position(|l| l.starts_with("about:")) {
             Some(i) => fm[i] = line,
-            None => crate::init::insert_after(fm, "paths", &line),
+            None => crate::frontmatter::insert_after(fm, "paths", &line),
         }
     });
     fs::write(&page.path, text).map_err(|e| e.to_string())?;
@@ -2627,7 +2627,7 @@ fn human(author: &str, what: &str) -> Res<()> {
 /// The page's text with `status` set (keeping the line's comment) and `line` appended to
 /// `## Summary`.
 fn with_verdict(text: &str, status: &str, line: &str, extra: Option<(&str, &str)>) -> Res<String> {
-    let text = crate::init::edit_frontmatter(text, |fm| {
+    let text = crate::frontmatter::edit_frontmatter(text, |fm| {
         if let Some(i) = fm.iter().position(|l| l.starts_with("status:")) {
             let value = format!("status: {status}");
             fm[i] = match fm[i].find(" #") {
@@ -3241,14 +3241,14 @@ fn sign(vault: &Vault, page: &Page, author: &str, review: Option<&str>) -> Res<(
         date_of(&vault.now()),
         review.map(|r| format!(", in: {r}")).unwrap_or_default()
     );
-    let text = crate::init::edit_frontmatter(&text, |fm| {
+    let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
         if let Some(i) = fm
             .iter()
             .position(|l| l.split('#').next().unwrap_or("").trim() == "review: pending")
         {
             fm[i] = "review: approved".to_string();
             fm.retain(|l| !l.starts_with("approval:"));
-            crate::init::insert_after(fm, "review", &record);
+            crate::frontmatter::insert_after(fm, "review", &record);
         }
     });
     fs::write(&page.path, text).map_err(|e| e.to_string())

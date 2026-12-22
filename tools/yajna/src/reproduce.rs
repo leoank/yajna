@@ -14,9 +14,9 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 
 use crate::cli::RunAction;
+use crate::frontmatter::{edit_frontmatter, insert_after, set_field};
 use crate::git::git;
 use crate::git::rev;
-use crate::init::{edit_frontmatter, insert_after, set_field};
 use crate::vault::{Res, Vault};
 use crate::yamlfmt::dump_scalar;
 

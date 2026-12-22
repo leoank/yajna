@@ -133,9 +133,9 @@ pub fn own(vault: &Vault, author: &str) -> Option<Page> {
 
 fn set_fields(path: &Path, fields: &[(&str, &str)]) -> Res<()> {
     let text = crate::vault::read_text(path).map_err(|e| e.to_string())?;
-    let text = crate::init::edit_frontmatter(&text, |fm| {
+    let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
         for (k, v) in fields {
-            crate::init::set_field(fm, k, v);
+            crate::frontmatter::set_field(fm, k, v);
         }
     });
     fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))

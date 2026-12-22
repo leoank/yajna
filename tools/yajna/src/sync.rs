@@ -34,8 +34,8 @@ use regex::Regex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::frontmatter::edit_frontmatter;
 use crate::git::git;
-use crate::init::edit_frontmatter;
 use crate::mirror;
 use crate::refs;
 use crate::site::esc;

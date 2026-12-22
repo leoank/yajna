@@ -11,8 +11,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::cli::PhaseAction;
+use crate::frontmatter::{edit_frontmatter, set_field};
 use crate::git::{rev, short};
-use crate::init::{edit_frontmatter, set_field};
 use crate::review::{section_end, tick_commit, ITEM_RE, SINCE_RE};
 use crate::tui::Prompter;
 use crate::vault::{rel, Page, Res, Vault};

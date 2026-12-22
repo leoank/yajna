@@ -21,7 +21,7 @@ use yajna_xet::xorb::{Compression, Footer, Xorb};
 use yajna_xet::Hash;
 
 use crate::cli::DataAction;
-use crate::init::{edit_frontmatter, insert_after, set_field};
+use crate::frontmatter::{edit_frontmatter, insert_after, set_field};
 use crate::user::{user_config, xdg, UserStore};
 use crate::vault::{rel, Page, Res, Vault};
 

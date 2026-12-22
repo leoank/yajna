@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Component, Path};
 
 use crate::commands::create;
-use crate::init::split_raw;
+use crate::frontmatter::split_raw;
 use crate::vault::{canonical_type, entity, rel, Res, Vault};
 
 pub struct Options<'a> {

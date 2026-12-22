@@ -8,6 +8,7 @@ mod complete;
 mod conventions;
 mod data;
 mod export;
+mod frontmatter;
 mod git;
 mod history;
 mod import;

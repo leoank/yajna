@@ -9,11 +9,12 @@ use std::process::Command;
 use jiff::tz::TimeZone;
 
 use crate::cli::InitShape;
+use crate::frontmatter::{edit_frontmatter, insert_after, set_field, split_raw};
 use crate::refs;
 use crate::vault::{
     counters_text, rel, slugify, Ids, Res, Vault, CONFIG_NAME, ENTITIES, LINK_RE, NS_ID_RE,
 };
-use crate::yamlfmt::{dump_scalar, title_scalar};
+use crate::yamlfmt::title_scalar;
 
 const LAB_DIRS: &[&str] = &[
     "projects",
@@ -25,6 +26,7 @@ const LAB_DIRS: &[&str] = &[
     "log",
     "references",
 ];
+
 const PROJECT_DIRS: &[&str] = &[
     "experiments",
     "runs",
@@ -34,6 +36,7 @@ const PROJECT_DIRS: &[&str] = &[
     "log",
     "references",
 ];
+
 /// The project page's ID in a project-shaped repo.
 const SOLE_PROJECT: &str = "PRJ-0001";
 
@@ -407,44 +410,6 @@ fn rewrite_ids(
         Some(fm) => format!("---\n{}\n---\n{body}", map(fm)),
         None => body,
     }
-}
-
-/// (raw frontmatter text without the fences, rest), or (None, whole text).
-pub(crate) fn split_raw(text: &str) -> (Option<&str>, &str) {
-    if let Some(rest) = text.strip_prefix("---\n") {
-        if let Some(end) = rest.find("\n---\n") {
-            return (Some(&rest[..end]), &rest[end + 5..]);
-        }
-    }
-    (None, text)
-}
-
-/// Apply line edits to the frontmatter of a page's text.
-pub(crate) fn edit_frontmatter(text: &str, edit: impl FnOnce(&mut Vec<String>)) -> String {
-    let (fm, body) = split_raw(text);
-    let Some(fm) = fm else {
-        return text.to_string();
-    };
-    let mut lines: Vec<String> = fm.lines().map(str::to_string).collect();
-    edit(&mut lines);
-    format!("---\n{}\n---\n{body}", lines.join("\n"))
-}
-
-pub(crate) fn set_field(lines: &mut Vec<String>, key: &str, value: &str) {
-    let line = format!("{key}: {}", dump_scalar(value));
-    match lines.iter().position(|l| l.starts_with(&format!("{key}:"))) {
-        Some(i) => lines[i] = line,
-        None => lines.push(line),
-    }
-}
-
-pub(crate) fn insert_after(lines: &mut Vec<String>, key: &str, line: &str) {
-    let i = lines
-        .iter()
-        .position(|l| l.starts_with(&format!("{key}:")))
-        .map(|i| i + 1)
-        .unwrap_or(lines.len());
-    lines.insert(i, line.to_string());
 }
 
 // --- graduate --------------------------------------------------------------------------
@@ -851,20 +816,6 @@ mod tests {
              cd ./crates; ls code/xy /abs/code/x my-code/x `.`\n"
         );
         assert_eq!(rewrite_paths("code/x\n", dir, None), "code/x\n");
-    }
-
-    #[test]
-    fn frontmatter_edits() {
-        let text = "---\nid: PRJ-0002\nstatus: active            # active | paused\ncode: code/x   # here\n---\n\n## Body\n";
-        let out = edit_frontmatter(text, |l| {
-            set_field(l, "status", "moved");
-            set_field(l, "code", "github:leoank/x");
-            insert_after(l, "code", "continued_in: x/PRJ-0001");
-        });
-        assert_eq!(
-            out,
-            "---\nid: PRJ-0002\nstatus: moved\ncode: github:leoank/x\ncontinued_in: x/PRJ-0001\n---\n\n## Body\n"
-        );
     }
 
     #[test]

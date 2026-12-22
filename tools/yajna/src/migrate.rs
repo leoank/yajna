@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::init::{edit_frontmatter, set_field};
+use crate::frontmatter::{edit_frontmatter, set_field};
 use crate::vault::{read_text, rel, Page, Res, Vault};
 
 /// The placeholder `yajna new run` used to list a run with: nothing to move.

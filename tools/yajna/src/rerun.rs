@@ -18,9 +18,9 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::commands::RESULT_MARK;
+use crate::frontmatter::{edit_frontmatter, set_field};
 use crate::git::git;
 use crate::git::rev;
-use crate::init::{edit_frontmatter, set_field};
 use crate::reproduce::{host, put_fields};
 use crate::vault::{iso_minutes, rel, Page, Res, Vault};
 

@@ -776,7 +776,7 @@ fn cmd_result(
     if !env.is_empty() || !outputs.is_empty() {
         let xet = crate::reproduce::store(vault, outputs_given, &outputs)?;
         let text = crate::vault::read_text(&path).map_err(|e| e.to_string())?;
-        let text = crate::init::edit_frontmatter(&text, |fm| {
+        let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
             crate::reproduce::put_fields(fm, None, &env, &outputs, &xet)
         });
         fs::write(&path, text).map_err(|e| e.to_string())?;
