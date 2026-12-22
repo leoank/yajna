@@ -21,7 +21,7 @@ review: pending
 [[PHS-20261222-hnkq83]] adds rules to `yajna validate`. Four can fail a notebook that passed before:
 
 - a phase page outside its project's directory (the placement check left phases out);
-- a reference page whose `created` is not a real date;
+- a date in the frontmatter that is not a real day (first meant for a reference's `created` alone);
 - a decision record with no row in its index, or a row whose status starts with another word;
 - a row in that index whose record does not exist.
 
@@ -56,11 +56,12 @@ results.tsv. Notes on the runs as a whole go here.
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
 
-Draft (agent:claude, 2026-12-22): H1 holds for the rules. In [[RUN-20261222-jvq8yr]] none of them gives a new
-failure on the eight notebooks of rogue, so they apply from the start, with no date to begin on. Only the
-notebooks of one person on one machine were tried; another lab's may have records that disagree with their
-index, which is what the rule is for.
+Draft (agent:claude, 2026-12-22): H1 holds for the rules. None of them gives a new failure on the eight
+notebooks of rogue, so they apply from the start, with no date to begin on. The count rests on
+[[RUN-20261222-k4v4d9]]. The first, [[RUN-20261222-jvq8yr]], also said zero, but one of its zeros meant nothing: the
+date rule did not fire at all, which the pre-review found and e70cc9e fixes. Only the notebooks of one person
+on one machine were tried.
 
 The prediction for the notes fails in one of three. The note on an active experiment with no run for 30 days
-fires 11 times in manthan, against five allowed, and is dropped. The other two fire at most three times and
+fired 11 times in manthan, against five allowed, and is dropped. The other two fire at most four times and
 stay.

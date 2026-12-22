@@ -151,6 +151,9 @@ What was tried and dropped, and why, so nobody tries it again.
   notebook under a temporary directory is no longer registered.
 - A check can pass because it ran nothing: with crane, the tests only ran in
   `checks.yajna` once `doCheck` was set there. Look at the count, not only at the exit code.
+- A rule that gives no failures may be a rule that cannot fail: `format: date` in a JSON Schema
+  is ignored unless the validator is told to check formats. See a check fail once before
+  counting what it finds ([[RUN-20261222-k4v4d9]]).
 
 ## Experiments
 Listed from each experiment's `asks:` and `found:` (ADR-0056).
