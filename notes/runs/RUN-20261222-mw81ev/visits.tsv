@@ -1,0 +1,19 @@
+side	visit	bytes	requests	ms
+before	first	368016	10	1497
+before	reload	368016	10	1515
+before	other notebook	366248	10	1511
+before	first	368016	10	1499
+before	reload	368016	10	1508
+before	other notebook	366248	10	1511
+before	first	368016	10	1495
+before	reload	368016	10	1506
+before	other notebook	366248	10	1529
+after	first	367235	10	1497
+after	reload	5366	10	1017
+after	other notebook	365467	10	1502
+after	first	367235	10	1521
+after	reload	5366	10	1013
+after	other notebook	365467	10	1514
+after	first	367235	10	1496
+after	reload	5366	10	1008
+after	other notebook	365467	10	1506
