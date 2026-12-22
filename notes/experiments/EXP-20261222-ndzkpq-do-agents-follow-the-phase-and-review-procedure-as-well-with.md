@@ -57,8 +57,9 @@ results.tsv. Notes on the runs as a whole go here.
 On these tasks, yes ([[RUN-20261222-ndzmrz]]). A core of 137 lines with the rest in files beside it was followed as well as the
 392 lines it replaces, whose agents held all 102 checks. The first core held 100: in both repeats of the phase task the
 agents stopped logging the start of the work, because that rule had left the core. By the criterion it went back, and the phase
-task, run again, held every check. The questions and the comments were not run again on the core as it is now, which has
-those two lines more than the one they were run on. Every agent of the core opened the reference its task needed, `reviews`
+task, run again on the core of c4d9552, held every check. The questions and the comments were not run again on that core, which
+has those two lines more than the one they were run on, nor was anything on the core since 5251545, where a review put
+two rules back (a check a person has made is ticked; `git commit --only`). Every agent of the core opened the reference its task needed, `reviews`
 for a phase and for comments, `experiments`, `runs` and `reviews` for a question (`sessions.tsv`). So what an agent must do
 without being sent anywhere belongs in the core, and the table that sends it to the rest worked here.
 
