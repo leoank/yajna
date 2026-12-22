@@ -197,7 +197,7 @@ fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<ya
         notebook: vault.namespace().unwrap_or("notebook").to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         reviews: Some(Arc::new(crate::review::Served::new(vault.root.clone()))),
-        pages: Some(Arc::new(crate::site::ServedPages::new(
+        pages: Some(Arc::new(crate::pages_api::ServedPages::new(
             vault.root.clone(),
             pages_links,
             project.map(str::to_string),

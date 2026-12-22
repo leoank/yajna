@@ -18,6 +18,7 @@ mod keeper;
 mod migrate;
 mod mirror;
 mod node;
+mod pages_api;
 mod parallel;
 mod phase;
 mod query;
