@@ -323,7 +323,7 @@ fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>) -> Re
     for n in validate::unclosed(vault)? {
         eprintln!("note: {n}");
     }
-    for w in crate::data::large_tracked(vault) {
+    for w in crate::large::large_tracked(vault) {
         eprintln!("warning: {w}");
     }
     if let Some(reference) = against {
