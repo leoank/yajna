@@ -42,21 +42,27 @@ items with the rest.
 - [x] [[PHS-20261106-2m7qbd]] From anywhere: todos and log lines into any notebook
 - [ ] [[PHS-20261106-2m7qaq]] Phase 2: data and runs (Xet-format stores, ART pages, experiment and autoresearch commands)
 - [ ] [[PHS-20261106-2m7q13]] Phase 2b: bench planning (run sheets, inventory, schedules)
-- [ ] [[PHS-20261106-2m7r6j]] Phase 3: the server and agents over HTTP and MCP
+- [ ] [[PHS-20261106-2m7r6j]] Phase 3: the server and agents over HTTP
 - [ ] [[PHS-20261117-fysmxe]] Protocol framework: protocols as code (Phase 0, core and render)
 - [x] [[PHS-20261118-evfb8n]] Git changes and every worktree in yajna serve
 - [x] [[PHS-20261118-j1skx5]] Actions in the changes view: stage, commit, and comments that reach the session
 - [x] [[PHS-20261118-k4kfg6]] One web app for the notebook: pages, files and changes in one design (ADR-0041)
 - [x] [[PHS-20261124-gpczmk]] Project scope in yajna serve: pick a project, not a worktree (ADR-0043)
-- [ ] [[PHS-20261216-dh6v39]] Fix architectural issues: cost follows the change, not the notebook
+- [x] [[PHS-20261216-dh6v39]] Fix architectural issues: cost follows the change, not the notebook
+- [ ] [[PHS-20261222-hnkpg8]] Cleanup 0: the record says what is true
+- [ ] [[PHS-20261222-hnkq83]] Cleanup 1: checks where there was prose
+- [ ] [[PHS-20261222-hnkqrr]] Cleanup 2: one voice on the command line
+- [ ] [[PHS-20261222-hnkq8v]] Cleanup 3: the CLI crate along its seams
+- [ ] [[PHS-20261222-hnkqpc]] Cleanup 4: one app
+- [ ] [[PHS-20261222-hnkrj6]] Cleanup 5: the prose says what is
+- [ ] [[PHS-20261222-hnkrhf]] Cleanup 6: the edges
+- [ ] [[PHS-20261222-hppv8z]] Scaling: what the acceptance left open
 
 ## Open questions
 - The experiment tree takes its theme from an experiment's first tag. Is that enough, or
   does the theme need a field of its own?
 - `yajna init project` writes the skill into `.claude/skills/` even where the plugin is
   installed, so two copies load. Should it skip the copy when the plugin is present?
-- Experiments keep counter IDs (ADR-0021). Do branch collisions stay rare enough that they
-  never need volume IDs?
 
 - Does Docs keep yajna's upload as a revision of its own when the owner edits right after
   a publish, or merge them? A merged revision makes `yajna sync pull` refuse
@@ -68,14 +74,11 @@ items with the rest.
 
 - Which shared storage do runs on the cluster write to, and does it deliver filesystem
   events at all ([[EXP-20261023-kjtrwp]])?
-- `yajna serve` has no authentication and relies on binding to loopback. Is there a
-  machine where that is not private enough (a shared login node), so the token has to
-  come before the verification run?
-- The files viewer was checked by hand in a browser (Playwright); a browser test in
-  `nix flake check` needs browsers that nixpkgs ships for Linux only. Worth it, or is the
-  Rust test of the routes and the bundle check enough?
-- Which viewers come after text, markdown and images: CSV/TSV tables, PDF, notebooks,
-  TIFF stacks? The verification run's notes decide the order.
+- `yajna serve` on loopback answers reads without a token; only its writes need one
+  (`--review`, ADR-0030). The node's port needs its token for reads too (ADR-0049). Is
+  there a shared login node where plain `serve` is used, so that its reads need one as well?
+- Which files should the app show next, after text, markdown and images (ADR-0041): CSV and
+  TSV tables, PDF, notebooks, TIFF stacks?
 
 - Which ELN does the lab use, and does it take an upload through an API, an import
   format, or only files? That decides the last renderer of `yajna export`.
@@ -91,16 +94,23 @@ code.
   (ADR-0003, ADR-0017).
 - `docs/conventions.md` is the writer's cheat sheet and the skill restates it for agents;
   they change together.
-- `yajna serve` and the files viewer are designed in `docs/files-viewer.md`: a
-  `yajna-serve` crate (axum) in a `tools/` workspace, linked into the one binary; the
-  rendered pages stay JavaScript-free, `files/` is the one application (ADR-0027).
-- Code review is designed in `docs/review.md` (ADR-0030) and reproducing runs in
-  `docs/reproduce.md` (ADR-0031); both resolve runs, experiments and phases to commit
-  ranges the same way.
+- `yajna serve` shows the notebook as one web app (React, over a JSON API of pages, files,
+  changes and reviews; ADR-0041). `yajna-serve` is its own crate (axum), which knows HTTP and
+  files but not the notebook, linked into the one binary (ADR-0027, `docs/files-viewer.md`).
+  `yajna site` writes the static pages.
+- Every list the API gives is `{items, next, total}`, a window and a cursor (ADR-0053).
+- The index is kept by content: a parsed page is keyed by its bytes, each worktree has a
+  manifest, and only what changed is read again (ADR-0052, `docs/index-by-content.md`). A
+  served notebook's index is kept current by a file watcher (ADR-0055).
+- A phase is a set of commits, those that change its page and those it claims, not a range
+  (ADR-0047). Code review is designed in `docs/review.md` (ADR-0030) and does not hold up an
+  agent's next piece of work (ADR-0046); reproducing runs is in `docs/reproduce.md`
+  (ADR-0031).
 - Adding todos and log lines to any notebook from any shell is designed in
   `docs/from-anywhere.md` (ADR-0032).
-- One per-user `yajna serve` on a unix socket serves every registered notebook; the
-  phone reaches it through saarthi's hub, not a server of yajna's own (ADR-0036).
+- `yajna node` serves every registered notebook on a machine, on a unix socket and a loopback
+  port (ADR-0049); `yajna hub` relays the nodes, so a phone reaches all machines at one
+  address (ADR-0050).
 - Future work is designed in `docs/protocol-framework.md`, `docs/protocol-corpus.md` and
   `docs/microfluidic-compiler.md`.
 
@@ -132,6 +142,15 @@ What was tried and dropped, and why, so nobody tries it again.
 - A watcher that waits for filesystem events misses a log a process keeps open: macOS's
   FSEvents reported 2 000 lines written through one handle only when the file was opened
   and closed. Open files are looked at every second as well ([[RUN-20261024-p44p6z]]).
+- A check that compares every page with every other is quadratic and nobody notices on a
+  small notebook: `validate` took 213 s at 100 k pages, 3.5 s once its problems were kept
+  with each page and joined as queries ([[EXP-20261216-c00qxp]], ADR-0052).
+- Two `yajna new` at once gave out the same counter ID and lost updates to `counters.yaml`,
+  until the file was locked from the read to the write ([[EXP-20261128-qdp45p]], ADR-0044).
+- Tests that open notebooks in temporary directories filled the user's registry with them; a
+  notebook under a temporary directory is no longer registered.
+- A check can pass because it ran nothing: with crane, the tests only ran in
+  `checks.yajna` once `doCheck` was set there. Look at the count, not only at the exit code.
 
 ## Experiments
 Listed from each experiment's `asks:` and `found:` (ADR-0056).
