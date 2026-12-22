@@ -9,11 +9,12 @@
 //! write; the rest of the server stays read-only (ADR-0028).
 
 use axum::extract::{Path, Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::Value;
 
+use crate::auth::may_write;
 use crate::App;
 
 /// What a write can fail with.
@@ -87,39 +88,6 @@ pub trait Reviews: Send + Sync {
         Err(WriteError::Refused(
             "this server does not accept decisions".to_string(),
         ))
-    }
-}
-
-/// Who may write: the token the server printed, and the server itself as the origin.
-pub(crate) fn may_write(
-    token: Option<&str>,
-    headers: &HeaderMap,
-) -> Result<(), (StatusCode, String)> {
-    let forbidden = |m: &str| Err((StatusCode::FORBIDDEN, m.to_string()));
-    let Some(token) = token else {
-        return forbidden(
-            "this server is read-only; start it with yajna serve --review to comment",
-        );
-    };
-    let given = headers
-        .get("x-yajna-token")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    // compared in full whatever the first difference, so the time taken says nothing
-    let same = given.len() == token.len()
-        && given
-            .bytes()
-            .zip(token.bytes())
-            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-            == 0;
-    if !same {
-        return forbidden("no valid token: open the URL yajna serve --review printed");
-    }
-    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
-    let origin = headers.get(header::ORIGIN).and_then(|h| h.to_str().ok());
-    match (host, origin) {
-        (Some(h), Some(o)) if o == format!("http://{h}") || o == format!("https://{h}") => Ok(()),
-        _ => forbidden("a write must come from the viewer this server serves"),
     }
 }
 
@@ -318,7 +286,7 @@ pub(crate) async fn write_handler(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::HeaderValue;
+    use axum::http::{header, HeaderValue};
     use std::sync::Arc;
 
     /// A review store whose page is at version `v1`.

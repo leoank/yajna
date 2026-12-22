@@ -324,7 +324,7 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
         };
         let app = Router::new()
             .route("/", get(root))
-            .route("/assets/{*asset}", get(crate::web_asset))
+            .route("/assets/{*asset}", get(crate::assets::web_asset))
             .route("/api/info", get(info))
             .route("/node/link", get(link))
             .route("/node/answer/{id}", post(answer))
@@ -374,7 +374,7 @@ async fn root(State(hub): State<Hub>, req: Request) -> Response {
         .find_map(|kv| kv.strip_prefix("token="))
         .unwrap_or("")
         .to_string();
-    let mut res = crate::web_index().await;
+    let mut res = crate::assets::web_index().await;
     if hub.tokens.find(&token, "client").is_some() {
         if let Ok(v) = HeaderValue::from_str(&format!(
             "{HUB_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict"

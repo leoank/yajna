@@ -749,7 +749,7 @@ fn check_write(w: &Writes, headers: &HeaderMap) -> Result<(), ApiError> {
     if w.local {
         return Ok(());
     }
-    crate::reviews::may_write(w.token.as_deref(), headers).map_err(|(s, m)| err(s, m))
+    crate::auth::may_write(w.token.as_deref(), headers).map_err(|(s, m)| err(s, m))
 }
 
 #[derive(Deserialize)]

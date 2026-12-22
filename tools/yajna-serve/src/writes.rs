@@ -25,7 +25,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::Value;
 
-use crate::reviews::{may_write, WriteError};
+use crate::auth::may_write;
+use crate::reviews::WriteError;
 use crate::App;
 
 /// The notebook side of the writes, implemented by the CLI. Every method runs on a
