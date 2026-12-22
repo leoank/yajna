@@ -251,7 +251,8 @@ and never resolves another's thread, approves, requests changes or merges.
   target, its `about` and its diff. `yajna approve <ID>…` approves pages without a review, `yajna adr accept <path>` a
   decision. The page then says who, when and in which review.
 - `yajna review inbox` lists what waits, first what unblocks most; the app's *Reviews* shows the same.
-- `yajna review merge REV-…`, from the branch it goes into, merges an approved branch that validates against it.
+- `yajna review merge REV-…`, from the branch it goes into, merges an approved branch that validates against it. It refuses one
+  that changed since it was approved: `yajna review update REV-…`, and approve what came since.
 - An agent never edits a conclusion or a decision a person has approved. A new finding is a new experiment, a changed
   decision a new record.
 
@@ -381,6 +382,8 @@ yajna data check --staged                                # before a commit: stag
   rewrite an accepted one: a new record supersedes or amends it, and the old one's row says so.
 - **An agent's record is `Status: proposed`**, its row too, unless the person made the decision in the conversation. A person
   accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app.
+- **An agent may build on a decision it proposed** without waiting for it to be accepted, and says in its report which work
+  rests on which. When the person decides otherwise, a new record says so and that work is changed.
 - A feature too large for a section of the architecture has a design document of its own, linked from there.
 - **An experiment for each assumption** the design rests on that nobody has checked, run before the step that depends on it. Its
   predictions say which result changes the plan. See what another system really returns before designing a round trip

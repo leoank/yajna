@@ -69,6 +69,7 @@ and never resolves another's thread, approves, requests changes or merges.
   target, its `about` and its diff. `yajna approve <ID>…` approves pages without a review, `yajna adr accept <path>` a
   decision. The page then says who, when and in which review.
 - `yajna review inbox` lists what waits, first what unblocks most; the app's *Reviews* shows the same.
-- `yajna review merge REV-…`, from the branch it goes into, merges an approved branch that validates against it.
+- `yajna review merge REV-…`, from the branch it goes into, merges an approved branch that validates against it. It refuses one
+  that changed since it was approved: `yajna review update REV-…`, and approve what came since.
 - An agent never edits a conclusion or a decision a person has approved. A new finding is a new experiment, a changed
   decision a new record.

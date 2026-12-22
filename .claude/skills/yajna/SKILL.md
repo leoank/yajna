@@ -90,7 +90,7 @@ is turned into phases by `yajna phase migrate PRJ-…`, only when its owner asks
 - **Only a person approves, accepts and merges.** What you conclude or decide is a draft: an experiment you concluded, a
   protocol or a material you wrote carries `review: pending`, a decision `Status: proposed`. You never set them otherwise, and
   never rewrite one a person approved.
-- **You never wait for it.** Work outside a phase gets one review of its own, opened before the first change (`yajna review open
+- **You never wait for it**, and may build on a decision you proposed: say in your report which work rests on it. Work outside a phase gets one review of its own, opened before the first change (`yajna review open
   HEAD..HEAD --project PRJ-… --title "<the work>" --about <ID>…`) and moved after each commit (`yajna review update REV-…`).
   Then go on with the next piece of work.
 - **Answer every thread on your work**: `yajna review reply`, or fix it, commit, `yajna review address REV-… T<n> --commit <sha>

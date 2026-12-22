@@ -15,6 +15,8 @@
   rewrite an accepted one: a new record supersedes or amends it, and the old one's row says so.
 - **An agent's record is `Status: proposed`**, its row too, unless the person made the decision in the conversation. A person
   accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app.
+- **An agent may build on a decision it proposed** without waiting for it to be accepted, and says in its report which work
+  rests on which. When the person decides otherwise, a new record says so and that work is changed.
 - A feature too large for a section of the architecture has a design document of its own, linked from there.
 - **An experiment for each assumption** the design rests on that nobody has checked, run before the step that depends on it. Its
   predictions say which result changes the plan. See what another system really returns before designing a round trip
