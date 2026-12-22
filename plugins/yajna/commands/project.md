@@ -52,14 +52,14 @@ experiments, open questions) and get an explicit yes before writing anything.
 
 1. `yajna new project "<title>"` (add `--code` when the project will have code; the
    domain-specific commands say when). Fill the page: *Introduction* for a reader who has
-   never heard of it, *Progress* as the phases agreed in the interview, each made with `yajna new phase "<title>"` and its page's *Goal* and checklist filled, *Current belief* as a paragraph in the author's words, *Open
+   never heard of it, *Progress* as the phases agreed in the interview, each made with `yajna new phase
+   "<title>"` and its page's *Goal* and checklist filled, *Current belief* as a paragraph in the author's words, *Open
    questions* and *What not to try again* as lists (a code project's page has *Design*
    and *Lessons* in place of *Current belief* and *What not to try again*), and the decisions under a heading of their
    own with the reason for each.
 2. `yajna new experiment "<question>" --project PRJ-xxxx` for each first experiment;
    fill *Question*, *Hypothesis and predictions*, *Plan* and *Success criteria* from the
-   interview. Leave *Conclusion* empty. List each under *Experiments* on the project page
-   as `- [[EXP-xxxx]] one line on what it asks`.
+   interview. Leave *Conclusion* empty. `asks:` in its frontmatter is its line in every list.
 3. Note cited reading with `@citekey`; `yajna ref <key> --note` creates a reading note
    where one is missing.
 4. Log one line linking the new pages; update your `AGS` page's `created_entities`.

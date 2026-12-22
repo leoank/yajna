@@ -20,16 +20,16 @@ import sys
 from pathlib import Path
 
 # the prose that describes yajna as it is: not the ADRs, reports and proposals, which keep
-# the names of their day, nor the architecture until it is rewritten (docs/cleanup-plan.md 5.3)
+# the names of their day
 PROSE = [
     "README.md", "AGENTS.md", "schema/README.md", "tools/*/README.md", "docs/guide/src/**/*.md",
     "docs/conventions.md", "docs/files-viewer.md", "docs/review.md", "docs/reproduce.md",
-    "docs/from-anywhere.md", "docs/data.md", "plugins/**/*.md", "templates/**/*",
+    "docs/from-anywhere.md", "docs/data.md", "docs/architecture.md", "plugins/**/*.md", "templates/**/*",
 ]
 # pages that list every page type, by its ID's prefix
 TYPE_LISTS = ["docs/conventions.md", "docs/guide/src/concepts/notebook.md"]
 # pages that say which types have counter IDs, each as its prefix in brackets
-COUNTED = ["docs/conventions.md", "docs/guide/src/concepts/ids-and-links.md", "plugins/yajna/skills/yajna/SKILL.md"]
+COUNTED = ["docs/conventions.md", "docs/guide/src/concepts/ids-and-links.md", "plugins/yajna/skills/yajna/references/ids-and-links.md"]
 # text that leaves this repo: published, or written into someone's notebook or machine
 PUBLISHED = ["docs/guide/src/**/*.md", "docs/conventions.md", "plugins/**/*.md", "templates/**/*", "nix/*.nix"]
 # our network, our programs and our notebooks; our machines are those this repo's runs name

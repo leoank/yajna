@@ -735,7 +735,7 @@ pub enum Cmd {
         after_help = "Examples:\n  yajna skill\n\nGuide: https://leoank.github.io/yajna/guides/claude-code.html"
     )]
     Skill {
-        /// print it, and write nothing
+        /// print its core, SKILL.md, and write nothing
         #[arg(long)]
         print: bool,
     },

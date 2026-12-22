@@ -27,7 +27,7 @@ If H1 is true we expect ... ; if false we expect ...
 ## Success criteria
 
 ## Runs
-Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
+Listed from each run's `asks:` and `found:`; metric runs also land in
 results.tsv. Notes on the runs as a whole go here.
 
 ## Conclusion

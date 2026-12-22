@@ -197,8 +197,13 @@
         '';
         # this repo's own copy of the skill (`yajna skill`) is the plugin's, which the CLI embeds
         skill-current = pkgs.runCommand "yajna-skill-current" { } ''
-          cmp ${./.claude/skills/yajna/SKILL.md} ${./plugins/yajna/skills/yajna/SKILL.md} \
-            || { echo ".claude/skills/yajna/SKILL.md is stale: run yajna skill" >&2; exit 1; }
+          diff -r ${./.claude/skills/yajna} ${./plugins/yajna/skills/yajna} \
+            || { echo ".claude/skills/yajna/ is stale: run yajna skill" >&2; exit 1; }
+          touch $out
+        '';
+        # the conventions and the skill are what the rules in docs/rules/ assemble to
+        rules-current = pkgs.runCommand "yajna-rules-current" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+          python3 ${self}/docs/rules/assemble.py --check ${self} >&2
           touch $out
         '';
         # the committed bundle of the web app is what its source builds to

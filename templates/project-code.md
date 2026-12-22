@@ -31,5 +31,5 @@ a reader must know before touching the code.
 What was tried and dropped, and why, so nobody tries it again.
 
 ## Experiments
-One line per experiment after its link, what it asks and what came of it; `yajna validate`
-rejects a bare link here. Newest last.
+Listed from each experiment's `asks:` and `found:`. Notes on the experiments as
+a whole go here.

@@ -29,5 +29,5 @@ What we think is true right now, in a paragraph. Rewrite, do not append.
 - 
 
 ## Experiments
-Listed from each experiment's `asks:` and `found:` (ADR-0056). Notes on the experiments as
+Listed from each experiment's `asks:` and `found:`. Notes on the experiments as
 a whole go here.

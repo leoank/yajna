@@ -128,7 +128,7 @@ fn init_lab(root: &Path, ns: &str, author: &str) -> Res<()> {
     put(root, "notes/counters.yaml", &counters_text(&zero))?;
     put_if_absent(root, "references/library.bib", "")?;
     crate::commands::write_skill(root)?;
-    println!("created .claude/skills/yajna/SKILL.md");
+    println!("created .claude/skills/yajna/");
     println!("lab {ns} ready");
     crate::out::next("yajna new project \"<title>\"");
     Ok(())
@@ -190,7 +190,7 @@ fn scaffold_project_vault(
     put(root, "notes/tasks.md", &vault.template("init/tasks.md")?)?;
     put_if_absent(root, "notes/references/library.bib", "")?;
     crate::commands::write_skill(root)?;
-    println!("created .claude/skills/yajna/SKILL.md");
+    println!("created .claude/skills/yajna/");
     Ok(())
 }
 

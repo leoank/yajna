@@ -367,35 +367,62 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
     }
 }
 
-/// Write the embedded agent skill into the repo (`.claude/skills/yajna/SKILL.md`).
+/// Write the embedded agent skill into the repo, `.claude/skills/yajna/`, its core last.
 fn cmd_skill(vault: &Vault, print: bool) -> Res<i32> {
-    let text = skill_text()?;
     if print {
-        print!("{text}");
+        print!("{}", skill_file("yajna/SKILL.md")?);
         return Ok(0);
     }
-    let path = write_skill(&vault.root)?;
-    println!("{}", rel(&path, &vault.root));
+    for path in write_skill(&vault.root)? {
+        println!("{path}");
+    }
     Ok(0)
 }
 
-pub fn skill_text() -> Res<String> {
-    crate::vault::Skills::get("yajna/SKILL.md")
+fn skill_file(name: &str) -> Res<String> {
+    crate::vault::Skills::get(name)
         .map(|f| String::from_utf8_lossy(&f.data).replace("\r\n", "\n"))
         .ok_or_else(|| "the skill is not embedded in this binary".to_string())
 }
 
-pub fn write_skill(root: &Path) -> Res<PathBuf> {
-    let path = root
-        .join(".claude")
-        .join("skills")
-        .join("yajna")
-        .join("SKILL.md");
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).at(&parent)?;
+/// The skill's files under `.claude/skills/`, each relative to `root`: its references that changed,
+/// then its core. A reference an older yajna wrote (its first line says so) and this one does not
+/// have is removed; a file someone put beside them stays.
+pub fn write_skill(root: &Path) -> Res<Vec<String>> {
+    const CORE: &str = "yajna/SKILL.md";
+    let skills = root.join(".claude").join("skills");
+    let mut names: Vec<String> = crate::vault::Skills::iter()
+        .map(|n| n.to_string())
+        .collect();
+    names.sort_by_key(|n| (n == CORE, n.clone()));
+    let mut said = Vec::new();
+    for old in fs::read_dir(skills.join("yajna/references"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let name = format!("yajna/references/{}", old.file_name().to_string_lossy());
+        let ours = fs::read_to_string(old.path())
+            .is_ok_and(|t| t.starts_with("<!-- part of the yajna skill"));
+        if ours && !names.contains(&name) {
+            fs::remove_file(old.path()).at(&old.path())?;
+            crate::out::note(format!(
+                "removed .claude/skills/{name}: no longer part of the skill"
+            ));
+        }
     }
-    fs::write(&path, skill_text()?).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(path)
+    for name in &names {
+        let (path, text) = (skills.join(name), skill_file(name)?);
+        if name != CORE && fs::read_to_string(&path).is_ok_and(|t| t == text) {
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).at(&parent)?;
+        }
+        fs::write(&path, text).at(&path)?;
+        said.push(format!(".claude/skills/{name}"));
+    }
+    Ok(said)
 }
 
 // --- ref -----------------------------------------------------------------------------

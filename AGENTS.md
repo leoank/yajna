@@ -34,9 +34,13 @@ fails there. **By hand** marks what a change here must do and no check will miss
   `ENTITIES` in `tools/yajna/src/vault.rs`; tests hold the schemas' IDs, the templates and
   the values their comments list to it and to each other, and `checks.prose-current` the
   pages that list every type. A schema change also says what it means in
-  `docs/conventions.md` (**by hand**). Pages written by the CLI go through templates and text
+  `docs/rules/` (**by hand**). Pages written by the CLI go through templates and text
   substitution so key order and comments survive; do not switch that to serialising a
   parsed tree.
+- The rules a notebook is written by are in `docs/rules/`, a file per topic, each written once.
+  `docs/conventions.md` and the skill in `plugins/yajna/skills/yajna/` (a core and its `references/`) are
+  assembled from them: edit the rule, run `python3 docs/rules/assemble.py`, then `yajna skill`, and commit all of
+  it together: `checks.rules-current`, `checks.skill-current`. The guide explains a rule and links to it.
 - The prose, the guide and the help name only commands, flags, decision records and
   variables that exist: `checks.prose-current` (`docs/guide/prose.py`, over `yajna __tree`).
   The guide builds and its links reach a page and a heading: `checks.docs`.
@@ -47,11 +51,9 @@ fails there. **By hand** marks what a change here must do and no check will miss
   and dark, by `tools/yajna-serve/web/check/`: `checks.screens`. `nix run .#screens -- --shots <dir>`
   keeps the pictures.
 - `plugins/yajna/` is the Claude Code plugin, and `.claude-plugin/marketplace.json` makes
-  this repo its marketplace. `skills/yajna/SKILL.md` in it is the agent skill for notebook
-  repos, also embedded in the binary and written by `yajna skill` and `yajna init`. It
-  restates `docs/conventions.md` for an agent, so change both together (**by hand**). This
-  repo keeps its own copy in `.claude/skills/yajna/`; run `yajna skill` after changing the
-  skill: `checks.skill-current`. `commands/` are the `/yajna:project` family. `claude plugin
+  this repo its marketplace. `skills/yajna/` in it is the agent skill for notebook
+  repos, also embedded in the binary and written by `yajna skill` and `yajna init`; this
+  repo's own copy is `.claude/skills/yajna/`. `commands/` are the `/yajna:project` family. `claude plugin
   validate --strict plugins/yajna` and `claude plugin validate .` must pass (**by hand**:
   `claude` is not in the sandbox).
 - Everything here has one version, bumped every round (the bump **by hand**): `[workspace.package] version` in
@@ -86,8 +88,9 @@ finish with `yajna validate` there. Do not commit in the lab repo from here.
 
 - Decisions that change the architecture get an ADR in `docs/decisions/` and a row in its
   README; `yajna validate` fails when the two disagree on its status.
-- `docs/conventions.md` is the writer's cheat sheet and must stay in step with the
-  schemas and templates (**by hand**).
+- `docs/rules/` must stay in step with the schemas and templates (**by hand**).
+- A design document (`docs/*.md`) opens with `Status: current | proposal | historical` and `As of: <version>`, which
+  `checks.docs` asks for; a change to what one describes changes it and its version.
 
 ## This repo's own notebook
 

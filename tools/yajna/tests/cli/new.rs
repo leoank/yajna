@@ -585,13 +585,47 @@ fn skill_is_embedded_and_installed() {
         "{}",
         out.stdout
     );
-    assert!(out.stdout.contains("YAJNA_AUTHOR=agent:<name>"));
+    assert!(out.stdout.contains("YAJNA_AUTHOR=agent:"));
     let out = v.run(&["skill"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(out.stdout.trim(), ".claude/skills/yajna/SKILL.md");
-    assert!(v
-        .read(&v.root.join(".claude/skills/yajna/SKILL.md"))
-        .contains("Reproducible runs"));
+    // the core last, after the references it names
+    let skill = v.root.join(".claude/skills/yajna");
+    assert_eq!(
+        out.stdout.lines().last(),
+        Some(".claude/skills/yajna/SKILL.md")
+    );
+    let core = v.read(&skill.join("SKILL.md"));
+    assert!(core.lines().count() < 160, "{} lines", core.lines().count());
+    let named = regex::Regex::new(r"`(?:references/)?([a-z-]+\.md)`").unwrap();
+    let mut named: Vec<&str> = named
+        .captures_iter(&core)
+        .map(|c| c.get(1).unwrap().as_str())
+        .collect();
+    named.sort();
+    named.dedup();
+    let mut there: Vec<String> = fs::read_dir(skill.join("references"))
+        .unwrap()
+        .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    there.sort();
+    assert_eq!(named, there, "the core names each reference");
+    // again: what changed is written, what this version no longer has goes, what is theirs stays
+    let runs = skill.join("references/runs.md");
+    let own = v.read(&runs);
+    fs::write(&runs, "old").unwrap();
+    fs::write(skill.join("references/gone.md"), &own).unwrap();
+    fs::write(skill.join("references/theirs.md"), "# Ours\n").unwrap();
+    let out = v.run(&["skill"]);
+    assert_eq!(
+        out.stdout.lines().collect::<Vec<_>>(),
+        [
+            ".claude/skills/yajna/references/runs.md",
+            ".claude/skills/yajna/SKILL.md"
+        ]
+    );
+    assert_eq!(v.read(&runs), own);
+    assert!(!skill.join("references/gone.md").exists(), "{}", out.stderr);
+    assert!(skill.join("references/theirs.md").exists());
     let fresh = empty();
     assert_eq!(
         fresh
