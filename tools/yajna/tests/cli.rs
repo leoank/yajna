@@ -9720,3 +9720,11 @@ fn review_resolve_takes_several_threads_or_none() {
     assert!(text.contains("### T3 (open)"), "{text}");
     assert_eq!(text.matches("resolved: both fixed").count(), 2, "{text}");
 }
+
+#[test]
+fn phase_done_help_says_open_items_do_not_stop_it() {
+    let v = vault();
+    let help = v.run(&["phase", "done", "--help"]).stdout;
+    assert!(!help.contains("once every item is ticked"), "{help}");
+    assert!(help.contains("items still open are named, not refused"), "{help}");
+}

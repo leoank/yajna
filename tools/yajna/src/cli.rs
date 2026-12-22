@@ -653,8 +653,8 @@ pub enum PhaseAction {
         #[arg(long)]
         at: Option<String>,
     },
-    /// mark a phase as finished, after its last commit and once every item is ticked:
-    /// `status: done`, `until: <HEAD>`, and its line ticked on the project's Progress
+    /// mark a phase as finished, after its last commit: `status: done`, `until: <HEAD>`, and
+    /// its line ticked on the project's Progress; items still open are named, not refused
     Done {
         /// PHS-… (on a terminal, left out: picked from the phases)
         #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_finish))]
