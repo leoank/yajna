@@ -630,6 +630,7 @@ fn review_approve_request_changes_merge_and_todo() {
         .stderr
         .contains("no open threads"));
     assert_eq!(lab.run(&["review", "resolve", &id, "T1"]).code, 0);
+    assert_eq!(lab.run(&["review", "update", &id]).code, 0);
     let out = lab.run(&["review", "approve", &id, "good"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
 
@@ -644,6 +645,37 @@ fn review_approve_request_changes_merge_and_todo() {
     );
     git(&wt, &["add", "notes"]);
     git(&wt, &["commit", "-q", "-m", "review"]);
+    // what lands after the approval is not merged on its strength; what comes from main, and
+    // the review's own page, is not the branch's work
+    let plan = ["review", "merge", &id, "--dry-run"];
+    git(&root, &["commit", "-q", "--allow-empty", "-m", "on main"]);
+    fs::write(root.join("code/y.py"), "c = 3\n").unwrap();
+    git(&root, &["add", "code/y.py"]);
+    git(&root, &["commit", "-q", "-m", "also on main"]);
+    git(&wt, &["merge", "-q", "--no-edit", "main"]);
+    let out = home.run(&root, &plan, &[]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    fs::write(wt.join("code/x.py"), "a = 1\nb = 30\n").unwrap();
+    git(&wt, &["commit", "-q", "-am", "one more thing"]);
+    let out = home.run(&root, &["review", "merge", &id], &[]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    assert!(
+        out.stderr
+            .contains("code/x.py changed after it was approved at ")
+            && out
+                .stderr
+                .contains(&format!("`yajna review update {id}` and approve"))
+            && out.stderr.contains("--force"),
+        "{}",
+        out.stderr
+    );
+    fs::write(wt.join("code/x.py"), "a = 1\nb = 20  # measured\n").unwrap();
+    git(&wt, &["commit", "-q", "-am", "back"]);
+    assert_eq!(home.run(&root, &plan, &[]).code, 1);
+    assert_eq!(lab.run(&["review", "update", &id]).code, 0);
+    let out = lab.run(&["review", "approve", &id, "good"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    git(&wt, &["commit", "-q", "-am", "approved again"]);
     let tip = git(&wt, &["rev-parse", "HEAD"]).trim().to_string();
     let out = home.run(&root, &["review", "merge", &id], &[]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
@@ -1895,6 +1927,13 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
     };
     let one = adr("0001", "Polars over pandas");
     let two = adr("0002", "One flake per project");
+    // a row may say more after its status, and keeps it
+    let index = dir.join("README.md");
+    let amended = lab.read(&index).replace(
+        "| Polars over pandas | proposed |",
+        "| Polars over pandas | proposed, amended by 0002 |",
+    );
+    fs::write(&index, amended).unwrap();
 
     // the CLI: listed, accepted by a human only, with who and when, and in the README
     let out = lab.run(&["adr", "list"]);
@@ -1920,7 +1959,7 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
     );
     assert!(lab
         .read(&dir.join("README.md"))
-        .contains("| Polars over pandas | accepted |"));
+        .contains("| Polars over pandas | accepted, amended by 0002 |"));
     assert_eq!(lab.run(&["adr", "accept", &one]).code, 1);
     // the inbox lists what is still proposed
     let out = lab.run(&["review", "inbox"]);

@@ -264,7 +264,7 @@ pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
         })
         .collect();
     fs::write(&file, new.join("\n") + "\n").at(&file)?;
-    // its row in the index, `| … | proposed |`
+    // its row in the index, `| … | proposed |`; what the row says after that word stays
     let name = file
         .file_name()
         .unwrap_or_default()
@@ -277,11 +277,19 @@ pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
             .lines()
             .map(|l| {
                 let row = l.trim_end();
-                if l.contains(&format!("({name})")) && row.ends_with("| proposed |") {
-                    indexed = true;
-                    format!("{}| accepted |", &row[..row.len() - "| proposed |".len()])
-                } else {
-                    l.to_string()
+                match row
+                    .rfind("| proposed")
+                    .filter(|_| l.contains(&format!("({name})")))
+                {
+                    Some(at) if row[at + 1..].matches('|').count() == 1 => {
+                        indexed = true;
+                        format!(
+                            "{}| accepted{}",
+                            &row[..at],
+                            &row[at + "| proposed".len()..]
+                        )
+                    }
+                    _ => l.to_string(),
                 }
             })
             .collect();
