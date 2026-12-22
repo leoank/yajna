@@ -489,6 +489,11 @@ fn base64(bytes: &[u8], alphabet: &[u8], pad: bool) -> String {
     out
 }
 
+/// A login's PKCE verifier and state: secrets, from the system's random source, in hex.
+fn login_secrets() -> Res<(String, String)> {
+    Ok((crate::serve::random_hex(32)?, crate::serve::random_hex(16)?))
+}
+
 /// `yajna sync login`: the desktop OAuth flow with a loopback redirect and PKCE, for the
 /// account that owns the docs (ADR-0011). Stores the refresh token outside the repo.
 pub fn login(client: &Path) -> Res<i32> {
@@ -516,10 +521,8 @@ pub fn login(client: &Path) -> Res<i32> {
         "http://{}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
-    // the PKCE verifier and the state are secrets: from the system's random source, in hex
-    let verifier = crate::serve::random_hex(32)?;
+    let (verifier, state) = login_secrets()?;
     let challenge = b64url(&Sha256::digest(verifier.as_bytes()));
-    let state = crate::serve::random_hex(16)?;
     let url = format!(
         "{auth_uri}?{}",
         form(&[
@@ -1802,6 +1805,16 @@ mod tests {
         assert_eq!(b64url(b"hello"), "aGVsbG8");
         assert_eq!(b64url(b""), "");
         assert_eq!(b64url(&[0xfb, 0xff]), "-_8");
+    }
+
+    #[test]
+    fn a_logins_secrets_are_random_hex() {
+        let (verifier, state) = login_secrets().unwrap();
+        assert_eq!((verifier.len(), state.len()), (64, 32));
+        assert!((verifier.clone() + &state)
+            .chars()
+            .all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(login_secrets().unwrap(), (verifier, state));
     }
 
     #[test]
