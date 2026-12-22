@@ -131,14 +131,22 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             thread,
             text,
             author,
-        } => said(act(
-            vault,
-            review,
-            thread,
-            Act::Resolve,
-            text,
-            author.as_deref(),
-        )),
+        } => {
+            // leading threads after the first are resolved with it, as `approve` takes reviews
+            let more = text.iter().take_while(|w| THREAD_ID_RE.is_match(w)).count();
+            let threads: Vec<&String> = std::iter::once(thread).chain(&text[..more]).collect();
+            // all of them, or none when one cannot be resolved
+            let who = author_of(vault, author.as_deref())?;
+            let (_, page) = find(vault, review)?;
+            let (all, _) = parse(&page.body);
+            for t in &threads {
+                resolvable(thread_of(&all, review, t)?, &who)?;
+            }
+            for t in threads {
+                said(act(vault, review, t, Act::Resolve, &text[more..], author.as_deref()))?;
+            }
+            Ok(0)
+        }
         ReviewAction::Reopen {
             review,
             thread,
@@ -2332,6 +2340,33 @@ fn body_offset(page: &Page) -> Res<usize> {
     Ok(text.lines().count() - page.body.lines().count())
 }
 
+/// The thread `T<n>` names, of a review's `threads`.
+fn thread_of<'a>(threads: &'a [Thread], id: &str, thread: &str) -> Res<&'a Thread> {
+    let n: usize = thread
+        .trim_start_matches(['T', 't'])
+        .parse()
+        .map_err(|_| format!("{thread}: a thread is T<n>"))?;
+    threads
+        .iter()
+        .find(|t| t.n == n)
+        .ok_or_else(|| format!("{id} has no thread T{n}"))
+}
+
+/// Whether `author` may resolve `t`: an agent settles only a thread it started itself, as a
+/// pre-reviewer (ADR-0046); a human's thread is the human's to resolve.
+fn resolvable(t: &Thread, author: &str) -> Res<()> {
+    let opener = t.replies.first().map(|r| r.author.as_str()).unwrap_or("");
+    if author.starts_with("agent:") && opener != author {
+        return Err(format!(
+            "{author}: only a human resolves a thread {opener} started; reply, or mark it addressed"
+        ));
+    }
+    if t.state == "resolved" {
+        return Err(format!("T{} is resolved already", t.n));
+    }
+    Ok(())
+}
+
 enum Act {
     Reply,
     Address(Option<String>),
@@ -2349,16 +2384,9 @@ fn act(
 ) -> Res<String> {
     let author = author_of(vault, author)?;
     let (home, page) = find(vault, id)?;
-    let n: usize = thread
-        .trim_start_matches(['T', 't'])
-        .parse()
-        .map_err(|_| format!("{thread}: a thread is T<n>"))?;
     let (threads, _) = parse(&page.body);
-    let t = threads
-        .iter()
-        .find(|t| t.n == n)
-        .ok_or_else(|| format!("{id} has no thread T{n}"))?
-        .clone();
+    let t = thread_of(&threads, id, thread)?.clone();
+    let n = t.n;
     let text = one_line(words);
     let (state, line) = match &what {
         Act::Reply => {
@@ -2396,17 +2424,7 @@ fn act(
             )
         }
         Act::Resolve => {
-            // an agent settles only a thread it started itself, as a pre-reviewer
-            // (ADR-0046); a human's thread is the human's to resolve
-            let opener = t.replies.first().map(|r| r.author.as_str()).unwrap_or("");
-            if author.starts_with("agent:") && opener != author {
-                return Err(format!(
-                    "{author}: only a human resolves a thread {opener} started; reply, or mark it addressed"
-                ));
-            }
-            if t.state == "resolved" {
-                return Err(format!("T{n} is resolved already"));
-            }
+            resolvable(&t, &author)?;
             let tail = if text.is_empty() {
                 String::new()
             } else {

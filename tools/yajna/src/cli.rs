@@ -1007,6 +1007,7 @@ pub enum ReviewAction {
         review: String,
         thread: String,
         text: Vec<String>,
+        /// more threads to resolve, then what you say
         #[arg(long)]
         author: Option<String>,
     },

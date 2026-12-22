@@ -9693,3 +9693,30 @@ fn log_refuses_a_date_a_time_and_an_author_that_cannot_be() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(v.root.join("notes/log/2026/2026-10-20.agent-a-b.md").is_file());
 }
+
+#[test]
+fn review_resolve_takes_several_threads_or_none() {
+    let v = vault();
+    fs::write(v.root.join("a.txt"), "one\n").unwrap();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    git(&v.root, &["add", "a.txt", "notes", "yajna.toml"]);
+    git(&v.root, &["commit", "-q", "-m", "lab"]);
+    let out = v.run(&["review", "open", "HEAD..HEAD"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = v.path(&out);
+    let id = page.file_name().unwrap().to_string_lossy()[..19].to_string();
+    for t in ["first", "second", "third"] {
+        assert_eq!(v.run(&["review", "comment", &id, t]).code, 0);
+    }
+    // one that cannot be resolved stops all of them
+    let out = v.run(&["review", "resolve", &id, "T1", "T9"]);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("no thread T9"), "{}", out.stderr);
+    assert!(v.read(&page).contains("### T1 (open)"));
+    let out = v.run(&["review", "resolve", &id, "T1", "T2", "both", "fixed"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = v.read(&page);
+    assert!(text.contains("### T1 (resolved)") && text.contains("### T2 (resolved)"), "{text}");
+    assert!(text.contains("### T3 (open)"), "{text}");
+    assert_eq!(text.matches("resolved: both fixed").count(), 2, "{text}");
+}
