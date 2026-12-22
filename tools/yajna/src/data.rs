@@ -115,7 +115,7 @@ impl Store {
         let Backend::Ssh { host, path } = &self.backend else {
             unreachable!()
         };
-        let cd = crate::rerun::q_home(path)?;
+        let cd = crate::run::remote::q_home(path)?;
         Command::new("ssh")
             .args(["-T", host])
             .arg(format!("cd {cd} && {script}"))
@@ -173,13 +173,13 @@ impl Store {
             }
             Backend::Ssh { host, path } => {
                 // `cd` needs the directory: made first, outside it
-                let q = crate::rerun::q_home(path)?;
+                let q = crate::run::remote::q_home(path)?;
                 let out = Command::new("ssh")
                     .args(["-T", host])
                     .arg(format!(
                         "mkdir -p {q}/xorbs {q}/shards {q}/files {q}/chunks && cd {q} && \
                          {{ [ -f store.toml ] || printf '%s' {} > store.toml; }} && cat store.toml",
-                        crate::rerun::q_home(&marker).unwrap_or_default()
+                        crate::run::remote::q_home(&marker).unwrap_or_default()
                     ))
                     .output()
                     .map_err(|e| format!("ssh {host}: {e}"))?;
@@ -620,7 +620,7 @@ impl Store {
                          while [ -n \"$(find locks -name 'write-*' -mmin -360 | head -1)\" ]; do i=$((i+1)); \
                          if [ $i -gt {wait} ]; then rmdir locks/drop; echo {} >&2; exit 3; fi; sleep 1; done",
                         self.name,
-                        crate::rerun::q_home(&busy()).unwrap_or_default()
+                        crate::run::remote::q_home(&busy()).unwrap_or_default()
                     ),
                     "",
                 )?;
@@ -1655,7 +1655,7 @@ pub(crate) fn stored_outputs(page: &Page) -> impl Iterator<Item = (String, Strin
 fn stored(page: &Page) -> Res<Stored> {
     let id = page.id().unwrap_or("").to_string();
     if page.field("type") == Some("run") {
-        let env = crate::rerun::env_of_page(page);
+        let env = crate::run::shell::env_of_page(page);
         let files = stored_outputs(page)
             .map(|(name, sha256, xet)| {
                 let path = match name.strip_prefix('$').and_then(|r| r.split_once('/')) {

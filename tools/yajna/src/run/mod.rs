@@ -1,6 +1,11 @@
 //! `yajna run` (ADR-0031, `docs/reproduce.md`): what a run needs to be made again is recorded on
 //! its page, and `shell`, `reproduce` and `diff` use it, here or on another machine.
 
+pub(crate) mod diff;
+pub(crate) mod remote;
+pub(crate) mod reproduce;
+pub(crate) mod shell;
+
 pub(crate) mod record;
 
 use crate::cli::RunAction;
@@ -33,7 +38,7 @@ pub fn run(vault: &Vault, action: &RunAction, p: &mut dyn crate::tui::Prompter) 
             working_tree,
             on,
             ssh,
-        } => crate::rerun::shell(
+        } => crate::run::shell::shell(
             vault,
             &pick(run, "run")?,
             command.as_deref(),
@@ -46,11 +51,11 @@ pub fn run(vault: &Vault, action: &RunAction, p: &mut dyn crate::tui::Prompter) 
             force,
             on,
             ssh,
-        } => crate::rerun::clean(vault, run.as_deref(), *force, on.as_deref(), ssh),
+        } => crate::run::shell::clean(vault, run.as_deref(), *force, on.as_deref(), ssh),
         RunAction::Diff { a, b } => {
             let a = pick(a, "first run")?;
             let b = pick(b, "second run")?;
-            crate::rerun::diff(vault, &a, &b)
+            crate::run::diff::diff(vault, &a, &b)
         }
         RunAction::Reproduce {
             run,
@@ -58,7 +63,7 @@ pub fn run(vault: &Vault, action: &RunAction, p: &mut dyn crate::tui::Prompter) 
             out_root,
             on,
             ssh,
-        } => crate::rerun::reproduce(
+        } => crate::run::reproduce::reproduce(
             vault,
             &pick(run, "run")?,
             *tolerance,

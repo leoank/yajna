@@ -173,8 +173,12 @@ fn result_rows(dir: &Path) -> BTreeSet<String> {
 /// `run clean`: runs with a worktree here.
 pub fn runs_with_worktree() -> Vec<CompletionCandidate> {
     candidates(&["run"], &|v, p| {
-        p.id()
-            .is_some_and(|id| crate::rerun::trees_dir(v).join(id).join(".git").exists())
+        p.id().is_some_and(|id| {
+            crate::run::shell::trees_dir(v)
+                .join(id)
+                .join(".git")
+                .exists()
+        })
     })
 }
 

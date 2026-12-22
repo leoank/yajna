@@ -26,7 +26,6 @@ mod phase;
 mod query;
 mod refs;
 mod remap;
-mod rerun;
 mod result;
 mod review;
 mod run;
