@@ -4,9 +4,9 @@ type: phase
 schema_version: 1
 title: "Fix architectural issues: cost follows the change, not the notebook"
 project: PRJ-0001
-status: active
+status: done
 since: 103014a384c5cf417df6020302c681b7a957cf55
-until: null               # the commit it finished at: yajna phase done
+until: 01bdb8e213196119913510ee925aa922e7d3ad55
 commits: [8d868d89d718a56792ea85134a9af11546046f8c, 6657f4cd36fd7ed298d06dda9d647344e08f2600, 776dbb0f5cd8a13352ba1b9b90a45a32eb8e336a, 27896760cad0aae975fd58a17f30670c0803d8c2, b3b8a46cc5b7c7380143cf50e67a8c0b22291a3c, 5c90cff88d37c226c9111c7d75f509f63cdd65df, 7d9ec6c0229c6be8a6cc6304a526bf5662df7afb, a4e5ea712abd6e40af32afea5599018c40445f19, 3c4650be2e8582ad6bac94ad90e8f0cddb347dcf, ecd72cf4a407a97fc3fbfde48aa7eea705db603f, 949ecd964ceab86cce78accd7524be81af1c8e43, fa983c9801ee7f57d6ec1a51807e27f857269ad4]
 created: 2026-12-16
 author: agent:claude
@@ -130,3 +130,4 @@ done ones. The project page's *Progress* lists this phase on one line.
   889f8aa (flaky sync test), da783f4 (the package built without tests from tools/ only),
   975d585 (the inbox's decisions). Left open: a review's 0.5 s, `yajna tasks`, the
   newest-first sort at 1 M pages, D3 step 2.
+- Closed on 2026-12-22 with every item ticked; the four things left open went to [[PHS-20261222-hppv8z]].
