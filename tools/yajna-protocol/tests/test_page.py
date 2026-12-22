@@ -96,6 +96,13 @@ class Page(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("MAT-0042 is not a material in the notebook", err)
 
+    def test_the_pages_are_where_the_configuration_says(self):
+        (self.root / "notes").rename(self.root / "lab")
+        (self.root / "yajna.toml").write_text("shape = 'lab'\nvault = 'lab'\n")
+        page = self.root / "lab/protocols/PRO-0012-heat-shock-transformation.md"
+        code, _, err = run("page", str(page), "--source", str(self.root / "lab/protocols/PRO-0012/protocol.py"))
+        self.assertEqual(code, 0, err)
+
 
 class ExampleLab(unittest.TestCase):
     """examples/lab is the guide's worked example: its codified page must match its code."""

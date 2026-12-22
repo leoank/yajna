@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 _FIELD = re.compile(r"^(id|title|kind):\s*(.*?)\s*(#.*)?$")
@@ -35,8 +36,7 @@ def _frontmatter(path: Path) -> dict:
 
 def _vault(root: Path) -> str:
     """The directory its pages are in: `vault` in yajna.toml, `notes` when it does not say."""
-    said = re.search(r'^vault\s*=\s*"([^"]+)"', (root / "yajna.toml").read_text(encoding="utf-8"), re.M)
-    return said.group(1) if said else "notes"
+    return tomllib.loads((root / "yajna.toml").read_text(encoding="utf-8")).get("vault", "notes")
 
 
 class Notebook:
