@@ -1,9 +1,11 @@
-//! The static site (architecture 6.5), rendered from the index only: a page per entity,
-//! a project page with the experiment tree, the log, and reading notes.
+//! The static site (architecture 6.5), rendered from the index only: a page per page, a project's
+//! with the experiment tree, the log, and reading notes. And what of it the app shows too: markdown
+//! and the tree, with the app's own links.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 use serde_json::Value;
@@ -13,48 +15,50 @@ use crate::index::Index;
 use crate::query;
 use crate::vault::{Res, Vault, LINK_RE, NS_ID_RE};
 
-/// The app's look (ADR-0041): its colour tokens, light and dark from the system, its type,
-/// cards, chips and tables, so a published notebook reads like the one served.
+/// The app's look (ADR-0041): its own tokens, so a published notebook reads like the one served,
+/// and what a page of the static site is made of.
+pub(crate) static TOKENS: LazyLock<String> = LazyLock::new(|| {
+    let notes = regex::Regex::new(r"(?s)\s*/\*.*?\*/").unwrap();
+    let css = include_str!("../../yajna-serve/web/src/tokens.css");
+    notes.replace_all(css, "").into_owned()
+});
 pub(crate) const CSS: &str = r#"
-:root{--bg:#f7f7f8;--surface:#fff;--surface-2:#f1f1f3;--hover:#ececef;--line:#e4e4e8;--line-strong:#d3d3da;--text:#1d1d22;--text-2:#55555f;--text-3:#8a8a95;--accent:#5b5bd6;--accent-text:#fff;--ok:#1f8a4c;--ok-tint:rgba(31,138,76,.1);--run:#2b6fd6;--run-tint:rgba(43,111,214,.1);--warn:#b26a00;--warn-tint:rgba(178,106,0,.11);--bad:#c9322b;--bad-tint:rgba(201,50,43,.1);--shadow:0 1px 2px rgba(20,20,30,.04),0 4px 16px rgba(20,20,30,.05);--radius:10px;--radius-s:6px;--font:'Inter var',Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--mono:ui-monospace,'SF Mono',SFMono-Regular,Menlo,'JetBrains Mono',monospace;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#111114;--surface:#18181c;--surface-2:#1f1f24;--hover:#26262c;--line:#2a2a31;--line-strong:#393941;--text:#e8e8ec;--text-2:#a8a8b3;--text-3:#75757f;--accent:#8b8cf6;--accent-text:#111114;--ok:#4fc483;--ok-tint:rgba(79,196,131,.13);--run:#6aa3f5;--run-tint:rgba(106,163,245,.13);--warn:#e2a33c;--warn-tint:rgba(226,163,60,.13);--bad:#f0716a;--bad-tint:rgba(240,113,106,.13);--shadow:0 1px 2px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.25);color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text)}
-body{font:14px/1.55 var(--font);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{font:var(--t4)/1.55 var(--font);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:2px}
 code,pre{font-family:var(--mono);font-size:.92em}
 ::selection{background:var(--hover)}
 header.top{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:16px;min-height:52px;padding:0 20px;background:var(--surface);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:650;letter-spacing:-.01em;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:var(--strong);letter-spacing:-.01em;min-width:0}
 .brand:hover{text-decoration:none}
-.mark{width:26px;height:26px;border-radius:7px;background:var(--accent);color:var(--accent-text);display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.mark{width:26px;height:26px;border-radius:var(--r1);background:var(--accent);color:var(--accent-text);display:grid;place-items:center;font-weight:var(--strong);font-size:var(--t3);flex:none}
 nav{display:flex;gap:2px;margin-left:auto;overflow-x:auto}
-nav a{color:var(--text-2);padding:6px 10px;border-radius:var(--radius-s);white-space:nowrap}
+nav a{color:var(--text-2);padding:6px 10px;border-radius:var(--r1);white-space:nowrap}
 nav a:hover{background:var(--hover);color:var(--text);text-decoration:none}
 main{max-width:1040px;margin:0 auto;padding:28px 32px 64px}
-h1{margin:8px 0 20px;font-size:26px;line-height:1.25;letter-spacing:-.02em;font-weight:680}
-h2{margin:30px 0 10px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+h1{margin:8px 0 20px;font-size:var(--t6);line-height:1.25;letter-spacing:-.02em;font-weight:var(--strong)}
+h2{margin:30px 0 10px;font-size:var(--t2);font-weight:var(--strong);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
 .head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.id{font-family:var(--mono);font-size:12px;color:var(--text-3);white-space:nowrap}
-.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:550;background:var(--surface-2);color:var(--text-2);white-space:nowrap;vertical-align:middle}
-.chip.ok{background:var(--ok-tint);color:var(--ok)}.chip.run{background:var(--run-tint);color:var(--run)}.chip.warn{background:var(--warn-tint);color:var(--warn)}.chip.bad{background:var(--bad-tint);color:var(--bad)}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin:0 0 16px;overflow-x:auto}
+.id{font-family:var(--mono);font-size:var(--t2);color:var(--text-3);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:var(--round);font-size:var(--t2);font-weight:var(--mid);background:var(--tone-tint,var(--surface-2));color:var(--tone,var(--text-2));white-space:nowrap;vertical-align:middle}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--shadow);margin:0 0 16px;overflow-x:auto}
 .card.pad{padding:16px 18px}
-table{border-collapse:collapse;font-size:13.5px}
+table{border-collapse:collapse;font-size:var(--t3)}
 .card>table{width:100%}
-th{text-align:left;font-weight:550;color:var(--text-3);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{text-align:left;font-weight:var(--mid);color:var(--text-3);font-size:var(--t2);padding:8px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:top}
 tr:last-child td{border-bottom:0}
 td:first-child a{white-space:nowrap}
 .meta td:first-child{color:var(--text-3);white-space:nowrap;width:1%}
-.tl td:first-child{white-space:nowrap;color:var(--text-3);font-family:var(--mono);font-size:12px;width:1%}
+.tl td:first-child{white-space:nowrap;color:var(--text-3);font-family:var(--mono);font-size:var(--t2);width:1%}
 .tl td:nth-child(2){white-space:nowrap;color:var(--text-3);width:1%}
 .list{list-style:none;margin:0 0 16px;padding:0}
 .list li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .list li:last-child{border-bottom:0}
-.prose{font-size:15px;line-height:1.68;overflow-wrap:anywhere}
-.prose h1,.prose h2,.prose h3{color:var(--text);text-transform:none;letter-spacing:-.01em;line-height:1.3;margin:1.6em 0 .5em;font-weight:650}
-.prose h1{font-size:21px}.prose h2{font-size:18px}.prose h3{font-size:15.5px}
+.prose{font-size:var(--t4);line-height:1.68;overflow-wrap:anywhere}
+.prose h1,.prose h2,.prose h3{color:var(--text);text-transform:none;letter-spacing:-.01em;line-height:1.3;margin:1.6em 0 .5em;font-weight:var(--strong)}
+.prose h1{font-size:var(--t5)}.prose h2{font-size:var(--t5)}.prose h3{font-size:var(--t4)}
 .prose>:first-child{margin-top:0}
 .prose p{margin:.6em 0}
 .prose ul,.prose ol{padding-left:1.4em}
@@ -62,20 +66,20 @@ td:first-child a{white-space:nowrap}
 .prose li:has(>input[type=checkbox]){list-style:none;margin-left:-1.3em}
 .prose input[type=checkbox]{accent-color:var(--accent);margin-right:6px}
 .prose code{background:var(--surface-2);padding:1px 5px;border-radius:4px}
-.prose pre{background:var(--surface-2);padding:12px 14px;border-radius:var(--radius-s);overflow:auto}
+.prose pre{background:var(--surface-2);padding:12px 14px;border-radius:var(--r1);overflow:auto}
 .prose pre code{background:none;padding:0}
 .prose table{display:block;overflow:auto}
 .prose th,.prose td{padding:6px 10px}
 .prose blockquote{margin:.8em 0;padding:2px 14px;border-left:3px solid var(--line-strong);color:var(--text-2)}
-.prose img,.prose video{max-width:100%;height:auto;border-radius:var(--radius-s)}
+.prose img,.prose video{max-width:100%;height:auto;border-radius:var(--r1)}
 .tree{overflow-x:auto;padding:8px}.tree svg{display:block}
-svg text{font:11px var(--font);fill:var(--text-2);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
+svg text{font:var(--t1) var(--font);fill:var(--text-2);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
 svg .edge{stroke:var(--line-strong);stroke-width:2}
 svg .influence{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
 svg circle{fill:var(--surface);stroke:var(--text-2);stroke-width:1.5}
-svg circle.positive{fill:var(--ok)}svg circle.negative{fill:var(--bad)}svg circle.inconclusive{fill:var(--warn)}svg circle.infra{fill:var(--text-3)}
+svg circle[data-is]{fill:var(--tone)}
 svg circle.draft{fill-opacity:.35;stroke-dasharray:3 2}
-@media (max-width:640px){header.top{padding:0 12px;gap:8px}main{padding:18px 16px 48px}h1{font-size:22px}.brand span:last-child{display:none}}
+@media (max-width:640px){header.top{padding:0 12px;gap:8px}main{padding:18px 16px 48px}.brand span:last-child{display:none}}
 "#;
 
 pub(crate) fn esc(s: &str) -> String {
@@ -85,20 +89,45 @@ pub(crate) fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// `ID.html`, `@key` -> `ref-key.html`.
-fn href(id: &str) -> String {
-    match id.strip_prefix('@') {
-        Some(key) => format!("ref-{key}.html"),
-        None => format!("{id}.html"),
+/// Who a page is rendered for, which decides how its links are written.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum For {
+    /// the web app (ADR-0041), at its own routes: `p/<ID>`, `files/<root>/<path>`
+    App,
+    /// a static site or a snapshot, a file a page: `<ID>.html`
+    Site,
+}
+
+/// The address of the page `id`; a reading note's ID is `@key`.
+fn href(to: For, id: &str) -> String {
+    match (to, id.strip_prefix('@')) {
+        (For::App, _) => format!("p/{id}"),
+        (For::Site, Some(key)) => format!("ref-{key}.html"),
+        (For::Site, None) => format!("{id}.html"),
     }
 }
 
-/// `[[ID]]`, `[[ID@3|label]]`, `[[ns/ID]]` and `@citekey` in markdown become links.
-fn linkify(ix: &Index, md: &str) -> String {
-    crate::vault::map_outside_code(md, |prose| linkify_prose(ix, prose))
+/// A link someone wrote by hand to an address from before the app had one form, as the app's:
+/// `<ID>.html`, `files/#<root>/<path>`.
+fn in_app(ix: Option<&Index>, link: &str) -> Option<String> {
+    let link = link.strip_prefix("./").unwrap_or(link);
+    if let Some(path) = link.strip_prefix("files/#") {
+        return Some(format!("files/{path}"));
+    }
+    let id = link.split('#').next()?.strip_suffix(".html")?;
+    let id = match id.strip_prefix("ref-") {
+        Some(key) => format!("@{key}"),
+        None => id.to_string(),
+    };
+    ix?.entity(&id).map(|e| href(For::App, &e.id))
 }
 
-fn linkify_prose(ix: &Index, md: &str) -> String {
+/// `[[ID]]`, `[[ID@3|label]]`, `[[ns/ID]]` and `@citekey` in markdown become links.
+fn linkify(ix: &Index, md: &str, to: For) -> String {
+    crate::vault::map_outside_code(md, |prose| linkify_prose(ix, prose, to))
+}
+
+fn linkify_prose(ix: &Index, md: &str, to: For) -> String {
     let out = LINK_RE.replace_all(md, |c: &regex::Captures| {
         let inner = c[0].trim_start_matches("[[").trim_end_matches("]]");
         let (target, label) = match inner.split_once('|') {
@@ -124,7 +153,7 @@ fn linkify_prose(ix: &Index, md: &str) -> String {
         }
         let id = &m[2];
         if ix.entity(id).is_some() {
-            format!("[{text}]({})", href(id))
+            format!("[{text}]({})", href(to, id))
         } else {
             format!("`{text}`")
         }
@@ -133,7 +162,7 @@ fn linkify_prose(ix: &Index, md: &str) -> String {
     cite.replace_all(&out, |c: &regex::Captures| {
         let key = &c[2];
         if ix.entity(&format!("@{key}")).is_some() {
-            format!("{}[@{key}](ref-{key}.html)", &c[1])
+            format!("{}[@{key}]({})", &c[1], href(to, &format!("@{key}")))
         } else {
             c[0].to_string()
         }
@@ -141,37 +170,56 @@ fn linkify_prose(ix: &Index, md: &str) -> String {
     .into_owned()
 }
 
-fn markdown(ix: &Index, md: &str) -> String {
-    markdown_with(ix, md, &|_| None)
-}
-
-/// Markdown with each image's source given by `img` when it has one for it.
-fn markdown_with(ix: &Index, md: &str, img: &dyn Fn(&str) -> Option<String>) -> String {
+/// Markdown as HTML. Each image's source is what `img` gives for it, or as it is written. For the
+/// app, raw HTML is shown as text: a file a run wrote must not run as part of it.
+fn markdown_with(
+    ix: Option<&Index>,
+    md: &str,
+    to: For,
+    img: &dyn Fn(&str) -> Option<String>,
+) -> String {
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
     opts.insert(Options::ENABLE_TASKLISTS);
     opts.insert(Options::ENABLE_STRIKETHROUGH);
-    let text = linkify(ix, md);
-    let parser = Parser::new_ext(&text, opts).map(|ev| match ev {
-        Event::Start(Tag::Image {
-            link_type,
-            dest_url,
-            title,
-            id,
-        }) => {
-            let dest_url = img(&dest_url).map(CowStr::from).unwrap_or(dest_url);
-            Event::Start(Tag::Image {
-                link_type,
-                dest_url,
-                title,
-                id,
-            })
+    let text = match ix {
+        Some(ix) => linkify(ix, md, to),
+        None => md.to_string(),
+    };
+    let parser = Parser::new_ext(&text, opts).map(|mut ev| {
+        match &mut ev {
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                if let Some(src) = img(dest_url) {
+                    *dest_url = CowStr::from(src);
+                }
+            }
+            Event::Start(Tag::Link { dest_url, .. }) if to == For::App => {
+                if let Some(at) = in_app(ix, dest_url) {
+                    *dest_url = CowStr::from(at);
+                }
+            }
+            _ => {}
         }
-        ev => ev,
+        match ev {
+            Event::Html(h) | Event::InlineHtml(h) if to == For::App => Event::Text(h),
+            ev => ev,
+        }
     });
     let mut out = String::new();
     html::push_html(&mut out, parser);
     videos(&out)
+}
+
+/// A line of markdown for the static site, the paragraph around it dropped.
+fn inline(ix: &Index, md: &str) -> String {
+    let html = markdown_with(Some(ix), md, For::Site, &|_| None);
+    let html = html.trim().trim_start_matches("<p>");
+    html.trim_end_matches("</p>").to_string()
+}
+
+/// Markdown for the app and its files view: links and citations when the index is at hand.
+pub(crate) fn markdown_for_app(ix: Option<&Index>, md: &str) -> String {
+    markdown_with(ix, md, For::App, &|_| None)
 }
 
 /// The extensions a browser plays in `<video>`.
@@ -203,28 +251,6 @@ fn videos(html: &str) -> String {
     .into_owned()
 }
 
-/// Markdown for the files viewer (ADR-0029): the site's links and citations when the index
-/// is at hand, and raw HTML shown as text, because a file a run wrote must not run as
-/// part of the viewer. Links to pages stay relative (`ID.html`); the viewer points them
-/// at the site.
-pub(crate) fn markdown_for_viewer(ix: Option<&Index>, md: &str) -> String {
-    let mut opts = Options::empty();
-    opts.insert(Options::ENABLE_TABLES);
-    opts.insert(Options::ENABLE_TASKLISTS);
-    opts.insert(Options::ENABLE_STRIKETHROUGH);
-    let text = match ix {
-        Some(ix) => linkify(ix, md),
-        None => md.to_string(),
-    };
-    let parser = Parser::new_ext(&text, opts).map(|ev| match ev {
-        Event::Html(h) | Event::InlineHtml(h) => Event::Text(h),
-        ev => ev,
-    });
-    let mut out = String::new();
-    html::push_html(&mut out, parser);
-    videos(&out)
-}
-
 pub(crate) fn page(site: &Site, title: &str, nav: &str, body: &str) -> String {
     let mark: String = site
         .name
@@ -233,26 +259,25 @@ pub(crate) fn page(site: &Site, title: &str, nav: &str, body: &str) -> String {
         .map(|c| c.to_uppercase().collect())
         .unwrap_or_default();
     format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{} · {}</title><style>{CSS}</style></head>\n<body><header class=\"top\"><a class=\"brand\" href=\"index.html\"><span class=\"mark\">{}</span><span>{}</span></a><nav><a href=\"index.html\">home</a><a href=\"log.html\">log</a><a href=\"tasks.html\">tasks</a>{nav}</nav></header>\n<main>{body}</main>\n</body></html>\n",
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{} · {}</title><style>{}{CSS}</style></head>\n<body><header class=\"top\"><a class=\"brand\" href=\"index.html\"><span class=\"mark\">{}</span><span>{}</span></a><nav><a href=\"index.html\">home</a><a href=\"log.html\">log</a><a href=\"tasks.html\">tasks</a>{nav}</nav></header>\n<main>{body}</main>\n</body></html>\n",
         esc(title),
         esc(&site.name),
+        *TOKENS,
         esc(&mark),
         esc(&site.name)
     )
 }
 
-/// What every page of one render shares: the notebook's name, where its links into files
-/// go, and where its images come from.
+/// What every page of one render shares: the notebook's name, and where its images come from and
+/// go to.
 pub(crate) struct Site<'a> {
     pub(crate) name: String,
-    pub(crate) files: &'a FileLinks,
     pub(crate) repo: &'a Path,
     pub(crate) out: &'a Path,
 }
 
 impl Site<'_> {
-    /// The source of an image a page at `dir` (relative to the repo) gives as `src`: when
-    /// served, the files API for a path under a root; when exported, a copy under
+    /// The source of an image a page at `dir` (relative to the repo) gives as `src`: a copy under
     /// `media/`, so the site carries its pictures and videos. None leaves `src` as written: a URL,
     /// an absolute path, or a file that is not there.
     pub(crate) fn image(&self, dir: &Path, src: &str) -> Option<String> {
@@ -265,13 +290,6 @@ impl Site<'_> {
         }
         let from = self.repo.join(&rel);
         let meta = fs::metadata(&from).ok().filter(|m| m.is_file())?;
-        if !self.files.roots.is_empty() {
-            let at = self.files.href(&rel)?;
-            return Some(format!(
-                "api/files/raw?path={}",
-                url_escape(at.trim_start_matches("files/#"), false)
-            ));
-        }
         let to = self.out.join("media").join(&rel);
         let stale = match fs::metadata(&to) {
             Ok(t) => t.len() != meta.len() || t.modified().ok() < meta.modified().ok(),
@@ -281,7 +299,7 @@ impl Site<'_> {
             fs::create_dir_all(to.parent()?).ok()?;
             fs::copy(&from, &to).ok()?;
         }
-        Some(format!("media/{}", url_escape(&rel, true)))
+        Some(format!("media/{}", url_escape(&rel)))
     }
 }
 
@@ -327,30 +345,16 @@ fn url_unescape(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// Percent-escapes for a URL: everything but letters, digits, `-._~`, and `/` when
-/// `slash`.
-fn url_escape(s: &str, slash: bool) -> String {
+/// Percent-escapes for a path in a URL: everything but letters, digits, `-._~/`.
+fn url_escape(s: &str) -> String {
     s.bytes()
         .map(|c| match c {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
                 (c as char).to_string()
             }
-            b'/' if slash => "/".to_string(),
             _ => format!("%{c:02X}"),
         })
         .collect()
-}
-
-/// How a status reads, as the app colours it: done, running, waiting, failed.
-fn tone(s: &str) -> &'static str {
-    match s.to_ascii_lowercase().as_str() {
-        "done" | "complete" | "completed" | "supported" | "approved" | "merged" | "success"
-        | "positive" => "ok",
-        "active" | "running" | "in_progress" | "open" => "run",
-        "planned" | "pending" | "changes_requested" | "inconclusive" | "paused" => "warn",
-        "failed" | "aborted" | "refuted" | "abandoned" | "closed" | "negative" | "stale" => "bad",
-        _ => "",
-    }
 }
 
 /// A page's outcome as lists show it: a stale session's `pending` reads `stale` (ADR-0057).
@@ -363,30 +367,30 @@ pub(crate) fn shown_outcome(e: &Entity) -> Option<String> {
     )
 }
 
-fn status_span(e: &Entity) -> String {
-    let mut s = e.status.clone().unwrap_or_default();
-    let outcome = shown_outcome(e).unwrap_or_default();
-    // the outcome, when there is one, says more than the status
-    let class = tone(if outcome.is_empty() { &s } else { &outcome });
-    if !outcome.is_empty() {
-        s = format!("{s} / {outcome}");
-    }
-    if s.is_empty() {
-        return String::new();
-    }
-    let draft = if e.draft_conclusion() {
-        " <span class=\"chip warn\" title=\"an agent's conclusion, awaiting approval\">draft</span>"
-    } else {
-        ""
+/// A word as a chip, coloured by what it means (`data-is`, tokens.css).
+fn chip(is: &str, title: &str) -> String {
+    let title = match title {
+        "" => String::new(),
+        t => format!(" title=\"{}\"", esc(t)),
     };
-    format!("<span class=\"chip {class}\">{}</span>{draft}", esc(&s))
+    let (is, said) = (esc(is), esc(&is.replace('_', " ")));
+    format!("<span class=\"chip\" data-is=\"{is}\"{title}>{said}</span>")
+}
+
+fn status_span(e: &Entity) -> String {
+    let words = [e.status.clone(), shown_outcome(e)];
+    let mut chips: Vec<String> = words.iter().flatten().map(|w| chip(w, "")).collect();
+    if e.draft_conclusion() {
+        chips.push(chip("draft", "an agent's conclusion, awaiting approval"));
+    }
+    chips.join(" ")
 }
 
 fn link_to(ix: &Index, id: &str) -> String {
     match ix.entity(id) {
         Some(e) => format!(
             "<a href=\"{}\" title=\"{}\">{}</a>",
-            href(id),
+            href(For::Site, id),
             esc(&e.title),
             esc(id)
         ),
@@ -394,19 +398,17 @@ fn link_to(ix: &Index, id: &str) -> String {
     }
 }
 
-/// Frontmatter as a table; IDs inside values become links.
-/// Where the files viewer shows a path, when the site is served by `yajna serve`
-/// (ADR-0028): the roots by name and directory. Empty for a static export.
+/// The folders `yajna serve` shows under Files, by name and directory (ADR-0028).
 #[derive(Default)]
-pub(crate) struct FileLinks {
+pub(crate) struct Folders {
     pub repo: PathBuf,
     pub roots: Vec<(String, PathBuf)>,
 }
 
-impl FileLinks {
-    /// `files/#<root>/<rest>` for a path in a page's frontmatter (relative to the repo, or
-    /// absolute) that lies under a root.
-    pub(crate) fn href(&self, value: &str) -> Option<String> {
+impl Folders {
+    /// Where the files view has a path (as frontmatter gives it, relative to the repo, or
+    /// absolute): `<root>/<rest>`; none under no root.
+    pub(crate) fn at(&self, value: &str) -> Option<String> {
         let path = Path::new(value.trim_end_matches('/'));
         let abs = if path.is_absolute() {
             path.to_path_buf()
@@ -418,15 +420,16 @@ impl FileLinks {
             let rest = abs.strip_prefix(root).ok()?;
             let rest = rest.to_string_lossy();
             Some(if rest.is_empty() {
-                format!("files/#{name}")
+                name.clone()
             } else {
-                format!("files/#{name}/{rest}")
+                format!("{name}/{rest}")
             })
         })
     }
 }
 
-fn meta_table(ix: &Index, e: &Entity, files: &FileLinks) -> String {
+/// Frontmatter as a table; IDs inside values become links.
+fn meta_table(ix: &Index, e: &Entity) -> String {
     let mut rows = String::new();
     if let Some(obj) = e.meta.as_object() {
         for (k, v) in obj {
@@ -447,18 +450,6 @@ fn meta_table(ix: &Index, e: &Entity, files: &FileLinks) -> String {
                     .join(", "),
                 other => other.to_string(),
             };
-            if let (true, Value::String(s)) = (["script", "code", "path"].contains(&k.as_str()), v)
-            {
-                if let Some(link) = files.href(s) {
-                    rows.push_str(&format!(
-                        "<tr><td>{}</td><td><a href=\"{}\">{}</a></td></tr>\n",
-                        esc(k),
-                        esc(&link),
-                        esc(s)
-                    ));
-                    continue;
-                }
-            }
             let shown = NS_ID_RE
                 .replace_all(&esc(&shown), |c: &regex::Captures| {
                     if c.get(1).is_some() {
@@ -487,10 +478,7 @@ fn log_rows(ix: &Index, entries: &[LogEntry]) -> String {
             esc(&m.date),
             esc(&m.time),
             esc(&m.author),
-            markdown(ix, &m.text)
-                .trim()
-                .trim_start_matches("<p>")
-                .trim_end_matches("</p>")
+            inline(ix, &m.text)
         ));
     }
     out.push_str("</table></div>");
@@ -512,7 +500,7 @@ fn node_label(id: &str, x: f64) -> String {
 
 /// The AutoGo-style experiment tree: themes as rows, experiments in creation order,
 /// outcome as colour, a solid line along each theme and dotted lines for `influenced_by`.
-pub(crate) fn tree_svg(ix: &Index, project: &str) -> String {
+pub(crate) fn tree_svg(ix: &Index, project: &str, to: For) -> String {
     let themes = query::tree(ix, project);
     if themes.is_empty() {
         return String::new();
@@ -543,27 +531,24 @@ pub(crate) fn tree_svg(ix: &Index, project: &str) -> String {
                     x - r
                 ));
             }
-            // the outcome as the class its colour comes from; a conclusion no human has
-            // approved yet is drawn as a draft (ADR-0042)
-            let fill = e
-                .outcome
-                .as_deref()
-                .filter(|o| ["positive", "negative", "inconclusive", "infra"].contains(o))
-                .unwrap_or_default();
+            // the outcome says its colour (`data-is`); a conclusion no human has approved yet is
+            // drawn as a draft (ADR-0042)
+            let is = match e.outcome.as_deref() {
+                Some(o) => format!(" data-is=\"{}\"", esc(o)),
+                None => String::new(),
+            };
             let (class, state) = if e.draft_conclusion() {
+                let outcome = e.outcome.as_deref().unwrap_or("no outcome");
                 (
-                    format!("{fill} draft").trim().to_string(),
-                    format!(
-                        "concluded, {}; draft conclusion, awaiting approval",
-                        e.outcome.as_deref().unwrap_or("no outcome")
-                    ),
+                    " class=\"draft\"",
+                    format!("concluded, {outcome}; draft conclusion, awaiting approval"),
                 )
             } else {
-                (fill.to_string(), e.status.clone().unwrap_or_default())
+                ("", e.status.clone().unwrap_or_default())
             };
             nodes.push_str(&format!(
-                "<a href=\"{}\"><circle class=\"{class}\" cx=\"{x}\" cy=\"{y}\" r=\"{r}\"><title>{}: {} ({})</title></circle><text x=\"{x}\" y=\"{}\" text-anchor=\"middle\">{}</text></a>\n",
-                href(&e.id),
+                "<a href=\"{}\"><circle{class}{is} cx=\"{x}\" cy=\"{y}\" r=\"{r}\"><title>{}: {} ({})</title></circle><text x=\"{x}\" y=\"{}\" text-anchor=\"middle\">{}</text></a>\n",
+                href(to, &e.id),
                 esc(&e.id),
                 esc(&e.title),
                 esc(&state),
@@ -612,7 +597,7 @@ fn experiments_table(ix: &Index, project: &str) -> String {
             link_to(ix, &e.id),
             status_span(&e),
             esc(&e.title),
-            esc(&ix.note(project, &e.id).unwrap_or_default())
+            inline(ix, &ix.note(project, &e.id).unwrap_or_default())
         ));
     }
     out.push_str("</table></div>");
@@ -656,7 +641,7 @@ fn runs_table(ix: &Index, experiment: &str) -> String {
                 .get("finished")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")),
-            esc(&ix.note(experiment, &run.id).unwrap_or_default())
+            inline(ix, &ix.note(experiment, &run.id).unwrap_or_default())
         ));
         for c in &columns {
             let v = row
@@ -695,10 +680,10 @@ fn entity_page(ix: &Index, e: &Entity, site: &Site) -> String {
         esc(&e.etype),
         status_span(e),
         esc(&e.title),
-        meta_table(ix, e, site.files)
+        meta_table(ix, e)
     );
     if e.etype == "project" {
-        let svg = tree_svg(ix, &e.id);
+        let svg = tree_svg(ix, &e.id, For::Site);
         if !svg.is_empty() {
             body.push_str(&format!(
                 "<h2>Experiment tree</h2>\n<div class=\"card tree\">{svg}</div>\n"
@@ -708,7 +693,7 @@ fn entity_page(ix: &Index, e: &Entity, site: &Site) -> String {
     }
     // the page's own text, its images from beside its file
     let dir = Path::new(&e.path).parent().unwrap_or(Path::new(""));
-    let text = markdown_with(ix, &e.body, &|src| site.image(dir, src));
+    let text = markdown_with(Some(ix), &e.body, For::Site, &|src| site.image(dir, src));
     if !text.trim().is_empty() {
         body.push_str(&format!("<div class=\"card pad prose\">{text}</div>"));
     }
@@ -740,7 +725,7 @@ fn entity_page(ix: &Index, e: &Entity, site: &Site) -> String {
         body.push_str(&log_rows(ix, &mentions));
     }
     let nav = match &e.project {
-        Some(p) if p != &e.id => format!("<a href=\"{}\">{}</a>", href(p), esc(p)),
+        Some(p) if p != &e.id => format!("<a href=\"{}\">{}</a>", href(For::Site, p), esc(p)),
         _ => String::new(),
     };
     page(site, &format!("{} {}", e.id, e.title), &nav, &body)
@@ -818,10 +803,7 @@ fn tasks_page(ix: &Index, site: &Site) -> String {
             esc(&t.path),
             t.line,
             esc(t.section.as_deref().unwrap_or("")),
-            markdown(ix, &t.text)
-                .trim()
-                .trim_start_matches("<p>")
-                .trim_end_matches("</p>")
+            inline(ix, &t.text)
         ));
     }
     body.push_str("</table></div>");
@@ -832,21 +814,18 @@ pub fn site_dir(vault: &Vault) -> PathBuf {
     crate::index::checkout_path(vault).with_extension("site")
 }
 
-/// Write every page; returns the output directory and the page count.
-/// Write every page; returns the page count. With roots in `files`, the site is being
-/// served: the nav links the files viewer and paths in frontmatter link into it.
-pub fn render(vault: &Vault, out: &Path, files: &FileLinks) -> Res<usize> {
+/// Write every page; returns the page count.
+pub fn render(vault: &Vault, out: &Path) -> Res<usize> {
     let ix = Index::open(vault, false)?;
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut n = 0;
     let site = Site {
         name: vault.namespace().unwrap_or("notebook").to_string(),
-        files,
         repo: &vault.root,
         out,
     };
     let mut put = |name: String, text: String| -> Res<()> {
-        fs::write(out.join(&name), served_nav(text, files)).map_err(|e| format!("{name}: {e}"))?;
+        fs::write(out.join(&name), text).map_err(|e| format!("{name}: {e}"))?;
         n += 1;
         Ok(())
     };
@@ -854,60 +833,16 @@ pub fn render(vault: &Vault, out: &Path, files: &FileLinks) -> Res<usize> {
     put("log.html".into(), log_page(&ix, &site))?;
     put("tasks.html".into(), tasks_page(&ix, &site))?;
     for e in ix.entities("", &[]) {
-        put(href(&e.id), entity_page(&ix, &e, &site))?;
+        put(href(For::Site, &e.id), entity_page(&ix, &e, &site))?;
     }
     Ok(n)
-}
-
-/// A served site's navigation also links the files viewer.
-fn served_nav(text: String, files: &FileLinks) -> String {
-    if files.roots.is_empty() {
-        return text;
-    }
-    text.replacen(
-        "<a href=\"tasks.html\">tasks</a>",
-        "<a href=\"tasks.html\">tasks</a><a href=\"files/\">files</a>",
-        1,
-    )
-}
-
-/// One page of the site by its file name, rendered now: what `yajna serve` answers instead of
-/// rendering every page first (ADR-0054). `None` when no page has that name.
-pub fn render_page(
-    vault: &Vault,
-    ix: &Index,
-    out: &Path,
-    files: &FileLinks,
-    name: &str,
-) -> Option<String> {
-    let site = Site {
-        name: vault.namespace().unwrap_or("notebook").to_string(),
-        files,
-        repo: &vault.root,
-        out,
-    };
-    let text = match name {
-        "index.html" => index_page(ix, &site),
-        "log.html" => log_page(ix, &site),
-        "tasks.html" => tasks_page(ix, &site),
-        _ => {
-            let stem = name.strip_suffix(".html")?;
-            let id = match stem.strip_prefix("ref-") {
-                Some(key) => format!("@{key}"),
-                None => stem.to_string(),
-            };
-            let e = ix.entity(&id).filter(|e| href(&e.id) == name)?;
-            entity_page(ix, &e, &site)
-        }
-    };
-    Some(served_nav(text, files))
 }
 
 pub fn cmd_site(vault: &Vault, out: Option<&Path>) -> Res<i32> {
     let out = out
         .map(Path::to_path_buf)
         .unwrap_or_else(|| site_dir(vault));
-    let n = render(vault, &out, &FileLinks::default())?;
+    let n = render(vault, &out)?;
     println!("{}: {}", out.display(), crate::vault::plural(n, "page"));
     // an invalid vault is rendered too (ADR-0052); its problems are said, not hidden
     let (problems, _) = crate::validate::validate(vault)?;

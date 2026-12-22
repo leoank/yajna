@@ -47,3 +47,12 @@ Every file under `/assets/` now has a hash of what it holds in its name and is s
 `index.html` names the two the app starts with, is `no-cache` and has an `ETag`. A relay must pass
 `ETag`, `If-None-Match` and a 304 through, as sandhi's and yajna's hub do. Nothing may ask for
 `/assets/app.js` by that name.
+
+## 4. Links and the classic pages (ADR-0059)
+
+- `html` in `/api/pages/{id}`, `/api/log`, `/api/tasks`, `/api/search` and `/api/files/render` links pages as
+  `p/<ID>` and files as `files/<root>/<path>`, relative to the notebook's address, where it had `<ID>.html`
+  and `files/#<root>/<path>`.
+- `/<ID>.html`, `/index.html`, `/log.html` and `/tasks.html` answer 308 to the app's routes, relative.
+- `Config` in the crate lost `site` and `site_page`. saarthi builds no `Config`.
+- A summary has `asks` and `found` besides `note`.

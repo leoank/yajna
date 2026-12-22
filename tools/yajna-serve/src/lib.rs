@@ -1,24 +1,21 @@
-//! The server behind `yajna serve` (ADR-0027): the rendered site, brought up to date
-//! before a page is served, and the read-only file API of the files viewer (ADR-0028), on
-//! a loopback address only, with change events for what the viewer has open
-//! (`docs/files-viewer.md`).
+//! The server behind `yajna serve` and the node: the web app (`web/`, ADR-0041, built into
+//! `web/dist` by `nix run .#web` and embedded here) and the APIs it reads and writes, on a loopback
+//! address only (ADR-0027, `docs/files-viewer.md`).
 //!
-//! With `--socket` (ADR-0036) one server answers on a unix socket for several notebooks:
-//! `/api/notebooks` lists them and each is served under `/n/<namespace>/` exactly as a
-//! server of one notebook serves it at `/`; the socket's permissions are the only check.
+//! - `files`, `live`: named folders, read-only, and events for what is open in them (ADR-0028);
+//! - `git`: what is changed, staged and committed in the worktree a path is in, and staging and
+//!   committing (ADR-0038, ADR-0040); it needs only the folders, so it can be served alone;
+//! - `pages`, `reviews`, `writes`: the notebook's pages, its reviews, and new log lines, todos and
+//!   pages (ADR-0045);
+//! - `worktrees`, `projects`: the same for each worktree and each project (ADR-0039, ADR-0043);
+//! - `node`, `hub`: every notebook of a machine, and every machine (ADR-0049, ADR-0050);
+//! - `auth`, `response`: who may ask, and the one shape of what goes wrong.
 //!
-//! `/api/git/` (ADR-0038, `git`) says what is changed, staged and committed in the git
-//! worktree a path is in, read-only; it needs only the roots, so it can be served alone.
-//!
-//! The crate knows HTTP and files, not the notebook: the CLI hands it the site directory,
-//! a callback that re-renders the site when a page changed, one that renders markdown the
-//! way the site does, the roots, and what reads and writes reviews (`reviews`) and pages
-//! (`pages`). The web app (`web/`, ADR-0041) is built into `web/dist` by `nix run .#web`
-//! and embedded here.
+//! The crate knows HTTP and files, not the notebook: the CLI hands it the folders, how markdown is
+//! rendered, and what reads and writes pages and reviews.
 
 pub(crate) mod assets;
 pub(crate) mod auth;
-pub(crate) mod classic;
 pub mod files;
 pub mod git;
 pub mod hub;
@@ -32,29 +29,22 @@ pub mod worktrees;
 pub mod writes;
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::middleware::{self};
-use axum::response::Response;
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{any, get, post};
 use axum::Router;
 
 use assets::{shell, web_asset, web_index};
 use auth::check_host;
-use classic::page;
 #[cfg(unix)]
 pub use node::{run_node, run_socket};
 pub use node::{Home, NodeConfig, Notebook};
 use response::{errors_as_json, not_found, nothing_at, nowhere};
 
-/// The classic site's page of this name (`index.html`, `EXP-….html`), rendered when it is
-/// asked for and kept while nothing it could show changed; `None` for a name that is no
-/// page. Called from a blocking thread (ADR-0054).
-pub type SitePage = Arc<dyn Fn(&str) -> Result<Option<Vec<u8>>, String> + Send + Sync>;
-
-/// Renders a markdown file for the viewer's preview, from a blocking thread.
+/// Renders a markdown file for the files view, from a blocking thread.
 pub type Render = Arc<dyn Fn(&std::path::Path) -> Result<Rendered, String> + Send + Sync>;
 
 /// A rendered markdown file: its HTML, and its ID and title when it is a page.
@@ -68,20 +58,17 @@ pub struct Rendered {
 }
 
 pub struct Config {
-    /// the rendered static site
-    pub site: PathBuf,
-    pub site_page: SitePage,
     /// 0 picks a free port
     pub port: u16,
     /// `Host` names accepted besides the loopback ones, for a tunnel such as
     /// `tailscale serve`
     pub hosts: Vec<String>,
-    /// what the files viewer shows
+    /// the folders shown under Files
     pub roots: Vec<files::Root>,
     pub render: Render,
-    /// the notebook's namespace, which keys the viewer's saved layout
+    /// the notebook's namespace
     pub notebook: String,
-    /// the version of yajna serving it, shown in the viewer
+    /// the version of yajna serving it, shown in the app
     pub version: String,
     /// the notebook's reviews (ADR-0030)
     pub reviews: Option<Arc<dyn reviews::Reviews>>,
@@ -98,8 +85,6 @@ pub struct Config {
 
 #[derive(Clone)]
 pub(crate) struct App {
-    site: Arc<PathBuf>,
-    site_page: SitePage,
     hosts: Arc<Vec<String>>,
     roots: Arc<Vec<files::Root>>,
     cache: Arc<files::Cache>,
@@ -140,8 +125,6 @@ impl App {
             .map(|w| Arc::new(worktrees::Worktrees::new(w, cfg.token.clone(), local)));
         App {
             worktrees,
-            site: Arc::new(cfg.site),
-            site_page: cfg.site_page,
             hosts: Arc::new(cfg.hosts),
             roots: Arc::new(cfg.roots),
             cache: Arc::default(),
@@ -183,17 +166,15 @@ pub fn run(cfg: Config, ready: impl FnOnce(SocketAddr)) -> Result<(), String> {
     })
 }
 
-/// The files viewer, its changes view and the git API over `roots` alone (ADR-0038): no
+/// The files view, the changes view and the git API over `roots` alone (ADR-0038): no
 /// site, reviews or worktree list, read-only. For a program with no notebook that serves a
 /// directory of its own, such as saarthi's node serving a session's directory; it mounts
 /// the router wherever it likes, under any prefix, and checks who reaches it itself, since
-/// no `Host` check is applied. `render` renders a markdown file for the viewer's preview.
+/// no `Host` check is applied. `render` renders a markdown file.
 pub fn dir_router(roots: Vec<files::Root>, render: Render, version: &str) -> Router {
     let notebook = roots.first().map(|r| r.name.clone()).unwrap_or_default();
     router(App::new(
         Config {
-            site: PathBuf::new(),
-            site_page: Arc::new(|_| Ok(None)),
             port: 0,
             hosts: Vec::new(),
             roots,
@@ -225,8 +206,8 @@ fn router(app: App) -> Router {
     }
     screens
         .route("/assets/{*asset}", get(web_asset))
-        // the static site's pages, for links made before the app (`yajna site` writes them)
-        .route("/{name}", get(page))
+        // the pages this server had before the app, for links made then (ADR-0059)
+        .route("/{name}", get(classic))
         .route("/api/files/roots", get(files::roots_handler))
         .route("/api/files/list", get(files::list_handler))
         .route("/api/files/stat", get(files::stat_handler))
@@ -299,6 +280,28 @@ async fn info(State(app): State<App>) -> axum::Json<Info> {
     })
 }
 
+/// `/<ID>.html`, `/ref-<key>.html` and the three lists, which this server rendered before the app
+/// showed them: a redirect to where the app does, relative, so that any prefix stays.
+async fn classic(State(app): State<App>, Path(name): Path<String>) -> Response {
+    let to = match name.strip_suffix(".html") {
+        _ if app.pages.is_none() => None,
+        Some("index") => Some("./".to_string()),
+        Some(list @ ("log" | "tasks")) => Some(list.to_string()),
+        Some(page) => Some(match page.strip_prefix("ref-") {
+            Some(key) => format!("p/@{key}"),
+            None => format!("p/{page}"),
+        }),
+        None => None,
+    };
+    match to {
+        Some(to) => Redirect::permanent(&to).into_response(),
+        None => nothing_at(
+            &format!("/{name}"),
+            not_found(format!("nothing at /{name}")),
+        ),
+    }
+}
+
 /// The app's overview: only where there is a notebook. A directory served alone
 /// (`dir_router`) has its files and changes routes and nothing at its root.
 async fn web_root(State(app): State<App>) -> Response {
@@ -316,13 +319,11 @@ mod tests {
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+    use std::path::PathBuf;
     use tower::ServiceExt;
 
     fn config(name: &str) -> Config {
         Config {
-            site: std::env::temp_dir()
-                .join(format!("yajna-serve-many-{}-{name}", std::process::id())),
-            site_page: Arc::new(|_| Ok(None)),
             port: 0,
             hosts: Vec::new(),
             roots: Vec::new(),
@@ -615,7 +616,7 @@ mod tests {
         });
         let r = dir_router(vec![root], render, "9.9.9");
 
-        // the changes page and the viewer, with the root and its git state
+        // the changes page and the files view, with the root and its git state
         let (s, _, body) = get_path(r.clone(), "/files/changes").await;
         assert_eq!(s, StatusCode::OK);
         assert!(body.to_lowercase().contains("<!doctype"), "{body}");

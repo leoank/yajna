@@ -48,6 +48,12 @@ export function parse(rel: string, search = ''): Route {
 
 function current(): Route {
   const rel = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : location.pathname;
+  // an address of the viewer there was before the app, `files/#root/path`, with a line at its end
+  if (/^\/files\/?$/.test(rel) && location.hash.length > 1) {
+    const path = decodeURIComponent(location.hash.slice(1)).replace(/:L\d+(-\d+)?$/, '');
+    history.replaceState(null, '', `${base}/files/${path}`);
+    return parse(`files/${path}`);
+  }
   return parse(rel, location.search);
 }
 
@@ -91,11 +97,6 @@ export function Link({ to, onNavigate, ...props }: { to: string; onNavigate?: ()
   return <a {...props} href={`${base}/${to}`} onClick={click} />;
 }
 
-/** A link in HTML the server rendered (`EXP-….html`, `files/#root/path`) as an app route. */
-export function routeOfHref(href: string): string | null {
-  const page = /^(?:\.\/)?([A-Z]{2,4}-[A-Za-z0-9-]+)\.html(#.*)?$/.exec(href);
-  if (page) return `p/${page[1]}`;
-  const file = /^(?:\.\/)?files\/#(.+)$/.exec(href);
-  if (file) return `files/${file[1]}`;
-  return null;
-}
+/** The route a link in HTML the server rendered goes to (`p/EXP-…`, `files/notes/a.md`), relative to
+ * the base as every link of the app is; null for one that leaves the app. */
+export const routeOfHref = (href: string): string | null => (/^(p|c|files|reviews)\/./.test(href) ? href : null);

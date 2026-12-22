@@ -75,7 +75,7 @@ same on a phone, where the sidebar becomes a menu, and keeps what it last showed
 asks the server again, so a slow connection shows a page at once and a quiet
 *Reconnecting…* when the server cannot be reached. The picker at the top of the sidebar
 shows the same screen for another project ([in a lab](#projects-in-a-lab)) or worktree. The static pages `yajna site` writes
-are still served at `/<ID>.html`.
+lead there from `/<ID>.html`.
 
 **Search** is the box under the picker; `/` or ⌘K (Ctrl-K) goes to it. It
 answers as you type with the best few pages, and Enter, or *Everything with …*, opens the

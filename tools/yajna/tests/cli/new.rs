@@ -964,7 +964,7 @@ fn an_agents_conclusion_is_a_draft_until_a_human_approves_it() {
     assert_eq!(v.run(&["site", "--out", site.to_str().unwrap()]).code, 0);
     let project = v.read(&site.join("PRJ-0001.html"));
     assert!(
-        project.contains("<circle class=\"positive draft\"")
+        project.contains("<circle class=\"draft\" data-is=\"positive\"")
             && project.contains("(concluded, positive; draft conclusion, awaiting approval)")
             && project.contains("svg circle.draft{")
             && project.contains(">draft</span>"),
@@ -979,7 +979,7 @@ fn an_agents_conclusion_is_a_draft_until_a_human_approves_it() {
     assert_eq!(v.run(&["site", "--out", site.to_str().unwrap()]).code, 0);
     let project = v.read(&site.join("PRJ-0001.html"));
     assert!(
-        project.contains("<circle class=\"positive\"") && !project.contains(">draft</span>"),
+        project.contains("<circle data-is=\"positive\"") && !project.contains(">draft</span>"),
         "{project}"
     );
 }

@@ -13,7 +13,7 @@ use pulldown_cmark::{html, Options, Parser};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::site::{esc, CSS};
+use crate::site::{esc, CSS, TOKENS};
 use crate::validate;
 use crate::vault::{
     iso_minutes, map_outside_code, rel, At, Page, Res, Vault, ID_FULL_RE, LINK_RE, NS_ID_RE,
@@ -136,8 +136,9 @@ fn sha256(bytes: &[u8]) -> String {
 
 fn html_page(title: &str, stamp: &str, body: &str) -> String {
     format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>{}</title><style>{CSS}</style></head>\n<body><nav><a href=\"index.html\">export index</a></nav>\n<p class=\"meta\">{stamp}</p>\n{body}\n</body></html>\n",
-        esc(title)
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>{}</title><style>{}{CSS}</style></head>\n<body><nav><a href=\"index.html\">export index</a></nav>\n<p class=\"meta\">{stamp}</p>\n{body}\n</body></html>\n",
+        esc(title),
+        *TOKENS
     )
 }
 

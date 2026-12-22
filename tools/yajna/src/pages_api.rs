@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::index::query::{Entity, LogEntry, LogKey};
 use crate::index::Index;
 use crate::scope::Membership;
-use crate::site::{markdown_for_viewer, shown_outcome, tree_svg, FileLinks};
+use crate::site::{markdown_for_app, shown_outcome, tree_svg, Folders, For};
 use crate::vault::{Vault, NS_ID_RE};
 use yajna_serve::pages::Elsewhere;
 use yajna_serve::pages::Window;
@@ -39,7 +39,7 @@ pub(crate) fn summary(e: &Entity) -> Value {
 
 /// A line of markdown rendered for the app, the outer paragraph dropped.
 fn inline(ix: &Index, text: &str) -> String {
-    markdown_for_viewer(Some(ix), text)
+    markdown_for_app(Some(ix), text)
         .trim()
         .trim_start_matches("<p>")
         .trim_end_matches("</p>")
@@ -253,14 +253,14 @@ fn checkboxes(body: &str) -> (usize, usize) {
 /// project's scope, the project's (ADR-0043).
 pub(crate) struct ServedPages {
     root: PathBuf,
-    links: std::sync::Arc<FileLinks>,
+    links: std::sync::Arc<Folders>,
     project: Option<String>,
 }
 
 impl ServedPages {
     pub(crate) fn new(
         root: PathBuf,
-        links: std::sync::Arc<FileLinks>,
+        links: std::sync::Arc<Folders>,
         project: Option<String>,
     ) -> Self {
         ServedPages {
@@ -343,7 +343,7 @@ pub(crate) fn project_slug(vault: &Vault, id: &str) -> Option<String> {
 
 /// A project's folders in the files view: its code (`code`, when it is a path here), its
 /// notes, and the roots that lie inside them; each `{label, path}`.
-fn project_folders(vault: &Vault, links: &FileLinks, p: &Entity) -> Vec<Value> {
+fn project_folders(vault: &Vault, links: &Folders, p: &Entity) -> Vec<Value> {
     let mut dirs: Vec<(&str, PathBuf)> = Vec::new();
     if let Some(code) = p.meta.get("code").and_then(Value::as_str) {
         if !code.contains(':') {
@@ -355,14 +355,8 @@ fn project_folders(vault: &Vault, links: &FileLinks, p: &Entity) -> Vec<Value> {
     }
     let mut out = Vec::new();
     for (label, d) in &dirs {
-        if let Some(h) = d
-            .is_dir()
-            .then(|| links.href(&d.to_string_lossy()))
-            .flatten()
-        {
-            out.push(
-                serde_json::json!({ "label": label, "path": h.trim_start_matches("files/#") }),
-            );
+        if let Some(h) = d.is_dir().then(|| links.at(&d.to_string_lossy())).flatten() {
+            out.push(serde_json::json!({ "label": label, "path": h }));
         }
     }
     for (name, root) in &links.roots {
@@ -622,19 +616,19 @@ const COLLECTIONS: [(&str, &str); 12] = [
 /// A page as the API gives it: its summary, fields, body, what links to it, and what its type
 /// holds (a project's phases and experiments, an experiment's runs). `yajna show --json` is
 /// this too.
-pub(crate) fn page_json(vault: &Vault, ix: &Index, e: &Entity, links: &FileLinks) -> Value {
+pub(crate) fn page_json(vault: &Vault, ix: &Index, e: &Entity, links: &Folders) -> Value {
     let mut v = summary(e);
     v["path"] = e.path.clone().into();
     // what `validate` says is wrong with it, shown on the page (ADR-0052)
     v["problems"] = crate::validate::page_problems(vault, ix, &e.id).into();
-    v["html"] = markdown_for_viewer(Some(ix), &e.body).into();
+    v["html"] = markdown_for_app(Some(ix), &e.body).into();
     // where the files view has the page's directory, which its relative images and
     // links are relative to
     if let Some(dir) = Path::new(&e.path)
         .parent()
-        .and_then(|d| links.href(&d.to_string_lossy()))
+        .and_then(|d| links.at(&d.to_string_lossy()))
     {
-        v["dir"] = dir.trim_start_matches("files/#").into();
+        v["dir"] = dir.into();
     }
     // the frontmatter beyond the summary, each value with the IDs in it that are pages
     // and, for a path, where the files view shows it
@@ -666,9 +660,7 @@ pub(crate) fn page_json(vault: &Vault, ix: &Index, e: &Entity, links: &FileLinks
                 .collect();
             let file = match val {
                 Value::String(s) if ["script", "code", "path", "source"].contains(&k.as_str()) => {
-                    links
-                        .href(s)
-                        .map(|h| h.trim_start_matches("files/#").to_string())
+                    links.at(s)
                 }
                 _ => None,
             };
@@ -721,7 +713,7 @@ pub(crate) fn page_json(vault: &Vault, ix: &Index, e: &Entity, links: &FileLinks
             v["experiments_total"] = ix
                 .count_where("WHERE type = 'experiment' AND project = ?1", &[&e.id])
                 .into();
-            let svg = tree_svg(ix, &e.id);
+            let svg = tree_svg(ix, &e.id, For::App);
             if !svg.is_empty() {
                 v["tree"] = svg.into();
             }

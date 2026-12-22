@@ -1,4 +1,4 @@
-//! The review routes of the files viewer (ADR-0030, `docs/review.md` 7.2): reading REV
+//! The review routes (ADR-0030, `docs/review.md` 7.2): reading REV
 //! pages and their diffs always, writing to them only when `yajna serve --review` gave the
 //! server a token.
 //!
@@ -21,7 +21,7 @@ use crate::App;
 /// What a write can fail with.
 #[derive(Debug)]
 pub enum WriteError {
-    /// the page changed since the version the viewer last read
+    /// the page changed since the version last read
     Conflict(String),
     /// the write itself is refused (an agent resolving, a thread that does not exist)
     Refused(String),
@@ -77,14 +77,14 @@ pub trait Reviews: Send + Sync {
             "{target}: this server does not open reviews"
         )))
     }
-    /// sign pages waiting for review (`yajna approve`), by the person at the viewer; the inbox
+    /// sign pages waiting for review (`yajna approve`), by the person at the app; the inbox
     /// afterwards
     fn approve_pages(&self, _ids: &[String]) -> Result<Value, WriteError> {
         Err(WriteError::Refused(
             "this server does not approve pages".to_string(),
         ))
     }
-    /// accept proposed decision records (`yajna adr accept`), by the person at the viewer; the
+    /// accept proposed decision records (`yajna adr accept`), by the person at the app; the
     /// inbox afterwards
     fn accept_decisions(&self, _paths: &[String]) -> Result<Value, WriteError> {
         Err(WriteError::Refused(
@@ -258,8 +258,6 @@ mod tests {
 
     fn app(token: Option<&str>) -> App {
         App {
-            site: Arc::default(),
-            site_page: Arc::new(|_| Ok(None)),
             hosts: Arc::default(),
             roots: Arc::default(),
             cache: Arc::default(),

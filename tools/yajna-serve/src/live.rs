@@ -1,4 +1,4 @@
-//! Live updates for the files viewer (ADR-0028, `docs/files-viewer.md` 5.5).
+//! Live updates for the files view (ADR-0028, `docs/files-viewer.md` 5.5).
 //!
 //! `GET /api/events?watch=<path>&watch=...` is a stream of server-sent events, one stream
 //! per page, naming the open files and expanded directories. What changed is always

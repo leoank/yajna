@@ -593,8 +593,7 @@ pub fn serve_writable(root: &Path) -> (std::process::Child, String, String) {
     let mut child = yajna(&root.join(".cache"))
         .arg("--root")
         .arg(root)
-        .args(["serve", "--review", "--port", "0", "--out"])
-        .arg(root.join("site"))
+        .args(["serve", "--review", "--port", "0"])
         // started from an agent's shell: what the owner writes is still the owner's
         .env("YAJNA_AUTHOR", "agent:claude")
         .stdout(Stdio::piped())

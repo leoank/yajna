@@ -58,7 +58,7 @@ impl Watch {
     }
 }
 
-/// One configured root: a name the viewer's paths start with, and where it is on disk.
+/// One configured root: a name its paths start with, and where it is on disk.
 pub struct Root {
     pub name: String,
     pub path: PathBuf,
@@ -95,7 +95,7 @@ impl Root {
         })
     }
 
-    /// Whether the viewer hides `rel`, a path below the root ending in `name`.
+    /// Whether `rel` is hidden, a path below the root ending in `name`.
     pub(crate) fn excluded(&self, rel: &str, name: &str) -> bool {
         self.exclude.excludes(rel, name)
     }
@@ -555,7 +555,7 @@ async fn raw(roots: Arc<Vec<Root>>, path: String, headers: HeaderMap) -> Answer 
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    // a run's HTML or SVG opened on its own must not run as part of the viewer
+    // a run's HTML or SVG opened on its own must not run as part of the app
     h.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("sandbox"),
@@ -625,7 +625,7 @@ struct RootInfo {
     path: String,
     exists: bool,
     watch: &'static str,
-    /// how changes reach the viewer here: notify, poll or off
+    /// how changes reach the app here: notify, poll or off
     live: &'static str,
 }
 

@@ -1,12 +1,12 @@
-//! `yajna serve` (ADR-0027): the static site, re-rendered when a page changed, served by
-//! the `yajna-serve` crate on 127.0.0.1.
+//! `yajna serve` (ADR-0027): the notebook as the `yajna-serve` crate serves it on 127.0.0.1, its pages
+//! and reviews read from here.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use yajna_serve::files::{Root, Watch};
 
-use crate::site::{render_page, site_dir, FileLinks};
+use crate::site::Folders;
 use crate::vault::{Res, Vault, CONFIG_NAME};
 
 /// `~` at the start and `$VAR` or `${VAR}` anywhere, from the environment. An unset
@@ -27,7 +27,7 @@ pub(crate) fn expand(path: &str) -> String {
     .into_owned()
 }
 
-/// The roots the files viewer shows: `[[files.roots]]`, or by default the vault and `code/`
+/// The folders shown under Files: `[[files.roots]]`, or by default the vault and `code/`
 /// (in a `project` repo, the repository itself with the vault left out).
 pub(crate) fn roots(vault: &Vault) -> Res<Vec<Root>> {
     let files = &vault.cfg.files;
@@ -120,11 +120,9 @@ pub(crate) fn random_hex(n: usize) -> Res<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// What the server needs for one notebook: its classic site's pages, each rendered when
-/// asked for (ADR-0054), the files viewer's roots, the preview's renderer and its reviews;
-/// its pages scoped to `project` when one is given (ADR-0043). `out` holds any other file
-/// served beside the pages.
-fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<yajna_serve::Config> {
+/// What the server needs for one notebook: its pages, scoped to `project` when one is given
+/// (ADR-0043), its reviews, the folders shown under Files and how markdown is rendered there.
+fn notebook_config(vault: &Vault, project: Option<&str>) -> Res<yajna_serve::Config> {
     // its index kept current by a watcher, so a request does not walk the vault (ADR-0055);
     // set up off the start's path (registering watches takes a while on a busy machine), and
     // until it is, and without one, a request walks, as a CLI command does
@@ -136,7 +134,7 @@ fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<ya
         }
     });
     let roots = roots(vault)?;
-    let links = Arc::new(FileLinks {
+    let links = Arc::new(Folders {
         repo: vault.root.clone(),
         roots: roots
             .iter()
@@ -144,52 +142,19 @@ fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<ya
             .collect(),
     });
     let pages_links = links.clone();
-    // each page of the classic site rendered when it is asked for, and kept until the
-    // worktree's index changes (ADR-0054); the callback opens its own vault
-    let owned = Vault::open(vault.root.clone())?;
-    let site = out.clone();
-    let kept: Mutex<(i64, std::collections::HashMap<String, Vec<u8>>)> =
-        Mutex::new((-1, Default::default()));
-    let site_page = move |name: &str| -> Result<Option<Vec<u8>>, String> {
-        if !name.ends_with(".html") {
-            return Ok(None);
-        }
-        let ix = crate::index::Index::open(&owned, false)?;
-        let generation = ix.generation();
-        {
-            let k = kept.lock().map_err(|e| e.to_string())?;
-            if k.0 == generation {
-                if let Some(b) = k.1.get(name) {
-                    return Ok(Some(b.clone()));
-                }
-            }
-        }
-        let Some(html) = render_page(&owned, &ix, &site, &links, name) else {
-            return Ok(None);
-        };
-        let bytes = html.into_bytes();
-        let mut k = kept.lock().map_err(|e| e.to_string())?;
-        if k.0 != generation {
-            *k = (generation, Default::default());
-        }
-        k.1.insert(name.to_string(), bytes.clone());
-        Ok(Some(bytes))
-    };
-    // the preview renders markdown as the site does: links and citations resolved from the
+    // a file's markdown is rendered as a page's is: links and citations resolved from the
     // index when it can be built, plain otherwise
     let for_render = Vault::open(vault.root.clone())?;
     let render = move |path: &Path| -> Result<yajna_serve::Rendered, String> {
         let page = for_render.read(path)?;
         let ix = crate::index::Index::open(&for_render, false).ok();
         Ok(yajna_serve::Rendered {
-            html: crate::site::markdown_for_viewer(ix.as_ref(), &page.body),
+            html: crate::site::markdown_for_app(ix.as_ref(), &page.body),
             id: page.id().map(str::to_string),
             title: page.field("title").map(str::to_string),
         })
     };
     Ok(yajna_serve::Config {
-        site: out,
-        site_page: Arc::new(site_page),
         port: 0,
         hosts: Vec::new(),
         roots,
@@ -209,12 +174,12 @@ fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<ya
             project.map(str::to_string),
         ))),
         token: None,
-        // every worktree, each opened on its first request, its site rendered then
+        // every worktree, each opened on its first request
         worktrees: all_worktrees(vault)?.then(|| yajna_serve::worktrees::WorktreesConfig {
             root: vault.root.clone(),
             open: Arc::new(|root: &Path, project: Option<&str>| {
                 let v = Vault::open(root.to_path_buf())?;
-                notebook_config(&v, site_dir(&v), project)
+                notebook_config(&v, project)
             }),
         }),
     })
@@ -228,10 +193,10 @@ pub fn cmd_serve(
     hosts: &[String],
     review: bool,
 ) -> Res<i32> {
-    let out = out
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| site_dir(vault));
-    let mut cfg = notebook_config(vault, out, None)?;
+    if out.is_some() {
+        crate::out::note("--out has no effect: the app is served from yajna itself, and yajna site writes a static site");
+    }
+    let mut cfg = notebook_config(vault, None)?;
     for r in &cfg.roots {
         let missing = if r.path.is_dir() { "" } else { " (missing)" };
         println!("files: {} -> {}{missing}", r.name, r.path.display());
@@ -276,7 +241,7 @@ pub(crate) fn registered_notebooks() -> (Vec<yajna_serve::Notebook>, Vec<(String
     let mut served = Vec::new();
     for (namespace, path) in crate::user::registered().unwrap_or_default() {
         let opened = Vault::open(path.clone()).and_then(|v| {
-            let cfg = notebook_config(&v, site_dir(&v), None)?;
+            let cfg = notebook_config(&v, None)?;
             Ok((v.shape().to_string(), cfg))
         });
         match opened {
@@ -302,7 +267,7 @@ pub fn cmd_serve_socket(socket: &Path) -> Res<i32> {
     let mut notebooks = Vec::new();
     for (namespace, path) in crate::user::registered()? {
         let opened = Vault::open(path.clone()).and_then(|v| {
-            let cfg = notebook_config(&v, site_dir(&v), None)?;
+            let cfg = notebook_config(&v, None)?;
             Ok((v.shape().to_string(), cfg))
         });
         match opened {

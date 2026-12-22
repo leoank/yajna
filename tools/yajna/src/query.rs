@@ -7,7 +7,7 @@ use serde_json::json;
 use crate::index::query::Entity;
 use crate::index::Index;
 use crate::out;
-use crate::site::FileLinks;
+use crate::site::Folders;
 use crate::vault::{Res, Vault};
 
 pub fn cmd_index(vault: &Vault) -> Res<i32> {
@@ -73,7 +73,7 @@ pub fn cmd_show(vault: &Vault, id: &str, json: bool) -> Res<i32> {
             vault,
             &ix,
             &e,
-            &FileLinks::default(),
+            &Folders::default(),
         ));
         return Ok(0);
     }

@@ -765,8 +765,8 @@ pub enum Cmd {
         after_help = "Examples:\n  yajna serve --open\n  yajna serve --review\n\nGuide: https://leoank.github.io/yajna/guides/files.html"
     )]
     Serve {
-        /// a directory of other files to serve beside the pages (default: yajna's cache)
-        #[arg(long)]
+        /// has no effect; kept so that a command that gives it still runs
+        #[arg(long, hide = true)]
         out: Option<PathBuf>,
         /// the port, 0 for any free one
         #[arg(long, default_value_t = 8765)]

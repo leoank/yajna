@@ -125,7 +125,7 @@ function rewrite(html: string, dir?: string, mark?: string, elsewhere?: string, 
     const href = a.getAttribute('href') ?? '';
     if (routeOfHref(href)) continue;
     const p = fromDir(dir, href);
-    if (p) a.setAttribute('href', `files/#${p}`);
+    if (p) a.setAttribute('href', `files/${p}`);
   }
   return t.innerHTML;
 }

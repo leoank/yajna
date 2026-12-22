@@ -19,8 +19,7 @@ fn spawn_server_with(
         .arg("--root")
         .arg(&v.root)
         .args(args)
-        .args(["--port", "0", "--out"])
-        .arg(v.root.join("site"))
+        .args(["--port", "0"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -45,20 +44,12 @@ fn serve_answers_http_rerenders_and_checks_the_host() {
     let v = indexed_lab();
     let (mut child, addr) = spawn_server(&v, &["serve", "--host", "box.tail1234.ts.net"]);
     let get = |path: &str| http_get(&addr, "localhost:8765", path);
-    // the web app at the root (ADR-0041), the static site's pages beside it
     let app = get("/");
     assert!(
         app.starts_with("HTTP/1.1 200 OK") && app.contains("assets/app-"),
         "{app}"
     );
-    let home = get("/index.html");
-    assert!(home.starts_with("HTTP/1.1 200 OK"), "{home}");
-    assert!(
-        home.contains("text/html") && home.contains("Archaeal division"),
-        "{home}"
-    );
-    assert!(get("/EXP-20261021-000001.html").contains("ESCRT timing"));
-    assert!(get("/nope.html").starts_with("HTTP/1.1 404"));
+    assert!(get("/nope").starts_with("HTTP/1.1 404"));
     assert!(
         get("/../yajna.toml").starts_with("HTTP/1.1 404"),
         "no traversal"
@@ -76,15 +67,15 @@ fn serve_answers_http_rerenders_and_checks_the_host() {
     std::thread::sleep(std::time::Duration::from_millis(20));
     assert_eq!(v.run(&["new", "equipment", "Spinning disk"]).code, 0);
     assert!(
-        get("/EQP-0001.html").contains("Spinning disk"),
-        "re-rendered after a change"
+        get("/api/pages/EQP-0001").contains("Spinning disk"),
+        "read again after a change"
     );
     child.kill().unwrap();
     let _ = child.wait();
 
     // `site --serve` is the same server
     let (mut child, addr) = spawn_server(&v, &["site", "--serve"]);
-    assert!(http_get(&addr, "127.0.0.1", "/EQP-0001.html").contains("Spinning disk"));
+    assert!(http_get(&addr, "127.0.0.1", "/api/pages/EQP-0001").contains("Spinning disk"));
     assert!(http_get(&addr, "evil.example", "/").starts_with("HTTP/1.1 403"));
     child.kill().unwrap();
     let _ = child.wait();
@@ -230,13 +221,13 @@ fn serve_serves_every_worktree_under_its_branch() {
     assert_eq!(main["untracked"], 0, "{main}");
 
     // everything a server of one checkout serves, for the branch under its prefix
-    let page = http_get(&addr, "localhost", "/w/lab%2Ftopic/EQP-0001.html");
+    let page = http_get(&addr, "localhost", "/w/lab%2Ftopic/api/pages/EQP-0001");
     assert!(
         page.starts_with("HTTP/1.1 200") && page.contains("Confocal on the branch"),
         "{page}"
     );
     assert!(
-        http_get(&addr, "localhost", "/EQP-0001.html").starts_with("HTTP/1.1 404"),
+        http_get(&addr, "localhost", "/api/pages/EQP-0001").starts_with("HTTP/1.1 404"),
         "not on main"
     );
     let (_, info) = api_json(&addr, "/w/lab%2Ftopic/api/info");
@@ -261,7 +252,8 @@ fn serve_serves_every_worktree_under_its_branch() {
     assert!(http_get(&addr, "localhost", "/w/nope/").starts_with("HTTP/1.1 404"));
     // the Host check covers the worktrees too
     assert!(
-        http_get(&addr, "evil.example", "/w/lab%2Ftopic/EQP-0001.html").starts_with("HTTP/1.1 403")
+        http_get(&addr, "evil.example", "/w/lab%2Ftopic/api/pages/EQP-0001")
+            .starts_with("HTTP/1.1 403")
     );
 
     // a worktree removed goes from the list once it is read again
@@ -313,8 +305,7 @@ fn serve_review_stages_and_commits_from_the_changes_view() {
     let mut child = yajna(&v.root.join(".cache"))
         .arg("--root")
         .arg(&v.root)
-        .args(["serve", "--review", "--port", "0", "--out"])
-        .arg(v.root.join("site"))
+        .args(["serve", "--review", "--port", "0"])
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@example.com")
         .env("GIT_COMMITTER_NAME", "t")
@@ -463,44 +454,45 @@ fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
     let _ = child.wait();
 }
 
-/// ADR-0054: the classic site's pages are rendered when asked for, nothing beforehand, and
-/// a page shows an edit made after it was first served.
+/// ADR-0059: a page has one address. The ones this server had before the app lead to it, under any
+/// prefix, and a link in a page's text is the app's own, however it was written.
 #[test]
-fn serve_renders_a_classic_page_when_it_is_asked_for() {
+fn the_classic_addresses_lead_to_the_app() {
     let v = indexed_lab();
-    let (mut child, addr) = spawn_server(&v, &["serve"]);
-    assert!(
-        !v.root.join("site/PRJ-0001.html").exists(),
-        "nothing rendered before it was asked for"
-    );
-    let (status, _, body) = http_req(&addr, "/PRJ-0001.html", &[]);
-    let body = String::from_utf8_lossy(&body);
-    assert!(status.contains("200"), "{status}");
-    assert!(body.contains("Archaeal division"), "{body}");
     let prj = walk(&v.root.join("notes/projects"))
         .into_iter()
         .find(|p| p.ends_with("README.md"))
         .unwrap();
-    fs::write(
-        &prj,
-        v.read(&prj).replace(
-            "title: Archaeal division",
-            "title: Archaeal division, renamed",
-        ),
-    )
-    .unwrap();
-    let (_, _, body) = http_req(&addr, "/PRJ-0001.html", &[]);
-    let body = String::from_utf8_lossy(&body);
-    assert!(body.contains("Archaeal division, renamed"), "{body}");
-    let (status, _, body) = http_req(&addr, "/index.html", &[]);
-    let body = String::from_utf8_lossy(&body);
-    assert!(
-        status.contains("200") && body.contains("PRJ-0001"),
-        "{status} {body}"
-    );
-    assert!(http_req(&addr, "/EXP-19990101-000000.html", &[])
-        .0
-        .contains("404"));
+    let old = "\n[by hand](EXP-20261021-000001.html) and [a file](files/#notes/tasks.md), \\
+               [[EXP-20261021-000001]], @shih2015cloning, [no page](nope.html)\n";
+    fs::write(&prj, v.read(&prj) + old).unwrap();
+    let (mut child, addr) = spawn_server(&v, &["serve"]);
+    for (path, to) in [
+        ("/PRJ-0001.html", "p/PRJ-0001"),
+        ("/ref-shih2015cloning.html", "p/@shih2015cloning"),
+        ("/index.html", "./"),
+        ("/log.html", "log"),
+        ("/tasks.html", "tasks"),
+    ] {
+        let (status, headers, _) = http_req(&addr, path, &[]);
+        assert!(status.contains("308"), "{path}: {status}");
+        // http_req gives the headers in lower case
+        let line = format!("location: {}", to.to_lowercase());
+        assert!(headers.lines().any(|l| l == line), "{path}: {headers}");
+    }
+    let (_, pr) = api_json(&addr, "/api/pages/PRJ-0001");
+    let html = pr["html"].as_str().unwrap();
+    for link in [
+        r#"<a href="p/EXP-20261021-000001">by hand</a>"#,
+        r#"<a href="files/notes/tasks.md">a file</a>"#,
+        r#"<a href="p/EXP-20261021-000001">EXP-20261021-000001</a>"#,
+        r#"<a href="p/@shih2015cloning">@shih2015cloning</a>"#,
+        r#"<a href="nope.html">no page</a>"#,
+    ] {
+        assert!(html.contains(link), "{link}: {html}");
+    }
+    let (status, _) = api_json(&addr, "/api/pages/@shih2015cloning");
+    assert!(status.contains("200"), "{status}");
     child.kill().unwrap();
     let _ = child.wait();
 }
@@ -541,7 +533,7 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
         pr["html"]
             .as_str()
             .unwrap()
-            .contains("href=\"EXP-20261021-000001.html\""),
+            .contains("href=\"p/EXP-20261021-000001\""),
         "{pr}"
     );
     // and the directory its relative images and links come from, as the files view has it
@@ -675,7 +667,7 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
             && s["items"][0]["html"]
                 .as_str()
                 .unwrap()
-                .contains("MAT-0001.html"),
+                .contains("p/MAT-0001"),
         "{s}"
     );
     let (_, s) = api_json(&addr, "/api/search?q=escrt%20zzzqqq");
@@ -1204,7 +1196,7 @@ fn serve_files_viewer_render_and_site_links() {
         r["html"]
             .as_str()
             .unwrap()
-            .contains("href=\"EXP-20261021-000001.html\""),
+            .contains("href=\"p/EXP-20261021-000001\""),
         "{r}"
     );
     let (_, r) = api_json(
@@ -1218,41 +1210,22 @@ fn serve_files_viewer_render_and_site_links() {
     );
     assert!(r.get("id").is_none());
 
-    // the served site links the viewer, and the project's code into it (the app opens
-    // `files/#…` links as its own files screen)
-    let home = http_get(&addr, "localhost", "/index.html");
-    assert!(home.contains("<a href=\"files/\">files</a>"), "{home}");
-    let page = http_get(&addr, "localhost", "/PRJ-0001.html");
-    assert!(
-        page.contains("<a href=\"files/#code/archaeal-division\">code/archaeal-division</a>"),
-        "{page}"
-    );
-    // served, a page's images come from the files API, from beside the page's file
-    let src =
-        "api/files/raw?path=notes%2Fprojects%2FPRJ-0001-archaeal-division%2Ffigures%2Fring%201.png";
-    assert!(page.contains(&format!("src=\"{src}\"")), "{page}");
-    assert!(
-        page.contains("src=\"api/files/raw?path=code%2Farchaeal-division%2Fplot.svg\""),
-        "{page}"
-    );
-    assert!(http_req(&addr, &format!("/{src}"), &[])
-        .0
-        .ends_with("200 OK"));
-    assert!(
-        page.contains("src=\"../../../../outside.png\""),
-        "left as written: {page}"
-    );
-    // a video in markdown is a player, its file from the files API, served as a video
-    let src = "api/files/raw?path=notes%2Fprojects%2FPRJ-0001-archaeal-division%2Ffigures%2Ftubulation.mov";
-    assert!(
-        page.contains(&format!("<video controls playsinline preload=\"metadata\" src=\"{src}\" aria-label=\"A vesicle tubulating\"")),
-        "{page}"
-    );
-    let (status, headers, _) = http_req(&addr, &format!("/{src}"), &[]);
-    assert!(
-        status.ends_with("200 OK") && headers.contains("video/quicktime"),
-        "{status} {headers}"
-    );
+    // the project's code, where the files view has it, and an image and a video from the files API
+    let (_, page) = api_json(&addr, "/api/pages/PRJ-0001");
+    let code = page["fields"].as_array().unwrap();
+    let code = code.iter().find(|f| f["key"] == "code").unwrap();
+    assert_eq!(code["file"], "code/archaeal-division", "{code}");
+    let raw = "/api/files/raw?path=notes%2Fprojects%2FPRJ-0001-archaeal-division%2Ffigures%2F";
+    for (file, kind) in [
+        ("ring%201.png", "image/png"),
+        ("tubulation.mov", "video/quicktime"),
+    ] {
+        let (status, headers, _) = http_req(&addr, &format!("{raw}{file}"), &[]);
+        assert!(
+            status.ends_with("200 OK") && headers.contains(kind),
+            "{file}: {status} {headers}"
+        );
+    }
     let (_, r) = api_json(
         &addr,
         "/api/files/render?path=notes/projects/PRJ-0001-archaeal-division/README.md",

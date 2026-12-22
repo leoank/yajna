@@ -136,8 +136,6 @@ binary.
 
 | Route | Returns |
 |---|---|
-| `GET /`, `GET /<page>.html` | the static site, as today |
-| `GET /files/`, `GET /files/assets/*` | the embedded UI |
 | `GET /api/files/roots` | `[{name, path, exists, watch}]` |
 | `GET /api/files/list?path=<root>/<dir>&limit=&cursor=` | a window (500 at most) of a directory: `{path, mtime?, items: [{name, kind, size?, mtime?, link?}], next, total}`, directories first, then by name; `mtime` in milliseconds |
 | `GET /api/files/stat?path=` | `{path, kind, size?, mtime?, mime, text: bool, link?}` |
@@ -147,7 +145,7 @@ binary.
 | `GET /api/events?threads=1` | SSE, alone or with `watch`: first `threads {threads: [{review, n, state, replies}]}`, every thread of every review as it is; then a `thread` event for each new thread, new reply or new state, wherever it was written: `{review, title, n, state, replies, path, last: {when, author, action, text}, change}`, `change` one of `new`, `reply`, `state`, `replies` counting the opening comment. The reviews are read every two seconds (`docs/review.md` 7.5) |
 | `GET /api/reviews`, `GET /api/reviews/<ID>`, `GET /api/reviews/<ID>/file?path=&old=` | reviews, one review with its threads, changed files, `sessions` (the agent sessions whose `AGS` pages its changes touch: `{id, title, author, harness, session_id, host, path}`, where saarthi sends the review back) and `version`, a changed file at base and head (`docs/review.md` 7.2) |
 | `POST /api/reviews/<ID>/<action>` | with `yajna serve --review` only: a token, a matching `Origin` and the page's `version` |
-| `GET /`, `/p/<ID>`, `/c/<type>`, `/log`, `/tasks`, `/search?q=`, `/reviews`, `/changes`, `/files/…`; `/assets/*` | the web app (ADR-0041) and its files; the server tells the page which address below the notebook it answers, and its base is what comes before that. Without notebook pages (`dir_router`) `/` is not served. The static site's pages stay at `/<ID>.html`, the classic viewer at `/classic/` |
+| `GET /`, `/p/<ID>`, `/c/<type>`, `/log`, `/tasks`, `/search?q=`, `/reviews`, `/changes`, `/files/…`; `/assets/*` | the web app (ADR-0041) and its files; the server tells the page which address below the notebook it answers, and its base is what comes before that. Without notebook pages (`dir_router`) `/` is not served. `/<ID>.html`, `/index.html`, `/log.html` and `/tasks.html`, the pages this server rendered before the app, redirect to it (ADR-0059) |
 | `GET /api/notebook` | the overview: `{namespace, shape, projects: [summary + experiments, runs, phases: {done, total, active}, needs, worktree?], collections: [{type, label, count}], recent, tasks_open}`; a project worked on in a worktree of its own is counted there (`worktree`), and its lines are merged into `recent` (ADR-0043) |
 | `GET /api/pages?type=&project=&experiment=`, `GET /api/pages/<ID>` | a window of pages newest first, each a summary (`id, type, title, status, outcome, kind, project, experiment, created, author, tags`, and `note`, the line its parent gives it); one page with `path`, `html` (yajna's renderer, raw HTML as text), `fields` (`{key, value, ids, file}`), a project's `phases`, `experiments` and `tree`, an experiment's `runs: {columns, rows}`, `backlinks` and `log` |
 | `GET /api/log`, `GET /api/tasks?done=` | windows; the log newest first, with each project's lines from its own worktree merged in, those marked `scope` and `worktree` (ADR-0043); the checkboxes with their page |

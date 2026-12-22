@@ -352,7 +352,7 @@ fn site_renders_tree_links_and_log() {
         "influence edge is dotted"
     );
     assert!(
-        project.contains("<circle class=\"positive\""),
+        project.contains("<circle data-is=\"positive\""),
         "positive outcome takes its colour from the theme"
     );
     assert!(

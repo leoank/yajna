@@ -64,9 +64,8 @@ class Server:
 
 def serve(nb: Notebook) -> tuple[list[Server], dict[str, str]]:
     """Every server the app is reached through: its processes, and each one's address and token."""
-    site = str(nb.tmp / "site")
-    writable = Server(nb, "reviews, writable: ", "serve", "--review", "--port", "0", "--out", site)
-    read = Server(nb, "serving ", "serve", "--port", "0", "--out", site + "-read")
+    writable = Server(nb, "reviews, writable: ", "serve", "--review", "--port", "0")
+    read = Server(nb, "serving ", "serve", "--port", "0")
     hub = Server(nb, "hub on ", "hub", "run", "--listen", "127.0.0.1:0", "--state", str(nb.tmp / "hub"))
     token = lambda *a: nb.run("hub", "token", "new", *a, "--state", str(nb.tmp / "hub")).strip().splitlines()[-1]
     (nb.tmp / "node-token").write_text(token("node", "bench1"))

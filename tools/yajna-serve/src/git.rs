@@ -142,7 +142,7 @@ fn locate(roots: &[Root], path: &str) -> Result<InTree, ApiError> {
             } else {
                 format!("{}/{name}", t.rel)
             };
-            // gone from disk, not hidden: what the viewer excludes stays out of reach
+            // gone from disk, not hidden: what the files view excludes stays out of reach
             if !t.meta.is_dir() || t.root.excluded(&rel, name) {
                 return Err(e);
             }
@@ -1470,7 +1470,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn over_tcp_writes_need_the_token_and_the_viewers_origin() {
+    async fn over_tcp_writes_need_the_token_and_the_apps_origin() {
         let (_, roots) = scratch("token");
         let r = writable(roots, Some("s3cret"));
         let body = || serde_json::json!({ "path": "repo/code/x.py" });
