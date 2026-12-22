@@ -1,21 +1,71 @@
-//! The commands behind the CLI: new, result, ref, validate. `log`, `todo` and `tasks` are
-//! in `anywhere`.
+//! The dispatch: every command the CLI or the menu parses is run from here. Those too small
+//! for a module of their own (`ref`, `validate`, `skill`, `agent`, `adr`) are here too.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::cli::Cmd;
+use crate::cli::{Cmd, InitShape};
 use crate::new::create;
 use crate::refs;
 use crate::result::cmd_result;
 use crate::tui::{self, Prompter};
 use crate::validate;
-use crate::vault::{canonical_type, rel, Res, Vault};
+use crate::vault::{canonical_type, find_root, rel, Res, Vault};
 
 pub const PROJECTS_MARK: &str = "# projects: registered by yajna new project --code\n";
 
-/// Run one parsed command. Returns the exit code.
-pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
+/// Where a command was started: the directory `--root` gave, and the notebook around it, which
+/// some commands do without (`init` makes one, `log --in` names one, a node serves them all).
+pub struct Place {
+    given: Option<PathBuf>,
+    root: Option<PathBuf>,
+    vault: Option<Vault>,
+}
+
+impl Place {
+    /// The notebook at `given`, else the one around the current directory. One found is
+    /// remembered in the user's registry.
+    pub fn find(given: Option<PathBuf>) -> Res<Place> {
+        let root = match &given {
+            Some(r) => Some(
+                r.canonicalize()
+                    .map_err(|e| format!("{}: {e}", r.display()))?,
+            ),
+            None => find_root().ok(),
+        };
+        let vault = root.clone().and_then(|r| Vault::open(r).ok());
+        if let Some(v) = &vault {
+            crate::user::remember(v);
+        }
+        Ok(Place { given, root, vault })
+    }
+
+    /// Where `init` runs: nothing is looked for around it.
+    pub fn new_notebook(given: Option<PathBuf>) -> Place {
+        Place {
+            given,
+            root: None,
+            vault: None,
+        }
+    }
+
+    /// The notebook, for a command that needs one; else why there is none.
+    pub fn vault(&self) -> Res<&Vault> {
+        match (&self.vault, &self.root) {
+            (Some(v), _) => Ok(v),
+            (None, Some(root)) => Err(Vault::open(root.clone())
+                .err()
+                .unwrap_or_else(|| format!("{}: could not be opened", root.display()))),
+            (None, None) => Err(find_root()
+                .err()
+                .unwrap_or_else(|| "not in a notebook".to_string())),
+        }
+    }
+}
+
+/// Run one parsed command, the only place a command is matched. Returns the exit code.
+pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
+    let vault = || at.vault();
     match cmd {
         Cmd::New {
             etype,
@@ -30,13 +80,13 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         } => {
             // a doc asks where it goes unless --dir says (ADR-0023)
             let doc_dir = match (etype.as_deref().map(canonical_type).as_deref(), dir) {
-                (Some("doc"), None) => Some(tui::doc_dir(vault, prompter)?),
+                (Some("doc"), None) => Some(tui::doc_dir(vault()?, prompter)?),
                 (_, d) => d.clone(),
             };
             let path = match etype {
-                None => tui::new(vault, prompter, author.as_deref())?,
+                None => tui::new(vault()?, prompter, author.as_deref())?,
                 Some(t) => create(
-                    vault,
+                    vault()?,
                     t,
                     title.as_deref(),
                     project.as_deref(),
@@ -48,10 +98,10 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                     doc_dir.as_deref(),
                 )?,
             };
-            println!("{}", rel(&path, &vault.root));
+            println!("{}", rel(&path, &vault()?.root));
             // a new session is the moment to close the ones left open (ADR-0057)
             if etype.as_deref().map(canonical_type).as_deref() == Some("agent_session") {
-                crate::session::print_stale(vault, true);
+                crate::session::print_stale(vault()?, true);
             }
             Ok(0)
         }
@@ -65,7 +115,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             author,
             dry_run,
         } => crate::adopt::cmd_adopt(
-            vault,
+            vault()?,
             file,
             &crate::adopt::Options {
                 etype,
@@ -77,8 +127,9 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                 dry_run: *dry_run,
             },
         ),
+        // in any notebook, from anywhere (ADR-0032)
         Cmd::Log { .. } | Cmd::Todo { .. } | Cmd::Tasks { .. } | Cmd::Repos { .. } => {
-            crate::anywhere::run(Some(&vault.root), cmd, prompter)
+            crate::anywhere::run(at.root.as_deref(), cmd, prompter)
         }
         Cmd::ResultCmd {
             experiment,
@@ -90,7 +141,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             env,
             outputs,
         } => cmd_result(
-            vault,
+            vault()?,
             experiment,
             file.as_deref(),
             kind,
@@ -100,8 +151,8 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             env,
             outputs,
         ),
-        Cmd::Run { action } => crate::run::run(vault, action, prompter),
-        Cmd::Ref { key, note } => cmd_ref(vault, key, *note),
+        Cmd::Run { action } => crate::run::run(vault()?, action, prompter),
+        Cmd::Ref { key, note } => cmd_ref(vault()?, key, *note),
         Cmd::Checkrefs {
             targets,
             threshold,
@@ -109,7 +160,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             json,
             mailto,
         } => crate::checkrefs::cmd_checkrefs(
-            vault,
+            vault()?,
             &crate::checkrefs::Options {
                 targets,
                 threshold: *threshold,
@@ -119,13 +170,13 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             },
         ),
         Cmd::Validate { against, since } => {
-            cmd_validate(vault, against.as_deref(), since.as_deref())
+            cmd_validate(vault()?, against.as_deref(), since.as_deref())
         }
         Cmd::Approve { ids, author } => {
-            crate::review::verdict::approve_pages(vault, ids, author.as_deref())
+            crate::review::verdict::approve_pages(vault()?, ids, author.as_deref())
         }
-        Cmd::Adr { action } => adr(vault, action),
-        Cmd::Agent { action } => agent(vault, action),
+        Cmd::Adr { action } => adr(vault()?, action),
+        Cmd::Agent { action } => agent(vault()?, action),
         Cmd::Node { action } => crate::node::run(action),
         Cmd::Hub { action } => crate::node::hub(action),
         Cmd::Export {
@@ -136,7 +187,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             dry_run,
             allow_dirty,
         } => crate::export::cmd_export(
-            vault,
+            vault()?,
             ids,
             *all,
             since.as_deref(),
@@ -154,7 +205,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                     dry_run,
                 },
         } => crate::import::cmd_import_benchling(
-            vault,
+            vault()?,
             paths,
             &crate::import::Options {
                 project: project.as_deref(),
@@ -170,48 +221,48 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         Cmd::Sync {
             action: Some(crate::cli::SyncAction::Pull { ids }),
             ..
-        } => crate::sync::cmd_pull(vault, ids),
+        } => crate::sync::cmd_pull(vault()?, ids),
         Cmd::Sync {
             action: None,
             ids,
             dry_run,
             no_comments,
             overwrite,
-        } => crate::sync::cmd_sync(vault, ids, *dry_run, *no_comments, *overwrite),
-        Cmd::MigrateLines { dry_run } => crate::migrate::cmd_migrate_lines(vault, *dry_run),
-        Cmd::MigrateIds { dry_run } => crate::parallel::migrate_ids(vault, *dry_run),
-        Cmd::Renumber { old, new } => crate::parallel::renumber(vault, old, new.as_deref()),
+        } => crate::sync::cmd_sync(vault()?, ids, *dry_run, *no_comments, *overwrite),
+        Cmd::MigrateLines { dry_run } => crate::migrate::cmd_migrate_lines(vault()?, *dry_run),
+        Cmd::MigrateIds { dry_run } => crate::parallel::migrate_ids(vault()?, *dry_run),
+        Cmd::Renumber { old, new } => crate::parallel::renumber(vault()?, old, new.as_deref()),
         Cmd::Worktree {
             project,
             topic,
             agent,
             from,
             path,
-        } => crate::parallel::worktree(vault, project, topic, agent, from, path.as_deref()),
-        Cmd::Review { action } => crate::review::run(vault, action),
-        Cmd::Phase { action } => crate::phase::run(vault, action, prompter),
-        Cmd::Data { action } => crate::data::run(vault, action),
-        Cmd::Index => crate::query::cmd_index(vault),
+        } => crate::parallel::worktree(vault()?, project, topic, agent, from, path.as_deref()),
+        Cmd::Review { action } => crate::review::run(vault()?, action),
+        Cmd::Phase { action } => crate::phase::run(vault()?, action, prompter),
+        Cmd::Data { action } => crate::data::run(vault()?, action),
+        Cmd::Index => crate::query::cmd_index(vault()?),
         Cmd::Show { id } => crate::query::cmd_show(
-            vault,
-            &crate::complete::given_or_picked(vault, id.as_deref(), &[], "page", prompter)?,
+            vault()?,
+            &crate::complete::given_or_picked(vault()?, id.as_deref(), &[], "page", prompter)?,
         ),
         Cmd::Timeline { id } => crate::query::cmd_timeline(
-            vault,
-            &crate::complete::given_or_picked(vault, id.as_deref(), &[], "page", prompter)?,
+            vault()?,
+            &crate::complete::given_or_picked(vault()?, id.as_deref(), &[], "page", prompter)?,
         ),
-        Cmd::Tree { project } => crate::query::cmd_tree(vault, project.as_deref()),
+        Cmd::Tree { project } => crate::query::cmd_tree(vault()?, project.as_deref()),
         Cmd::Runs {
             experiment,
             by,
             desc,
-        } => crate::query::cmd_runs(vault, experiment, by.as_deref(), *desc),
+        } => crate::query::cmd_runs(vault()?, experiment, by.as_deref(), *desc),
         Cmd::Site {
             out, serve: false, ..
-        } => crate::site::cmd_site(vault, out.as_deref()),
+        } => crate::site::cmd_site(vault()?, out.as_deref()),
         Cmd::Site {
             out, port, open, ..
-        } => crate::serve::cmd_serve(vault, out.as_deref(), *port, *open, &[], false),
+        } => crate::serve::cmd_serve(vault()?, out.as_deref(), *port, *open, &[], false),
         Cmd::Serve {
             socket: Some(socket),
             ..
@@ -223,15 +274,17 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             hosts,
             review,
             socket: None,
-        } => crate::serve::cmd_serve(vault, out.as_deref(), *port, *open, hosts, *review),
-        Cmd::Skill { print } => cmd_skill(vault, *print),
+        } => crate::serve::cmd_serve(vault()?, out.as_deref(), *port, *open, hosts, *review),
+        Cmd::Skill { print } => cmd_skill(vault()?, *print),
         Cmd::Graduate {
             project,
             to: _,
             into,
             namespace,
             commits_only: true,
-        } => crate::init::graduate_commits(vault, project, into.as_deref(), namespace.as_deref()),
+        } => {
+            crate::init::graduate_commits(vault()?, project, into.as_deref(), namespace.as_deref())
+        }
         Cmd::Graduate {
             project,
             to,
@@ -239,13 +292,34 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             namespace,
             commits_only: false,
         } => crate::init::graduate(
-            vault,
+            vault()?,
             project,
             to.as_deref().unwrap_or_default(),
             into.as_deref(),
             namespace.as_deref(),
         ),
-        Cmd::Init { .. } | Cmd::CommandTree => unreachable!("runs before a vault is opened"),
+        // no notebook yet: in --root as given, or here
+        Cmd::Init { shape } => {
+            let here = match &at.given {
+                Some(r) => r.clone(),
+                None => std::env::current_dir().map_err(|e| e.to_string())?,
+            };
+            let code = crate::init::run(&here, shape)?;
+            let made = match shape {
+                InitShape::Lab {
+                    path: Some(path), ..
+                } => here.join(path),
+                _ => here,
+            };
+            if let Ok(vault) = Vault::open(made) {
+                crate::user::remember(&vault);
+            }
+            Ok(code)
+        }
+        Cmd::CommandTree => {
+            crate::tree::print();
+            Ok(0)
+        }
     }
 }
 

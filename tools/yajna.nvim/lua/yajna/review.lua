@@ -81,7 +81,7 @@ function R.parse_anchor(s)
   return nil
 end
 
---- A REV page's text -> { meta, summary, threads }, as `review.rs` reads it.
+--- A REV page's text -> { meta, summary, threads }, as `review/page.rs` reads it.
 function R.parse(text)
   local lines = vim.split(text, "\n", { plain = true })
   local meta = { target = {}, paths = {}, rounds = {} }

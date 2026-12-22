@@ -13,7 +13,7 @@ use inquire::validator::Validation;
 use inquire::{CustomUserError, InquireError, Text};
 
 use crate::cli::{Cli, Cmd};
-use crate::commands;
+use crate::commands::{self, Place};
 use crate::vault::{canonical_type, enum_values, is_type, lives, new_types, Home, Res, Vault};
 
 pub type Check = std::rc::Rc<dyn Fn(&str) -> Result<(), String>>;
@@ -467,7 +467,8 @@ pub fn log_entry(vault: &Vault, p: &mut dyn Prompter) -> Res<String> {
 }
 
 /// Loop: pick a command, run it with prompts, until quit.
-pub fn menu(vault: &Vault, p: &mut dyn Prompter) -> Res<i32> {
+pub fn menu(at: &Place, p: &mut dyn Prompter) -> Res<i32> {
+    let vault = at.vault()?;
     let choices: Vec<String> = [
         "new", "log", "ref", "tasks", "validate", "show", "timeline", "tree", "runs", "quit",
     ]
@@ -522,7 +523,7 @@ pub fn menu(vault: &Vault, p: &mut dyn Prompter) -> Res<i32> {
                 }
             }
         }
-        if let Err(e) = commands::run(vault, &cmd, p) {
+        if let Err(e) = commands::run(at, &cmd, p) {
             println!("{e}");
         }
     }

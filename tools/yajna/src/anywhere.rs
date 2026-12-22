@@ -36,15 +36,8 @@ static HEADING_PRJ_RE: LazyLock<Regex> =
 
 static COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").unwrap());
 
-/// The commands this module runs, with or without a notebook around the current directory.
-pub fn handles(cmd: &Cmd) -> bool {
-    matches!(
-        cmd,
-        Cmd::Log { .. } | Cmd::Todo { .. } | Cmd::Tasks { .. } | Cmd::Repos { .. }
-    )
-}
-
-/// Run one of them. `here` is the notebook the command was started in (or `--root`), if any.
+/// Run `log`, `todo`, `tasks` or `repos`, with or without a notebook around the current
+/// directory. `here` is the notebook the command was started in (or `--root`), if any.
 pub fn run(here: Option<&Path>, cmd: &Cmd, p: &mut dyn Prompter) -> Res<i32> {
     match cmd {
         Cmd::Log {
