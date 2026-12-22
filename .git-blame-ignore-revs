@@ -1,0 +1,4 @@
+# Commits that only move or reformat lines, for `git blame --ignore-revs-file`; GitHub reads this
+# file itself. Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# cargo fmt over the workspace
+4846e85407a6635f61e076c0264ac7698fc257e0

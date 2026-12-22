@@ -56,6 +56,13 @@
             cargoTestExtraArgs = "--workspace";
             nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.git pkgs.pandoc pkgs.netcat ];
           });
+          # clippy over the workspace, tests included, on the same dependencies
+          clippy = craneLib.cargoClippy (common // {
+            cargoArtifacts = deps;
+            cargoClippyExtraArgs = "--workspace --all-targets -- --deny warnings";
+          });
+          # `cargo fmt --check`, at the width in tools/rustfmt.toml
+          fmt = craneLib.cargoFmt common;
         };
     in {
       packages = forAll (pkgs: rec {
@@ -149,6 +156,8 @@
         in {
           default = pkgs.mkShell {
             packages = [ yajnaDev protocolDev pkgs.git pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt pkgs.rust-analyzer python pkgs.mdbook pkgs.pandoc
+              # the headless tests of tools/yajna.nvim
+              pkgs.neovim
               # the web app (tools/yajna-serve/web, ADR-0041)
               pkgs.nodejs pkgs.esbuild pkgs.typescript ];
             shellHook = ''
@@ -161,6 +170,8 @@
       checks = forAll (pkgs: {
         # `cargo test` over the workspace, on the package's dependencies (crane)
         yajna = (cli pkgs).tests;
+        clippy = (cli pkgs).clippy;
+        fmt = (cli pkgs).fmt;
         # this repo is a project-shaped yajna repo: its own notebook must validate
         notes = pkgs.runCommand "yajna-notes" {
           nativeBuildInputs = [ self.packages.${pkgs.system}.yajna ];
