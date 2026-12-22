@@ -84,18 +84,51 @@ fn is_adr(path: &Path) -> bool {
         .is_some_and(|n| n.starts_with("ADR-") && n.ends_with(".md"))
 }
 
+/// The rows of a decision index that link a record: its file, and what its *Status* column
+/// says (the last column where none is called that).
+fn rows(index: &str) -> Vec<(String, String)> {
+    let cells = |l: &str| -> Vec<String> {
+        let l = l.trim().trim_start_matches('|').trim_end_matches('|');
+        l.split('|').map(|c| c.trim().to_string()).collect()
+    };
+    let mut status = None;
+    let mut out = Vec::new();
+    for line in index.lines().filter(|l| l.trim_start().starts_with('|')) {
+        let row = cells(line);
+        if let Some(i) = row.iter().position(|c| plain(c) == "status") {
+            status = Some(i);
+            continue;
+        }
+        let file = line.split("](").skip(1).find_map(|l| {
+            let to = l.split([')', '#']).next()?;
+            let name = to.rsplit('/').next()?;
+            is_adr(Path::new(name)).then(|| name.to_string())
+        });
+        let said = status.and_then(|i| row.get(i)).or(row.last());
+        if let (Some(file), Some(said)) = (file, said) {
+            out.push((file, said.clone()));
+        }
+    }
+    out
+}
+
+/// A cell or a status as it reads, without emphasis, in lower case.
+fn plain(s: &str) -> String {
+    s.replace(['*', '`', '_'], "").trim().to_lowercase()
+}
+
 /// The first word of a status: `accepted` of `accepted (ank, 2026-12-22)`.
 fn standing(status: &str) -> String {
-    status
+    plain(status)
         .chars()
         .take_while(|c| c.is_alphanumeric())
-        .collect::<String>()
-        .to_lowercase()
+        .collect()
 }
 
 /// Where the records and their index disagree: a record with no row, or whose row starts
 /// with another status, and a row whose record is gone. What a row says after its first
-/// word (what amended the record, since an accepted record is not edited) is free.
+/// word (what amended the record, since an accepted record is not edited) is free, and a
+/// record that states no status is only asked for its row.
 pub fn problems(vault: &Vault) -> Vec<String> {
     let mut out = Vec::new();
     for (_, dir) in decision_dirs(vault) {
@@ -109,31 +142,23 @@ pub fn problems(vault: &Vault) -> Vec<String> {
             })
             .unwrap_or_default();
         files.sort();
-        let index = fs::read_to_string(dir.join("README.md")).unwrap_or_default();
-        let rows: Vec<(&str, &str)> = index
-            .lines()
-            .filter(|l| l.starts_with('|'))
-            .filter_map(|l| {
-                let (_, link) = l.split_once("](")?;
-                let (name, _) = link.split_once(')')?;
-                let status = l.trim_end().strip_suffix('|')?.rsplit('|').next()?;
-                name.starts_with("ADR-").then_some((name, status.trim()))
-            })
-            .collect();
+        let rows = rows(&fs::read_to_string(dir.join("README.md")).unwrap_or_default());
         for f in &files {
             let name = f.file_name().unwrap_or_default().to_string_lossy();
-            let text = fs::read_to_string(f).unwrap_or_default();
-            let Some(status) = status_of(&text) else {
-                out.push(format!("{at}/{name}: no `Status:` line"));
+            let Some((_, row)) = rows.iter().find(|(n, _)| *n == name) else {
+                out.push(format!("{at}/{name}: no row in {at}/README.md"));
                 continue;
             };
-            match rows.iter().find(|(n, _)| *n == name) {
-                None => out.push(format!("{at}/{name}: no row in {at}/README.md")),
-                Some((_, row)) if standing(row) != standing(status) => out.push(format!(
-                    "{at}/{name}: its status is {:?}, its row in README.md says {row:?}",
-                    status
-                )),
-                Some(_) => {}
+            let text = fs::read_to_string(f).unwrap_or_default();
+            let status = text.lines().find_map(|l| {
+                let (key, status) = l.trim_start_matches(['-', ' ', '*', '_']).split_once(':')?;
+                (key == "Status").then(|| status.trim_start_matches('*').trim())
+            });
+            if status.is_some_and(|s| standing(s) != standing(row)) {
+                let status = status.unwrap_or_default();
+                out.push(format!(
+                    "{at}/{name}: its status is {status:?}, its row in README.md says {row:?}"
+                ));
             }
         }
         for (name, _) in &rows {

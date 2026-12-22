@@ -1199,6 +1199,20 @@ fn validate_compares_decision_records_with_their_index() {
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
 
+    // nor does the index's or the record's own style matter
+    fs::write(
+        dir.join("README.md"),
+        "| Status | ADR | By |\n|---|---|---|\n| **Accepted** | [1](./ADR-0001-x.md) | a |\n| proposed | [2](ADR-0002-x.md#x) | b |\n",
+    )
+    .unwrap();
+    let record = dir.join("ADR-0002-x.md");
+    fs::write(&record, "# ADR-0002: X\n\n- **Status:** proposed\n").unwrap();
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    fs::write(&record, "# ADR-0002: X\n\n- **Status:** accepted\n").unwrap();
+    assert_eq!(v.run(&["validate"]).code, 1);
+    adr("0002", "proposed");
+
     index(&(row("0001", "proposed") + &row("0003", "accepted")));
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 1);
