@@ -20,7 +20,7 @@ Watch}`. `changes.rs` should need no edit.
 1. **Bump the flake input** to the release: `nix flake update yajna` once `v0.70.0` is on yajna's `main`. The node's
    machines get the new binary from it. yajna's flake no longer has outputs for `x86_64-darwin`, which nixpkgs dropped; saarthi
    asks for none.
-2. **Bump `yajna-serve`** in `crates/node/Cargo.toml` from `260f1da` to the commit of `v0.70.0` (`git rev-parse v0.70.0^{commit}`),
+2. **Bump `yajna-serve`** in `crates/node/Cargo.toml` from `260f1da` to the commit of `v0.70.0` (`24052752363992512d045dfb7811dc4c20fc7f78`),
    then `cargo update -p yajna-serve`. It needs `getrandom` 0.3, which saarthi's lock has already. crane fetches the dependency by the
    revision in `Cargo.lock`, so there is no `outputHashes` key to change any more.
 3. **Refresh the skill**: `.claude/skills/yajna/` is a directory now, a short `SKILL.md` and `references/`. Run `yajna skill` with the
