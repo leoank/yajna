@@ -66,7 +66,7 @@ pub fn cmd_adopt(vault: &Vault, file: &Path, o: &Options) -> Res<i32> {
     let root = fs::canonicalize(&vault.root).at(&vault.root)?;
     let rel_src = src
         .strip_prefix(&root)
-        .map_err(|_| format!("{}: not inside this repo", file.display()))?
+        .map_err(|_| format!("{}: not inside this notebook", file.display()))?
         .to_path_buf();
     let shown_src = rel_src.to_string_lossy().to_string();
     if src.extension().and_then(|e| e.to_str()) != Some("md") {

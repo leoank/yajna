@@ -68,7 +68,7 @@ yajna phase claim PHS-… [<sha>…]                           # a commit of the
 yajna phase log PHS-…                                      # the phase's commits: those that changed its page, and those it claims
 yajna phase done PHS-… [--at <sha>]                        # once every item is ticked: status done, until = HEAD, review moved
 yajna todo "<text>" [--due fri] [-p 1]                     # a loose todo in notes/tasks.md
-yajna tasks                                                # open checkboxes across the vault, numbered
+yajna tasks                                                # open checkboxes across the notebook, numbered
 yajna log|todo|tasks --in <notebook>[/<project>] …         # another notebook on the machine (yajna repos)
 yajna review open HEAD..HEAD --project PRJ-… --title "<the work>" --about <ID>…   # work outside a phase only: its review, and what it serves
 yajna review about REV-… EXP-… RUN-…                       # more of what the review's work serves
@@ -90,7 +90,7 @@ ID, so create the run first, then write the script at the path printed on the pa
 
 Pass every argument: without a terminal a missing one is an error, not a prompt. A command's
 result is on stdout and what it has to say about it (`note:`, `next:`, `warning:`) on stderr, so
-the last line of a command that makes a page is that page's path (`f=$(yajna new ... | tail
+the last line of a command that makes one page is that page's path (`f=$(yajna new ... | tail
 -1)`); read both. A list takes `--json`, and whatever renames, moves or removes takes
 `--dry-run`. Exit code 1 means it failed or found problems, 2 that the command line was wrong. In a
 `project` repo `--project` is not needed. A new page is a template: fill each section and

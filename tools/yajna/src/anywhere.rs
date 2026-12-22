@@ -269,7 +269,7 @@ fn in_project(mut t: Target, ident: &str, cfg: &UserConfig) -> Res<Target> {
             return Ok(t);
         }
         return Err(format!(
-            "{ident}: {ns} is a project repo, its one project is the repo"
+            "{ident}: {ns} is a project notebook, which is its one project"
         ));
     }
     let projects: Vec<(String, String, String, crate::vault::Page)> = t

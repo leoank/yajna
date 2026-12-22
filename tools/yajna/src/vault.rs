@@ -644,6 +644,19 @@ impl Vault {
         Ok(format!("{prefix}-{:04}", last + 1))
     }
 
+    /// These IDs as the pages that have them now, each once; an error when one is unknown.
+    pub fn current_ids(&self, ids: &[String]) -> Res<Vec<String>> {
+        let mut out: Vec<String> = Vec::new();
+        for id in ids {
+            let page = self.find(id)?;
+            let id = page.id().unwrap_or(id).to_string();
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        Ok(out)
+    }
+
     /// The author new pages and log lines get: `--author`, else `$YAJNA_AUTHOR` (how an agent names
     /// itself for a session), else `.yajna/author` (written by `yajna worktree` for the
     /// agent of that worktree, never committed), else the human handle in yajna.toml.

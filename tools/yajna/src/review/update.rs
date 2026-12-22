@@ -366,7 +366,7 @@ pub(crate) fn comment(
 ) -> Res<String> {
     let text = one_line(words);
     if text.is_empty() {
-        return Err("nothing to say".to_string());
+        return Err(crate::out::usage("nothing to say"));
     }
     let author = author_of(vault)?;
     let (home, page) = find(vault, id)?;
@@ -428,8 +428,8 @@ pub(crate) fn comment(
                     };
                     if from == 0 || to < from || to > file.len() {
                         return Err(format!(
-                            "--at {at}: {path} has {} lines at {at_head}",
-                            file.len()
+                            "--at {at}: {path} has {} at {at_head}",
+                            crate::vault::plural(file.len(), "line")
                         ));
                     }
                     (
@@ -540,7 +540,7 @@ pub(crate) fn act(
     let (state, line) = match &what {
         Act::Reply => {
             if text.is_empty() {
-                return Err("nothing to say".to_string());
+                return Err(crate::out::usage("nothing to say"));
             }
             (t.state.clone(), format!("{author}: {text}"))
         }

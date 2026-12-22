@@ -297,6 +297,8 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
         .map(|t| {
             if t.is_relative() && !t.exists() && vault.root.join(t).exists() {
                 vault.root.join(t)
+            } else if let (false, Ok(page)) = (t.exists(), vault.find(&t.to_string_lossy())) {
+                page.path
             } else {
                 t.clone()
             }
@@ -339,6 +341,9 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
             let (keys, pages) = cited(vault, o.targets)?;
             if keys.is_empty() {
                 eprintln!("no citations in {}", crate::vault::plural(pages, "page"));
+                if o.json {
+                    crate::out::json(&serde_json::json!([]));
+                }
                 return Ok(0);
             }
             if !o.json {

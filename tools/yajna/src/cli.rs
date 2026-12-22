@@ -422,7 +422,8 @@ pub enum Cmd {
         after_help = "Examples:\n  yajna checkrefs\n  yajna checkrefs references/library.bib --update\n\nGuide: https://leoank.github.io/yajna/guides/references.html"
     )]
     Checkrefs {
-        /// pages or directories to check, or one .bib to check whole (default: every page)
+        /// pages, by ID or path, or directories to check, or one .bib to check whole (default: every
+        /// page)
         targets: Vec<PathBuf>,
         /// how alike the titles must be, 0 to 1
         #[arg(long, default_value_t = crate::checkrefs::THRESHOLD)]

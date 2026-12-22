@@ -235,7 +235,7 @@ pub fn import_project(
 ) -> Res<()> {
     check_namespace(ns)?;
     if lab.is_project() {
-        return Err(format!("{}: --from must be a lab repo", lab.root.display()));
+        return Err(format!("{}: --from takes a lab", lab.root.display()));
     }
     let lab_ns = lab.namespace()?.to_string();
     if lab_ns == ns {
@@ -501,7 +501,7 @@ pub fn graduate(
     dry_run: bool,
 ) -> Res<i32> {
     if vault.is_project() {
-        return Err("graduate runs in a lab repo".to_string());
+        return Err("graduate runs in a lab".to_string());
     }
     let lab_ns = vault.namespace()?.to_string();
     let page = vault.find_a("project", prj)?;
@@ -646,6 +646,7 @@ pub fn graduate(
     }
     let entry = repo_entry(Some(to), &relative(&vault.root, &into));
     add_repo(&vault.root.join(CONFIG_NAME), &ns, &entry)?;
+    crate::out::note(format!("added {ns} to [repos] in {CONFIG_NAME}"));
     crate::out::next(format!(
         "commit here and in {}; add the remote {to} there and push; record the move with yajna log",
         into.display()

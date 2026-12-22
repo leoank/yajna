@@ -77,8 +77,8 @@ is set, a new page offers to open in it.
 
 ## What a command prints
 
-Its result is on stdout and nothing else is: for a command that makes a page, the page's path is
-the last line (`f=$(yajna new … | tail -1)`). What it has to say about it begins `note:`,
+Its result is on stdout and nothing else is: for a command that makes one page, the page's path
+is the last line (`f=$(yajna new … | tail -1)`). What it has to say about it begins `note:`,
 `next:`, `warning:` or `error:` and is on stderr. Every list takes `--json`; whatever renames,
 moves or removes takes `--dry-run`. The exit code is 0 when it is done, 1 when it failed or found
 problems, 2 when the command line was wrong. An ID may be typed in any case, or by its beginning

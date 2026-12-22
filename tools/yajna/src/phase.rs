@@ -54,7 +54,11 @@ pub fn run(vault: &Vault, action: &PhaseAction, p: &mut dyn Prompter) -> Res<i32
             let project = match project {
                 Some(p) => vault.canonical_id(p),
                 None if vault.is_project() => vault.single_project()?,
-                None => return Err("which project? yajna phase migrate PRJ-xxxx".to_string()),
+                None => {
+                    return Err(crate::out::usage(
+                        "which project? yajna phase migrate PRJ-…",
+                    ))
+                }
             };
             migrate(vault, &project, *dry_run)
         }
@@ -588,11 +592,11 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
     }
     out.extend(lines[end..].iter().map(|l| l.to_string()));
     fs::write(&prj.path, out.join("\n") + "\n").at(&prj.path)?;
-    println!(
+    crate::out::note(format!(
         "{}: Progress lists {}",
         rel(&prj.path, root),
         crate::vault::plural(made.len(), "phase")
-    );
+    ));
     Ok(0)
 }
 

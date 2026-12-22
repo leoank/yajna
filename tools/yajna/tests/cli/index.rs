@@ -662,6 +662,17 @@ fn an_id_is_read_the_same_by_every_command() {
             &["new", "experiment", "Q", "--project", exp],
             "is an experiment, not a project",
         ),
+        (
+            &[
+                "new",
+                "run",
+                "--project",
+                "PRJ-0001",
+                "--experiment",
+                "PRJ-0001",
+            ],
+            "PRJ-0001 is a project, not an experiment",
+        ),
     ] {
         let out = v.run(args);
         assert_eq!(out.code, 1, "{args:?}");
@@ -810,4 +821,63 @@ fn the_menu_runs_any_command() {
     );
     // the answers end: that is an error, not a quiet end
     assert_eq!(menu("tasks").code, 1);
+}
+
+/// Every command that takes an ID reads it as typed: in lower case, or by its beginning.
+#[test]
+fn ids_in_lower_case_work_where_a_page_is_no_argument_of_its_own() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    git(&v.root, &["add", "notes", "yajna.toml"]);
+    git(&v.root, &["commit", "-q", "-m", "lab"]);
+    for args in [
+        &["renumber", "prj-0001", "--dry-run"][..],
+        &["review", "open", "exp-20261021-000001"],
+        &["sync", "prj-0001", "--dry-run"],
+    ] {
+        let out = v.run(args);
+        assert_eq!(out.code, 0, "{args:?}: {}", out.stderr);
+    }
+    let out = v.run(&["sync", "DOC-20261021-900001"]);
+    assert_eq!((out.code, out.stderr.contains("no page DOC-")), (1, true));
+}
+
+/// Every file a command writes is named, and nothing to do is said (docs/style.md).
+#[test]
+fn what_is_written_is_named_and_nothing_to_do_is_said() {
+    let v = vault();
+    let out = v.run(&["new", "project", "Toy model", "--code"]);
+    for file in [
+        "flake.nix",
+        "README.md",
+        "docs/architecture.md",
+        "docs/decisions/README.md",
+    ] {
+        let said = format!("note: created code/toy-model/{file}\n");
+        assert!(out.stderr.contains(&said), "{file}: {}", out.stderr);
+    }
+    let out = v.run(&["new", "phase", "P", "--project", "PRJ-0001"]);
+    assert_eq!(out.stderr, "note: listed under PRJ-0001's Progress\n");
+    git(&v.root, &["init", "-q"]);
+    for (args, said) in [
+        (
+            &["run", "clean", "--dry-run"][..],
+            "no worktrees of runs here\n",
+        ),
+        (&["migrate-lines", "--dry-run"], "no lines to move\n"),
+    ] {
+        let out = v.run(args);
+        assert_eq!((out.code, out.stderr.as_str()), (0, said), "{args:?}");
+    }
+    // no citations are an empty array to who reads JSON
+    let out = v.run(&["checkrefs", "prj-0001", "--json"]);
+    assert_eq!((out.code, out.stdout.trim()), (0, "[]"), "{}", out.stderr);
+    fs::create_dir_all(v.root.join("references")).unwrap();
+    let bib = v.root.join("references/library.bib");
+    fs::write(bib, "@article{lee2024, title={Heat}, year={2024}}\n").unwrap();
+    let out = v.run(&["ref", "lee2024", "--note"]);
+    assert_eq!(
+        out.stdout.lines().last(),
+        Some("notes/references/lee2024.md")
+    );
 }

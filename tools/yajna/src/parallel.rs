@@ -173,6 +173,7 @@ pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)
 /// directory, rewrite every reference in the repo's markdown and the vault's scripts, and
 /// keep the counter at or above the new number.
 pub fn renumber(vault: &Vault, old: &str, new: Option<&str>, dry_run: bool) -> Res<i32> {
+    let old = &vault.canonical_id(old);
     let Some(c) = CURATED_RE.captures(old) else {
         return Err(format!(
             "{old}: only counter IDs (PRJ, PRO, MAT, EQP, BLD) are renumbered; date IDs never collide, and older experiment IDs move with `yajna migrate-ids`"
@@ -203,7 +204,7 @@ pub fn renumber(vault: &Vault, old: &str, new: Option<&str>, dry_run: bool) -> R
     let new = match new {
         Some(n) => {
             let Some(nc) = CURATED_RE.captures(n) else {
-                return Err(format!("{n}: not a curated ID"));
+                return Err(format!("{n}: not a counter ID (PRJ-0002)"));
             };
             if nc[2] != prefix {
                 return Err(format!("{n}: must keep the prefix {prefix}"));

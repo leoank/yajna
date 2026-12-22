@@ -526,6 +526,9 @@ exit $kept
             })
             .unwrap_or_default(),
     };
+    if ids.is_empty() {
+        eprintln!("no worktrees of runs here");
+    }
     let (top, _) = repo_of(vault)?;
     let mut kept = Vec::new();
     for id in &ids {

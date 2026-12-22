@@ -92,8 +92,14 @@ pub(crate) fn resolve(
             note: None,
         });
     }
-    if ID_FULL_RE.is_match(target) {
-        let page = vault.find(target)?;
+    // an ID as it is typed, exp-20261021-0k3m9x or its beginning, unless a branch has the name
+    let page = match vault.find(target) {
+        Err(e) if ID_FULL_RE.is_match(target) => return Err(e),
+        found => found
+            .ok()
+            .filter(|_| ID_FULL_RE.is_match(target) || rev(root, target).is_err()),
+    };
+    if let Some(page) = page {
         let target = page.id().unwrap_or(target);
         match page.field("type") {
             Some("run") => return resolve_run(vault, &page),
@@ -533,7 +539,7 @@ pub(crate) fn open_said(
     about: &[String],
 ) -> Res<(String, String)> {
     let mut r = resolve(vault, target, phase, base_branch)?;
-    let mut about = known(vault, about)?;
+    let mut about = vault.current_ids(about)?;
     // an agent says what its review serves: the page it reviews, a phase by itself, or --about
     if about.is_empty() && vault.default_author().starts_with("agent:") {
         match r.kind {
@@ -657,25 +663,12 @@ pub(crate) fn flow_list(ids: &[String]) -> String {
     format!("[{}]", ids.join(", "))
 }
 
-/// These IDs as the pages that have them now, refused when one is unknown.
-fn known(vault: &Vault, ids: &[String]) -> Res<Vec<String>> {
-    let mut out: Vec<String> = Vec::new();
-    for id in ids {
-        let page = vault.find(&vault.canonical_id(id))?;
-        let id = page.id().unwrap_or(id).to_string();
-        if !out.contains(&id) {
-            out.push(id);
-        }
-    }
-    Ok(out)
-}
-
 /// `yajna review about`: add pages to what a review is about.
 pub(crate) fn add_about(vault: &Vault, id: &str, ids: &[String]) -> Res<String> {
     let (home, page) = find(vault, id)?;
     let mut about = about_of(&page);
     let before = about.len();
-    for new in known(&home, ids)? {
+    for new in home.current_ids(ids)? {
         if !about.contains(&new) {
             about.push(new);
         }

@@ -634,7 +634,7 @@ impl Checks<'_> {
         if project && lives(kind, Home::Lab) {
             self.add(
                 &page.path,
-                format!("a project repo has no {kind} pages of its own; they live in the lab"),
+                format!("a project notebook has no {kind} pages of its own; they live in the lab"),
             );
         }
         if project || !lives(kind, Home::Project) {

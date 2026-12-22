@@ -415,10 +415,7 @@ fn cmd_ref(vault: &Vault, key: &str, note: bool) -> Res<i32> {
         }
     }
     let path = refs::note_path(vault, key);
-    if note {
-        let created = refs::create_note(vault, key, &fields)?;
-        println!("note     {} (created)", rel(&created, &vault.root));
-    } else {
+    if !note {
         let hint = if path.exists() {
             ""
         } else {
@@ -430,6 +427,10 @@ fn cmd_ref(vault: &Vault, key: &str, note: bool) -> Res<i32> {
         if refs::citations(&page.body).contains(key) {
             println!("cited    {}", rel(&page.path, &vault.root));
         }
+    }
+    if note {
+        let created = refs::create_note(vault, key, &fields)?;
+        println!("{}", rel(&created, &vault.root));
     }
     Ok(0)
 }

@@ -98,6 +98,9 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
             parents.push((parent.path.clone(), out, moved));
         }
     }
+    if fields.is_empty() && parents.is_empty() {
+        eprintln!("no lines to move");
+    }
     for (path, asks, found) in &fields {
         let said: Vec<String> = [("asks", asks), ("found", found)]
             .iter()

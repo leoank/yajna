@@ -274,6 +274,7 @@ pub fn cmd_sync(
     no_comments: bool,
     overwrite: bool,
 ) -> Res<i32> {
+    let ids = vault.current_ids(ids)?;
     let pages: Vec<Page> = vault
         .pages()?
         .into_iter()
@@ -685,6 +686,7 @@ fn doc_edits(
 /// `yajna sync pull`: edits made in the docs of mirror pages come into the pages as
 /// uncommitted changes, merged with what changed in the repo since the publish.
 pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
+    let ids = vault.current_ids(ids)?;
     let all = vault.pages()?;
     let pages: Vec<&Page> = all
         .iter()

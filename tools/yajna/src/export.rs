@@ -188,12 +188,8 @@ pub fn cmd_export(
     let mut chosen: BTreeSet<String> = BTreeSet::new();
     let mut basis = String::from("all pages");
     if !ids.is_empty() {
-        for id in ids {
-            match by_id.get(id) {
-                Some(p) => chosen.insert(p.clone()),
-                None => return Err(format!("{id}: no page has this id")),
-            };
-        }
+        let ids = vault.current_ids(ids)?;
+        chosen.extend(ids.iter().filter_map(|id| by_id.get(id).cloned()));
         basis = format!("named: {}", ids.join(" "));
     } else if all {
         chosen.extend(by_path.keys().cloned());

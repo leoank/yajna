@@ -323,7 +323,9 @@ pub(crate) fn add(
     });
     // what the page needs is checked before anything is stored
     if project.is_none() && !vault.is_project() {
-        return Err("an artifact needs --project PRJ-xxxx (or --run RUN-…)".into());
+        return Err(crate::out::usage(
+            "an artifact needs --project PRJ-… (or --run RUN-…)",
+        ));
     }
     if let Some(p) = &project {
         vault.find(p)?;
@@ -536,5 +538,7 @@ fn ignore(vault: &Vault, path: &str) -> Res<()> {
     } else {
         "\n"
     };
-    fs::write(&gi, format!("{have}{sep}{line}\n")).map_err(err)
+    fs::write(&gi, format!("{have}{sep}{line}\n")).map_err(err)?;
+    crate::out::note(format!("added {line} to .gitignore"));
+    Ok(())
 }

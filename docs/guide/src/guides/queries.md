@@ -84,8 +84,9 @@ An experiment's runs with the metrics from its `results.tsv`, sorted with `--by 
 ### For scripts
 
 A command's result is on stdout and nothing else is; notes, hints and errors are on stderr. The
-last line of a command that makes a page is the page's path, and every list takes `--json`, which
-prints `{"items": […], "next": null, "total": 3}`. The exit code is 0 when it is done, 1 when it
+last line of a command that makes one page is the page's path. Every list takes `--json`, which
+prints `{"items": […], "next": null, "total": 3}`; `adr list` and `checkrefs` print the array
+alone, and `review inbox` an object of its three lists. The exit code is 0 when it is done, 1 when it
 failed or found problems, and 2 when the command line was wrong.
 
 ```sh

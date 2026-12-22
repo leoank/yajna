@@ -52,7 +52,7 @@ pub fn create(
     if vault.is_project() {
         // One project per repo; shared entities live in a lab and are linked by namespace.
         if etype == "project" {
-            return Err("a project repo holds one project, notes/README.md".to_string());
+            return Err("a project notebook holds one project, notes/README.md".to_string());
         }
         if lives(&etype, Home::Lab) {
             return Err(format!(
@@ -81,14 +81,13 @@ pub fn create(
         )));
     }
     // an ID from before `yajna migrate-ids` is written as the page's current ID
-    let experiment_id = experiment.map(|e| vault.canonical_id(e));
-    let experiment = experiment_id.as_deref();
+    let asked = experiment
+        .map(|e| vault.find_a("experiment", e))
+        .transpose()?;
+    let experiment = asked.as_ref().and_then(|e| e.id());
     let mut project = project.map(|p| vault.canonical_id(p));
-    if let (Some(exp), None) = (experiment, &project) {
-        project = vault
-            .find_a("experiment", exp)?
-            .field("project")
-            .map(str::to_string);
+    if let (Some(exp), None) = (&asked, &project) {
+        project = exp.field("project").map(str::to_string);
     }
     if vault.is_project() && lives(&etype, Home::Project) && project.is_none() {
         project = Some(vault.single_project()?);
@@ -217,6 +216,7 @@ pub fn create(
     // line and are listed from the index (ADR-0056)
     if let ("phase", Some(p)) = (etype.as_str(), project.as_deref()) {
         list_on(vault, p, "Progress", &ident, &title)?;
+        crate::out::note(format!("listed under {p}'s Progress"));
     }
     if code {
         scaffold_code(vault, &slug, &ident, &title)?;
@@ -386,6 +386,7 @@ pub fn scaffold_code(vault: &Vault, slug: &str, id: &str, title: &str) -> Res<Pa
             fs::create_dir_all(parent).at(&parent)?;
         }
         fs::write(&target, text).at(&target)?;
+        crate::out::note(format!("created {}", rel(&target, &vault.root)));
     }
     let root_flake = vault.root.join("flake.nix");
     if let Ok(flake) = fs::read_to_string(&root_flake) {
