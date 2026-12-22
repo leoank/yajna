@@ -1,7 +1,6 @@
 .DS_Store
 __pycache__/
 tools/target/
-tools/yajna/target/
 result
 .nvim.session
 tools/yajna-serve/web/node_modules/
