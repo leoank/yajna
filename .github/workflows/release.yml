@@ -8,9 +8,18 @@ on:
 permissions:
   contents: write
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: the tag is the workspace's version
+        run: |
+          v=$(sed -n '/^\[workspace.package\]/,/^\[profile/s/^version = "\(.*\)"$/\1/p' tools/Cargo.toml)
+          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "tag $GITHUB_REF_NAME, tools/Cargo.toml says $v" >&2; exit 1; }
   # the flake's tests, with the git, pandoc and netcat they need, on the two platforms whose
   # binaries are most used; no release is made when one fails
   tests:
+    needs: version
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
@@ -24,18 +33,17 @@ jobs:
         with:
           use-flakehub: false
       - run: nix build -L --no-link ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).yajna"
-  # upload-rust-binary-action attaches to an existing release; make it first
+  # upload-rust-binary-action attaches to an existing release; make it first,
+  # a draft until every binary is on it: the install page's addresses lead to the latest release,
+  # and must not lead to one that is missing yours
   create-release:
     needs: tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: the tag is the workspace's version
-        run: |
-          v=$(sed -n '/^\[workspace.package\]/,/^\[profile/s/^version = "\(.*\)"$/\1/p' tools/Cargo.toml)
-          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "tag $GITHUB_REF_NAME, tools/Cargo.toml says $v" >&2; exit 1; }
       - uses: taiki-e/create-gh-release-action@v1
         with:
+          draft: true
           token: ${{ secrets.GITHUB_TOKEN }}
   binaries:
     name: ${{ matrix.target }}
@@ -82,3 +90,10 @@ jobs:
           for f in *; do mv "$f" "yajna-$target.${f#"yajna-$tag-$target."}"; done
           sed "s/yajna-$tag-$target/yajna-$target/" "yajna-$target.sha256" > sum && mv sum "yajna-$target.sha256"
           gh release upload "$tag" yajna-* --clobber --repo "$GITHUB_REPOSITORY"
+  publish:
+    needs: binaries
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
