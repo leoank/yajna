@@ -162,6 +162,17 @@ local qf = vim.fn.getqflist()
 eq(#qf, 1, "one backlink")
 check(qf[1] and vim.fs.basename(vim.fn.bufname(qf[1].bufnr)) == "EXP-0001-timing.md", "backlink from the experiment")
 
+-- a link from another notebook's side, its namespace with a `-`, and a run by what it asks
+write(lab .. "/notes/projects/PRJ-0001-archaeal/far.md", "See [[my-lab/PRO-0012@2|the protocol]].\n")
+vim.cmd.edit(lab .. "/notes/protocols/PRO-0012-transformation.md")
+yajna.backlinks()
+eq(#vim.fn.getqflist(), 2, "a backlink through a namespace with a -")
+local asked = lab .. "/notes/projects/PRJ-0001-archaeal/runs/RUN-20261017-b2c4.md"
+write(asked, "---\nid: RUN-20261017-b2c4\ntype: run\nasks: does a longer pulse help?   # what was tried\nfound: null\n---\n")
+local run = vim.tbl_filter(function(e) return e.id == "RUN-20261017-b2c4" end, yajna.entities(lab))[1]
+eq(run and run.title, "does a longer pulse help?", "a run is found by what it asks")
+vim.fn.delete(asked)
+
 -- reviews (needs git and yajna)
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 dofile(here .. "/review.lua")({ check = check, eq = eq, write = write, tmp = tmp })

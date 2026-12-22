@@ -1,11 +1,11 @@
 -- yajna.nvim: follow [[ID]] links and @citekey citations in a yajna vault, show and
--- complete citations, jump to an entity by ID or title, list backlinks. Pure Lua; needs no yajna binary. Resolution is
+-- complete citations, jump to a page by ID or title, list backlinks. Pure Lua; needs no yajna binary. Resolution is
 -- by filename, which the conventions fix: EXP-0001-slug.md, RUN-20261016-k7f3.md,
 -- projects/PRJ-0001-slug/README.md, and notes/README.md in a project-shaped repo.
 
 local M = {}
 
---- The entity ID at the start of s: `PRJ-0001` (curated) or `RUN-20261016-k7f3` (volume).
+--- The page ID at the start of s: `PRJ-0001` (counted) or `RUN-20261016-k7f3` (volume).
 local function id_prefix(s)
   -- a date ID (`EXP-20261021-0k3m9x`, or the older 4-character suffix) before a counter ID,
   -- so the date is never read as a number
@@ -393,7 +393,7 @@ function M.follow()
   end
   local t = M.parse_target(hit.target)
   if not t then
-    vim.notify("yajna: not an entity link: [[" .. hit.target .. "]]", vim.log.levels.WARN)
+    vim.notify("yajna: not a link to a page: [[" .. hit.target .. "]]", vim.log.levels.WARN)
     return true
   end
   local path, err
@@ -410,7 +410,7 @@ function M.follow()
   return true
 end
 
---- Every entity page in the vault as { id, title, path }, sorted by ID.
+--- Every page in the vault as { id, title, path }, sorted by ID; a run's title is what it asks.
 function M.entities(root)
   local cfg = M.config(root)
   local out = {}
@@ -424,14 +424,18 @@ function M.entities(root)
       end
     end
     if id then
-      local title = ""
+      -- a run has no title: what it asks says which it is
+      local title, asks = "", ""
       for _, line in ipairs(read_lines(path, 20) or {}) do
-        local t = line:match("^title:%s*(.-)%s*$")
-        if t then
-          title = t:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
-          break
+        local key, value = line:match("^(%l+):%s*(.-)%s*$")
+        value = value and value:gsub("%s+#.*$", ""):gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+        if key == "title" then
+          title = value
+        elseif key == "asks" and value ~= "null" then
+          asks = value
         end
       end
+      title = title ~= "" and title or asks
       out[#out + 1] = { id = id, title = title, path = path }
     end
   end
@@ -441,7 +445,7 @@ function M.entities(root)
   return out
 end
 
---- Pick an entity by ID or title and open it.
+--- Pick a page by ID or title and open it.
 function M.find()
   local root = M.root(0)
   if not root then
@@ -449,7 +453,7 @@ function M.find()
   end
   local items = M.entities(root)
   vim.ui.select(items, {
-    prompt = "yajna entity",
+    prompt = "yajna page",
     format_item = function(e)
       return e.title ~= "" and (e.id .. "  " .. e.title) or e.id
     end,
@@ -483,10 +487,10 @@ function M.backlinks()
   local root = M.root(0)
   local id = M.current_id()
   if not root or not id then
-    return vim.notify("yajna: the current buffer is not an entity page", vim.log.levels.WARN)
+    return vim.notify("yajna: the current buffer is not a page", vim.log.levels.WARN)
   end
   local cfg = M.config(root)
-  local pattern = "\\[\\[\\%(\\w\\+\\/\\)\\=" .. id .. "\\%(@\\d\\+\\)\\=\\%(|[^\\]]*\\)\\=\\]\\]"
+  local pattern = "\\[\\[\\%([a-z][a-z0-9_-]*\\/\\)\\=" .. id .. "\\%(@\\d\\+\\)\\=\\%(|[^\\]]*\\)\\=\\]\\]"
   local ok, err = pcall(vim.cmd, ("silent vimgrep /%s/gj %s/**/*.md"):format(pattern, vim.fn.fnameescape(cfg.vault)))
   if not ok then
     local msg = tostring(err):match("E480") and "no backlinks to " .. id or tostring(err)
@@ -523,7 +527,7 @@ function M.attach(buf)
   if vim.bo[buf].completefunc == "" then
     vim.bo[buf].completefunc = "v:lua.require'yajna'.complete"
   end
-  map("<localleader>yf", M.find, "yajna: find entity")
+  map("<localleader>yf", M.find, "yajna: find a page")
   map("<localleader>yb", M.backlinks, "yajna: backlinks")
 end
 
