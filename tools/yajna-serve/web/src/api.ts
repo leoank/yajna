@@ -337,6 +337,12 @@ export const useReviews = () =>
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
   });
+/** The newest reviews of the worktree served at `root`, for a comment to go to one. */
+export const useReviewsIn = (root: string) =>
+  useQuery({
+    queryKey: [...keys.reviews, root],
+    queryFn: async () => (await getJson<ListWindow<ReviewSummary>>('/api/reviews?limit=500', root)).items,
+  });
 export const useLog = () =>
   useInfiniteQuery({
     queryKey: keys.log,

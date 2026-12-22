@@ -7,7 +7,7 @@
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, ChevronRight, FileText, GitCommitHorizontal, Minus, Plus } from 'lucide-react';
-import { ApiError, getJson, postJson, useInfo, useWorktrees, type Worktree } from './api';
+import { ApiError, getJson, postJson, useInfo, useReviewsIn, useWorktrees, type ReviewSummary, type Worktree } from './api';
 import { base, notebookBase, scope, shownWorktree } from './base';
 import { Link, navigate } from './router';
 import { Shell } from './Shell';
@@ -415,15 +415,6 @@ function DiffLines({ d, act, onHunk, busy, sel, onLine }: { d: Diff; act?: 'stag
   );
 }
 
-interface ReviewRef {
-  id: string;
-  title: string;
-  status: string;
-  kind: string;
-  ref: string;
-  elsewhere: string | null;
-}
-
 /** Where a comment goes (ADR-0040): the worktree's open review, opened for its branch when
  * there is none; on `main`, an open review of this checkout, else a word to open one. */
 function CommentBox({ api, wt, rel, sel, commit, done, fail, cancel }: { api: string; wt?: Worktree; rel: string; sel: [number, number]; commit: string; done: (s: string) => void; fail: (s: string) => void; cancel: () => void }) {
@@ -432,8 +423,8 @@ function CommentBox({ api, wt, rel, sel, commit, done, fail, cancel }: { api: st
   const { data: root } = useRoot(api);
   const status = useQuery({ queryKey: ['git-status', api], queryFn: () => getJson<Status>(`/api/git/status?path=${q(root!)}`, api), enabled: !!root });
   const branch = wt?.branch ?? status.data?.branch ?? null;
-  const reviews = useQuery({ queryKey: ['reviews', api], queryFn: () => getJson<ReviewRef[]>('/api/reviews', api) });
-  const live = (r: ReviewRef) => r.status === 'open' || r.status === 'changes_requested';
+  const reviews = useReviewsIn(api);
+  const live = (r: ReviewSummary) => r.status === 'open' || r.status === 'changes_requested';
   const own = (reviews.data ?? []).filter((r) => live(r) && !r.elsewhere);
   const forBranch = own.find((r) => r.kind === 'branch' && r.ref === branch);
   const onMain = !branch || branch === 'main' || branch === 'master';

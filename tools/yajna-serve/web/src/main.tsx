@@ -1,24 +1,55 @@
 // The notebook's web app (ADR-0041).
 
-import { StrictMode } from 'react';
+import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient, takeToken, useInfo } from './api';
 import { HubHome, NodeHome } from './home';
-import { RouterProvider, useRoute } from './router';
+import { RouterProvider, useRoute, type Route } from './router';
+import { Shell } from './Shell';
+import { Failed } from './ui';
 import { Changes } from './changes';
 import { Files } from './files';
 import { ReviewView } from './review';
 import { SearchScreen } from './search';
 import { Collection, LogScreen, Missing, Overview, PageView, Reviews, Tasks } from './screens';
 
+/** A screen that throws shows what failed inside the shell, so the rest of the app stays
+ * reachable; another route starts afresh. */
+class Guard extends Component<{ route: Route; children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidUpdate(before: { route: Route }) {
+    if (before.route !== this.props.route && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <Shell title="Something went wrong">
+        <Failed error={this.state.error} retry={() => this.setState({ error: null })} />
+      </Shell>
+    );
+  }
+}
+
 function App() {
   const r = useRoute();
-  const { data: info } = useInfo();
+  return (
+    <Guard route={r}>
+      <Screen r={r} />
+    </Guard>
+  );
+}
+
+function Screen({ r }: { r: Route }) {
+  const { data: info, error, refetch } = useInfo();
   switch (r.name) {
     case 'home':
       // a node's root: every notebook on the machine (ADR-0049)
-      return !info ? null : info.hub ? <HubHome /> : info.node ? <NodeHome /> : <Overview />;
+      if (!info) return error ? <Failed error={error} retry={() => void refetch()} /> : null;
+      return info.hub ? <HubHome /> : info.node ? <NodeHome /> : <Overview />;
     case 'page':
       return <PageView key={r.id} id={r.id} />;
     case 'collection':
