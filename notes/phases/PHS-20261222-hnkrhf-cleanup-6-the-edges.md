@@ -23,6 +23,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [ ] 6.1 Neovim: backlinks for a namespace with `-`, runs by `asks:` in `:YajnaFind`, the README
 - [ ] 6.2 `tools/zotero` and `tools/corpus` as flake apps
 - [ ] 6.3 `tools/yajna-protocol`: `notes/`, and `render.py` against `schema/step.json`
+- [ ] 1.6's docs: the README and the install page download `releases/latest/download/yajna-<target>`, landed with the release
 - [ ] 6.4 The release workflow runs in the flake's environment; the release prepared for ank to tag
 - [ ] 6.5 The flake: unused inputs, CI's second build
 
