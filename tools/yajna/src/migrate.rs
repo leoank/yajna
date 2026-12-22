@@ -23,13 +23,18 @@ fn listed(line: &str) -> Option<(&str, &str)> {
 /// A line as the two fields: what it asks before the first `; `, what came of it after.
 fn split(line: &str) -> (String, Option<String>) {
     match line.split_once("; ") {
-        Some((a, f)) => (a.trim().to_string(), Some(f.trim().to_string()).filter(|f| !f.is_empty())),
+        Some((a, f)) => (
+            a.trim().to_string(),
+            Some(f.trim().to_string()).filter(|f| !f.is_empty()),
+        ),
         None => (line.trim().to_string(), None),
     }
 }
 
 fn has_line(page: &Page) -> bool {
-    ["asks", "found"].iter().any(|k| page.field(k).is_some_and(|v| !v.trim().is_empty()))
+    ["asks", "found"]
+        .iter()
+        .any(|k| page.field(k).is_some_and(|v| !v.trim().is_empty()))
 }
 
 pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
@@ -47,7 +52,8 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
             _ => continue,
         };
         let Some(pid) = parent.id() else { continue };
-        let text = read_text(&parent.path).map_err(|e| format!("{}: {e}", parent.path.display()))?;
+        let text =
+            read_text(&parent.path).map_err(|e| format!("{}: {e}", parent.path.display()))?;
         let mut inside = false;
         let mut kept: Vec<&str> = Vec::new();
         let mut moved = 0;
@@ -106,7 +112,10 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
         return Ok(0);
     }
     // a page can be both: an experiment that lists runs and is listed on its project
-    let mut texts: BTreeMap<PathBuf, String> = parents.iter().map(|(p, t, _)| (p.clone(), t.clone())).collect();
+    let mut texts: BTreeMap<PathBuf, String> = parents
+        .iter()
+        .map(|(p, t, _)| (p.clone(), t.clone()))
+        .collect();
     for (path, asks, found) in &fields {
         let text = match texts.get(path) {
             Some(t) => t.clone(),
@@ -130,6 +139,10 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
     for (path, text) in &texts {
         fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    println!("{} line(s) moved into {} page(s)", parents.iter().map(|p| p.2).sum::<usize>(), fields.len());
+    println!(
+        "{} line(s) moved into {} page(s)",
+        parents.iter().map(|p| p.2).sum::<usize>(),
+        fields.len()
+    );
     Ok(0)
 }

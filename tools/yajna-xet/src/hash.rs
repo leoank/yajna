@@ -5,8 +5,8 @@ use std::cmp::Ordering;
 use std::fmt;
 
 const DATA_KEY: [u8; 32] = [
-    102, 151, 245, 119, 91, 149, 80, 222, 49, 53, 203, 172, 165, 151, 24, 28, 157, 228, 33, 16, 155,
-    235, 43, 88, 180, 208, 176, 75, 147, 173, 242, 41,
+    102, 151, 245, 119, 91, 149, 80, 222, 49, 53, 203, 172, 165, 151, 24, 28, 157, 228, 33, 16,
+    155, 235, 43, 88, 180, 208, 176, 75, 147, 173, 242, 41,
 ];
 const INTERNAL_NODE_KEY: [u8; 32] = [
     1, 126, 197, 199, 165, 71, 41, 150, 253, 148, 102, 102, 180, 138, 2, 230, 93, 221, 83, 111, 55,
@@ -168,7 +168,10 @@ fn merge(nodes: &[(Hash, u64)]) -> (Hash, u64) {
         text.push('\n');
         size += s;
     }
-    (Hash(*blake3::keyed_hash(&INTERNAL_NODE_KEY, text.as_bytes()).as_bytes()), size)
+    (
+        Hash(*blake3::keyed_hash(&INTERNAL_NODE_KEY, text.as_bytes()).as_bytes()),
+        size,
+    )
 }
 
 #[cfg(test)]
@@ -179,7 +182,10 @@ mod tests {
     fn hex_is_little_endian_words() {
         let h = Hash(std::array::from_fn(|i| i as u8));
         // the spec's example (huggingface.co/docs/xet/api prints it with "10" missing)
-        assert_eq!(h.hex(), "07060504030201000f0e0d0c0b0a090817161514131211101f1e1d1c1b1a1918");
+        assert_eq!(
+            h.hex(),
+            "07060504030201000f0e0d0c0b0a090817161514131211101f1e1d1c1b1a1918"
+        );
         assert_eq!(Hash::from_hex(&h.hex()), Some(h));
         assert_eq!(Hash::from_hex("xyz"), None);
     }

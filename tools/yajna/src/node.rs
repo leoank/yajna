@@ -56,12 +56,24 @@ fn getrandom(buf: &mut [u8]) -> Res<()> {
 pub fn run(action: &crate::cli::NodeAction) -> Res<i32> {
     use crate::cli::NodeAction;
     match action {
-        NodeAction::Run { socket, port, no_port, hub, hub_token_file, hub_proxy_command } => {
+        NodeAction::Run {
+            socket,
+            port,
+            no_port,
+            hub,
+            hub_token_file,
+            hub_proxy_command,
+        } => {
             let hub = match (hub, hub_token_file) {
                 (Some(h), Some(f)) => Some((h.clone(), read_secret(f)?)),
                 _ => None,
             };
-            cmd_run(socket.as_deref(), (!no_port).then_some(*port), hub, hub_proxy_command.clone())
+            cmd_run(
+                socket.as_deref(),
+                (!no_port).then_some(*port),
+                hub,
+                hub_proxy_command.clone(),
+            )
         }
         NodeAction::Url { port } => cmd_url(*port),
     }
@@ -74,13 +86,23 @@ pub fn cmd_url(port: u16) -> Res<i32> {
 }
 
 #[cfg(not(unix))]
-pub fn cmd_run(_socket: Option<&Path>, _port: Option<u16>, _hub: Option<(String, String)>, _proxy: Option<String>) -> Res<i32> {
+pub fn cmd_run(
+    _socket: Option<&Path>,
+    _port: Option<u16>,
+    _hub: Option<(String, String)>,
+    _proxy: Option<String>,
+) -> Res<i32> {
     Err("yajna node needs unix sockets, which this system does not have".to_string())
 }
 
 /// `yajna node run`: serve every registered notebook until stopped.
 #[cfg(unix)]
-pub fn cmd_run(socket: Option<&Path>, port: Option<u16>, hub: Option<(String, String)>, hub_proxy: Option<String>) -> Res<i32> {
+pub fn cmd_run(
+    socket: Option<&Path>,
+    port: Option<u16>,
+    hub: Option<(String, String)>,
+    hub_proxy: Option<String>,
+) -> Res<i32> {
     let socket = socket
         .map(|s| PathBuf::from(crate::serve::expand(&s.to_string_lossy())))
         .unwrap_or_else(default_socket);
@@ -128,8 +150,12 @@ fn refresh_git(served: &[(String, PathBuf)]) {
     std::thread::scope(|s| {
         for (ns, path) in served {
             s.spawn(move || {
-                let Ok(vault) = Vault::open(path.clone()) else { return };
-                let generation = crate::index::Index::open(&vault, false).map(|ix| ix.generation()).unwrap_or(-1);
+                let Ok(vault) = Vault::open(path.clone()) else {
+                    return;
+                };
+                let generation = crate::index::Index::open(&vault, false)
+                    .map(|ix| ix.generation())
+                    .unwrap_or(-1);
                 let v = git_part(&vault, ns);
                 if let Ok(mut m) = FROM_GIT.lock() {
                     m.insert(ns.clone(), (generation, v));
@@ -142,7 +168,17 @@ fn refresh_git(served: &[(String, PathBuf)]) {
 /// A notebook's recent commits, its worktrees with changes and what waits in its inbox.
 fn git_part(vault: &Vault, ns: &str) -> Value {
     let mut commits = Vec::new();
-    if let Ok(out) = git(&vault.root, &["log", "-n", "15", "--no-merges", "--date=iso-strict", "--format=%H%x1f%ad%x1f%an%x1f%s"]) {
+    if let Ok(out) = git(
+        &vault.root,
+        &[
+            "log",
+            "-n",
+            "15",
+            "--no-merges",
+            "--date=iso-strict",
+            "--format=%H%x1f%ad%x1f%an%x1f%s",
+        ],
+    ) {
         for l in out.lines() {
             let f: Vec<&str> = l.split('\u{1f}').collect();
             if let [sha, date, author, subject] = f.as_slice() {
@@ -186,7 +222,12 @@ fn index_part(vault: &Vault, ix: &crate::index::Index, ns: &str) -> Value {
             continue;
         }
         let phase = ix
-            .entities_window("WHERE type = 'phase' AND project = ?1 AND status = 'active'", &[&p.id], None, 1)
+            .entities_window(
+                "WHERE type = 'phase' AND project = ?1 AND status = 'active'",
+                &[&p.id],
+                None,
+                1,
+            )
             .first()
             .map(|q| {
                 let items = crate::review::progress(&q.body);
@@ -257,10 +298,19 @@ pub(crate) fn home(served: &[(String, PathBuf)]) -> Res<Value> {
                 })
             })
             .collect();
-        handles.into_iter().map(|h| h.join().ok().flatten()).collect()
+        handles
+            .into_iter()
+            .map(|h| h.join().ok().flatten())
+            .collect()
     });
-    let (mut notebooks, mut projects, mut log, mut commits, mut sessions, mut worktrees) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut notebooks, mut projects, mut log, mut commits, mut sessions, mut worktrees) = (
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
     for (_, shape, ix, g) in parts.into_iter().flatten() {
         notebooks.push(shape);
         let take = |v: &Value, k: &str| v[k].as_array().cloned().unwrap_or_default();
@@ -277,7 +327,14 @@ pub(crate) fn home(served: &[(String, PathBuf)]) -> Res<Value> {
     commits.sort_by_key(|v| std::cmp::Reverse(key(v, "date")));
     commits.truncate(15);
     sessions.sort_by_key(|v| std::cmp::Reverse(key(v, "started")));
-    projects.sort_by_key(|v| (v["status"] != "active", v["phase"].is_null(), key(v, "notebook"), key(v, "id")));
+    projects.sort_by_key(|v| {
+        (
+            v["status"] != "active",
+            v["phase"].is_null(),
+            key(v, "notebook"),
+            key(v, "id"),
+        )
+    });
     Ok(json!({
         "notebooks": notebooks, "projects": projects,
         "recent": { "log": log, "commits": commits },
@@ -299,11 +356,16 @@ pub(crate) fn waiting(served: &[(String, PathBuf)]) -> Res<Value> {
                 })
             })
             .collect();
-        handles.into_iter().map(|h| h.join().ok().flatten()).collect()
+        handles
+            .into_iter()
+            .map(|h| h.join().ok().flatten())
+            .collect()
     });
     let mut waiting = Vec::new();
     for ((ns, _), c) in served.iter().zip(counts) {
-        let Some(c) = c.filter(|c| c.is_object()) else { continue };
+        let Some(c) = c.filter(|c| c.is_object()) else {
+            continue;
+        };
         let n = |k: &str| c[k].as_u64().unwrap_or(0);
         if n("merge") + n("sign") + n("read") + n("pages") + n("decisions") > 0 {
             waiting.push(json!({
@@ -317,12 +379,21 @@ pub(crate) fn waiting(served: &[(String, PathBuf)]) -> Res<Value> {
 
 /// Worktrees of the checkout with uncommitted changes: what agents are working on now.
 fn dirty_worktrees(root: &Path, ns: &str) -> Vec<Value> {
-    let Ok(list) = git(root, &["worktree", "list", "--porcelain"]) else { return Vec::new() };
+    let Ok(list) = git(root, &["worktree", "list", "--porcelain"]) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for block in list.split("\n\n") {
-        let Some(path) = block.lines().find_map(|l| l.strip_prefix("worktree ")) else { continue };
-        let branch = block.lines().find_map(|l| l.strip_prefix("branch refs/heads/")).unwrap_or("(detached)");
-        let changed = git(Path::new(path), &["status", "--porcelain"]).map(|s| s.lines().count()).unwrap_or(0);
+        let Some(path) = block.lines().find_map(|l| l.strip_prefix("worktree ")) else {
+            continue;
+        };
+        let branch = block
+            .lines()
+            .find_map(|l| l.strip_prefix("branch refs/heads/"))
+            .unwrap_or("(detached)");
+        let changed = git(Path::new(path), &["status", "--porcelain"])
+            .map(|s| s.lines().count())
+            .unwrap_or(0);
         if changed > 0 {
             out.push(json!({ "notebook": ns, "branch": branch, "path": path, "changed": changed }));
         }
@@ -341,7 +412,9 @@ fn read_secret(path: &Path) -> Res<String> {
 }
 
 fn hub_state(given: &Option<PathBuf>) -> PathBuf {
-    given.clone().unwrap_or_else(|| crate::anywhere::state_dir().join("hub"))
+    given
+        .clone()
+        .unwrap_or_else(|| crate::anywhere::state_dir().join("hub"))
 }
 
 /// `yajna hub …` (ADR-0050).
@@ -357,26 +430,47 @@ pub fn hub(action: &crate::cli::HubAction) -> Res<i32> {
             yajna_serve::hub::run_hub(cfg, |addr| println!("hub on http://{addr}/"))?;
             Ok(0)
         }
-        HubAction::Token { action: HubTokenAction::New { kind, name, grants, state } } => {
+        HubAction::Token {
+            action:
+                HubTokenAction::New {
+                    kind,
+                    name,
+                    grants,
+                    state,
+                },
+        } => {
             let grants = grants
                 .iter()
                 .map(|g| yajna_serve::hub::Grant::parse(g))
                 .collect::<Result<Vec<_>, _>>()?;
             if kind == "client" && grants.is_empty() {
-                return Err("a client needs at least one --grant <node>:<notebook>:<read|write>".to_string());
+                return Err(
+                    "a client needs at least one --grant <node>:<notebook>:<read|write>"
+                        .to_string(),
+                );
             }
             if kind == "node" && !grants.is_empty() {
                 return Err("a node takes no grants: it answers what the hub sends it".to_string());
             }
             let now = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
-            let (token, r) = yajna_serve::hub::issue_token(&hub_state(state), kind, name, grants, &now)?;
+            let (token, r) =
+                yajna_serve::hub::issue_token(&hub_state(state), kind, name, grants, &now)?;
             println!("{token}");
-            eprintln!("{} {} {} issued; this is the only time the token is shown", r.id, r.kind, r.name);
+            eprintln!(
+                "{} {} {} issued; this is the only time the token is shown",
+                r.id, r.kind, r.name
+            );
             Ok(0)
         }
-        HubAction::Token { action: HubTokenAction::List { state } } => {
+        HubAction::Token {
+            action: HubTokenAction::List { state },
+        } => {
             for r in yajna_serve::hub::read_tokens(&hub_state(state))? {
-                let grants: Vec<String> = r.grants.iter().map(|g| format!("{}:{}:{}", g.node, g.notebook, g.access)).collect();
+                let grants: Vec<String> = r
+                    .grants
+                    .iter()
+                    .map(|g| format!("{}:{}:{}", g.node, g.notebook, g.access))
+                    .collect();
                 println!(
                     "{}  {:<6} {:<16} {}{}",
                     r.id,
@@ -388,7 +482,9 @@ pub fn hub(action: &crate::cli::HubAction) -> Res<i32> {
             }
             Ok(0)
         }
-        HubAction::Token { action: HubTokenAction::Revoke { id, state } } => {
+        HubAction::Token {
+            action: HubTokenAction::Revoke { id, state },
+        } => {
             let r = yajna_serve::hub::revoke_token(&hub_state(state), id)?;
             println!("{} {} {}: revoked", r.id, r.kind, r.name);
             Ok(0)

@@ -61,11 +61,18 @@ pub fn is_pending(f: &impl Fields) -> bool {
 /// Pending, and its last activity more than [`STALE_DAYS`] before `now`.
 pub fn is_stale(f: &impl Fields, now: Timestamp) -> bool {
     is_pending(f)
-        && last_activity(f).is_some_and(|t| now.duration_since(t) > jiff::SignedDuration::from_hours(24 * STALE_DAYS))
+        && last_activity(f).is_some_and(|t| {
+            now.duration_since(t) > jiff::SignedDuration::from_hours(24 * STALE_DAYS)
+        })
 }
 
 /// The outcome a list shows: `stale` for a stale session, else the page's own.
-pub fn shown_outcome(etype: &str, meta: &Value, outcome: Option<&str>, now: Timestamp) -> Option<String> {
+pub fn shown_outcome(
+    etype: &str,
+    meta: &Value,
+    outcome: Option<&str>,
+    now: Timestamp,
+) -> Option<String> {
     if etype == "agent_session" && is_stale(meta, now) {
         return Some("stale".to_string());
     }
@@ -78,7 +85,11 @@ pub fn running_until(f: &impl Fields, vault: &Vault, today: &str) -> Option<Stri
     let last = last_activity(f)?;
     let end = last.checked_add((24 * STALE_DAYS).hours()).ok()?;
     let day = crate::vault::date_of(&end.to_zoned(vault.tz.clone()));
-    Some(if day.as_str() < today { day } else { today.to_string() })
+    Some(if day.as_str() < today {
+        day
+    } else {
+        today.to_string()
+    })
 }
 
 /// Every session page of the notebook, read from its sessions' directory alone.
@@ -112,7 +123,11 @@ pub fn own(vault: &Vault, author: &str) -> Option<Page> {
     }
     sessions(vault)
         .into_iter()
-        .filter(|p| is_pending(p) && p.field("author") == Some(author) && p.field("session_id") == Some(sid.as_str()))
+        .filter(|p| {
+            is_pending(p)
+                && p.field("author") == Some(author)
+                && p.field("session_id") == Some(sid.as_str())
+        })
         .max_by_key(|p| p.field("started").and_then(instant))
 }
 
@@ -163,7 +178,9 @@ pub fn finish(
     author: &str,
 ) -> Res<i32> {
     if !["done", "failed", "aborted"].contains(&outcome) {
-        return Err(format!("--outcome is done, failed or aborted, not {outcome}"));
+        return Err(format!(
+            "--outcome is done, failed or aborted, not {outcome}"
+        ));
     }
     let page = match id {
         Some(id) => {
@@ -189,7 +206,8 @@ pub fn finish(
     let stale = is_stale(&page, now.timestamp());
     let finished = match at {
         Some(at) => {
-            let t = instant(at).ok_or(format!("--at {at}: not a time like 2026-12-21T12:40+00:00"))?;
+            let t =
+                instant(at).ok_or(format!("--at {at}: not a time like 2026-12-21T12:40+00:00"))?;
             iso_minutes(&t.to_zoned(vault.tz.clone()))
         }
         // a stale session ended where it was last seen: its own last activity, or the last
@@ -207,7 +225,11 @@ pub fn finish(
     set_fields(&page.path, &[("outcome", outcome), ("finished", &finished)])?;
     println!(
         "{sid}: {outcome}, finished {finished}{}",
-        if stale && at.is_none() { " (its last activity)" } else { "" }
+        if stale && at.is_none() {
+            " (its last activity)"
+        } else {
+            ""
+        }
     );
     let line = text.join(" ");
     if !line.trim().is_empty() {
@@ -222,7 +244,10 @@ pub fn finish(
         )?;
         println!(
             "{}: {} {line}",
-            crate::vault::rel(&vault.log_path(&crate::vault::date_of(&now), Some(author)), &vault.root),
+            crate::vault::rel(
+                &vault.log_path(&crate::vault::date_of(&now), Some(author)),
+                &vault.root
+            ),
             now.strftime("%H:%M")
         );
     }
@@ -291,7 +316,25 @@ mod tests {
         assert!(!is_stale(&s, now));
         let s = json!({"type": "agent_session", "outcome": "done", "started": "2026-12-01T09:00+00:00", "finished": "2026-12-01T10:00+00:00"});
         assert!(!is_stale(&s, now));
-        assert_eq!(shown_outcome("agent_session", &json!({"outcome": "pending", "started": "2026-12-01T09:00+00:00"}), Some("pending"), now).as_deref(), Some("stale"));
-        assert_eq!(shown_outcome("experiment", &json!({"started": "2026-12-01T09:00+00:00"}), Some("pending"), now).as_deref(), Some("pending"));
+        assert_eq!(
+            shown_outcome(
+                "agent_session",
+                &json!({"outcome": "pending", "started": "2026-12-01T09:00+00:00"}),
+                Some("pending"),
+                now
+            )
+            .as_deref(),
+            Some("stale")
+        );
+        assert_eq!(
+            shown_outcome(
+                "experiment",
+                &json!({"started": "2026-12-01T09:00+00:00"}),
+                Some("pending"),
+                now
+            )
+            .as_deref(),
+            Some("pending")
+        );
     }
 }

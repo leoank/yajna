@@ -168,22 +168,49 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
         .as_ref()
         .and_then(|m| m.get("commits"))
         .and_then(|a| a.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     let file = rel(&page.path, root).to_string();
-    let wanted = if commits.is_empty() { vec!["HEAD".to_string()] } else { commits.to_vec() };
+    let wanted = if commits.is_empty() {
+        vec!["HEAD".to_string()]
+    } else {
+        commits.to_vec()
+    };
     let mut added = Vec::new();
     for c in &wanted {
         let full = rev(root, c)?;
-        let subject = crate::parallel::git(root, &["log", "-1", "--format=%s", &full]).unwrap_or_default();
-        if listed.iter().any(|l| full.starts_with(l.as_str()) || l.starts_with(&full)) {
+        let subject =
+            crate::parallel::git(root, &["log", "-1", "--format=%s", &full]).unwrap_or_default();
+        if listed
+            .iter()
+            .any(|l| full.starts_with(l.as_str()) || l.starts_with(&full))
+        {
             println!("{} is {id}'s already: {}", short(&full), subject.trim());
             continue;
         }
-        let changes_page = crate::parallel::git(root, &["diff-tree", "--no-commit-id", "--name-only", "-r", &full, "--", &file])
-            .is_ok_and(|s| !s.trim().is_empty());
+        let changes_page = crate::parallel::git(
+            root,
+            &[
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "-r",
+                &full,
+                "--",
+                &file,
+            ],
+        )
+        .is_ok_and(|s| !s.trim().is_empty());
         if changes_page {
-            println!("{} changes {id}'s page, so it is the phase's work already: {}", short(&full), subject.trim());
+            println!(
+                "{} changes {id}'s page, so it is the phase's work already: {}",
+                short(&full),
+                subject.trim()
+            );
             continue;
         }
         println!("{} {}", short(&full), subject.trim());
@@ -193,15 +220,23 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
     if !added.is_empty() || missing {
         let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
         let line = format!("commits: [{}]", listed.join(", "));
-        let text = edit_frontmatter(&text, |fm| match fm.iter().position(|l| l.starts_with("commits:")) {
-            Some(i) => fm[i] = line,
-            None => {
-                let at = fm.iter().position(|l| l.starts_with("until:")).map_or(fm.len(), |i| i + 1);
-                fm.insert(at, line);
+        let text = edit_frontmatter(&text, |fm| {
+            match fm.iter().position(|l| l.starts_with("commits:")) {
+                Some(i) => fm[i] = line,
+                None => {
+                    let at = fm
+                        .iter()
+                        .position(|l| l.starts_with("until:"))
+                        .map_or(fm.len(), |i| i + 1);
+                    fm.insert(at, line);
+                }
             }
         });
         fs::write(&page.path, text).map_err(|e| e.to_string())?;
-        println!("{id}: {} commit(s) claimed; commit the page with the notes on them", added.len());
+        println!(
+            "{id}: {} commit(s) claimed; commit the page with the notes on them",
+            added.len()
+        );
     }
     follow_review(vault, &id);
     Ok(0)
@@ -217,8 +252,24 @@ fn log(vault: &Vault, id: &str) -> Res<i32> {
             format!("{id} has neither `commits:` nor `since`; yajna phase claim {id} <sha>… names its work")
         })?;
         let until = page.field("until").unwrap_or("HEAD");
-        println!("{id} has no `commits:`: its work is {}..{} (yajna phase claim names commits instead)", short(since), short(until));
-        print!("{}", crate::parallel::git(root, &["log", "--no-merges", "--format=%h %ad %s", "--date=short", &format!("{since}..{until}")])?);
+        println!(
+            "{id} has no `commits:`: its work is {}..{} (yajna phase claim names commits instead)",
+            short(since),
+            short(until)
+        );
+        print!(
+            "{}",
+            crate::parallel::git(
+                root,
+                &[
+                    "log",
+                    "--no-merges",
+                    "--format=%h %ad %s",
+                    "--date=short",
+                    &format!("{since}..{until}")
+                ]
+            )?
+        );
         return Ok(0);
     };
     let claimed: Vec<String> = page
@@ -226,14 +277,26 @@ fn log(vault: &Vault, id: &str) -> Res<i32> {
         .as_ref()
         .and_then(|m| m.get("commits"))
         .and_then(|a| a.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     if all.is_empty() {
         println!("{id}: no commits yet; one that changes its page, or yajna phase claim {id} <sha>, is its work");
     }
     for c in &all {
-        let line = crate::parallel::git(root, &["log", "-1", "--format=%h %ad %s", "--date=short", c]).unwrap_or_default();
-        let why = if claimed.iter().any(|l| c.starts_with(l.as_str())) { "claimed" } else { "page" };
+        let line = crate::parallel::git(
+            root,
+            &["log", "-1", "--format=%h %ad %s", "--date=short", c],
+        )
+        .unwrap_or_default();
+        let why = if claimed.iter().any(|l| c.starts_with(l.as_str())) {
+            "claimed"
+        } else {
+            "page"
+        };
         println!("{}  ({why})", line.trim());
     }
     Ok(0)

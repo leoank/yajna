@@ -43,12 +43,18 @@ const KEEP_SECS: u64 = 30 * 24 * 3600;
 const PRUNE_AT: u64 = 256 * 1024;
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// A client's write id: 1 to 128 letters, digits and `._:-`.
 fn valid_id(id: &str) -> bool {
-    (1..=128).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+    (1..=128).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
 }
 
 /// Apply `f` once per `id`: under an exclusive lock on the ledger, an id already there
@@ -76,25 +82,36 @@ pub(crate) fn once(
     file.lock().map_err(err)?;
     let mut text = String::new();
     file.read_to_string(&mut text).map_err(err)?;
-    let seen = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    let seen = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok());
     for e in seen {
         if e["id"] == id {
             if e["what"] != what || e["body"] != *body {
-                return Err(WriteError::Conflict(format!("write id {id} was used for another write")));
+                return Err(WriteError::Conflict(format!(
+                    "write id {id} was used for another write"
+                )));
             }
             return Ok((e["result"].clone(), true));
         }
     }
     let result = f()?;
-    let entry = serde_json::json!({ "id": id, "at": now(), "what": what, "body": body, "result": result });
+    let entry =
+        serde_json::json!({ "id": id, "at": now(), "what": what, "body": body, "result": result });
     file.seek(SeekFrom::End(0)).map_err(err)?;
-    file.write_all(format!("{entry}\n").as_bytes()).map_err(err)?;
+    file.write_all(format!("{entry}\n").as_bytes())
+        .map_err(err)?;
     // the ledger keeps a month of ids
     if file.metadata().map(|m| m.len()).unwrap_or(0) > PRUNE_AT {
         let cut = now().saturating_sub(KEEP_SECS);
         let kept: String = text
             .lines()
-            .filter(|l| serde_json::from_str::<Value>(l).ok().and_then(|e| e["at"].as_u64()).is_some_and(|at| at >= cut))
+            .filter(|l| {
+                serde_json::from_str::<Value>(l)
+                    .ok()
+                    .and_then(|e| e["at"].as_u64())
+                    .is_some_and(|at| at >= cut)
+            })
             .map(|l| format!("{l}\n"))
             .chain(std::iter::once(format!("{entry}\n")))
             .collect();
@@ -117,10 +134,20 @@ async fn handle(app: App, headers: HeaderMap, what: &'static str, body: Value) -
         }
     }
     let Some(w) = app.writes.clone() else {
-        return error(StatusCode::NOT_FOUND, "this server does not write to a notebook");
+        return error(
+            StatusCode::NOT_FOUND,
+            "this server does not write to a notebook",
+        );
     };
-    let Some(id) = body["id"].as_str().filter(|i| valid_id(i)).map(str::to_string) else {
-        return error(StatusCode::BAD_REQUEST, "a write needs an id of its own: 1 to 128 letters, digits and ._:-");
+    let Some(id) = body["id"]
+        .as_str()
+        .filter(|i| valid_id(i))
+        .map(str::to_string)
+    else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "a write needs an id of its own: 1 to 128 letters, digits and ._:-",
+        );
     };
     let done = tokio::task::spawn_blocking(move || {
         let mut fields = body.clone();
@@ -134,7 +161,8 @@ async fn handle(app: App, headers: HeaderMap, what: &'static str, body: Value) -
         Ok(Ok((v, replayed))) => {
             let mut res = Json(v).into_response();
             if replayed {
-                res.headers_mut().insert("x-yajna-replayed", HeaderValue::from_static("true"));
+                res.headers_mut()
+                    .insert("x-yajna-replayed", HeaderValue::from_static("true"));
             }
             res
         }
@@ -144,15 +172,27 @@ async fn handle(app: App, headers: HeaderMap, what: &'static str, body: Value) -
     }
 }
 
-pub(crate) async fn log_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+pub(crate) async fn log_handler(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
     handle(app, headers, "log", body).await
 }
 
-pub(crate) async fn todo_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+pub(crate) async fn todo_handler(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
     handle(app, headers, "todo", body).await
 }
 
-pub(crate) async fn page_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+pub(crate) async fn page_handler(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
     handle(app, headers, "page", body).await
 }
 
@@ -186,7 +226,10 @@ mod tests {
         assert_eq!(applied.load(Ordering::SeqCst), 1);
         // the same id for something else is refused
         let other = serde_json::json!({ "text": "something else" });
-        assert!(matches!(once(&ledger, "log", "w1", &other, apply), Err(WriteError::Conflict(_))));
+        assert!(matches!(
+            once(&ledger, "log", "w1", &other, apply),
+            Err(WriteError::Conflict(_))
+        ));
         // another id is another write
         once(&ledger, "log", "w2", &body, apply).unwrap();
         assert_eq!(applied.load(Ordering::SeqCst), 2);

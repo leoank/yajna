@@ -922,9 +922,7 @@ fn for_docs(html: &str, dir: &Path, root: &Path) -> Res<String> {
         let alt = attr(img, "alt").unwrap_or_default();
         let mut out = format!("<p style=\"text-align:center\">{}</p>\n", inline(img));
         if !alt.is_empty() {
-            out.push_str(&format!(
-                "<p style=\"{CAPTION_STYLE}\"><i>{alt}</i></p>\n"
-            ));
+            out.push_str(&format!("<p style=\"{CAPTION_STYLE}\"><i>{alt}</i></p>\n"));
         }
         out
     });

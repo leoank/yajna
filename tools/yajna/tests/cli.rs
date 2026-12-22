@@ -427,8 +427,14 @@ fn ref_note_quotes_a_title_with_a_colon() {
     fs::write(v.root.join("yajna.toml"), "author = \"tester\"\nvault = \"notes\"\ntimezone = \"UTC\"\nbibliography = \"references/library.bib\"\n").unwrap();
     assert_eq!(v.run(&["ref", "cedar", "--note"]).code, 0);
     let text = v.read(&v.root.join("notes/references/cedar.md"));
-    assert!(text.contains("title: \"Cedar: a policy language and evaluation engine\"\n"), "{text}");
-    assert!(text.contains("authors: \"Cedar contributors: core #1\"\n"), "{text}");
+    assert!(
+        text.contains("title: \"Cedar: a policy language and evaluation engine\"\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("authors: \"Cedar contributors: core #1\"\n"),
+        "{text}"
+    );
     let out = v.run(&["validate"]);
     assert!(!out.stdout.contains("does not parse"), "{}", out.stdout);
 }
@@ -1203,11 +1209,20 @@ fn the_index_follows_the_files_and_indexes_an_invalid_vault() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 1);
-    assert!(out.stdout.contains("EQP-0001-spinning-disk.md: "), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("EQP-0001-spinning-disk.md: "),
+        "{}",
+        out.stdout
+    );
     let site = v.root.join(".site");
     let out = v.run(&["site", "--out", site.to_str().unwrap()]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains("problem(s); the site is rendered with them"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("problem(s); the site is rendered with them"),
+        "{}",
+        out.stderr
+    );
     assert!(site.join("EQP-0001.html").is_file());
 }
 
@@ -1231,7 +1246,12 @@ fn the_index_kept_per_file_equals_one_built_from_scratch() {
         assert_eq!(r.code, 0, "{}", r.stderr);
         walk(out)
             .into_iter()
-            .map(|p| (p.strip_prefix(out).unwrap().to_string_lossy().to_string(), fs::read_to_string(&p).unwrap_or_default()))
+            .map(|p| {
+                (
+                    p.strip_prefix(out).unwrap().to_string_lossy().to_string(),
+                    fs::read_to_string(&p).unwrap_or_default(),
+                )
+            })
             .collect::<std::collections::BTreeMap<String, String>>()
     };
     let pages = || -> Vec<PathBuf> {
@@ -1239,7 +1259,16 @@ fn the_index_kept_per_file_equals_one_built_from_scratch() {
             .into_iter()
             .filter(|p| {
                 let s = p.to_string_lossy();
-                s.ends_with(".md") && ["/experiments/", "/materials/", "/protocols/", "/projects/", "/equipment/"].iter().any(|d| s.contains(d))
+                s.ends_with(".md")
+                    && [
+                        "/experiments/",
+                        "/materials/",
+                        "/protocols/",
+                        "/projects/",
+                        "/equipment/",
+                    ]
+                    .iter()
+                    .any(|d| s.contains(d))
             })
             .collect();
         p.sort();
@@ -1300,7 +1329,11 @@ fn the_index_kept_per_file_equals_one_built_from_scratch() {
                 f.set_modified(now).unwrap();
             }
             8 => {
-                let out = v.run_with(&["log", &format!("step {step} with [[MAT-0001]]")], None, &[("YAJNA_AUTHOR", "agent:test")]);
+                let out = v.run_with(
+                    &["log", &format!("step {step} with [[MAT-0001]]")],
+                    None,
+                    &[("YAJNA_AUTHOR", "agent:test")],
+                );
                 assert_eq!(out.code, 0, "{}", out.stderr);
             }
             _ => {
@@ -1315,7 +1348,10 @@ fn the_index_kept_per_file_equals_one_built_from_scratch() {
             }
         }
         let kept = render(&v.root.join(".cache"), &v.root.join(".site-kept"));
-        let fresh = render(&v.root.join(format!(".fresh-{step}")), &v.root.join(".site-fresh"));
+        let fresh = render(
+            &v.root.join(format!(".fresh-{step}")),
+            &v.root.join(".site-fresh"),
+        );
         let differ: Vec<&String> = kept
             .keys()
             .chain(fresh.keys())
@@ -1336,10 +1372,17 @@ fn worktrees_of_one_notebook_share_one_index_file() {
     git(&v.root, &["add", "-A", "notes", "references", "yajna.toml"]);
     git(&v.root, &["commit", "-q", "-m", "lab"]);
     let wt = v.root.join(".wt");
-    git(&v.root, &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()]);
+    git(
+        &v.root,
+        &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()],
+    );
     // the index of the vault before it was in git is keyed by its path; count from here
     for p in walk(&v.root.join(".cache")) {
-        if p.file_name().unwrap().to_string_lossy().starts_with("index-") {
+        if p.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("index-")
+        {
             fs::remove_file(p).unwrap();
         }
     }
@@ -1359,7 +1402,11 @@ fn worktrees_of_one_notebook_share_one_index_file() {
     let side = show(&wt, "EQP-0001");
     assert!(!side.status.success(), "the side worktree has no EQP-0001");
     let out = show(&wt, "PRJ-0001");
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let files: Vec<PathBuf> = walk(&v.root.join(".cache"))
         .into_iter()
         .filter(|p| {
@@ -1690,37 +1737,87 @@ fn links_in_code_are_text() {
 fn experiments_and_runs_say_their_own_line() {
     let v = vault();
     v.run(&["new", "project", "P"]);
-    let out = v.run(&["new", "experiment", "Does the strain divide", "--project", "PRJ-0001"]);
+    let out = v.run(&[
+        "new",
+        "experiment",
+        "Does the strain divide",
+        "--project",
+        "PRJ-0001",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let exp = v.path(&out);
-    assert!(v.read(&exp).contains("asks: Does the strain divide"), "{}", v.read(&exp));
+    assert!(
+        v.read(&exp).contains("asks: Does the strain divide"),
+        "{}",
+        v.read(&exp)
+    );
     let prj = v.root.join("notes/projects/PRJ-0001-p/README.md");
-    assert!(!v.read(&prj).contains("[[EXP-20261021-000001]]"), "not listed by hand any more");
+    assert!(
+        !v.read(&prj).contains("[[EXP-20261021-000001]]"),
+        "not listed by hand any more"
+    );
     // a bare link in a list is fine
     fs::write(&prj, v.read(&prj) + "- [[EXP-20261021-000001]]\n").unwrap();
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}", out.stdout);
     // a run's line from `yajna result`
-    let out = v.run_with(&["result", "--experiment", "EXP-20261021-000001"], Some("===RESULT=== {\"loss\": 0.42}\n"), &[]);
+    let out = v.run_with(
+        &["result", "--experiment", "EXP-20261021-000001"],
+        Some("===RESULT=== {\"loss\": 0.42}\n"),
+        &[],
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
     let run = v.path(&out);
-    assert!(v.read(&run).contains("found: loss 0.42"), "{}", v.read(&run));
-    assert!(!v.read(&exp).contains("[[RUN-"), "the run is not listed on the experiment by hand");
+    assert!(
+        v.read(&run).contains("found: loss 0.42"),
+        "{}",
+        v.read(&run)
+    );
+    assert!(
+        !v.read(&exp).contains("[[RUN-"),
+        "the run is not listed on the experiment by hand"
+    );
     // concluded: what came of it is asked
-    fs::write(&exp, v.read(&exp).replace("status: planned", "status: concluded").replace("outcome: null", "outcome: positive")).unwrap();
+    fs::write(
+        &exp,
+        v.read(&exp)
+            .replace("status: planned", "status: concluded")
+            .replace("outcome: null", "outcome: positive"),
+    )
+    .unwrap();
     let out = v.run(&["validate"]);
-    assert!(out.stdout.contains("concluded without `found:`"), "{}", out.stdout);
-    fs::write(&exp, v.read(&exp).replace("found: null", "found: it divides at 37C")).unwrap();
+    assert!(
+        out.stdout.contains("concluded without `found:`"),
+        "{}",
+        out.stdout
+    );
+    fs::write(
+        &exp,
+        v.read(&exp)
+            .replace("found: null", "found: it divides at 37C"),
+    )
+    .unwrap();
     let out = v.run(&["validate"]);
-    assert!(!out.stdout.contains("concluded without `found:`"), "{}", out.stdout);
+    assert!(
+        !out.stdout.contains("concluded without `found:`"),
+        "{}",
+        out.stdout
+    );
     // the line in the site's experiments table
     let site = v.root.join(".site");
     assert_eq!(v.run(&["site", "--out", site.to_str().unwrap()]).code, 0);
-    assert!(v.read(&site.join("PRJ-0001.html")).contains("Does the strain divide; it divides at 37C"));
+    assert!(v
+        .read(&site.join("PRJ-0001.html"))
+        .contains("Does the strain divide; it divides at 37C"));
     // a phase in Progress still needs its line
     fs::write(&prj, v.read(&prj) + "\n## Progress\n- [ ] [[PHS-0001]]\n").unwrap();
     let out = v.run(&["validate"]);
-    assert!(out.stdout.contains("PHS-0001 is listed without a short description"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("PHS-0001 is listed without a short description"),
+        "{}",
+        out.stdout
+    );
 }
 
 /// ADR-0056: `yajna migrate-lines` moves the lines parents give their experiments and runs
@@ -1734,7 +1831,12 @@ fn migrate_lines_moves_listed_lines_into_the_pages() {
     let r1 = v.path(&v.run(&["new", "run", "--experiment", "EXP-20261021-000001"]));
     // as pages were before ADR-0056: no fields, a line on the parent
     let strip = |p: &Path| {
-        let t: String = v.read(p).lines().filter(|l| !l.starts_with("asks:") && !l.starts_with("found:")).map(|l| format!("{l}\n")).collect();
+        let t: String = v
+            .read(p)
+            .lines()
+            .filter(|l| !l.starts_with("asks:") && !l.starts_with("found:"))
+            .map(|l| format!("{l}\n"))
+            .collect();
         fs::write(p, t).unwrap();
     };
     for p in [&e1, &e2, &r1] {
@@ -1743,28 +1845,73 @@ fn migrate_lines_moves_listed_lines_into_the_pages() {
     let prj = v.root.join("notes/projects/PRJ-0001-p/README.md");
     let rid = r1.file_stem().unwrap().to_string_lossy()[..19].to_string();
     // the second concluded, its line saying what came of it with no `; `
-    fs::write(&e2, v.read(&e2).replace("status: planned", "status: concluded")).unwrap();
+    fs::write(
+        &e2,
+        v.read(&e2).replace("status: planned", "status: concluded"),
+    )
+    .unwrap();
     fs::write(&prj, v.read(&prj).replace("## Experiments\n", "## Experiments\n- [[EXP-20261021-000001]] does one divide; positive: it does\n- [[EXP-20261021-000002]] two divides at 37C\n")).unwrap();
-    fs::write(&e1, v.read(&e1).replace("## Runs\n", &format!("## Runs\n- [[{rid}]] seed 1, loss 0.5\n"))).unwrap();
+    fs::write(
+        &e1,
+        v.read(&e1).replace(
+            "## Runs\n",
+            &format!("## Runs\n- [[{rid}]] seed 1, loss 0.5\n"),
+        ),
+    )
+    .unwrap();
     let before = (v.read(&prj), v.read(&e1));
     let out = v.run(&["migrate-lines", "--dry-run"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("2 line(s) moved out") || out.stdout.contains("line(s) moved out"), "{}", out.stdout);
-    assert_eq!((v.read(&prj), v.read(&e1)), before, "a dry run changes nothing");
+    assert!(
+        out.stdout.contains("2 line(s) moved out") || out.stdout.contains("line(s) moved out"),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(
+        (v.read(&prj), v.read(&e1)),
+        before,
+        "a dry run changes nothing"
+    );
     let out = v.run(&["migrate-lines"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("3 line(s) moved into 3 page(s)"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("3 line(s) moved into 3 page(s)"),
+        "{}",
+        out.stdout
+    );
     let one = v.read(&e1);
-    assert!(one.contains("asks: does one divide") && one.contains("found: 'positive: it does'"), "{one}");
+    assert!(
+        one.contains("asks: does one divide") && one.contains("found: 'positive: it does'"),
+        "{one}"
+    );
     let two = v.read(&e2);
-    assert!(two.contains("found: two divides at 37C") && !two.contains("\nasks:"), "{two}");
-    assert!(v.read(&r1).contains("asks: seed 1, loss 0.5"), "{}", v.read(&r1));
-    assert!(!v.read(&prj).contains("[[EXP-20261021-000001]]") && !one.contains(&format!("[[{rid}]]")), "{}", v.read(&prj));
+    assert!(
+        two.contains("found: two divides at 37C") && !two.contains("\nasks:"),
+        "{two}"
+    );
+    assert!(
+        v.read(&r1).contains("asks: seed 1, loss 0.5"),
+        "{}",
+        v.read(&r1)
+    );
+    assert!(
+        !v.read(&prj).contains("[[EXP-20261021-000001]]") && !one.contains(&format!("[[{rid}]]")),
+        "{}",
+        v.read(&prj)
+    );
     let out = v.run(&["validate"]);
-    assert!(!out.stdout.contains("listed") && !out.stdout.contains("found:"), "{}", out.stdout);
+    assert!(
+        !out.stdout.contains("listed") && !out.stdout.contains("found:"),
+        "{}",
+        out.stdout
+    );
     // run again: nothing left to move
     let out = v.run(&["migrate-lines"]);
-    assert!(out.stdout.contains("0 line(s) moved into 0 page(s)"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("0 line(s) moved into 0 page(s)"),
+        "{}",
+        out.stdout
+    );
 }
 
 fn first_md(dir: &Path) -> PathBuf {
@@ -3049,7 +3196,11 @@ fn sync_publishes_and_pulls_comments_back() {
             if let Some(end) = text.find("\r\n\r\n") {
                 let length = text[..end]
                     .lines()
-                    .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                    })
                     .unwrap_or(0);
                 if got.len() >= end + 4 + length {
                     break;
@@ -3066,10 +3217,15 @@ fn sync_publishes_and_pulls_comments_back() {
     });
     let creds = v.root.join("gdoc.json");
     fs::write(&creds, format!(r#"{{"client_id": "c", "client_secret": "s", "refresh_token": "r", "token_uri": "{token_uri}"}}"#)).unwrap();
-    let out = v.run_with(&["sync"], None, &[("YAJNA_GDOC_CREDENTIALS", creds.to_str().unwrap())]);
+    let out = v.run_with(
+        &["sync"],
+        None,
+        &[("YAJNA_GDOC_CREDENTIALS", creds.to_str().unwrap())],
+    );
     assert_eq!(out.code, 1);
     assert!(
-        out.stderr.contains("has expired or was revoked; run `yajna sync login --client")
+        out.stderr
+            .contains("has expired or was revoked; run `yajna sync login --client")
             && !out.stderr.contains("HTTP 400"),
         "{}",
         out.stderr
@@ -3670,7 +3826,11 @@ fn spawn_server(v: &Vault, args: &[&str]) -> (std::process::Child, String) {
     spawn_server_with(v, args, &[])
 }
 
-fn spawn_server_with(v: &Vault, args: &[&str], env: &[(&str, &str)]) -> (std::process::Child, String) {
+fn spawn_server_with(
+    v: &Vault,
+    args: &[&str],
+    env: &[(&str, &str)],
+) -> (std::process::Child, String) {
     use std::io::{BufRead, BufReader};
     let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
         .envs(env.iter().copied())
@@ -3723,7 +3883,10 @@ fn serve_answers_http_rerenders_and_checks_the_host() {
     let get = |path: &str| http_get(&addr, "localhost:8765", path);
     // the web app at the root (ADR-0041), the static site's pages beside it
     let app = get("/");
-    assert!(app.starts_with("HTTP/1.1 200 OK") && app.contains("assets/app.js"), "{app}");
+    assert!(
+        app.starts_with("HTTP/1.1 200 OK") && app.contains("assets/app.js"),
+        "{app}"
+    );
     let home = get("/index.html");
     assert!(home.starts_with("HTTP/1.1 200 OK"), "{home}");
     assert!(
@@ -3797,10 +3960,27 @@ fn serve_git_api_says_what_is_changed_staged_and_committed() {
     git(&v.root, &["init", "-q", "-b", "main"]);
     git(&v.root, &["add", "."]);
     git(&v.root, &["commit", "-q", "-m", "the lab"]);
-    let exp = v.root.join("notes").join(fs::read_dir(v.root.join("notes/projects")).unwrap().flatten().next().unwrap().path().strip_prefix(v.root.join("notes")).unwrap());
+    let exp = v.root.join("notes").join(
+        fs::read_dir(v.root.join("notes/projects"))
+            .unwrap()
+            .flatten()
+            .next()
+            .unwrap()
+            .path()
+            .strip_prefix(v.root.join("notes"))
+            .unwrap(),
+    );
     let readme = exp.join("README.md");
-    let rel = readme.strip_prefix(&v.root).unwrap().to_string_lossy().to_string();
-    fs::write(&readme, fs::read_to_string(&readme).unwrap() + "\nA line from an agent.\n").unwrap();
+    let rel = readme
+        .strip_prefix(&v.root)
+        .unwrap()
+        .to_string_lossy()
+        .to_string();
+    fs::write(
+        &readme,
+        fs::read_to_string(&readme).unwrap() + "\nA line from an agent.\n",
+    )
+    .unwrap();
     fs::write(v.root.join("notes/scratch.md"), "untracked\n").unwrap();
     let (mut child, addr) = spawn_server(&v, &["serve"]);
 
@@ -3808,23 +3988,53 @@ fn serve_git_api_says_what_is_changed_staged_and_committed() {
     assert!(status.contains("200"), "{status} {s}");
     assert_eq!(s["branch"], "main");
     assert_eq!(s["unstaged"][0]["rel"], rel.as_str(), "{s}");
-    assert_eq!(s["unstaged"][0]["path"], rel.as_str(), "the vault root shows it at its own path");
+    assert_eq!(
+        s["unstaged"][0]["path"],
+        rel.as_str(),
+        "the vault root shows it at its own path"
+    );
     // untracked; the server writes no site of its own any more (ADR-0054)
     let untracked = s["untracked"].as_array().unwrap();
-    let scratch = untracked.iter().find(|c| c["rel"] == "notes/scratch.md").unwrap();
+    let scratch = untracked
+        .iter()
+        .find(|c| c["rel"] == "notes/scratch.md")
+        .unwrap();
     assert_eq!(scratch["path"], "notes/scratch.md");
-    assert!(!untracked.iter().any(|c| c["rel"].as_str().unwrap().starts_with("site/")), "{s}");
+    assert!(
+        !untracked
+            .iter()
+            .any(|c| c["rel"].as_str().unwrap().starts_with("site/")),
+        "{s}"
+    );
     let (_, l) = api_json(&addr, "/api/git/log?path=notes");
     assert_eq!(l["commits"][0]["subject"], "the lab");
     let (_, d) = api_json(&addr, &format!("/api/git/diff?path={rel}"));
-    assert!(d["diff"].as_str().unwrap().contains("+A line from an agent."), "{d}");
+    assert!(
+        d["diff"]
+            .as_str()
+            .unwrap()
+            .contains("+A line from an agent."),
+        "{d}"
+    );
     let (status, _, body) = http_req(&addr, &format!("/api/git/file?path={rel}&at=HEAD"), &[]);
     assert!(status.contains("200") && !String::from_utf8_lossy(&body).contains("from an agent"));
     // the changes view is the viewer's app, at a page of its own
     let (status, _, body) = http_req(&addr, "/files/changes?wt=main", &[]);
-    assert!(status.contains("200") && String::from_utf8_lossy(&body).contains("app.js"), "{status}");
+    assert!(
+        status.contains("200") && String::from_utf8_lossy(&body).contains("app.js"),
+        "{status}"
+    );
     // without --review the git writes are refused (ADR-0040)
-    let (status, body) = http(&addr, "POST", "/api/git/stage", &[("Content-Type", "application/json"), ("Origin", &format!("http://{addr}"))], &format!("{{\"path\":\"{rel}\"}}"));
+    let (status, body) = http(
+        &addr,
+        "POST",
+        "/api/git/stage",
+        &[
+            ("Content-Type", "application/json"),
+            ("Origin", &format!("http://{addr}")),
+        ],
+        &format!("{{\"path\":\"{rel}\"}}"),
+    );
     assert_eq!(status, 403, "{body}");
     child.kill().unwrap();
     let _ = child.wait();
@@ -3840,15 +4050,35 @@ fn serve_serves_every_worktree_under_its_branch() {
     // an agent's branch in a worktree of its own, with a page main does not have
     let elsewhere = tempfile::tempdir().unwrap();
     let topic = elsewhere.path().join("topic");
-    git(&v.root, &["worktree", "add", "-q", "-b", "lab/topic", topic.to_str().unwrap()]);
+    git(
+        &v.root,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "lab/topic",
+            topic.to_str().unwrap(),
+        ],
+    );
     let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
-        .args(["--root", topic.to_str().unwrap(), "new", "equipment", "Confocal on the branch"])
+        .args([
+            "--root",
+            topic.to_str().unwrap(),
+            "new",
+            "equipment",
+            "Confocal on the branch",
+        ])
         .env("YAJNA_CACHE", v.root.join(".cache"))
         .env("XDG_STATE_HOME", v.root.join(".cache/state"))
         .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let (mut child, addr) = spawn_server(&v, &["serve"]);
 
     // the list: both, which one is served here, and what is uncommitted in each
@@ -3858,31 +4088,54 @@ fn serve_serves_every_worktree_under_its_branch() {
     assert_eq!(wts.len(), 2, "{l}");
     let main = wts.iter().find(|w| w["name"] == "main").unwrap();
     let branch = wts.iter().find(|w| w["name"] == "lab/topic").unwrap();
-    assert_eq!((main["current"].as_bool(), branch["current"].as_bool()), (Some(true), Some(false)));
+    assert_eq!(
+        (main["current"].as_bool(), branch["current"].as_bool()),
+        (Some(true), Some(false))
+    );
     assert_eq!(branch["url"], "w/lab%2Ftopic/");
     assert_eq!(branch["untracked"], 1, "{branch}");
     assert_eq!(main["untracked"], 0, "{main}");
 
     // everything a server of one checkout serves, for the branch under its prefix
     let page = http_get(&addr, "localhost", "/w/lab%2Ftopic/EQP-0001.html");
-    assert!(page.starts_with("HTTP/1.1 200") && page.contains("Confocal on the branch"), "{page}");
-    assert!(http_get(&addr, "localhost", "/EQP-0001.html").starts_with("HTTP/1.1 404"), "not on main");
+    assert!(
+        page.starts_with("HTTP/1.1 200") && page.contains("Confocal on the branch"),
+        "{page}"
+    );
+    assert!(
+        http_get(&addr, "localhost", "/EQP-0001.html").starts_with("HTTP/1.1 404"),
+        "not on main"
+    );
     let (_, info) = api_json(&addr, "/w/lab%2Ftopic/api/info");
     assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
     let (_, s) = api_json(&addr, "/w/lab%2Ftopic/api/git/status?path=notes");
     assert_eq!(s["branch"], "lab/topic");
-    assert!(s["untracked"][0]["rel"].as_str().unwrap().starts_with("notes/equipment/EQP-0001"), "{s}");
+    assert!(
+        s["untracked"][0]["rel"]
+            .as_str()
+            .unwrap()
+            .starts_with("notes/equipment/EQP-0001"),
+        "{s}"
+    );
     let (status, _, _) = http_req(&addr, "/w/lab%2Ftopic/files/", &[]);
     assert!(status.contains("200"), "{status}");
     // the bare prefix goes to its slash form; an unknown worktree is not found
     let (status, headers, _) = http_req(&addr, "/w/lab%2Ftopic", &[]);
-    assert!(status.contains("308") && headers.contains("location: lab%2ftopic/"), "{status} {headers}");
+    assert!(
+        status.contains("308") && headers.contains("location: lab%2ftopic/"),
+        "{status} {headers}"
+    );
     assert!(http_get(&addr, "localhost", "/w/nope/").starts_with("HTTP/1.1 404"));
     // the Host check covers the worktrees too
-    assert!(http_get(&addr, "evil.example", "/w/lab%2Ftopic/EQP-0001.html").starts_with("HTTP/1.1 403"));
+    assert!(
+        http_get(&addr, "evil.example", "/w/lab%2Ftopic/EQP-0001.html").starts_with("HTTP/1.1 403")
+    );
 
     // a worktree removed goes from the list once it is read again
-    git(&v.root, &["worktree", "remove", "--force", topic.to_str().unwrap()]);
+    git(
+        &v.root,
+        &["worktree", "remove", "--force", topic.to_str().unwrap()],
+    );
     std::thread::sleep(std::time::Duration::from_millis(3100));
     let (_, l) = api_json(&addr, "/api/worktrees");
     assert_eq!(l["worktrees"].as_array().unwrap().len(), 1, "{l}");
@@ -3892,14 +4145,27 @@ fn serve_serves_every_worktree_under_its_branch() {
 
     // [serve] worktrees = "this": the checkout it runs in only
     let toml = fs::read_to_string(v.root.join("yajna.toml")).unwrap();
-    fs::write(v.root.join("yajna.toml"), format!("{toml}\n[serve]\nworktrees = \"this\"\n")).unwrap();
+    fs::write(
+        v.root.join("yajna.toml"),
+        format!("{toml}\n[serve]\nworktrees = \"this\"\n"),
+    )
+    .unwrap();
     let (mut child, addr) = spawn_server(&v, &["serve"]);
     assert!(api_json(&addr, "/api/worktrees").0.contains("404"));
     child.kill().unwrap();
     let _ = child.wait();
-    fs::write(v.root.join("yajna.toml"), format!("{toml}\n[serve]\nworktrees = \"some\"\n")).unwrap();
+    fs::write(
+        v.root.join("yajna.toml"),
+        format!("{toml}\n[serve]\nworktrees = \"some\"\n"),
+    )
+    .unwrap();
     let out = v.run(&["validate"]);
-    assert!(out.stdout.contains("[serve] worktrees") || out.stderr.contains("[serve] worktrees"), "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("[serve] worktrees") || out.stderr.contains("[serve] worktrees"),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
 }
 
 #[test]
@@ -3933,22 +4199,59 @@ fn serve_review_stages_and_commits_from_the_changes_view() {
         .map(|l| l.unwrap())
         .find_map(|l| l.strip_prefix("reviews, writable: ").map(str::to_string))
         .unwrap();
-    let (addr, token) = url.strip_prefix("http://").unwrap().split_once("/?token=").map(|(a, t)| (a.to_string(), t.to_string())).unwrap();
+    let (addr, token) = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split_once("/?token=")
+        .map(|(a, t)| (a.to_string(), t.to_string()))
+        .unwrap();
     let origin = format!("http://{addr}");
-    let headers = [("Content-Type", "application/json"), ("Origin", origin.as_str()), ("X-Yajna-Token", token.as_str())];
+    let headers = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
 
-    let (status, body) = http(&addr, "POST", "/api/git/stage", &headers, "{\"path\":\"notes/scratch.md\"}");
+    let (status, body) = http(
+        &addr,
+        "POST",
+        "/api/git/stage",
+        &headers,
+        "{\"path\":\"notes/scratch.md\"}",
+    );
     assert_eq!(status, 200, "{body}");
     let st: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(st["staged"][0]["rel"], "notes/scratch.md", "{st}");
     let tree = st["tree"].as_str().unwrap();
-    let (status, body) = http(&addr, "POST", "/api/git/commit", &headers, &format!("{{\"path\":\"notes\",\"message\":\"an agent's note, kept\",\"tree\":\"{tree}\"}}"));
+    let (status, body) = http(
+        &addr,
+        "POST",
+        "/api/git/commit",
+        &headers,
+        &format!(
+            "{{\"path\":\"notes\",\"message\":\"an agent's note, kept\",\"tree\":\"{tree}\"}}"
+        ),
+    );
     assert_eq!(status, 200, "{body}");
-    assert_eq!(git(&v.root, &["log", "-1", "--format=%s"]).trim(), "an agent's note, kept");
+    assert_eq!(
+        git(&v.root, &["log", "-1", "--format=%s"]).trim(),
+        "an agent's note, kept"
+    );
     // a review is opened for a branch, not for the base itself
-    let (status, body) = http(&addr, "POST", "/api/reviews", &headers, "{\"branch\":\"main\"}");
-    assert!(status == 422 && body.contains("is the base"), "{status} {body}");
-    assert!(git(&v.root, &["status", "--porcelain", "--", "notes"]).trim().is_empty());
+    let (status, body) = http(
+        &addr,
+        "POST",
+        "/api/reviews",
+        &headers,
+        "{\"branch\":\"main\"}",
+    );
+    assert!(
+        status == 422 && body.contains("is the base"),
+        "{status} {body}"
+    );
+    assert!(git(&v.root, &["status", "--porcelain", "--", "notes"])
+        .trim()
+        .is_empty());
     child.kill().unwrap();
     let _ = child.wait();
 }
@@ -3961,8 +4264,18 @@ fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
     let v = indexed_lab();
     let trace = v.root.join(".trace");
     let t = trace.to_string_lossy().to_string();
-    let (mut child, addr) = spawn_server_with(&v, &["serve"], &[("YAJNA_TRACE_INDEX", &t), ("YAJNA_RECONCILE_SECS", "3600")]);
-    let walks = || fs::read_to_string(&trace).unwrap_or_default().lines().filter(|l| *l == "walk").count();
+    let (mut child, addr) = spawn_server_with(
+        &v,
+        &["serve"],
+        &[("YAJNA_TRACE_INDEX", &t), ("YAJNA_RECONCILE_SECS", "3600")],
+    );
+    let walks = || {
+        fs::read_to_string(&trace)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| *l == "walk")
+            .count()
+    };
     for _ in 0..3 {
         let (status, _) = api_json(&addr, "/api/pages/PRJ-0001");
         assert!(status.contains("200"), "{status}");
@@ -3981,7 +4294,12 @@ fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
     }
     // an edit, seen by the very next request
     let mat = v.root.join("notes/materials/MAT-0001-strain-xyz.md");
-    fs::write(&mat, v.read(&mat).replace("title: Strain xyz", "title: Strain xyz, edited")).unwrap();
+    fs::write(
+        &mat,
+        v.read(&mat)
+            .replace("title: Strain xyz", "title: Strain xyz, edited"),
+    )
+    .unwrap();
     let (_, m) = api_json(&addr, "/api/pages/MAT-0001");
     assert_eq!(m["title"], "Strain xyz, edited", "{m}");
     // a page removed
@@ -3990,14 +4308,27 @@ fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
     assert!(status.contains("200"), "{status}");
     fs::remove_file(v.path(&eqp)).unwrap();
     assert!(api_json(&addr, "/api/pages/EQP-0001").0.contains("404"));
-    assert_eq!(walks(), before, "{}", fs::read_to_string(&trace).unwrap_or_default());
+    assert_eq!(
+        walks(),
+        before,
+        "{}",
+        fs::read_to_string(&trace).unwrap_or_default()
+    );
     // a directory made with a page in it: walked
     let dir = v.root.join("notes/equipment/moved");
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("EQP-0009-scope.md"), "---\nid: EQP-0009\ntype: equipment\ntitle: Scope\n---\n").unwrap();
+    fs::write(
+        dir.join("EQP-0009-scope.md"),
+        "---\nid: EQP-0009\ntype: equipment\ntitle: Scope\n---\n",
+    )
+    .unwrap();
     let (status, e) = api_json(&addr, "/api/pages/EQP-0009");
     assert!(status.contains("200"), "{status} {e}");
-    assert!(walks() > before, "{}", fs::read_to_string(&trace).unwrap_or_default());
+    assert!(
+        walks() > before,
+        "{}",
+        fs::read_to_string(&trace).unwrap_or_default()
+    );
     child.kill().unwrap();
     let _ = child.wait();
 }
@@ -4008,7 +4339,10 @@ fn serve_keeps_the_index_from_the_watcher_without_walking_per_request() {
 fn serve_renders_a_classic_page_when_it_is_asked_for() {
     let v = indexed_lab();
     let (mut child, addr) = spawn_server(&v, &["serve"]);
-    assert!(!v.root.join("site/PRJ-0001.html").exists(), "nothing rendered before it was asked for");
+    assert!(
+        !v.root.join("site/PRJ-0001.html").exists(),
+        "nothing rendered before it was asked for"
+    );
     let (status, _, body) = http_req(&addr, "/PRJ-0001.html", &[]);
     let body = String::from_utf8_lossy(&body);
     assert!(status.contains("200"), "{status}");
@@ -4017,14 +4351,26 @@ fn serve_renders_a_classic_page_when_it_is_asked_for() {
         .into_iter()
         .find(|p| p.ends_with("README.md"))
         .unwrap();
-    fs::write(&prj, v.read(&prj).replace("title: Archaeal division", "title: Archaeal division, renamed")).unwrap();
+    fs::write(
+        &prj,
+        v.read(&prj).replace(
+            "title: Archaeal division",
+            "title: Archaeal division, renamed",
+        ),
+    )
+    .unwrap();
     let (_, _, body) = http_req(&addr, "/PRJ-0001.html", &[]);
     let body = String::from_utf8_lossy(&body);
     assert!(body.contains("Archaeal division, renamed"), "{body}");
     let (status, _, body) = http_req(&addr, "/index.html", &[]);
     let body = String::from_utf8_lossy(&body);
-    assert!(status.contains("200") && body.contains("PRJ-0001"), "{status} {body}");
-    assert!(http_req(&addr, "/EXP-19990101-000000.html", &[]).0.contains("404"));
+    assert!(
+        status.contains("200") && body.contains("PRJ-0001"),
+        "{status} {body}"
+    );
+    assert!(http_req(&addr, "/EXP-19990101-000000.html", &[])
+        .0
+        .contains("404"));
     child.kill().unwrap();
     let _ = child.wait();
 }
@@ -4036,35 +4382,86 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
     let (status, o) = api_json(&addr, "/api/notebook");
     assert!(status.contains("200"), "{status} {o}");
     let p = &o["projects"][0];
-    assert_eq!((p["id"].as_str(), p["experiments"].as_u64()), (Some("PRJ-0001"), Some(3)), "{o}");
-    assert!(o["collections"].as_array().unwrap().iter().any(|c| c["type"] == "experiment" && c["count"] == 3), "{o}");
+    assert_eq!(
+        (p["id"].as_str(), p["experiments"].as_u64()),
+        (Some("PRJ-0001"), Some(3)),
+        "{o}"
+    );
+    assert!(
+        o["collections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["type"] == "experiment" && c["count"] == 3),
+        "{o}"
+    );
 
     // a project: its experiments with the line the project gives each, its body rendered
     let (_, pr) = api_json(&addr, "/api/pages/PRJ-0001");
     assert_eq!(pr["type"], "project");
-    assert!(pr["experiments"].as_array().unwrap().iter().any(|x| x["id"] == "EXP-20261021-000001"), "{pr}");
-    assert!(pr["html"].as_str().unwrap().contains("href=\"EXP-20261021-000001.html\""), "{pr}");
+    assert!(
+        pr["experiments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["id"] == "EXP-20261021-000001"),
+        "{pr}"
+    );
+    assert!(
+        pr["html"]
+            .as_str()
+            .unwrap()
+            .contains("href=\"EXP-20261021-000001.html\""),
+        "{pr}"
+    );
     // and the directory its relative images and links come from, as the files view has it
     let path = pr["path"].as_str().unwrap();
-    assert_eq!(pr["dir"].as_str(), path.rsplit_once('/').map(|(d, _)| d), "{pr}");
+    assert_eq!(
+        pr["dir"].as_str(),
+        path.rsplit_once('/').map(|(d, _)| d),
+        "{pr}"
+    );
     assert!(path.starts_with("notes/projects/PRJ-0001"), "{pr}");
     // an experiment: its fields, links to it and the project it belongs to
     let (_, e) = api_json(&addr, "/api/pages/EXP-20261021-000001");
     assert_eq!(e["project"], "PRJ-0001");
-    assert!(e["backlinks"].as_array().unwrap().iter().any(|b| b["id"] == "PRJ-0001"), "{e}");
+    assert!(
+        e["backlinks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["id"] == "PRJ-0001"),
+        "{e}"
+    );
     assert!(e["runs"]["rows"].is_array());
     // every list is a window, `{items, next, total}` (ADR-0053)
     let (_, list) = api_json(&addr, "/api/pages?type=experiment&project=PRJ-0001");
-    assert_eq!((list["items"].as_array().unwrap().len(), list["total"].as_u64()), (3, Some(3)), "{list}");
+    assert_eq!(
+        (
+            list["items"].as_array().unwrap().len(),
+            list["total"].as_u64()
+        ),
+        (3, Some(3)),
+        "{list}"
+    );
     assert!(list["next"].is_null(), "{list}");
     // following `next` reads every page once, newest first
     let (_, first) = api_json(&addr, "/api/pages?type=experiment&limit=2");
     assert_eq!(first["items"].as_array().unwrap().len(), 2, "{first}");
     let next = first["next"].as_str().expect("a next window");
-    let (_, rest) = api_json(&addr, &format!("/api/pages?type=experiment&limit=2&cursor={next}"));
+    let (_, rest) = api_json(
+        &addr,
+        &format!("/api/pages?type=experiment&limit=2&cursor={next}"),
+    );
     assert_eq!(rest["items"].as_array().unwrap().len(), 1, "{rest}");
     assert!(rest["next"].is_null(), "{rest}");
-    let ids: Vec<String> = first["items"].as_array().unwrap().iter().chain(rest["items"].as_array().unwrap()).map(|e| e["id"].as_str().unwrap().to_string()).collect();
+    let ids: Vec<String> = first["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(rest["items"].as_array().unwrap())
+        .map(|e| e["id"].as_str().unwrap().to_string())
+        .collect();
     let mut sorted = ids.clone();
     sorted.sort();
     sorted.dedup();
@@ -4072,21 +4469,39 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
     let (_, runs) = api_json(&addr, "/api/pages?type=run&experiment=EXP-20261021-000001");
     assert_eq!(runs["total"].as_u64(), e["runs_total"].as_u64(), "{runs}");
     let (_, log) = api_json(&addr, "/api/log?limit=1");
-    assert!(log["items"].as_array().is_some_and(|a| a.len() == 1) && log["total"].as_u64() == Some(2), "{log}");
-    let (_, older) = api_json(&addr, &format!("/api/log?limit=1&cursor={}", log["next"].as_str().expect("an older window")));
+    assert!(
+        log["items"].as_array().is_some_and(|a| a.len() == 1) && log["total"].as_u64() == Some(2),
+        "{log}"
+    );
+    let (_, older) = api_json(
+        &addr,
+        &format!(
+            "/api/log?limit=1&cursor={}",
+            log["next"].as_str().expect("an older window")
+        ),
+    );
     assert_eq!(older["items"].as_array().unwrap().len(), 1, "{older}");
     assert_ne!(older["items"][0], log["items"][0]);
     assert!(older["next"].is_null(), "{older}");
     let (_, tasks) = api_json(&addr, "/api/tasks?done=true");
-    assert!(tasks["items"].is_array() && tasks["total"].is_u64(), "{tasks}");
-    assert!(http_req(&addr, "/api/pages/EXP-19990101-000000", &[]).0.contains("404"));
+    assert!(
+        tasks["items"].is_array() && tasks["total"].is_u64(),
+        "{tasks}"
+    );
+    assert!(http_req(&addr, "/api/pages/EXP-19990101-000000", &[])
+        .0
+        .contains("404"));
     // a page with problems is served with them (ADR-0052); a valid one has none
     assert_eq!(e["problems"].as_array().map(Vec::len), Some(0), "{e}");
     let mat = v.root.join("notes/materials/MAT-0001-strain-xyz.md");
     fs::write(&mat, v.read(&mat) + "\nSee [[PRO-0099]].\n").unwrap();
     let (status, m) = api_json(&addr, "/api/pages/MAT-0001");
     assert!(status.contains("200"), "{status} {m}");
-    assert_eq!(m["problems"], serde_json::json!(["link to unknown id PRO-0099"]), "{m}");
+    assert_eq!(
+        m["problems"],
+        serde_json::json!(["link to unknown id PRO-0099"]),
+        "{m}"
+    );
     fs::write(&mat, v.read(&mat).replace("\nSee [[PRO-0099]].\n", "")).unwrap();
     // search: every word in a page, the ID first when asked by it, a passage as plain
     // text, and the log lines with the words
@@ -4094,29 +4509,75 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
     // as the starts of words
     let (_, s) = api_json(&addr, "/api/search?q=escrt");
     // the two experiments and the project page that lists them, all made today: by ID
-    let ids: Vec<&str> = s["items"].as_array().unwrap().iter().filter_map(|p| p["id"].as_str()).collect();
-    assert_eq!((ids, s["total"].as_u64(), s["exact"].as_bool()), (vec!["PRJ-0001", "EXP-20261021-000002", "EXP-20261021-000001"], Some(3), Some(true)), "{s}");
+    let ids: Vec<&str> = s["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["id"].as_str())
+        .collect();
+    assert_eq!(
+        (ids, s["total"].as_u64(), s["exact"].as_bool()),
+        (
+            vec!["PRJ-0001", "EXP-20261021-000002", "EXP-20261021-000001"],
+            Some(3),
+            Some(true)
+        ),
+        "{s}"
+    );
     // by rank, the word in a title above the word in a body
     let (_, s) = api_json(&addr, "/api/search?q=escrt&order=rank");
     assert_eq!(s["items"][2]["id"], "PRJ-0001", "{s}");
     let (_, s) = api_json(&addr, "/api/search?q=esc&limit=1");
     assert_eq!(s["items"].as_array().unwrap().len(), 1, "{s}");
-    let (_, more) = api_json(&addr, &format!("/api/search?q=esc&limit=1&cursor={}", s["next"].as_str().expect("a next window")));
+    let (_, more) = api_json(
+        &addr,
+        &format!(
+            "/api/search?q=esc&limit=1&cursor={}",
+            s["next"].as_str().expect("a next window")
+        ),
+    );
     assert_ne!(more["items"][0]["id"], s["items"][0]["id"], "{more}");
     let (_, s) = api_json(&addr, "/api/search?q=EXP-20261021-000001");
     assert_eq!(s["items"][0]["id"], "EXP-20261021-000001", "{s}");
     let (_, s) = api_json(&addr, "/api/search?in=log&q=thawed%20mat-0001");
-    assert!(s["total"].as_u64() >= Some(1) && s["items"][0]["html"].as_str().unwrap().contains("MAT-0001.html"), "{s}");
+    assert!(
+        s["total"].as_u64() >= Some(1)
+            && s["items"][0]["html"]
+                .as_str()
+                .unwrap()
+                .contains("MAT-0001.html"),
+        "{s}"
+    );
     let (_, s) = api_json(&addr, "/api/search?q=escrt%20zzzqqq");
     assert_eq!(s["total"].as_u64(), Some(0), "{s}");
     let (_, s) = api_json(&addr, "/api/search?q=archaeal");
-    let snips: Vec<&str> = s["items"].as_array().unwrap().iter().filter_map(|p| p["snippet"].as_str()).collect();
-    assert!(snips.iter().all(|t| !t.contains("[[") && !t.contains("##")), "{s}");
+    let snips: Vec<&str> = s["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["snippet"].as_str())
+        .collect();
+    assert!(
+        snips.iter().all(|t| !t.contains("[[") && !t.contains("##")),
+        "{s}"
+    );
     assert!(http_req(&addr, "/search?q=x", &[]).0.ends_with("200 OK"));
     // the app's routes are the app's page
-    for route in ["/p/PRJ-0001", "/c/experiment", "/log", "/tasks", "/search", "/changes", "/reviews", "/reviews/REV-20261021-000001"] {
+    for route in [
+        "/p/PRJ-0001",
+        "/c/experiment",
+        "/log",
+        "/tasks",
+        "/search",
+        "/changes",
+        "/reviews",
+        "/reviews/REV-20261021-000001",
+    ] {
         let (status, _, body) = http_req(&addr, route, &[]);
-        assert!(status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app.js"), "{route}: {status}");
+        assert!(
+            status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app.js"),
+            "{route}: {status}"
+        );
     }
     child.kill().unwrap();
     let _ = child.wait();
@@ -4134,7 +4595,17 @@ fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
     git(&v.root, &["commit", "-q", "-m", "the lab"]);
     let spot = tempfile::tempdir().unwrap();
     let wt = spot.path().join("second");
-    assert_eq!(v.run(&["worktree", "PRJ-0002", "main", "--path", wt.to_str().unwrap()]).code, 0);
+    assert_eq!(
+        v.run(&[
+            "worktree",
+            "PRJ-0002",
+            "main",
+            "--path",
+            wt.to_str().unwrap()
+        ])
+        .code,
+        0
+    );
     let on_branch = |args: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
             .arg("--root")
@@ -4146,10 +4617,20 @@ fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
             .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
             .output()
             .unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     };
-    let made = on_branch(&["new", "experiment", "Does the branch work", "--project", "PRJ-0002"]);
+    let made = on_branch(&[
+        "new",
+        "experiment",
+        "Does the branch work",
+        "--project",
+        "PRJ-0002",
+    ]);
     let exp = made.rsplit('/').next().unwrap()[..19].to_string();
     on_branch(&["log", &format!("started [[{exp}]] on the branch")]);
     on_branch(&["log", "an unnamed thought on the branch"]);
@@ -4160,18 +4641,40 @@ fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
     // the projects, each with its worktrees and home, the branch one commit ahead
     let (status, pj) = api_json(&addr, "/api/projects");
     assert!(status.contains("200"), "{status} {pj}");
-    let second = pj["projects"].as_array().unwrap().iter().find(|p| p["id"] == "PRJ-0002").unwrap().clone();
-    assert_eq!((second["slug"].as_str(), second["home"].as_str()), (Some("second"), Some("second/main")), "{pj}");
+    let second = pj["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "PRJ-0002")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (second["slug"].as_str(), second["home"].as_str()),
+        (Some("second"), Some("second/main")),
+        "{pj}"
+    );
     assert_eq!(second["worktrees"][0]["ahead"].as_u64(), Some(1), "{pj}");
     assert_eq!(second["url"], "project/second/");
-    assert!(second["folders"].as_array().unwrap().iter().any(|f| f["label"] == "Notes"), "{pj}");
+    assert!(
+        second["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["label"] == "Notes"),
+        "{pj}"
+    );
 
     // its scope answers from the branch, for the project only
     let (status, o) = api_json(&addr, "/project/second/api/notebook");
     assert!(status.contains("200"), "{status} {o}");
     assert_eq!(o["scope"]["id"], "PRJ-0002", "{o}");
     let (_, exps) = api_json(&addr, "/project/second/api/pages?type=experiment");
-    let ids: Vec<&str> = exps["items"].as_array().unwrap().iter().filter_map(|e| e["id"].as_str()).collect();
+    let ids: Vec<&str> = exps["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["id"].as_str())
+        .collect();
     assert_eq!(ids, [exp.as_str()], "{exps}");
     // lab-wide pages stay listed in a scope
     let (_, pros) = api_json(&addr, "/project/second/api/pages?type=protocol");
@@ -4179,32 +4682,71 @@ fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
     // a line names the project's page: in its scope; a line that names none: only in all
     let (_, log) = api_json(&addr, "/project/second/api/log");
     let text = log["items"].to_string();
-    assert!(text.contains("on the branch") && !text.contains("unnamed") && !text.contains("tidied"), "{log}");
+    assert!(
+        text.contains("on the branch") && !text.contains("unnamed") && !text.contains("tidied"),
+        "{log}"
+    );
     let (_, log) = api_json(&addr, "/project/archaeal-division/api/log");
     assert!(!log["items"].to_string().contains("tidied"), "{log}");
     let (_, s) = api_json(&addr, "/project/second/api/search?q=escrt");
-    assert_eq!((s["total"].as_u64(), s["outside"].as_u64().map(|n| n > 0)), (Some(0), Some(true)), "{s}");
+    assert_eq!(
+        (s["total"].as_u64(), s["outside"].as_u64().map(|n| n > 0)),
+        (Some(0), Some(true)),
+        "{s}"
+    );
 
     // all projects: the branch's lines about its project merged in, marked with where
     // they were read; its unnamed line is not guessed at
     let (_, all) = api_json(&addr, "/api/log");
     let entries = all["items"].as_array().unwrap();
-    let merged = entries.iter().find(|e| e["html"].as_str().unwrap().contains("on the branch")).expect("the branch's line");
-    assert_eq!((merged["scope"].as_str(), merged["worktree"].as_str()), (Some("second"), Some("second/main")), "{all}");
-    assert!(entries.iter().any(|e| e["html"].as_str().unwrap().contains("tidied")), "{all}");
+    let merged = entries
+        .iter()
+        .find(|e| e["html"].as_str().unwrap().contains("on the branch"))
+        .expect("the branch's line");
+    assert_eq!(
+        (merged["scope"].as_str(), merged["worktree"].as_str()),
+        (Some("second"), Some("second/main")),
+        "{all}"
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["html"].as_str().unwrap().contains("tidied")),
+        "{all}"
+    );
     assert!(!all.to_string().contains("unnamed"), "{all}");
     // and the card counts the experiment made on the branch
     let (_, o) = api_json(&addr, "/api/notebook");
-    let card = o["projects"].as_array().unwrap().iter().find(|p| p["id"] == "PRJ-0002").unwrap();
-    assert_eq!((card["experiments"].as_u64(), card["worktree"].as_str()), (Some(1), Some("second/main")), "{o}");
+    let card = o["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "PRJ-0002")
+        .unwrap();
+    assert_eq!(
+        (card["experiments"].as_u64(), card["worktree"].as_str()),
+        (Some(1), Some("second/main")),
+        "{o}"
+    );
 
     // the app under a scope, the bare form redirected, an unknown project not found
     let (status, _, body) = http_req(&addr, "/project/second/files/notes", &[]);
-    assert!(status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app.js"), "{status}");
+    assert!(
+        status.contains("200") && String::from_utf8_lossy(&body).contains("assets/app.js"),
+        "{status}"
+    );
     assert!(http_req(&addr, "/project/second", &[]).0.contains("308"));
-    assert!(http_req(&addr, "/project/nope/api/notebook", &[]).0.contains("404"));
-    assert!(http_req(&addr, "/project/second/w/main/api/notebook", &[]).0.contains("200"));
-    assert!(http_req(&addr, "/project/second/w/lab%2Felse/api/notebook", &[]).0.contains("404"));
+    assert!(http_req(&addr, "/project/nope/api/notebook", &[])
+        .0
+        .contains("404"));
+    assert!(http_req(&addr, "/project/second/w/main/api/notebook", &[])
+        .0
+        .contains("200"));
+    assert!(
+        http_req(&addr, "/project/second/w/lab%2Felse/api/notebook", &[])
+            .0
+            .contains("404")
+    );
     child.kill().unwrap();
     let _ = child.wait();
 }
@@ -4222,7 +4764,17 @@ fn review_comment_on_uncommitted_lines_is_anchored_at_work_and_follows_them_into
     git(&root, &["commit", "-q", "-m", "lab"]);
     let spot = empty();
     let wt = spot.root.join("speedup");
-    assert_eq!(lab.run(&["worktree", "PRJ-0001", "speedup", "--path", wt.to_str().unwrap()]).code, 0);
+    assert_eq!(
+        lab.run(&[
+            "worktree",
+            "PRJ-0001",
+            "speedup",
+            "--path",
+            wt.to_str().unwrap()
+        ])
+        .code,
+        0
+    );
     fs::write(wt.join("code/x.py"), "a = 1\nb = 20\nc = 30\n").unwrap();
     git(&wt, &["commit", "-q", "-am", "faster"]);
     let out = lab.run(&["review", "open", "toy-model/speedup"]);
@@ -4231,29 +4783,77 @@ fn review_comment_on_uncommitted_lines_is_anchored_at_work_and_follows_them_into
     let id = rev_path.file_name().unwrap().to_string_lossy()[..19].to_string();
 
     // the agent is still at work: two new lines, and one it will delete, not committed
-    fs::write(wt.join("code/x.py"), "a = 1\nb = 20\nc = 30\nd = 40  # new\ne = 50  # new\ntmp = 0\n").unwrap();
-    for (at, words) in [("code/x.py:4-5", "why these?"), ("code/x.py:6", "drop this")] {
-        let out = lab.run(&["review", "comment", &id, "--at", at, "--commit", "work", words]);
+    fs::write(
+        wt.join("code/x.py"),
+        "a = 1\nb = 20\nc = 30\nd = 40  # new\ne = 50  # new\ntmp = 0\n",
+    )
+    .unwrap();
+    for (at, words) in [
+        ("code/x.py:4-5", "why these?"),
+        ("code/x.py:6", "drop this"),
+    ] {
+        let out = lab.run(&[
+            "review", "comment", &id, "--at", at, "--commit", "work", words,
+        ]);
         assert_eq!(out.code, 0, "{}", out.stderr);
     }
     let page = fs::read_to_string(&rev_path).unwrap();
-    assert!(page.contains("### T1 (open) code/x.py:4-5 @ work\n```py\nd = 40  # new\ne = 50  # new\n```"), "{page}");
+    assert!(
+        page.contains(
+            "### T1 (open) code/x.py:4-5 @ work\n```py\nd = 40  # new\ne = 50  # new\n```"
+        ),
+        "{page}"
+    );
     assert!(page.contains("### T2 (open) code/x.py:6 @ work"), "{page}");
     // the review is on the branch: validated there, where the `@ work` anchors are
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna")).args(["--root", wt.to_str().unwrap(), "validate"]).env("YAJNA_CACHE", lab.root.join(".cache")).output().unwrap();
-    assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["--root", wt.to_str().unwrap(), "validate"])
+        .env("YAJNA_CACHE", lab.root.join(".cache"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     // lines that are not there are refused, on disk as at a commit
-    assert_ne!(lab.run(&["review", "comment", &id, "--at", "code/x.py:7-9", "--commit", "work", "x"]).code, 0);
+    assert_ne!(
+        lab.run(&[
+            "review",
+            "comment",
+            &id,
+            "--at",
+            "code/x.py:7-9",
+            "--commit",
+            "work",
+            "x"
+        ])
+        .code,
+        0
+    );
 
     // the agent commits the two lines, moved down by one, and drops the third
-    fs::write(wt.join("code/x.py"), "a = 1\nb = 20\nc = 30\n# more\nd = 40  # new\ne = 50  # new\n").unwrap();
+    fs::write(
+        wt.join("code/x.py"),
+        "a = 1\nb = 20\nc = 30\n# more\nd = 40  # new\ne = 50  # new\n",
+    )
+    .unwrap();
     git(&wt, &["commit", "-q", "-am", "more"]);
-    let tip = git(&wt, &["rev-parse", "--short=7", "HEAD"]).trim().to_string();
+    let tip = git(&wt, &["rev-parse", "--short=7", "HEAD"])
+        .trim()
+        .to_string();
     let out = lab.run(&["review", "update", &id]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let page = fs::read_to_string(&rev_path).unwrap();
-    assert!(page.contains(&format!("### T1 (open) code/x.py:5-6 @ {tip}")), "{page}");
-    assert!(page.contains("### T2 (outdated) code/x.py:6 @ work"), "{page}");
+    assert!(
+        page.contains(&format!("### T1 (open) code/x.py:5-6 @ {tip}")),
+        "{page}"
+    );
+    assert!(
+        page.contains("### T2 (outdated) code/x.py:6 @ work"),
+        "{page}"
+    );
 }
 
 #[test]
@@ -4510,7 +5110,11 @@ fn serve_files_viewer_render_and_site_links() {
     let figs = prj.parent().unwrap().join("figures");
     fs::create_dir_all(&figs).unwrap();
     fs::write(figs.join("ring 1.png"), b"\x89PNG\r\n\x1a\n").unwrap();
-    fs::write(code.join("plot.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>").unwrap();
+    fs::write(
+        code.join("plot.svg"),
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+    )
+    .unwrap();
     fs::write(figs.join("tubulation.mov"), b"\0\0\0\x14ftypqt  ").unwrap();
     let text = format!(
         "{text}\n![ring](figures/ring%201.png)\n![plot](../../../code/archaeal-division/plot.svg)\n![out](../../../../outside.png)\n\n![A vesicle tubulating](figures/tubulation.mov)\n"
@@ -4522,9 +5126,15 @@ fn serve_files_viewer_render_and_site_links() {
     let (mut child, addr) = spawn_server(&v, &["serve"]);
     // the web app's files screen and its assets (ADR-0041), from the bundle in the binary;
     // the classic viewer is gone
-    for (page, asset) in [("/files/", "/assets/app.js"), ("/files/code/run.py", "/assets/app.css")] {
+    for (page, asset) in [
+        ("/files/", "/assets/app.js"),
+        ("/files/code/run.py", "/assets/app.css"),
+    ] {
         let (status, headers, body) = http_req(&addr, page, &[]);
-        assert!(status.ends_with("200 OK") && headers.contains("text/html"), "{page}: {status}");
+        assert!(
+            status.ends_with("200 OK") && headers.contains("text/html"),
+            "{page}: {status}"
+        );
         assert!(String::from_utf8_lossy(&body).contains("app.js"), "{page}");
         let (status, _, _) = http_req(&addr, asset, &[]);
         assert!(status.ends_with("200 OK"), "{asset}: {status}");
@@ -4571,11 +5181,20 @@ fn serve_files_viewer_render_and_site_links() {
         "{page}"
     );
     // served, a page's images come from the files API, from beside the page's file
-    let src = "api/files/raw?path=notes%2Fprojects%2FPRJ-0001-archaeal-division%2Ffigures%2Fring%201.png";
+    let src =
+        "api/files/raw?path=notes%2Fprojects%2FPRJ-0001-archaeal-division%2Ffigures%2Fring%201.png";
     assert!(page.contains(&format!("src=\"{src}\"")), "{page}");
-    assert!(page.contains("src=\"api/files/raw?path=code%2Farchaeal-division%2Fplot.svg\""), "{page}");
-    assert!(http_req(&addr, &format!("/{src}"), &[]).0.ends_with("200 OK"));
-    assert!(page.contains("src=\"../../../../outside.png\""), "left as written: {page}");
+    assert!(
+        page.contains("src=\"api/files/raw?path=code%2Farchaeal-division%2Fplot.svg\""),
+        "{page}"
+    );
+    assert!(http_req(&addr, &format!("/{src}"), &[])
+        .0
+        .ends_with("200 OK"));
+    assert!(
+        page.contains("src=\"../../../../outside.png\""),
+        "left as written: {page}"
+    );
     // a video in markdown is a player, its file from the files API, served as a video
     let src = "api/files/raw?path=notes%2Fprojects%2FPRJ-0001-archaeal-division%2Ffigures%2Ftubulation.mov";
     assert!(
@@ -4583,9 +5202,20 @@ fn serve_files_viewer_render_and_site_links() {
         "{page}"
     );
     let (status, headers, _) = http_req(&addr, &format!("/{src}"), &[]);
-    assert!(status.ends_with("200 OK") && headers.contains("video/quicktime"), "{status} {headers}");
-    let (_, r) = api_json(&addr, "/api/files/render?path=notes/projects/PRJ-0001-archaeal-division/README.md");
-    assert!(r["html"].as_str().unwrap().contains("<video controls playsinline preload=\"metadata\" src=\"figures/tubulation.mov\""), "{r}");
+    assert!(
+        status.ends_with("200 OK") && headers.contains("video/quicktime"),
+        "{status} {headers}"
+    );
+    let (_, r) = api_json(
+        &addr,
+        "/api/files/render?path=notes/projects/PRJ-0001-archaeal-division/README.md",
+    );
+    assert!(
+        r["html"].as_str().unwrap().contains(
+            "<video controls playsinline preload=\"metadata\" src=\"figures/tubulation.mov\""
+        ),
+        "{r}"
+    );
     child.kill().unwrap();
     let _ = child.wait();
 
@@ -4597,10 +5227,14 @@ fn serve_files_viewer_render_and_site_links() {
     assert!(!page.contains("files/#"));
     let rel = "notes/projects/PRJ-0001-archaeal-division/figures/ring%201.png";
     assert!(page.contains(&format!("src=\"media/{rel}\"")), "{page}");
-    assert!(out.join("media/notes/projects/PRJ-0001-archaeal-division/figures/ring 1.png").is_file());
+    assert!(out
+        .join("media/notes/projects/PRJ-0001-archaeal-division/figures/ring 1.png")
+        .is_file());
     assert!(out.join("media/code/archaeal-division/plot.svg").is_file());
     assert!(page.contains("<video controls playsinline preload=\"metadata\" src=\"media/notes/projects/PRJ-0001-archaeal-division/figures/tubulation.mov\""), "{page}");
-    assert!(out.join("media/notes/projects/PRJ-0001-archaeal-division/figures/tubulation.mov").is_file());
+    assert!(out
+        .join("media/notes/projects/PRJ-0001-archaeal-division/figures/tubulation.mov")
+        .is_file());
 }
 
 /// An open `/api/events` stream: its `change` events as JSON, read until one matches.
@@ -4852,7 +5486,11 @@ fn a_notebook_in_the_temporary_directory_is_not_remembered() {
         .env_remove("YAJNA_REMEMBER_TEMP")
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let recorded = fs::read_to_string(&state).unwrap_or_default();
     assert!(!recorded.contains("[repos."), "{recorded}");
     // with the opt-in, as the other tests run, it is
@@ -5729,7 +6367,13 @@ fn serve_review_writes_only_with_the_token_and_never_over_a_change() {
     // a window of reviews, unfinished first (ADR-0053)
     let (status, body) = http(&addr, "GET", "/api/reviews", &[], "");
     let list: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert!(status == 200 && list["items"][0]["id"] == id.as_str() && list["total"] == 1 && list["next"].is_null(), "{status} {body}");
+    assert!(
+        status == 200
+            && list["items"][0]["id"] == id.as_str()
+            && list["total"] == 1
+            && list["next"].is_null(),
+        "{status} {body}"
+    );
     let (_, body) = http(&addr, "GET", &format!("/api/reviews/{id}"), &[], "");
     assert!(body.contains("\"quote\":[\"b = 2\"]"), "{body}");
     let v = version(&body);
@@ -5904,7 +6548,11 @@ fn conventions_are_checked_from_a_date() {
     // an experiment says its own line (ADR-0056); its project page does not list it
     let prj = v.read(&v.root.join("notes/projects/PRJ-0001-p/README.md"));
     assert!(!prj.contains(&format!("[[{eid}]]")), "{prj}");
-    assert!(v.read(&exp).contains("asks: Does it hold?"), "{}", v.read(&exp));
+    assert!(
+        v.read(&exp).contains("asks: Does it hold?"),
+        "{}",
+        v.read(&exp)
+    );
     let agent = [("YAJNA_AUTHOR", "agent:claude")];
     let out = v.run_with(
         &["new", "run", "--experiment", &eid, "--kind", "compute"],
@@ -5988,7 +6636,13 @@ fn conventions_are_checked_from_a_date() {
 fn an_agents_conclusion_is_a_draft_until_a_human_approves_it() {
     let v = vault();
     assert_eq!(v.run(&["new", "project", "Toy"]).code, 0);
-    let out = v.run(&["new", "experiment", "Does it fold?", "--project", "PRJ-0001"]);
+    let out = v.run(&[
+        "new",
+        "experiment",
+        "Does it fold?",
+        "--project",
+        "PRJ-0001",
+    ]);
     let exp = v.path(&out);
     let eid = v
         .read(&exp)
@@ -6001,16 +6655,32 @@ fn an_agents_conclusion_is_a_draft_until_a_human_approves_it() {
         .replace("status: planned", "status: concluded")
         .replace("outcome: null", "outcome: positive")
         .replace("tags: []", "tags: [folding]");
-    fs::write(&exp, concluded.replace("\ntags:", "\nreview: pending\ntags:")).unwrap();
-    assert!(v.run(&["validate"]).stdout.contains("concluded with no Conclusion written"));
+    fs::write(
+        &exp,
+        concluded.replace("\ntags:", "\nreview: pending\ntags:"),
+    )
+    .unwrap();
+    assert!(v
+        .run(&["validate"])
+        .stdout
+        .contains("concluded with no Conclusion written"));
     // an agent's conclusion under review: pending
     let text = v.read(&exp);
-    let hint = text.lines().skip_while(|l| *l != "## Conclusion").nth(1).unwrap().to_string();
+    let hint = text
+        .lines()
+        .skip_while(|l| *l != "## Conclusion")
+        .nth(1)
+        .unwrap()
+        .to_string();
     fs::write(&exp, text.replace(&hint, "It folds, in all three runs.")).unwrap();
     let out = v.run(&["validate"]);
     assert!(!out.stdout.contains("Conclusion"), "{}", out.stdout);
     let out = v.run(&["tree", "PRJ-0001"]);
-    assert!(out.stdout.contains("concluded/positive (draft)"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("concluded/positive (draft)"),
+        "{}",
+        out.stdout
+    );
     let site = v.root.join("site");
     assert_eq!(v.run(&["site", "--out", site.to_str().unwrap()]).code, 0);
     let project = v.read(&site.join("PRJ-0001.html"));
@@ -6023,7 +6693,10 @@ fn an_agents_conclusion_is_a_draft_until_a_human_approves_it() {
     );
     // approved by a human, it is a conclusion like any other
     assert_eq!(v.run(&["approve", &eid]).code, 0);
-    assert!(v.run(&["tree", "PRJ-0001"]).stdout.contains("concluded/positive  "));
+    assert!(v
+        .run(&["tree", "PRJ-0001"])
+        .stdout
+        .contains("concluded/positive  "));
     assert_eq!(v.run(&["site", "--out", site.to_str().unwrap()]).code, 0);
     let project = v.read(&site.join("PRJ-0001.html"));
     assert!(
@@ -6613,9 +7286,17 @@ fn graduate_maps_the_commits_runs_name_to_the_split_ones() {
     // a phase that claims c1 and c2 (ADR-0047), started at c1
     let out = lab.run(&["new", "phase", "Phase 3", "--project", "PRJ-0002"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    let phs_name = lab.path(&out).file_name().unwrap().to_string_lossy().to_string();
+    let phs_name = lab
+        .path(&out)
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .to_string();
     let phs = lab.path(&out);
-    let text = lab.read(&phs).replace("since: null ", &format!("since: {c1} ")).replace("commits: [] ", &format!("commits: [{c1}, {c2}] "));
+    let text = lab
+        .read(&phs)
+        .replace("since: null ", &format!("since: {c1} "))
+        .replace("commits: [] ", &format!("commits: [{c1}, {c2}] "));
     fs::write(&phs, text).unwrap();
     git(&lab.root, &["add", "-A"]);
     git(&lab.root, &["commit", "-q", "-am", "runs"]);
@@ -6640,7 +7321,8 @@ fn graduate_maps_the_commits_runs_name_to_the_split_ones() {
     // the phase's since and the commits it claims are the split ones
     let moved = into.read(&into.root.join("notes/phases").join(&phs_name));
     assert!(
-        moved.contains(&format!("since: {} ", split[1])) && moved.contains(&format!("commits: [{}, {}] ", split[1], split[0])),
+        moved.contains(&format!("since: {} ", split[1]))
+            && moved.contains(&format!("commits: [{}, {}] ", split[1], split[0])),
         "{moved}"
     );
     let page = |n: u32| {
@@ -7007,7 +7689,10 @@ fn run_reproduce_compares_outputs_and_metrics_and_records_a_verdict() {
     let rows = v.read(&tsv);
     assert!(rows.contains(&format!("{new}\t")), "{rows}");
     // its line says what it reproduces (ADR-0056)
-    assert!(text.contains(&format!("reproduces {id}: reproduced")) && text.contains("found: "), "{text}");
+    assert!(
+        text.contains(&format!("reproduces {id}: reproduced")) && text.contains("found: "),
+        "{text}"
+    );
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}", out.stdout);
 
@@ -7562,9 +8247,14 @@ fn the_plugin_carries_the_cli_version() {
     );
     // and so does everything else this repo builds: the crates inherit the workspace's
     // version, the flake reads it, yajna-protocol carries it
-    let pyproject = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../yajna-protocol/pyproject.toml")).unwrap();
+    let pyproject = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../yajna-protocol/pyproject.toml"),
+    )
+    .unwrap();
     assert!(
-        pyproject.lines().any(|l| l == format!("version = \"{}\"", env!("CARGO_PKG_VERSION"))),
+        pyproject
+            .lines()
+            .any(|l| l == format!("version = \"{}\"", env!("CARGO_PKG_VERSION"))),
         "tools/yajna-protocol/pyproject.toml carries the CLI's version"
     );
 }
@@ -7825,19 +8515,30 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
         .contains(&format!("status: done\nsince: {c3}\nuntil: {c5}\n")));
     // started late: --at sets the start to the commit before its work
     let out = lab.run(&["phase", "start", &p3]);
-    assert!(out.code == 1 && out.stderr.contains("--at <commit>"), "{}", out.stderr);
+    assert!(
+        out.code == 1 && out.stderr.contains("--at <commit>"),
+        "{}",
+        out.stderr
+    );
     // closed without ever being started: --at gives it a start, still done
     let out = lab.run(&["new", "phase", "Phase 3", "--project", "PRJ-0001"]);
     let p4_path = lab.path(&out);
     let p4 = p4_path.file_name().unwrap().to_string_lossy()[..19].to_string();
     assert_eq!(lab.run(&["phase", "done", &p4]).code, 0);
     let out = lab.run(&["phase", "start", &p4]);
-    assert!(out.code == 1 && out.stderr.contains("done already"), "{}", out.stderr);
+    assert!(
+        out.code == 1 && out.stderr.contains("done already"),
+        "{}",
+        out.stderr
+    );
     let out = lab.run(&["phase", "start", &p4, "--at", &c4]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(lab
-        .read(&p4_path)
-        .contains(&format!("status: done\nsince: {c4}\nuntil: {c5}\n")), "{}", lab.read(&p4_path));
+    assert!(
+        lab.read(&p4_path)
+            .contains(&format!("status: done\nsince: {c4}\nuntil: {c5}\n")),
+        "{}",
+        lab.read(&p4_path)
+    );
     let out = lab.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
 }
@@ -7846,7 +8547,11 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
 fn a_new_artifact_page_validates_with_run_and_hash_still_null() {
     let lab = vault();
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
-    assert_eq!(lab.run(&["new", "artifact", "Plain", "--project", "PRJ-0001"]).code, 0);
+    assert_eq!(
+        lab.run(&["new", "artifact", "Plain", "--project", "PRJ-0001"])
+            .code,
+        0
+    );
     let out = lab.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
 }
@@ -7870,30 +8575,72 @@ fn data_add_and_get_draw_a_progress_bar_on_a_terminal_and_none_in_a_pipe() {
     let bar = [("YAJNA_PROGRESS", "1")];
 
     // in a pipe, as here, no bar: the lines saying what was done are all there is
-    let out = lab.run(&["data", "add", a_path.to_str().unwrap(), "--project", "PRJ-0001"]);
+    let out = lab.run(&[
+        "data",
+        "add",
+        a_path.to_str().unwrap(),
+        "--project",
+        "PRJ-0001",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(!out.stderr.contains('\r'), "{:?}", out.stderr);
     let id = &lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
 
     // drawn (YAJNA_PROGRESS=1 stands in for a terminal), ending full, then cleared
-    let out = lab.run_with(&["data", "add", a_path.to_str().unwrap(), "--project", "PRJ-0001", "--title", "Again"], None, &bar);
+    let out = lab.run_with(
+        &[
+            "data",
+            "add",
+            a_path.to_str().unwrap(),
+            "--project",
+            "PRJ-0001",
+            "--title",
+            "Again",
+        ],
+        None,
+        &bar,
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(out.stderr.contains("\rstoring ["), "{:?}", out.stderr);
-    assert!(out.stderr.contains("100% 3.0 MB of 3.0 MB"), "{:?}", out.stderr);
+    assert!(
+        out.stderr.contains("100% 3.0 MB of 3.0 MB"),
+        "{:?}",
+        out.stderr
+    );
     assert!(out.stderr.contains("\r\x1b[K"), "{:?}", out.stderr);
 
     // another machine pulls from the lab store, then writes the file out
     let store = lab.root.join(".cache/data/yajna/store");
     fs::create_dir_all(lab.root.join(".cache/config/yajna")).unwrap();
-    fs::write(lab.root.join(".cache/config/yajna/config.toml"), format!("[stores]\nlab = {:?}\n", store.to_str().unwrap())).unwrap();
+    fs::write(
+        lab.root.join(".cache/config/yajna/config.toml"),
+        format!("[stores]\nlab = {:?}\n", store.to_str().unwrap()),
+    )
+    .unwrap();
     let other = lab.root.join(".cache/other").to_str().unwrap().to_string();
-    let out = lab.run_with(&["data", "get", id], None, &[("XDG_DATA_HOME", other.as_str()), bar[0]]);
+    let out = lab.run_with(
+        &["data", "get", id],
+        None,
+        &[("XDG_DATA_HOME", other.as_str()), bar[0]],
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(), a);
+    assert_eq!(
+        fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(),
+        a
+    );
     assert!(out.stderr.contains("\rlab → local ["), "{:?}", out.stderr);
-    assert!(out.stderr.contains("\rwriting [") && out.stderr.contains(" of 3.0 MB"), "{:?}", out.stderr);
+    assert!(
+        out.stderr.contains("\rwriting [") && out.stderr.contains(" of 3.0 MB"),
+        "{:?}",
+        out.stderr
+    );
     // the bar is off the line before the line saying what was written
-    assert!(out.stderr.contains(&format!("\r\x1b[K{id}: data/{id}/a.bin from local")), "{:?}", out.stderr);
+    assert!(
+        out.stderr
+            .contains(&format!("\r\x1b[K{id}: data/{id}/a.bin from local")),
+        "{:?}",
+        out.stderr
+    );
 
     // YAJNA_PROGRESS=0 turns it off
     fs::remove_file(lab.root.join(format!("data/{id}/a.bin"))).unwrap();
@@ -7921,7 +8668,13 @@ fn data_add_stores_deduplicated_get_rebuilds_and_status_reports_where() {
     fs::write(outside.path().join("a.bin"), &a).unwrap();
     fs::write(outside.path().join("b.bin"), &b).unwrap();
     let a_path = outside.path().join("a.bin");
-    let out = lab.run(&["data", "add", a_path.to_str().unwrap(), "--project", "PRJ-0001"]);
+    let out = lab.run(&[
+        "data",
+        "add",
+        a_path.to_str().unwrap(),
+        "--project",
+        "PRJ-0001",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let page = lab.read(&lab.path(&out));
     assert!(page.contains("store: xet"), "{page}");
@@ -7935,36 +8688,85 @@ fn data_add_stores_deduplicated_get_rebuilds_and_status_reports_where() {
     // the second version finds the first's chunks and stores little
     let b_path = outside.path().join("b.bin");
     let out = lab.run(&["data", "add", b_path.to_str().unwrap(), "--title", "Edited"]);
-    assert!(out.code != 0 && out.stderr.contains("--project"), "{}", out.stderr);
-    assert_eq!(walk(&store.join("shards")).len(), 1, "nothing stored for a refused add");
-    let out = lab.run(&["data", "add", b_path.to_str().unwrap(), "--title", "Edited", "--project", "PRJ-0001"]);
+    assert!(
+        out.code != 0 && out.stderr.contains("--project"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(
+        walk(&store.join("shards")).len(),
+        1,
+        "nothing stored for a refused add"
+    );
+    let out = lab.run(&[
+        "data",
+        "add",
+        b_path.to_str().unwrap(),
+        "--title",
+        "Edited",
+        "--project",
+        "PRJ-0001",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(out.stderr.contains("of it already there"), "{}", out.stderr);
-    let xorb_bytes: u64 = walk(&store.join("xorbs")).iter().map(|p| fs::metadata(p).unwrap().len()).sum();
-    assert!(xorb_bytes < 3_000_000 + 500_000, "{xorb_bytes} bytes of xorbs for two versions");
+    let xorb_bytes: u64 = walk(&store.join("xorbs"))
+        .iter()
+        .map(|p| fs::metadata(p).unwrap().len())
+        .sum();
+    assert!(
+        xorb_bytes < 3_000_000 + 500_000,
+        "{xorb_bytes} bytes of xorbs for two versions"
+    );
     let out = lab.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
 
     // get writes it where the page says, status says so
     let out = lab.run(&["data", "status", id]);
-    assert!(out.stdout.contains("missing") && out.stdout.contains("local: whole"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("missing") && out.stdout.contains("local: whole"),
+        "{}",
+        out.stdout
+    );
     let out = lab.run(&["data", "get", id]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(), a);
-    assert!(lab.run(&["data", "status"]).stdout.contains(&format!("data/{id}/a.bin  3.0 MB  here")));
-    assert!(lab.run(&["data", "get", &format!("data/{id}/a.bin")]).stderr.contains("here already"));
+    assert_eq!(
+        fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(),
+        a
+    );
+    assert!(lab
+        .run(&["data", "status"])
+        .stdout
+        .contains(&format!("data/{id}/a.bin  3.0 MB  here")));
+    assert!(lab
+        .run(&["data", "get", &format!("data/{id}/a.bin")])
+        .stderr
+        .contains("here already"));
 
     // another machine: empty `local`, the first one's store configured as `lab`
     fs::remove_file(lab.root.join(format!("data/{id}/a.bin"))).unwrap();
     fs::create_dir_all(lab.root.join(".cache/config/yajna")).unwrap();
-    fs::write(lab.root.join(".cache/config/yajna/config.toml"), format!("[stores]\nlab = {:?}\n", store.to_str().unwrap())).unwrap();
-    let other = [("XDG_DATA_HOME", lab.root.join(".cache/other").to_str().unwrap().to_string())];
+    fs::write(
+        lab.root.join(".cache/config/yajna/config.toml"),
+        format!("[stores]\nlab = {:?}\n", store.to_str().unwrap()),
+    )
+    .unwrap();
+    let other = [(
+        "XDG_DATA_HOME",
+        lab.root.join(".cache/other").to_str().unwrap().to_string(),
+    )];
     let other: Vec<(&str, &str)> = other.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let out = lab.run_with(&["data", "status", id], None, &other);
-    assert!(out.stdout.contains("local: -, lab: whole"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("local: -, lab: whole"),
+        "{}",
+        out.stdout
+    );
     let out = lab.run_with(&["data", "get", id, "--from", "lab"], None, &other);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(), a);
+    assert_eq!(
+        fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(),
+        a
+    );
 
     // a damaged xorb is caught, not written out
     fs::remove_file(lab.root.join(format!("data/{id}/a.bin"))).unwrap();
@@ -7980,10 +8782,18 @@ fn data_add_stores_deduplicated_get_rebuilds_and_status_reports_where() {
     // a file inside the repo keeps its path; a folder waits for bundles
     fs::create_dir_all(lab.root.join("raw")).unwrap();
     fs::write(lab.root.join("raw/c.bin"), b"inside the repo").unwrap();
-    let out = lab.run(&["data", "add", lab.root.join("raw/c.bin").to_str().unwrap(), "--project", "PRJ-0001"]);
+    let out = lab.run(&[
+        "data",
+        "add",
+        lab.root.join("raw/c.bin").to_str().unwrap(),
+        "--project",
+        "PRJ-0001",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(lab.read(&lab.path(&out)).contains("path: raw/c.bin"));
-    assert!(lab.read(&lab.root.join(".gitignore")).contains("/raw/c.bin\n"));
+    assert!(lab
+        .read(&lab.root.join(".gitignore"))
+        .contains("/raw/c.bin\n"));
 }
 
 #[cfg(unix)]
@@ -8008,11 +8818,25 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
     fs::create_dir_all(lab.root.join(".cache/config/yajna")).unwrap();
     fs::write(
         lab.root.join(".cache/config/yajna/config.toml"),
-        format!("[stores]\noppy = {{ ssh = \"oppy\", path = {:?} }}\n", store.to_str().unwrap()),
+        format!(
+            "[stores]\noppy = {{ ssh = \"oppy\", path = {:?} }}\n",
+            store.to_str().unwrap()
+        ),
     )
     .unwrap();
     let here = |data: &str| -> Vec<(&'static str, String)> {
-        vec![("PATH", path.clone()), ("XDG_DATA_HOME", lab.root.join(".cache").join(data).to_str().unwrap().to_string())]
+        vec![
+            ("PATH", path.clone()),
+            (
+                "XDG_DATA_HOME",
+                lab.root
+                    .join(".cache")
+                    .join(data)
+                    .to_str()
+                    .unwrap()
+                    .to_string(),
+            ),
+        ]
     };
     let run = |args: &[&str], data: &str| {
         let env = here(data);
@@ -8020,26 +8844,56 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
         lab.run_with(args, None, &env)
     };
     let outside = tempfile::tempdir().unwrap();
-    let a: Vec<u8> = (0..2_000_000u32).flat_map(|i| (i % 251).to_le_bytes()).collect();
+    let a: Vec<u8> = (0..2_000_000u32)
+        .flat_map(|i| (i % 251).to_le_bytes())
+        .collect();
     fs::write(outside.path().join("a.bin"), &a).unwrap();
 
     // add --to pushes at once
-    let out = run(&["data", "add", outside.path().join("a.bin").to_str().unwrap(), "--project", "PRJ-0001", "--to", "oppy"], "laptop");
+    let out = run(
+        &[
+            "data",
+            "add",
+            outside.path().join("a.bin").to_str().unwrap(),
+            "--project",
+            "PRJ-0001",
+            "--to",
+            "oppy",
+        ],
+        "laptop",
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains("pushed 1 file(s) to oppy"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("pushed 1 file(s) to oppy"),
+        "{}",
+        out.stderr
+    );
     let id = lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
     assert!(store.join("store.toml").is_file());
     assert!(!walk(&store.join("xorbs")).is_empty());
     assert!(!store.join(".incoming").exists() || walk(&store.join(".incoming")).is_empty());
     let out = run(&["data", "status", &id], "laptop");
-    assert!(out.stdout.contains("local: whole, oppy: whole"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("local: whole, oppy: whole"),
+        "{}",
+        out.stdout
+    );
 
     // another machine with an empty local store: get pulls from oppy, then writes the file
     let out = run(&["data", "get", &id], "other");
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains("pulled 1 file(s) from oppy"), "{}", out.stderr);
-    assert_eq!(fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(), a);
-    assert!(run(&["data", "status", &id], "other").stdout.contains("local: whole"));
+    assert!(
+        out.stderr.contains("pulled 1 file(s) from oppy"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(
+        fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(),
+        a
+    );
+    assert!(run(&["data", "status", &id], "other")
+        .stdout
+        .contains("local: whole"));
 
     // push with [data] push, and a second push sends nothing
     let mut cfg = lab.read(&lab.root.join("yajna.toml"));
@@ -8047,7 +8901,16 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
     fs::write(lab.root.join("yajna.toml"), cfg).unwrap();
     let text = "a line of a table, again and again\n".repeat(60_000);
     fs::write(outside.path().join("t.csv"), &text).unwrap();
-    let out = run(&["data", "add", outside.path().join("t.csv").to_str().unwrap(), "--project", "PRJ-0001"], "laptop");
+    let out = run(
+        &[
+            "data",
+            "add",
+            outside.path().join("t.csv").to_str().unwrap(),
+            "--project",
+            "PRJ-0001",
+        ],
+        "laptop",
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
     let t_id = lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
     // zstd, the scheme outside the Xet spec, in the new xorb
@@ -8058,8 +8921,14 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
     assert_eq!(zstd_xorbs, 1);
     let out = run(&["data", "push"], "laptop");
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains("pushed 1 file(s) to oppy"), "{}", out.stderr);
-    assert!(run(&["data", "push"], "laptop").stderr.contains("holds them all already"));
+    assert!(
+        out.stderr.contains("pushed 1 file(s) to oppy"),
+        "{}",
+        out.stderr
+    );
+    assert!(run(&["data", "push"], "laptop")
+        .stderr
+        .contains("holds them all already"));
 
     // pull into a third machine without writing anything out, then get from local alone
     let out = run(&["data", "pull", &t_id, "--from", "oppy"], "third");
@@ -8068,29 +8937,60 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
     fs::write(lab.root.join(".cache/config/yajna/config.toml"), "").unwrap();
     let out = run(&["data", "get", &t_id], "third");
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(fs::read_to_string(lab.root.join(format!("data/{t_id}/t.csv"))).unwrap(), text);
+    assert_eq!(
+        fs::read_to_string(lab.root.join(format!("data/{t_id}/t.csv"))).unwrap(),
+        text
+    );
     fs::write(
         lab.root.join(".cache/config/yajna/config.toml"),
-        format!("[stores]\noppy = {{ ssh = \"oppy\", path = {:?} }}\n", store.to_str().unwrap()),
+        format!(
+            "[stores]\noppy = {{ ssh = \"oppy\", path = {:?} }}\n",
+            store.to_str().unwrap()
+        ),
     )
     .unwrap();
     // the laptop holds t whole, so oppy may let it go; its xorbs go, a's stay
     let out = run(&["data", "drop", &t_id, "--from", "oppy"], "laptop");
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains("dropped 1 page(s) from oppy: 1 file(s), 1 xorb(s)"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("dropped 1 page(s) from oppy: 1 file(s), 1 xorb(s)"),
+        "{}",
+        out.stderr
+    );
     assert!(!store.join("locks/drop").exists());
     let out = run(&["data", "status"], "laptop");
-    let line = |id: &str| out.stdout.lines().find(|l| l.starts_with(id)).unwrap_or_default().to_string();
-    assert!(line(&t_id).contains("local: whole, oppy: -  (1 copy)"), "{}", out.stdout);
-    assert!(line(&id).contains("local: whole, oppy: whole  (2 copies)"), "{}", out.stdout);
+    let line = |id: &str| {
+        out.stdout
+            .lines()
+            .find(|l| l.starts_with(id))
+            .unwrap_or_default()
+            .to_string()
+    };
+    assert!(
+        line(&t_id).contains("local: whole, oppy: -  (1 copy)"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        line(&id).contains("local: whole, oppy: whole  (2 copies)"),
+        "{}",
+        out.stdout
+    );
     // a store that is not configured is named in the error
     let out = run(&["data", "push", "--to", "nowhere"], "laptop");
-    assert!(out.code != 0 && out.stderr.contains("no store nowhere"), "{}", out.stderr);
+    assert!(
+        out.code != 0 && out.stderr.contains("no store nowhere"),
+        "{}",
+        out.stderr
+    );
     // the far side saw only sh commands, no yajna
     let log = fs::read_to_string(&calls).unwrap();
     assert!(log.contains("tar -cf - -T -"), "{log}");
     assert!(
-        log.lines().filter(|l| l.starts_with("-T oppy ")).all(|l| l.starts_with("-T oppy cd ") || l.starts_with("-T oppy mkdir -p ")),
+        log.lines()
+            .filter(|l| l.starts_with("-T oppy "))
+            .all(|l| l.starts_with("-T oppy cd ") || l.starts_with("-T oppy mkdir -p ")),
         "{log}"
     );
 }
@@ -8101,7 +9001,11 @@ fn data_drop_keeps_copies_and_shared_xorbs_and_free_keeps_what_no_store_holds() 
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
     let lab_store = lab.root.join(".cache/lab-store");
     fs::create_dir_all(lab.root.join(".cache/config/yajna")).unwrap();
-    fs::write(lab.root.join(".cache/config/yajna/config.toml"), format!("[stores]\nlab = {:?}\n", lab_store.to_str().unwrap())).unwrap();
+    fs::write(
+        lab.root.join(".cache/config/yajna/config.toml"),
+        format!("[stores]\nlab = {:?}\n", lab_store.to_str().unwrap()),
+    )
+    .unwrap();
     let local = lab.root.join(".cache/data/yajna/store");
     let outside = tempfile::tempdir().unwrap();
     let mut x = 11u64;
@@ -8118,7 +9022,13 @@ fn data_drop_keeps_copies_and_shared_xorbs_and_free_keeps_what_no_store_holds() 
     fs::write(outside.path().join("a.bin"), &a).unwrap();
     fs::write(outside.path().join("b.bin"), &b).unwrap();
     let add = |name: &str| {
-        let out = lab.run(&["data", "add", outside.path().join(name).to_str().unwrap(), "--project", "PRJ-0001"]);
+        let out = lab.run(&[
+            "data",
+            "add",
+            outside.path().join(name).to_str().unwrap(),
+            "--project",
+            "PRJ-0001",
+        ]);
         assert_eq!(out.code, 0, "{}", out.stderr);
         lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string()
     };
@@ -8129,7 +9039,14 @@ fn data_drop_keeps_copies_and_shared_xorbs_and_free_keeps_what_no_store_holds() 
     let xorbs = |s: &Path| walk(&s.join("xorbs")).len();
     let before = xorbs(&local);
     let out = lab.run(&["data", "drop", &a_id, "--from", "local"]);
-    assert!(out.code != 0 && out.stderr.contains("0 other store(s) hold it whole, 1 needed"), "{}", out.stderr);
+    assert!(
+        out.code != 0
+            && out
+                .stderr
+                .contains("0 other store(s) hold it whole, 1 needed"),
+        "{}",
+        out.stderr
+    );
     assert_eq!(xorbs(&local), before);
 
     // once lab holds a, local may let it go; b, which shares most of a's chunks, stays whole
@@ -8137,15 +9054,33 @@ fn data_drop_keeps_copies_and_shared_xorbs_and_free_keeps_what_no_store_holds() 
     let out = lab.run(&["data", "drop", &a_id, "--from", "local"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let out = lab.run(&["data", "status"]);
-    assert!(out.stdout.contains(&format!("{a_id}  data/{a_id}/a.bin  3.0 MB  missing  local: -, lab: whole  (1 copy)")), "{}", out.stdout);
-    assert!(out.stdout.contains(&format!("{b_id}  data/{b_id}/b.bin  3.0 MB  missing  local: whole, lab: -  (1 copy)")), "{}", out.stdout);
+    assert!(
+        out.stdout.contains(&format!(
+            "{a_id}  data/{a_id}/a.bin  3.0 MB  missing  local: -, lab: whole  (1 copy)"
+        )),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains(&format!(
+            "{b_id}  data/{b_id}/b.bin  3.0 MB  missing  local: whole, lab: -  (1 copy)"
+        )),
+        "{}",
+        out.stdout
+    );
     let out = lab.run(&["data", "get", &b_id, "--from", "local"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(fs::read(lab.root.join(format!("data/{b_id}/b.bin"))).unwrap(), b);
+    assert_eq!(
+        fs::read(lab.root.join(format!("data/{b_id}/b.bin"))).unwrap(),
+        b
+    );
     // and a comes back from lab
     let out = lab.run(&["data", "get", &a_id]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(fs::read(lab.root.join(format!("data/{a_id}/a.bin"))).unwrap(), a);
+    assert_eq!(
+        fs::read(lab.root.join(format!("data/{a_id}/a.bin"))).unwrap(),
+        a
+    );
 
     // with copies = 2, one other store is not enough
     let mut cfg = lab.read(&lab.root.join("yajna.toml"));
@@ -8153,19 +9088,51 @@ fn data_drop_keeps_copies_and_shared_xorbs_and_free_keeps_what_no_store_holds() 
     fs::write(lab.root.join("yajna.toml"), &cfg).unwrap();
     assert_eq!(lab.run(&["data", "push", &b_id, "--to", "lab"]).code, 0);
     let out = lab.run(&["data", "drop", &b_id, "--from", "local"]);
-    assert!(out.code != 0 && out.stderr.contains("1 other store(s) hold it whole (lab), 2 needed"), "{}", out.stderr);
-    fs::write(lab.root.join("yajna.toml"), cfg.replace("copies = 2", "copies = 1")).unwrap();
+    assert!(
+        out.code != 0
+            && out
+                .stderr
+                .contains("1 other store(s) hold it whole (lab), 2 needed"),
+        "{}",
+        out.stderr
+    );
+    fs::write(
+        lab.root.join("yajna.toml"),
+        cfg.replace("copies = 2", "copies = 1"),
+    )
+    .unwrap();
 
     // a drop in progress holds off writers, and a writer holds off a drop
     let wait = [("YAJNA_LOCK_WAIT", "0")];
     fs::create_dir_all(local.join("locks/drop")).unwrap();
-    let out = lab.run_with(&["data", "add", outside.path().join("a.bin").to_str().unwrap(), "--project", "PRJ-0001"], None, &wait);
-    assert!(out.code != 0 && out.stderr.contains("being dropped from"), "{}", out.stderr);
+    let out = lab.run_with(
+        &[
+            "data",
+            "add",
+            outside.path().join("a.bin").to_str().unwrap(),
+            "--project",
+            "PRJ-0001",
+        ],
+        None,
+        &wait,
+    );
+    assert!(
+        out.code != 0 && out.stderr.contains("being dropped from"),
+        "{}",
+        out.stderr
+    );
     fs::remove_dir(local.join("locks/drop")).unwrap();
     fs::create_dir_all(local.join("locks/write-123-abc")).unwrap();
     let out = lab.run_with(&["data", "drop", &b_id, "--from", "local"], None, &wait);
-    assert!(out.code != 0 && out.stderr.contains("in use by another yajna"), "{}", out.stderr);
-    assert!(!local.join("locks/drop").exists(), "the drop lock is released on giving up");
+    assert!(
+        out.code != 0 && out.stderr.contains("in use by another yajna"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        !local.join("locks/drop").exists(),
+        "the drop lock is released on giving up"
+    );
     fs::remove_dir(local.join("locks/write-123-abc")).unwrap();
 
     // `get` pulled a back into local; both dropped from it, local holds no xorb any more
@@ -8178,19 +9145,32 @@ fn data_drop_keeps_copies_and_shared_xorbs_and_free_keeps_what_no_store_holds() 
     let out = lab.run(&["data", "free", &a_id]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(!lab.root.join(format!("data/{a_id}")).exists());
-    fs::write(lab.root.join(format!("data/{b_id}/b.bin")), b"edited by hand").unwrap();
+    fs::write(
+        lab.root.join(format!("data/{b_id}/b.bin")),
+        b"edited by hand",
+    )
+    .unwrap();
     let out = lab.run(&["data", "free", &b_id]);
-    assert!(out.code != 0 && out.stderr.contains("differs from what the page names"), "{}", out.stderr);
+    assert!(
+        out.code != 0 && out.stderr.contains("differs from what the page names"),
+        "{}",
+        out.stderr
+    );
     assert!(lab.root.join(format!("data/{b_id}/b.bin")).exists());
 }
 
 #[test]
-fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_files_another_bundle_names() {
+fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_files_another_bundle_names(
+) {
     let lab = vault();
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
     let lab_store = lab.root.join(".cache/lab-store");
     fs::create_dir_all(lab.root.join(".cache/config/yajna")).unwrap();
-    fs::write(lab.root.join(".cache/config/yajna/config.toml"), format!("[stores]\nlab = {:?}\n", lab_store.to_str().unwrap())).unwrap();
+    fs::write(
+        lab.root.join(".cache/config/yajna/config.toml"),
+        format!("[stores]\nlab = {:?}\n", lab_store.to_str().unwrap()),
+    )
+    .unwrap();
     let outside = tempfile::tempdir().unwrap();
     let mut x = 7u64;
     let mut noise = |n: usize| -> Vec<u8> {
@@ -8220,56 +9200,112 @@ fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_fi
         fs::write(p, bytes).unwrap();
     }
     let add = |s: &str| {
-        let out = lab.run(&["data", "add", outside.path().join(s).to_str().unwrap(), "--project", "PRJ-0001"]);
+        let out = lab.run(&[
+            "data",
+            "add",
+            outside.path().join(s).to_str().unwrap(),
+            "--project",
+            "PRJ-0001",
+        ]);
         assert_eq!(out.code, 0, "{}", out.stderr);
         let page = lab.path(&out);
-        (page.file_name().unwrap().to_string_lossy()[..19].to_string(), out.stderr, lab.read(&page))
+        (
+            page.file_name().unwrap().to_string_lossy()[..19].to_string(),
+            out.stderr,
+            lab.read(&page),
+        )
     };
     let (s1, err, page) = add("s1");
-    assert!(err.contains(&format!("{s1}: s1/ stored in local as a bundle of 5 file(s)")), "{err}");
-    assert!(page.contains("kind: bundle\nfiles: 5\n") && page.contains("size: 1000014\n"), "{page}");
+    assert!(
+        err.contains(&format!(
+            "{s1}: s1/ stored in local as a bundle of 5 file(s)"
+        )),
+        "{err}"
+    );
+    assert!(
+        page.contains("kind: bundle\nfiles: 5\n") && page.contains("size: 1000014\n"),
+        "{page}"
+    );
     assert!(page.contains(&format!("path: data/{s1}/s1\n")), "{page}");
     let (s2, err, _) = add("s2");
-    assert!(err.contains("bundle of 2 file(s) (700.0 kB, 400.0 kB of it already there)"), "the shared calibration frame is stored once: {err}");
+    assert!(
+        err.contains("bundle of 2 file(s) (700.0 kB, 400.0 kB of it already there)"),
+        "the shared calibration frame is stored once: {err}"
+    );
     assert_eq!(lab.run(&["validate"]).code, 0);
 
     // part of a bundle, then the rest
     let out = lab.run(&["data", "get", &s1, "--only", "frames/*"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains(&format!("{s1}: 2 file(s) under data/{s1}/s1 from local")), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains(&format!("{s1}: 2 file(s) under data/{s1}/s1 from local")),
+        "{}",
+        out.stderr
+    );
     let under = lab.root.join(format!("data/{s1}/s1"));
     assert!(under.join("frames/t0002.tif").is_file() && !under.join("calib").exists());
     let out = lab.run(&["data", "status", &s1]);
-    assert!(out.stdout.contains("2 of 5 here  local: whole, lab: -  (1 copy)"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("2 of 5 here  local: whole, lab: -  (1 copy)"),
+        "{}",
+        out.stdout
+    );
     let out = lab.run(&["data", "get", &s1]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains("2 of 5 file(s)") && out.stderr.contains("3 file(s) under"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("2 of 5 file(s)") && out.stderr.contains("3 file(s) under"),
+        "{}",
+        out.stderr
+    );
     for (s, rel, bytes) in files.iter().filter(|f| f.0 == "s1") {
         assert_eq!(&fs::read(under.join(rel)).unwrap(), bytes, "{s}/{rel}");
     }
     let out = lab.run(&["data", "get", &s1, "--only", "*.nothing"]);
-    assert!(out.stderr.contains(&format!("{s1}: no file matches --only")), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains(&format!("{s1}: no file matches --only")),
+        "{}",
+        out.stderr
+    );
 
     // pushed, s1 may leave local; the calibration frame stays, s2 names it
     assert_eq!(lab.run(&["data", "push", &s1, "--to", "lab"]).code, 0);
     let out = lab.run(&["data", "status", &s1]);
-    assert!(out.stdout.contains("here  local: whole, lab: whole  (2 copies)"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("here  local: whole, lab: whole  (2 copies)"),
+        "{}",
+        out.stdout
+    );
     let out = lab.run(&["data", "drop", &s1, "--from", "local"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let out = lab.run(&["data", "get", &s2, "--from", "local"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(fs::read(lab.root.join(format!("data/{s2}/s2/calib/dark.tif"))).unwrap(), dark);
+    assert_eq!(
+        fs::read(lab.root.join(format!("data/{s2}/s2/calib/dark.tif"))).unwrap(),
+        dark
+    );
 
     // free takes the copies and the folders they leave; an edited file stays
     fs::write(under.join("acquisition notes.txt"), b"edited").unwrap();
     let out = lab.run(&["data", "free", &s1]);
-    assert!(out.code != 0 && out.stderr.contains("acquisition notes.txt differs"), "{}", out.stderr);
+    assert!(
+        out.code != 0 && out.stderr.contains("acquisition notes.txt differs"),
+        "{}",
+        out.stderr
+    );
     assert!(out.stderr.contains("4 file(s) under"), "{}", out.stderr);
     assert!(!under.join("frames").exists() && under.join("acquisition notes.txt").is_file());
     fs::remove_file(under.join("acquisition notes.txt")).unwrap();
     let out = lab.run(&["data", "get", &s1]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains("from local"), "pulled back from lab through local: {}", out.stderr);
+    assert!(
+        out.stderr.contains("from local"),
+        "pulled back from lab through local: {}",
+        out.stderr
+    );
     assert_eq!(lab.run(&["data", "free", &s1]).code, 0);
     assert!(!lab.root.join(format!("data/{s1}")).exists());
 
@@ -8277,32 +9313,66 @@ fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_fi
     // small xorb, not the session's last one
     fs::remove_dir_all(lab.root.join(".cache/data/yajna/store")).unwrap();
     let out = lab.run(&["data", "status", &s1]);
-    assert!(out.stderr.contains("pulled 1 file(s) from lab: 1 xorb(s), ") && out.stderr.contains(" B\n"), "{}", out.stderr);
-    assert!(out.stdout.contains("missing  local: 0 of 5 file(s), lab: whole  (1 copy)"), "{}", out.stdout);
+    assert!(
+        out.stderr
+            .contains("pulled 1 file(s) from lab: 1 xorb(s), ")
+            && out.stderr.contains(" B\n"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        out.stdout
+            .contains("missing  local: 0 of 5 file(s), lab: whole  (1 copy)"),
+        "{}",
+        out.stdout
+    );
 
     // a folder in the notebook keeps its path; a symlink is refused
     let inside = lab.root.join("raw/session");
     fs::create_dir_all(&inside).unwrap();
     fs::write(inside.join("a.tif"), noise(10_000)).unwrap();
-    let out = lab.run(&["data", "add", inside.to_str().unwrap(), "--project", "PRJ-0001"]);
+    let out = lab.run(&[
+        "data",
+        "add",
+        inside.to_str().unwrap(),
+        "--project",
+        "PRJ-0001",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(lab.read(&lab.path(&out)).contains("path: raw/session\n"));
-    assert!(lab.read(&lab.root.join(".gitignore")).contains("/raw/session\n"));
+    assert!(lab
+        .read(&lab.root.join(".gitignore"))
+        .contains("/raw/session\n"));
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(inside.join("a.tif"), inside.join("b.tif")).unwrap();
-        let out = lab.run(&["data", "add", inside.to_str().unwrap(), "--project", "PRJ-0001"]);
-        assert!(out.code != 0 && out.stderr.contains("is a symlink"), "{}", out.stderr);
+        let out = lab.run(&[
+            "data",
+            "add",
+            inside.to_str().unwrap(),
+            "--project",
+            "PRJ-0001",
+        ]);
+        assert!(
+            out.code != 0 && out.stderr.contains("is a symlink"),
+            "{}",
+            out.stderr
+        );
     }
 }
 
 #[test]
-fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add_art_converts_a_path_page() {
+fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add_art_converts_a_path_page(
+) {
     let v = git_lab();
     fill_experiments(&v.root);
     let lab_store = v.root.join(".cache/lab-store");
     fs::create_dir_all(v.root.join(".cache/config/yajna")).unwrap();
-    fs::write(v.root.join(".cache/config/yajna/config.toml"), format!("[stores]\nlab = {:?}\n", lab_store.to_str().unwrap())).unwrap();
+    fs::write(
+        v.root.join(".cache/config/yajna/config.toml"),
+        format!("[stores]\nlab = {:?}\n", lab_store.to_str().unwrap()),
+    )
+    .unwrap();
     let mut cfg = v.read(&v.root.join("yajna.toml"));
     cfg.push_str("\n[data]\noutputs_min = \"100 kB\"\ngit_max = \"1 MB\"\n");
     fs::write(v.root.join("yajna.toml"), &cfg).unwrap();
@@ -8320,7 +9390,14 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
 
     // a run with a checkpoint in its directory, a log too small to store, and a model
     // under a recorded variable
-    let out = v.run(&["new", "run", "--experiment", "EXP-20261021-000001", "--kind", "compute"]);
+    let out = v.run(&[
+        "new",
+        "run",
+        "--experiment",
+        "EXP-20261021-000001",
+        "--kind",
+        "compute",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let run = v.path(&out);
     let id = run.file_stem().unwrap().to_str().unwrap().to_string();
@@ -8352,18 +9429,49 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
         &env,
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains("stored 2 output(s) in local (500.0 kB"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("stored 2 output(s) in local (500.0 kB"),
+        "{}",
+        out.stderr
+    );
     let page = v.read(&run);
-    let rel_dir = dir.strip_prefix(&v.root).unwrap().to_str().unwrap().to_string();
-    let block = |name: &str| page.split(&format!("  - path: {name}\n")).nth(1).unwrap_or("").lines().take(2).collect::<Vec<_>>().join("\n");
-    assert!(block(&format!("{rel_dir}/checkpoint.bin")).contains("    xet: "), "{page}");
+    let rel_dir = dir
+        .strip_prefix(&v.root)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    let block = |name: &str| {
+        page.split(&format!("  - path: {name}\n"))
+            .nth(1)
+            .unwrap_or("")
+            .lines()
+            .take(2)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(
+        block(&format!("{rel_dir}/checkpoint.bin")).contains("    xet: "),
+        "{page}"
+    );
     assert!(block("$VPI_DATA/model.bin").contains("    xet: "), "{page}");
-    assert!(!block(&format!("{rel_dir}/train.log")).contains("xet"), "{page}");
-    assert!(v.read(&v.root.join(".gitignore")).contains(&format!("/{rel_dir}/checkpoint.bin\n")));
+    assert!(
+        !block(&format!("{rel_dir}/train.log")).contains("xet"),
+        "{page}"
+    );
+    assert!(v
+        .read(&v.root.join(".gitignore"))
+        .contains(&format!("/{rel_dir}/checkpoint.bin\n")));
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     let out = v.run(&["data", "status", &id]);
-    assert!(out.stdout.contains(&format!("{id}  2 output(s)  here  local: whole, lab: -  (1 copy)")), "{}", out.stdout);
+    assert!(
+        out.stdout.contains(&format!(
+            "{id}  2 output(s)  here  local: whole, lab: -  (1 copy)"
+        )),
+        "{}",
+        out.stdout
+    );
 
     // pushed, gone from disk, back from the store; a changed output is never written over
     assert_eq!(v.run(&["data", "push", &id, "--to", "lab"]).code, 0);
@@ -8372,58 +9480,130 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
     fs::remove_file(data.root.join("model.bin")).unwrap();
     let out = v.run(&["data", "get", &id]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stderr.contains(&format!("{id}: 2 output(s) from local")), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains(&format!("{id}: 2 output(s) from local")),
+        "{}",
+        out.stderr
+    );
     assert_eq!(fs::read(dir.join("checkpoint.bin")).unwrap(), ckpt);
     assert_eq!(fs::read(data.root.join("model.bin")).unwrap(), model);
     fs::write(dir.join("checkpoint.bin"), b"a later run's").unwrap();
     let out = v.run(&["data", "get", &id]);
-    assert!(out.code != 0 && out.stderr.contains("checkpoint.bin differs from the recorded output; kept"), "{}", out.stderr);
-    assert_eq!(fs::read(dir.join("checkpoint.bin")).unwrap(), b"a later run's");
+    assert!(
+        out.code != 0
+            && out
+                .stderr
+                .contains("checkpoint.bin differs from the recorded output; kept"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(
+        fs::read(dir.join("checkpoint.bin")).unwrap(),
+        b"a later run's"
+    );
     // on a machine whose VPI_DATA is elsewhere, the output goes there, not to the recorded path
     let elsewhere = empty();
-    let out = v.run_with(&["data", "get", &id], None, &[("VPI_DATA", elsewhere.root.to_str().unwrap())]);
-    assert!(out.stderr.contains(&format!("{id}: 1 output(s) from local")), "{}", out.stderr);
+    let out = v.run_with(
+        &["data", "get", &id],
+        None,
+        &[("VPI_DATA", elsewhere.root.to_str().unwrap())],
+    );
+    assert!(
+        out.stderr
+            .contains(&format!("{id}: 1 output(s) from local")),
+        "{}",
+        out.stderr
+    );
     assert_eq!(fs::read(elsewhere.root.join("model.bin")).unwrap(), model);
 
     // result --outputs stores too
     let out = v.run_with(
-        &["result", "--experiment", "EXP-20261021-000001", "--outputs", data.root.join("model.bin").to_str().unwrap(), "--env", "VPI_DATA"],
+        &[
+            "result",
+            "--experiment",
+            "EXP-20261021-000001",
+            "--outputs",
+            data.root.join("model.bin").to_str().unwrap(),
+            "--env",
+            "VPI_DATA",
+        ],
         Some("===RESULT=== {\"loss\": 0.1}\n"),
         &env,
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(v.read(&v.path(&out)).contains("    xet: "), "{}", v.read(&v.path(&out)));
+    assert!(
+        v.read(&v.path(&out)).contains("    xet: "),
+        "{}",
+        v.read(&v.path(&out))
+    );
 
     // --art: a store: path page whose file is in the repo, then one whose folder is elsewhere
     let art = |title: &str, path: &str, hash: &str| {
         let out = v.run(&["new", "artifact", title, "--project", "PRJ-0001"]);
         let page = v.path(&out);
-        let text = v.read(&page).replace("path: \"\"", &format!("path: {path:?}")).replace("hash: null", &format!("hash: {hash}"));
+        let text = v
+            .read(&page)
+            .replace("path: \"\"", &format!("path: {path:?}"))
+            .replace("hash: null", &format!("hash: {hash}"));
         fs::write(&page, text).unwrap();
-        (page.file_name().unwrap().to_string_lossy()[..19].to_string(), page)
+        (
+            page.file_name().unwrap().to_string_lossy()[..19].to_string(),
+            page,
+        )
     };
     fs::create_dir_all(v.root.join("raw")).unwrap();
     let scan = noise(50_000);
     fs::write(v.root.join("raw/scan.bin"), &scan).unwrap();
     let sha = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&scan));
-    let (wrong, _) = art("Wrong", "raw/scan.bin", &format!("sha256:{}", "0".repeat(64)));
+    let (wrong, _) = art(
+        "Wrong",
+        "raw/scan.bin",
+        &format!("sha256:{}", "0".repeat(64)),
+    );
     let out = v.run(&["data", "add", "--art", &wrong]);
-    assert!(out.code != 0 && out.stderr.contains("does not match the page's hash"), "{}", out.stderr);
+    assert!(
+        out.code != 0 && out.stderr.contains("does not match the page's hash"),
+        "{}",
+        out.stderr
+    );
     let (a1, p1) = art("Scan", "raw/scan.bin", &format!("sha256:{sha}"));
     let out = v.run(&["data", "add", "--art", &a1]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let text = v.read(&p1);
-    assert!(text.contains("store: xet\n") && text.contains("path: raw/scan.bin\n") && text.contains("kind: file\n") && text.contains("size: 50000\n"), "{text}");
-    assert!(v.read(&v.root.join(".gitignore")).contains("/raw/scan.bin\n"));
+    assert!(
+        text.contains("store: xet\n")
+            && text.contains("path: raw/scan.bin\n")
+            && text.contains("kind: file\n")
+            && text.contains("size: 50000\n"),
+        "{text}"
+    );
+    assert!(v
+        .read(&v.root.join(".gitignore"))
+        .contains("/raw/scan.bin\n"));
     let (a2, p2) = art("E1c maps", "VPI_DATA/results/E1c (on oppy)", "null");
     let out = v.run(&["data", "add", "--art", &a2]);
-    assert!(out.code != 0 && out.stderr.contains(&format!("yajna data add --art {a2} <path>")), "{}", out.stderr);
+    assert!(
+        out.code != 0
+            && out
+                .stderr
+                .contains(&format!("yajna data add --art {a2} <path>")),
+        "{}",
+        out.stderr
+    );
     let out = v.run(&["data", "add", "--art", &a2, data.root.to_str().unwrap()]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let text = v.read(&p2);
     let name = data.root.file_name().unwrap().to_str().unwrap();
-    assert!(text.contains("kind: bundle\nfiles: 1\n") && text.contains(&format!("path: data/{a2}/{name}\n")), "{text}");
-    assert!(v.run(&["data", "add", "--art", &a2]).stderr.contains("in a data store already"));
+    assert!(
+        text.contains("kind: bundle\nfiles: 1\n")
+            && text.contains(&format!("path: data/{a2}/{name}\n")),
+        "{text}"
+    );
+    assert!(v
+        .run(&["data", "add", "--art", &a2])
+        .stderr
+        .contains("in a data store already"));
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
 
@@ -8433,14 +9613,30 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
     git(&v.root, &["add", "-f", "raw/big.bin"]);
     let out = v.run(&["data", "check", "--staged"]);
     assert_eq!(out.code, 1, "{}", out.stderr);
-    assert!(out.stdout.contains("raw/big.bin  1.5 MB  git rm --cached raw/big.bin && yajna data add raw/big.bin"), "{}", out.stdout);
-    assert!(out.stderr.contains("1 file(s) staged over [data] git_max (1000.0 kB)"), "{}", out.stderr);
+    assert!(
+        out.stdout.contains(
+            "raw/big.bin  1.5 MB  git rm --cached raw/big.bin && yajna data add raw/big.bin"
+        ),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stderr
+            .contains("1 file(s) staged over [data] git_max (1000.0 kB)"),
+        "{}",
+        out.stderr
+    );
     git(&v.root, &["commit", "-q", "-m", "big"]);
     assert_eq!(v.run(&["data", "check", "--staged"]).code, 0);
     assert_eq!(v.run(&["data", "check"]).code, 1);
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
-    assert!(out.stderr.contains("warning: raw/big.bin is 1.5 MB in git, over [data] git_max"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("warning: raw/big.bin is 1.5 MB in git, over [data] git_max"),
+        "{}",
+        out.stderr
+    );
 }
 
 /// A new build validates as written: a lab-wide one has no project, and none produces
@@ -8489,16 +9685,30 @@ fn concurrent_new_pages_get_distinct_ids_and_keep_the_counters() {
         .flat_map(|i| {
             [
                 spawn(&["new", "protocol", &format!("Prep {i}")]),
-                spawn(&["new", "material", &format!("Strain {i}"), "--kind", "strain"]),
+                spawn(&[
+                    "new",
+                    "material",
+                    &format!("Strain {i}"),
+                    "--kind",
+                    "strain",
+                ]),
             ]
         })
         .collect();
     let mut ids: Vec<String> = Vec::new();
     for c in children {
         let out = c.wait_with_output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let name = Path::new(&path).file_name().unwrap().to_string_lossy().to_string();
+        let name = Path::new(&path)
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
         ids.push(name[..8].to_string());
     }
     ids.sort();
@@ -8532,7 +9742,11 @@ fn serve_writable(root: &Path) -> (std::process::Child, String, String) {
         .map(|l| l.unwrap())
         .find_map(|l| l.strip_prefix("reviews, writable: ").map(str::to_string))
         .unwrap();
-    let (addr, token) = url.strip_prefix("http://").unwrap().split_once("/?token=").unwrap();
+    let (addr, token) = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split_once("/?token=")
+        .unwrap();
     (child, addr.to_string(), token.to_string())
 }
 
@@ -8548,11 +9762,21 @@ fn serve_writes_log_lines_todos_and_pages_once_per_id() {
     let head = git(&v.root, &["rev-parse", "HEAD"]);
     let (mut child, addr, token) = serve_writable(&v.root);
     let origin = format!("http://{addr}");
-    let ok = [("Content-Type", "application/json"), ("Origin", origin.as_str()), ("X-Yajna-Token", token.as_str())];
+    let ok = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
     let post = |path: &str, body: &str| http(&addr, "POST", path, &ok, body);
 
     // the right to write: the token, as for reviews
-    let (status, _) = http(&addr, "POST", "/api/log", &[("Content-Type", "application/json")], r#"{"id":"w0","text":"x"}"#);
+    let (status, _) = http(
+        &addr,
+        "POST",
+        "/api/log",
+        &[("Content-Type", "application/json")],
+        r#"{"id":"w0","text":"x"}"#,
+    );
     assert_eq!(status, 403);
     let (_, info) = api_json(&addr, "/api/info");
     assert_eq!(info["write"], true, "{info}");
@@ -8566,9 +9790,18 @@ fn serve_writes_log_lines_todos_and_pages_once_per_id() {
     let wrote: serde_json::Value = serde_json::from_str(&first).unwrap();
     assert_eq!(wrote["author"], "tester", "{wrote}");
     let file = v.root.join(wrote["path"].as_str().unwrap());
-    let lines = || fs::read_to_string(&file).unwrap().matches("fed the cells").count();
+    let lines = || {
+        fs::read_to_string(&file)
+            .unwrap()
+            .matches("fed the cells")
+            .count()
+    };
     let line = format!("{}\n", wrote["lines"][0].as_str().unwrap());
-    assert!(line.ends_with(" [[PRJ-0001]] fed the cells\n") && fs::read_to_string(&file).unwrap().contains(&line), "{line}");
+    assert!(
+        line.ends_with(" [[PRJ-0001]] fed the cells\n")
+            && fs::read_to_string(&file).unwrap().contains(&line),
+        "{line}"
+    );
     // the retry is answered as the first was, and writes nothing
     let (status, again) = post("/api/log", log);
     assert_eq!((status, &again), (200, &first));
@@ -8577,13 +9810,17 @@ fn serve_writes_log_lines_todos_and_pages_once_per_id() {
     let (status, _) = post("/api/log", r#"{"id":"w1","text":"something else"}"#);
     assert_eq!(status, 409);
 
-    let (status, body) = post("/api/tasks", r#"{"id":"t1","text":"order media","project":"PRJ-0001"}"#);
+    let (status, body) = post(
+        "/api/tasks",
+        r#"{"id":"t1","text":"order media","project":"PRJ-0001"}"#,
+    );
     assert_eq!(status, 200, "{body}");
     let tasks = fs::read_to_string(v.root.join("notes/tasks.md")).unwrap();
     assert!(tasks.contains("- [ ] order media"), "{tasks}");
     assert!(tasks.contains("PRJ-0001"), "{tasks}");
 
-    let page = r#"{"id":"p1","type":"experiment","title":"Does it grow at 42C","project":"PRJ-0001"}"#;
+    let page =
+        r#"{"id":"p1","type":"experiment","title":"Does it grow at 42C","project":"PRJ-0001"}"#;
     let (status, body) = post("/api/pages", page);
     assert_eq!(status, 200, "{body}");
     let made: serde_json::Value = serde_json::from_str(&body).unwrap();
@@ -8591,9 +9828,15 @@ fn serve_writes_log_lines_todos_and_pages_once_per_id() {
     assert!(exp.starts_with("EXP-"), "{made}");
     let exp_path = v.root.join(made["path"].as_str().unwrap());
     let text = fs::read_to_string(&exp_path).unwrap();
-    assert!(text.contains("author: tester\n") && text.contains("project: PRJ-0001\n"), "{text}");
+    assert!(
+        text.contains("author: tester\n") && text.contains("project: PRJ-0001\n"),
+        "{text}"
+    );
     // a page that cannot be made is refused, and the id can be used again once corrected
-    let (status, _) = post("/api/pages", r#"{"id":"p2","type":"experiment","title":"No project"}"#);
+    let (status, _) = post(
+        "/api/pages",
+        r#"{"id":"p2","type":"experiment","title":"No project"}"#,
+    );
     assert_eq!(status, 422);
 
     // the server stopped and started again still knows what it applied
@@ -8601,14 +9844,24 @@ fn serve_writes_log_lines_todos_and_pages_once_per_id() {
     let _ = child.wait();
     let (mut child, addr, token) = serve_writable(&v.root);
     let origin = format!("http://{addr}");
-    let ok = [("Content-Type", "application/json"), ("Origin", origin.as_str()), ("X-Yajna-Token", token.as_str())];
+    let ok = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
     let (status, body) = http(&addr, "POST", "/api/pages", &ok, page);
     assert_eq!(status, 200, "{body}");
     let again: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(again["id"], exp.as_str());
     let made = fs::read_dir(exp_path.parent().unwrap())
         .unwrap()
-        .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains("does-it-grow"))
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("does-it-grow")
+        })
         .count();
     assert_eq!(made, 1);
     assert_eq!(lines(), 1);
@@ -8627,29 +9880,56 @@ fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
     fs::write(v.root.join(".gitignore"), "/.cache/\n/site/\n").unwrap();
     git(&v.root, &["add", "."]);
     git(&v.root, &["commit", "-q", "-m", "the lab"]);
-    git(&v.root, &["checkout", "-q", "-b", "archaeal-division/plates"]);
+    git(
+        &v.root,
+        &["checkout", "-q", "-b", "archaeal-division/plates"],
+    );
     let out = v.run_with(
         &["new", "agent", "Plate layout", "--author", "agent:claude"],
         None,
-        &[("CLAUDE_CODE_SESSION_ID", "98b826a5-8997-48d7-8bb1-ef05b362666e")],
+        &[(
+            "CLAUDE_CODE_SESSION_ID",
+            "98b826a5-8997-48d7-8bb1-ef05b362666e",
+        )],
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
     let page = v.read(&v.path(&out));
     assert!(page.contains("harness: claude-code\n"), "{page}");
-    assert!(page.contains("session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e\n"), "{page}");
-    assert!(page.lines().any(|l| l.starts_with("host: ") && l != "host: \"\""), "{page}");
+    assert!(
+        page.contains("session_id: 98b826a5-8997-48d7-8bb1-ef05b362666e\n"),
+        "{page}"
+    );
+    assert!(
+        page.lines()
+            .any(|l| l.starts_with("host: ") && l != "host: \"\""),
+        "{page}"
+    );
     // another harness names itself
-    let out = v.run_with(&["new", "agent", "Other"], None, &[("YAJNA_HARNESS", "codex"), ("YAJNA_SESSION_ID", "run 7")]);
+    let out = v.run_with(
+        &["new", "agent", "Other"],
+        None,
+        &[("YAJNA_HARNESS", "codex"), ("YAJNA_SESSION_ID", "run 7")],
+    );
     let other = v.read(&v.path(&out));
-    assert!(other.contains("harness: codex\n") && other.contains("session_id: \"run 7\"\n"), "{other}");
+    assert!(
+        other.contains("harness: codex\n") && other.contains("session_id: \"run 7\"\n"),
+        "{other}"
+    );
     fs::remove_file(v.path(&out)).unwrap();
     // none known: left empty
     let out = v.run(&["new", "agent", "By hand"]);
     let none = v.read(&v.path(&out));
-    assert!(none.contains("session_id: \"\"\n") && none.contains("host: \"\"\n"), "{none}");
+    assert!(
+        none.contains("session_id: \"\"\n") && none.contains("host: \"\"\n"),
+        "{none}"
+    );
     fs::remove_file(v.path(&out)).unwrap();
     let out = v.run(&["validate"]);
-    assert!(!out.stdout.contains("session_id") && !out.stdout.contains("host"), "{}", out.stdout);
+    assert!(
+        !out.stdout.contains("session_id") && !out.stdout.contains("host"),
+        "{}",
+        out.stdout
+    );
 
     git(&v.root, &["add", "."]);
     git(&v.root, &["commit", "-q", "-m", "plates"]);
@@ -8660,7 +9940,10 @@ fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
     let (status, review) = api_json(&addr, &format!("/api/reviews/{rev}"));
     assert!(status.contains("200"), "{status}");
     let s = &review["sessions"][0];
-    assert_eq!(s["session_id"], "98b826a5-8997-48d7-8bb1-ef05b362666e", "{review}");
+    assert_eq!(
+        s["session_id"], "98b826a5-8997-48d7-8bb1-ef05b362666e",
+        "{review}"
+    );
     assert_eq!(s["harness"], "claude-code");
     assert_eq!(review["sessions"].as_array().unwrap().len(), 1, "{review}");
     child.kill().unwrap();
@@ -8679,14 +9962,30 @@ fn serve_events_follow_review_threads() {
     let out = v.run(&["review", "open", "HEAD~0..HEAD", "--title", "The lab"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let rev = v.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
-    assert_eq!(v.run(&["review", "comment", &rev, "what is this for?"]).code, 0);
+    assert_eq!(
+        v.run(&["review", "comment", &rev, "what is this for?"])
+            .code,
+        0
+    );
     let (mut child, addr, _) = serve_writable(&v.root);
     let mut events = Events::query(&addr, "threads=1");
     // first, every thread as it is
-    let first = events.until(10, |e| e["threads"].is_array()).expect("the threads event");
-    assert_eq!(first["threads"], serde_json::json!([{ "review": rev, "n": 1, "state": "open", "replies": 1 }]));
+    let first = events
+        .until(10, |e| e["threads"].is_array())
+        .expect("the threads event");
+    assert_eq!(
+        first["threads"],
+        serde_json::json!([{ "review": rev, "n": 1, "state": "open", "replies": 1 }])
+    );
     // a thread from the CLI
-    let out = v.run(&["review", "comment", &rev, "--author", "agent:claude", "a second look"]);
+    let out = v.run(&[
+        "review",
+        "comment",
+        &rev,
+        "--author",
+        "agent:claude",
+        "a second look",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let e = events.until(10, |e| e["n"] == 2).expect("the new thread");
     assert_eq!(e["change"], "new", "{e}");
@@ -8694,12 +9993,32 @@ fn serve_events_follow_review_threads() {
     assert_eq!(e["last"]["author"], "agent:claude");
     assert_eq!(e["last"]["text"], "a second look");
     // a reply, then resolving it
-    assert_eq!(v.run(&["review", "reply", &rev, "T1", "--author", "agent:claude", "the lab's notes"]).code, 0);
+    assert_eq!(
+        v.run(&[
+            "review",
+            "reply",
+            &rev,
+            "T1",
+            "--author",
+            "agent:claude",
+            "the lab's notes"
+        ])
+        .code,
+        0
+    );
     let e = events.until(10, |e| e["n"] == 1).expect("the reply");
-    assert_eq!((e["change"].as_str(), e["replies"].as_u64()), (Some("reply"), Some(2)), "{e}");
+    assert_eq!(
+        (e["change"].as_str(), e["replies"].as_u64()),
+        (Some("reply"), Some(2)),
+        "{e}"
+    );
     assert_eq!(v.run(&["review", "resolve", &rev, "T1"]).code, 0);
     let e = events.until(10, |e| e["n"] == 1).expect("the resolve");
-    assert_eq!((e["state"].as_str(), e["last"]["action"].as_str()), (Some("resolved"), Some("resolved")), "{e}");
+    assert_eq!(
+        (e["state"].as_str(), e["last"]["action"].as_str()),
+        (Some("resolved"), Some("resolved")),
+        "{e}"
+    );
     child.kill().unwrap();
     let _ = child.wait();
 }
@@ -8728,14 +10047,23 @@ fn refs_stub() -> String {
             let body = if path.starts_with("/10.1000/real") && accept.contains("csl") {
                 r#"{"title":"Cloning on a Chip","issued":{"date-parts":[[2016]]},"container-title":"Analytical Chemistry"}"#.to_string()
             } else if path.starts_with("/10.1000/real") {
-                "@article{Shih_2016, title={Cloning on a Chip}, year={2016}, DOI={10.1000/real}}".to_string()
+                "@article{Shih_2016, title={Cloning on a Chip}, year={2016}, DOI={10.1000/real}}"
+                    .to_string()
             } else if path.starts_with("/works") {
                 r#"{"message":{"items":[{"title":["Deep Residual Learning for Image Recognition"],"DOI":"10.1000/resnet","issued":{"date-parts":[[2016]]}}]}}"#.to_string()
             } else {
-                let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let _ = s.write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
                 continue;
             };
-            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+            let _ = s.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            );
             let _ = s.shutdown(std::net::Shutdown::Both);
         }
     });
@@ -8757,22 +10085,50 @@ fn checkrefs_checks_what_pages_cite_and_updates_keeping_keys() {
 @article{gone,\n  title = {Gone},\n  doi = {10.1000/missing}\n}\n";
     fs::write(v.root.join("references/library.bib"), bib).unwrap();
     assert_eq!(v.run(&["new", "project", "Refs"]).code, 0);
-    let page = fs::read_dir(v.root.join("notes/projects")).unwrap().next().unwrap().unwrap().path().join("README.md");
+    let page = fs::read_dir(v.root.join("notes/projects"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join("README.md");
     let text = fs::read_to_string(&page).unwrap() + "\nSee [@shih] and @resnet, and `@notacite`.\n";
     fs::write(&page, text).unwrap();
-    let env = [("YAJNA_DOI_URL", url.as_str()), ("YAJNA_CROSSREF_URL", url.as_str())];
+    let env = [
+        ("YAJNA_DOI_URL", url.as_str()),
+        ("YAJNA_CROSSREF_URL", url.as_str()),
+    ];
 
     // the page's two citations: one resolved by its DOI, one found by its title
     let out = v.run_with(&["checkrefs"], None, &env);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
-    assert!(out.stdout.contains("2 key(s) cited") && out.stdout.contains("2/2 references check out"), "{}", out.stdout);
-    assert!(out.stdout.contains("note: the entry says 2015, the DOI 2016"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("2 key(s) cited") && out.stdout.contains("2/2 references check out"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout
+            .contains("note: the entry says 2015, the DOI 2016"),
+        "{}",
+        out.stdout
+    );
 
     // the whole bib: the invented paper and the dead DOI fail, the tool cited by URL is skipped
-    let out = v.run_with(&["checkrefs", "references/library.bib", "--json"], None, &env);
+    let out = v.run_with(
+        &["checkrefs", "references/library.bib", "--json"],
+        None,
+        &env,
+    );
     assert_eq!(out.code, 1, "{}", out.stderr);
     let rows: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
-    let verdict = |k: &str| rows.as_array().unwrap().iter().find(|r| r["key"] == k).map(|r| r["verdict"].as_str().unwrap().to_string());
+    let verdict = |k: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["key"] == k)
+            .map(|r| r["verdict"].as_str().unwrap().to_string())
+    };
     assert_eq!(verdict("shih").as_deref(), Some("ok"));
     assert_eq!(verdict("resnet").as_deref(), Some("ok"));
     assert_eq!(verdict("invented").as_deref(), Some("fail"), "{rows}");
@@ -8780,12 +10136,24 @@ fn checkrefs_checks_what_pages_cite_and_updates_keeping_keys() {
     assert_eq!(verdict("gone").as_deref(), Some("fail"), "{rows}");
 
     // --update: from its DOI, under its own key; the rest as they were
-    let out = v.run_with(&["checkrefs", "references/library.bib", "--update"], None, &env);
+    let out = v.run_with(
+        &["checkrefs", "references/library.bib", "--update"],
+        None,
+        &env,
+    );
     assert_eq!(out.code, 1);
     let after = fs::read_to_string(v.root.join("references/library.bib")).unwrap();
-    assert!(after.contains("@article{shih, title={Cloning on a Chip}, year={2016}"), "{after}");
+    assert!(
+        after.contains("@article{shih, title={Cloning on a Chip}, year={2016}"),
+        "{after}"
+    );
     assert!(!after.contains("Shih_2016"), "{after}");
-    for kept in ["@article{resnet,", "@article{invented,", "@misc{tool,", "@article{gone,"] {
+    for kept in [
+        "@article{resnet,",
+        "@article{invented,",
+        "@misc{tool,",
+        "@article{gone,",
+    ] {
         assert!(after.contains(kept), "{kept} lost: {after}");
     }
     // --update needs a .bib
@@ -8810,22 +10178,47 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     git(&root, &["init", "-q", "-b", "main"]);
     let out = lab.run(&["new", "phase", "Phase 1: speed", "--project", "PRJ-0001"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    let phs = out.stdout.lines().last().unwrap().rsplit('/').next().unwrap()[..19].to_string();
+    let phs = out
+        .stdout
+        .lines()
+        .last()
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()[..19]
+        .to_string();
     commit("lab");
 
     // an agent starting the phase opens its review; a human's start would not
     let out = lab.run_with(&["phase", "start", &phs], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    let line = out.stdout.lines().find(|l| l.contains("/reviews/REV-")).expect(&out.stdout);
+    let line = out
+        .stdout
+        .lines()
+        .find(|l| l.contains("/reviews/REV-"))
+        .expect(&out.stdout);
     let rev_path = root.join(line.trim());
     let rev = rev_path.file_name().unwrap().to_string_lossy()[..19].to_string();
     let page = lab.read(&rev_path);
-    assert!(page.contains("kind: phase") && page.contains(&format!("ref: {phs}")), "{page}");
+    assert!(
+        page.contains("kind: phase") && page.contains(&format!("ref: {phs}")),
+        "{page}"
+    );
     assert!(page.contains("author: agent:claude\n"), "{page}");
     commit("start");
 
     // the phase's work: an experiment the agent concluded, waiting for a signature
-    let out = lab.run_with(&["new", "experiment", "Is it faster?", "--project", "PRJ-0001"], None, &agent);
+    let out = lab.run_with(
+        &[
+            "new",
+            "experiment",
+            "Is it faster?",
+            "--project",
+            "PRJ-0001",
+        ],
+        None,
+        &agent,
+    );
     let exp_path = lab.path(&out);
     let exp = exp_path.file_name().unwrap().to_string_lossy()[..19].to_string();
     let text = lab
@@ -8840,7 +10233,11 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     let out = lab.run_with(&["phase", "done", &phs], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains(&format!("{rev}: head ")), "{}", out.stdout);
+    assert!(
+        out.stdout.contains(&format!("{rev}: head ")),
+        "{}",
+        out.stdout
+    );
     // only one review of the phase
     let reviews = fs::read_dir(rev_path.parent().unwrap()).unwrap().count();
     assert_eq!(reviews, 1);
@@ -8852,27 +10249,62 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     assert!(out.stderr.contains("wrote"), "{}", out.stderr);
     assert_eq!(lab.run(&["review", "pre-review", &rev]).code, 1);
     // the reviewer raises a thread and settles it; a human's thread is not its to resolve
-    let out = lab.run_with(&["review", "comment", &rev, "say how much faster"], None, &reviewer);
+    let out = lab.run_with(
+        &["review", "comment", &rev, "say how much faster"],
+        None,
+        &reviewer,
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(lab.run(&["review", "comment", &rev, "and on which data"]).code, 0);
+    assert_eq!(
+        lab.run(&["review", "comment", &rev, "and on which data"])
+            .code,
+        0
+    );
     let out = lab.run_with(&["review", "resolve", &rev, "T2"], None, &reviewer);
     assert_eq!(out.code, 1);
-    assert!(out.stderr.contains("only a human resolves a thread tester started"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("only a human resolves a thread tester started"),
+        "{}",
+        out.stderr
+    );
     // nor may the author resolve the reviewer's
-    assert_eq!(lab.run_with(&["review", "resolve", &rev, "T1"], None, &agent).code, 1);
-    let out = lab.run_with(&["review", "resolve", &rev, "T1", "it says 2x now"], None, &reviewer);
+    assert_eq!(
+        lab.run_with(&["review", "resolve", &rev, "T1"], None, &agent)
+            .code,
+        1
+    );
+    let out = lab.run_with(
+        &["review", "resolve", &rev, "T1", "it says 2x now"],
+        None,
+        &reviewer,
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
-    let out = lab.run_with(&["review", "pre-review", &rev, "read the diff; the data question is for ank"], None, &reviewer);
+    let out = lab.run_with(
+        &[
+            "review",
+            "pre-review",
+            &rev,
+            "read the diff; the data question is for ank",
+        ],
+        None,
+        &reviewer,
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
     let page = lab.read(&rev_path);
     assert!(
         page.contains("agent:claude-reviewer pre-reviewed at ")
-            && page.contains(": 1 thread(s) raised, 1 settled, left for the human: T2; read the diff"),
+            && page
+                .contains(": 1 thread(s) raised, 1 settled, left for the human: T2; read the diff"),
         "{page}"
     );
     // validate accepts the reviewer's resolution of its own thread
     let out = lab.run(&["validate"]);
-    assert!(!out.stdout.contains("only a human resolves"), "{}", out.stdout);
+    assert!(
+        !out.stdout.contains("only a human resolves"),
+        "{}",
+        out.stdout
+    );
 
     // the inbox: to sign, with what it signs, its threads and the pre-review
     let out = lab.run(&["review", "inbox"]);
@@ -8881,8 +10313,12 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
         out.stdout.starts_with("To sign: ")
             && out.stdout.contains(&format!("  {rev}  "))
             && out.stdout.contains(&format!("signs {exp}\n"))
-            && out.stdout.contains("threads: 1 open, 0 addressed, 0 outdated, 1 resolved")
-            && out.stdout.contains("pre-reviewed by agent:claude-reviewer at "),
+            && out
+                .stdout
+                .contains("threads: 1 open, 0 addressed, 0 outdated, 1 resolved")
+            && out
+                .stdout
+                .contains("pre-reviewed by agent:claude-reviewer at "),
         "{}",
         out.stdout
     );
@@ -8908,23 +10344,49 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     let other = other_path.file_name().unwrap().to_string_lossy()[..19].to_string();
     // its start is kept as a commit, so the page says where the range began
     let start = git(&root, &["rev-parse", "--short", "HEAD~1"]);
-    assert!(lab.read(&other_path).contains(&format!("ref: {}..HEAD\n", start.trim())));
+    assert!(lab
+        .read(&other_path)
+        .contains(&format!("ref: {}..HEAD\n", start.trim())));
     // a range of a project's work is limited to the project, not everyone's commits
-    let out = lab.run(&["review", "open", "HEAD..HEAD", "--project", "PRJ-0001", "--title", "More"]);
+    let out = lab.run(&[
+        "review",
+        "open",
+        "HEAD..HEAD",
+        "--project",
+        "PRJ-0001",
+        "--title",
+        "More",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let more = lab.read(&lab.path(&out));
-    assert!(more.contains("paths: [\"notes/projects/PRJ-0001-toy-model\"]"), "{more}");
+    assert!(
+        more.contains("paths: [\"notes/projects/PRJ-0001-toy-model\"]"),
+        "{more}"
+    );
     fs::remove_file(lab.path(&out)).unwrap();
     let out = lab.run(&["review", "approve", &other, &rev, "fine"]);
     assert_eq!(out.code, 1);
     assert!(out.stderr.contains("nothing approved"), "{}", out.stderr);
     assert!(lab.read(&exp_path).contains("review: pending"));
     // an agent approves nothing
-    assert_eq!(lab.run_with(&["review", "approve", &other], None, &agent).code, 1);
-    assert_eq!(lab.run(&["review", "resolve", &rev, "T2", "the toy data"]).code, 0);
+    assert_eq!(
+        lab.run_with(&["review", "approve", &other], None, &agent)
+            .code,
+        1
+    );
+    assert_eq!(
+        lab.run(&["review", "resolve", &rev, "T2", "the toy data"])
+            .code,
+        0
+    );
     let out = lab.run(&["review", "approve", &other, &rev, "fine"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains(&format!("{exp}: review: approved in {rev}")), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains(&format!("{exp}: review: approved in {rev}")),
+        "{}",
+        out.stdout
+    );
     let page = lab.read(&exp_path);
     assert!(
         page.contains("approval: {by: tester, on: ") && page.contains(&format!(", in: {rev}}}")),
@@ -8943,29 +10405,62 @@ fn review_sign_policy_decides_what_waits_for_a_human() {
     let v = vault();
     let agent = [("YAJNA_AUTHOR", "agent:claude")];
     assert_eq!(v.run(&["new", "project", "Toy"]).code, 0);
-    let out = v.run_with(&["new", "experiment", "Is it?", "--project", "PRJ-0001"], None, &agent);
+    let out = v.run_with(
+        &["new", "experiment", "Is it?", "--project", "PRJ-0001"],
+        None,
+        &agent,
+    );
     let exp_path = v.path(&out);
     let exp = exp_path.file_name().unwrap().to_string_lossy()[..19].to_string();
     let out = v.run_with(&["new", "agent", "work"], None, &agent);
     let ags = v.path(&out);
-    let text = v.read(&ags).replace("created_entities: []", &format!("created_entities: [{exp}]"));
+    let text = v.read(&ags).replace(
+        "created_entities: []",
+        &format!("created_entities: [{exp}]"),
+    );
     fs::write(&ags, text).unwrap();
-    let pending = |v: &Vault| v.run(&["validate"]).stdout.contains("has no `review: pending`");
+    let pending = |v: &Vault| {
+        v.run(&["validate"])
+            .stdout
+            .contains("has no `review: pending`")
+    };
     // by default a planned experiment needs no signature; a concluded one does
     assert!(!pending(&v));
-    let concluded = v.read(&exp_path).replace("outcome: null  ", "outcome: positive");
+    let concluded = v
+        .read(&exp_path)
+        .replace("outcome: null  ", "outcome: positive");
     fs::write(&exp_path, &concluded).unwrap();
     assert!(pending(&v));
     // a notebook that signs only protocols
     let cfg = v.read(&v.root.join("yajna.toml"));
-    fs::write(v.root.join("yajna.toml"), format!("{cfg}\n[review]\nsign = [\"protocol\"]\n")).unwrap();
+    fs::write(
+        v.root.join("yajna.toml"),
+        format!("{cfg}\n[review]\nsign = [\"protocol\"]\n"),
+    )
+    .unwrap();
     assert!(!pending(&v));
     // and one that signs every experiment page
-    fs::write(&exp_path, concluded.replace("outcome: positive", "outcome: null  ")).unwrap();
-    fs::write(v.root.join("yajna.toml"), format!("{cfg}\n[review]\nsign = [\"experiment\", \"pages\"]\n")).unwrap();
+    fs::write(
+        &exp_path,
+        concluded.replace("outcome: positive", "outcome: null  "),
+    )
+    .unwrap();
+    fs::write(
+        v.root.join("yajna.toml"),
+        format!("{cfg}\n[review]\nsign = [\"experiment\", \"pages\"]\n"),
+    )
+    .unwrap();
     let out = v.run(&["validate"]);
-    assert!(out.stdout.contains("has no `review: pending`"), "{}", out.stdout);
-    assert!(out.stdout.contains("[review] sign: unknown \"pages\""), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("has no `review: pending`"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("[review] sign: unknown \"pages\""),
+        "{}",
+        out.stdout
+    );
 }
 
 #[test]
@@ -8984,11 +10479,24 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
     };
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
     git(&root, &["init", "-q", "-b", "main"]);
-    let id_of = |out: &Out| out.stdout.lines().last().unwrap().rsplit('/').next().unwrap()[..19].to_string();
+    let id_of = |out: &Out| {
+        out.stdout
+            .lines()
+            .last()
+            .unwrap()
+            .rsplit('/')
+            .next()
+            .unwrap()[..19]
+            .to_string()
+    };
     let phs = id_of(&lab.run(&["new", "phase", "Phase A", "--project", "PRJ-0001"]));
     // two concluded experiments waiting for a signature
     let pending = |title: &str| {
-        let out = lab.run_with(&["new", "experiment", title, "--project", "PRJ-0001"], None, &agent);
+        let out = lab.run_with(
+            &["new", "experiment", title, "--project", "PRJ-0001"],
+            None,
+            &agent,
+        );
         let path = lab.path(&out);
         let text = lab
             .read(&path)
@@ -8996,14 +10504,22 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
             .replace("outcome: null  ", "outcome: positive")
             .replacen("\n---\n", "\nreview: pending\n---\n", 1);
         fs::write(&path, &text).unwrap();
-        (path.file_name().unwrap().to_string_lossy()[..19].to_string(), path, text)
+        (
+            path.file_name().unwrap().to_string_lossy()[..19].to_string(),
+            path,
+            text,
+        )
     };
     let (kept, kept_path, kept_text) = pending("Is it kept?");
     let (restored, restored_path, restored_text) = pending("Is it restored?");
     commit("lab");
     let out = lab.run_with(&["phase", "start", &phs], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    let line = out.stdout.lines().find(|l| l.contains("/reviews/REV-")).expect(&out.stdout);
+    let line = out
+        .stdout
+        .lines()
+        .find(|l| l.contains("/reviews/REV-"))
+        .expect(&out.stdout);
     let rev = line.trim().rsplit('/').next().unwrap()[..19].to_string();
     commit("start");
 
@@ -9027,35 +10543,83 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
     // git, counted: a wrapper first on PATH
     let shim = tempfile::tempdir().unwrap();
     let calls = shim.path().join("calls");
-    let real = String::from_utf8(Command::new("sh").args(["-c", "command -v git"]).output().unwrap().stdout).unwrap();
-    fs::write(
-        shim.path().join("git"),
-        format!("#!/bin/sh\necho \"$*\" >> {}\nexec {} \"$@\"\n", calls.display(), real.trim()),
+    let real = String::from_utf8(
+        Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
     )
     .unwrap();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut fs::metadata(shim.path().join("git")).unwrap().permissions(), 0o755);
-    fs::set_permissions(shim.path().join("git"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let path = format!("{}:{}", shim.path().display(), std::env::var("PATH").unwrap());
+    fs::write(
+        shim.path().join("git"),
+        format!(
+            "#!/bin/sh\necho \"$*\" >> {}\nexec {} \"$@\"\n",
+            calls.display(),
+            real.trim()
+        ),
+    )
+    .unwrap();
+    std::os::unix::fs::PermissionsExt::set_mode(
+        &mut fs::metadata(shim.path().join("git")).unwrap().permissions(),
+        0o755,
+    );
+    fs::set_permissions(
+        shim.path().join("git"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let path = format!(
+        "{}:{}",
+        shim.path().display(),
+        std::env::var("PATH").unwrap()
+    );
     let inbox = || {
         let _ = fs::remove_file(&calls);
-        let out = lab.run_with(&["review", "inbox", "--json"], None, &[("PATH", path.as_str())]);
+        let out = lab.run_with(
+            &["review", "inbox", "--json"],
+            None,
+            &[("PATH", path.as_str())],
+        );
         assert_eq!(out.code, 0, "{}", out.stderr);
-        let spawned = fs::read_to_string(&calls).unwrap_or_default().lines().count();
-        (serde_json::from_str::<serde_json::Value>(&out.stdout).unwrap(), spawned)
+        let spawned = fs::read_to_string(&calls)
+            .unwrap_or_default()
+            .lines()
+            .count();
+        (
+            serde_json::from_str::<serde_json::Value>(&out.stdout).unwrap(),
+            spawned,
+        )
     };
     let (json, before) = inbox();
-    let signs = json["reviews"].as_array().unwrap().iter().find(|r| r["id"] == rev.as_str()).unwrap()["signs"].to_string();
+    let signs = json["reviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == rev.as_str())
+        .unwrap()["signs"]
+        .to_string();
     assert!(signs.contains(&kept), "{json}");
     assert!(!signs.contains(&restored), "{json}");
-    let diff_trees = fs::read_to_string(&calls).unwrap().lines().filter(|l| l.contains("diff-tree")).count();
+    let diff_trees = fs::read_to_string(&calls)
+        .unwrap()
+        .lines()
+        .filter(|l| l.contains("diff-tree"))
+        .count();
     assert_eq!(diff_trees, 1, "{}", fs::read_to_string(&calls).unwrap());
     // asked again with nothing moved, what git said is kept by object ID (ADR-0051): no
     // walk and no diff runs again
     let (again_json, again) = inbox();
     assert_eq!(again_json, json);
     let asked = fs::read_to_string(&calls).unwrap();
-    assert!(!asked.contains("diff-tree") && !asked.contains("rev-list"), "{again} processes:\n{asked}");
-    assert!(again < before, "{before} git processes, then {again} with nothing moved");
+    assert!(
+        !asked.contains("diff-tree") && !asked.contains("rev-list"),
+        "{again} processes:\n{asked}"
+    );
+    assert!(
+        again < before,
+        "{before} git processes, then {again} with nothing moved"
+    );
 
     // eight more claimed commits, each with its own file, and the review moved to them:
     // no more processes than the first time, whatever the number of claims
@@ -9065,7 +10629,11 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
     assert_eq!(lab.run(&["review", "update", &rev]).code, 0);
     commit("review moved");
     let (_, after) = inbox();
-    assert!(after <= before, "{before} git processes, then {after} with eight more claimed commits:\n{}", fs::read_to_string(&calls).unwrap());
+    assert!(
+        after <= before,
+        "{before} git processes, then {after} with eight more claimed commits:\n{}",
+        fs::read_to_string(&calls).unwrap()
+    );
 }
 
 #[test]
@@ -9082,9 +10650,28 @@ fn a_claimed_merge_commit_signs_the_pages_it_brings_in() {
     };
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
     git(&root, &["init", "-q", "-b", "main"]);
-    let id_of = |out: &Out| out.stdout.lines().last().unwrap().rsplit('/').next().unwrap()[..19].to_string();
+    let id_of = |out: &Out| {
+        out.stdout
+            .lines()
+            .last()
+            .unwrap()
+            .rsplit('/')
+            .next()
+            .unwrap()[..19]
+            .to_string()
+    };
     let phs = id_of(&lab.run(&["new", "phase", "Phase A", "--project", "PRJ-0001"]));
-    let out = lab.run_with(&["new", "experiment", "Is it merged?", "--project", "PRJ-0001"], None, &agent);
+    let out = lab.run_with(
+        &[
+            "new",
+            "experiment",
+            "Is it merged?",
+            "--project",
+            "PRJ-0001",
+        ],
+        None,
+        &agent,
+    );
     let path = lab.path(&out);
     let exp = path.file_name().unwrap().to_string_lossy()[..19].to_string();
     let text = lab
@@ -9096,7 +10683,16 @@ fn a_claimed_merge_commit_signs_the_pages_it_brings_in() {
     commit("lab");
     let out = lab.run_with(&["phase", "start", &phs], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    let rev = out.stdout.lines().find(|l| l.contains("/reviews/REV-")).expect(&out.stdout).trim().rsplit('/').next().unwrap()[..19].to_string();
+    let rev = out
+        .stdout
+        .lines()
+        .find(|l| l.contains("/reviews/REV-"))
+        .expect(&out.stdout)
+        .trim()
+        .rsplit('/')
+        .next()
+        .unwrap()[..19]
+        .to_string();
     commit("start");
 
     // the experiment changes on a side branch; main moves on; the merge brings it in
@@ -9104,9 +10700,16 @@ fn a_claimed_merge_commit_signs_the_pages_it_brings_in() {
     fs::write(&path, format!("{text}\nFrom the side.\n")).unwrap();
     commit("side");
     git(&root, &["checkout", "-q", "main"]);
-    fs::write(root.join("notes/projects/PRJ-0001-toy-model/other.md"), "other\n").unwrap();
+    fs::write(
+        root.join("notes/projects/PRJ-0001-toy-model/other.md"),
+        "other\n",
+    )
+    .unwrap();
     commit("main moves");
-    git(&root, &["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
+    git(
+        &root,
+        &["merge", "-q", "--no-ff", "-m", "merge side", "side"],
+    );
     let out = lab.run_with(&["phase", "claim", &phs], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
     commit("claim the merge");
@@ -9116,7 +10719,13 @@ fn a_claimed_merge_commit_signs_the_pages_it_brings_in() {
     let out = lab.run(&["review", "inbox", "--json"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let json: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
-    let signs = json["reviews"].as_array().unwrap().iter().find(|r| r["id"] == rev.as_str()).unwrap()["signs"].to_string();
+    let signs = json["reviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == rev.as_str())
+        .unwrap()["signs"]
+        .to_string();
     assert!(signs.contains(&exp), "{json}");
     let out = lab.run(&["review", "show", &rev, "--diff"]);
     assert!(out.stdout.contains("From the side."), "{}", out.stdout);
@@ -9136,14 +10745,37 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     };
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
     git(&root, &["init", "-q", "-b", "main"]);
-    let id = |out: &Out| out.stdout.lines().last().unwrap().rsplit('/').next().unwrap()[..19].to_string();
+    let id = |out: &Out| {
+        out.stdout
+            .lines()
+            .last()
+            .unwrap()
+            .rsplit('/')
+            .next()
+            .unwrap()[..19]
+            .to_string()
+    };
     let a = id(&lab.run(&["new", "phase", "Phase A", "--project", "PRJ-0001"]));
     let b = id(&lab.run(&["new", "phase", "Phase B", "--project", "PRJ-0001"]));
     let dir = root.join("notes/projects/PRJ-0001-toy-model");
-    assert!(lab.read(&dir.join("phases").read_dir().unwrap().next().unwrap().unwrap().path()).contains("commits: []"));
+    assert!(lab
+        .read(
+            &dir.join("phases")
+                .read_dir()
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .path()
+        )
+        .contains("commits: []"));
     commit("lab");
     let review_of = |out: &Out| {
-        let line = out.stdout.lines().find(|l| l.contains("/reviews/REV-")).expect(&out.stdout);
+        let line = out
+            .stdout
+            .lines()
+            .find(|l| l.contains("/reviews/REV-"))
+            .expect(&out.stdout);
         line.trim().rsplit('/').next().unwrap()[..19].to_string()
     };
     let ra = review_of(&lab.run_with(&["phase", "start", &a], None, &agent));
@@ -9156,7 +10788,11 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     write("shared.md", "one\n");
     let c1 = commit("A: first");
     write("b.md", "b one\n");
-    let exp = lab.run_with(&["new", "experiment", "Does B hold?", "--project", "PRJ-0001"], None, &agent);
+    let exp = lab.run_with(
+        &["new", "experiment", "Does B hold?", "--project", "PRJ-0001"],
+        None,
+        &agent,
+    );
     let exp_path = lab.path(&exp);
     let exp_id = exp_path.file_name().unwrap().to_string_lossy()[..19].to_string();
     let text = lab
@@ -9175,7 +10811,11 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     // the notes commit claims the code commits before it
     let out = lab.run_with(&["phase", "claim", &a, &c1[..7], &c4], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("A: first") && out.stdout.contains("2 commit(s) claimed"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("A: first") && out.stdout.contains("2 commit(s) claimed"),
+        "{}",
+        out.stdout
+    );
     let page_a = commit("notes: A");
     let out = lab.run_with(&["phase", "claim", &b, &c2, &c3], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
@@ -9183,7 +10823,11 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     // a commit that changes the page, or one claimed already, is not claimed again
     let out = lab.run_with(&["phase", "claim", &a, &page_a, &c1], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("changes") && out.stdout.contains("already"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("changes") && out.stdout.contains("already"),
+        "{}",
+        out.stdout
+    );
 
     // phase log: A's own commits, never B's, nor the commit that planned it before its start
     let out = lab.run(&["phase", "log", &a]);
@@ -9204,8 +10848,20 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     let out = lab.run(&["review", "show", &ra, "--diff"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("+a two") && out.stdout.contains("b/notes/projects/PRJ-0001-toy-model/a.md"), "{}", out.stdout);
-    assert!(out.stdout.contains(&format!("shared.md at {} A: first", &c1[..7])), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("+a two")
+            && out
+                .stdout
+                .contains("b/notes/projects/PRJ-0001-toy-model/a.md"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout
+            .contains(&format!("shared.md at {} A: first", &c1[..7])),
+        "{}",
+        out.stdout
+    );
     assert!(!out.stdout.contains("b one"), "{}", out.stdout);
 
     // approving A's review signs what A's commits changed, not B's experiment
@@ -9227,7 +10883,10 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     let (mut child, addr, _) = serve_writable(&lab.root);
     let (status, served) = api_json(&addr, &format!("/api/reviews/{ra}"));
     let files = served["files"].as_array().cloned().unwrap_or_default();
-    let shared: Vec<&serde_json::Value> = files.iter().filter(|f| f["path"].as_str().unwrap().ends_with("shared.md")).collect();
+    let shared: Vec<&serde_json::Value> = files
+        .iter()
+        .filter(|f| f["path"].as_str().unwrap().ends_with("shared.md"))
+        .collect();
     let seg = shared.first().cloned().cloned();
     let (file_status, file) = match &seg {
         Some(s) => api_json(
@@ -9245,19 +10904,42 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     let _ = child.wait();
     assert!(status.contains("200"), "{status}");
     // its first commit, which created the page, is the repository's first and so the base
-    assert_eq!(served["commits"].as_array().map(Vec::len), Some(4), "{served}");
-    assert!(!files.iter().any(|f| f["path"].as_str().unwrap().ends_with("/b.md")), "{served}");
+    assert_eq!(
+        served["commits"].as_array().map(Vec::len),
+        Some(4),
+        "{served}"
+    );
+    assert!(
+        !files
+            .iter()
+            .any(|f| f["path"].as_str().unwrap().ends_with("/b.md")),
+        "{served}"
+    );
     assert_eq!(shared.len(), 2, "{served}");
     assert_eq!(shared[0]["to"], c1.as_str(), "{served}");
     assert!(file_status.contains("200"), "{file_status}");
     assert_eq!(file["head"], "one\n", "{file}");
 
     // a claimed commit that is not here fails validation
-    let page = dir.join("phases").read_dir().unwrap().map(|e| e.unwrap().path()).find(|p| p.to_string_lossy().contains(&a)).unwrap();
-    let text = lab.read(&page).replace(&format!("commits: [{c1}"), "commits: [0123456789abcdef0123456789abcdef01234567");
+    let page = dir
+        .join("phases")
+        .read_dir()
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.to_string_lossy().contains(&a))
+        .unwrap();
+    let text = lab.read(&page).replace(
+        &format!("commits: [{c1}"),
+        "commits: [0123456789abcdef0123456789abcdef01234567",
+    );
     fs::write(&page, text).unwrap();
     let out = lab.run(&["validate"]);
-    assert!(out.stdout.contains("commits: 0123456789abcdef0123456789abcdef01234567: not a commit here"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("commits: 0123456789abcdef0123456789abcdef01234567: not a commit here"),
+        "{}",
+        out.stdout
+    );
 }
 
 #[test]
@@ -9269,9 +10951,17 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
     let dir = root.join("code/toy-model/docs/decisions");
     let adr = |n: &str, title: &str| {
         let name = format!("ADR-{n}-{}.md", title.to_lowercase().replace(' ', "-"));
-        fs::write(dir.join(&name), format!("# ADR-{n}: {title}\n\nStatus: proposed\nDate: 2026-12-14\n\n## Context\n")).unwrap();
+        fs::write(
+            dir.join(&name),
+            format!("# ADR-{n}: {title}\n\nStatus: proposed\nDate: 2026-12-14\n\n## Context\n"),
+        )
+        .unwrap();
         let readme = lab.read(&dir.join("README.md"));
-        fs::write(dir.join("README.md"), format!("{readme}| [{n}]({name}) | {title} | proposed |\n")).unwrap();
+        fs::write(
+            dir.join("README.md"),
+            format!("{readme}| [{n}]({name}) | {title} | proposed |\n"),
+        )
+        .unwrap();
         format!("code/toy-model/docs/decisions/{name}")
     };
     let one = adr("0001", "Polars over pandas");
@@ -9279,24 +10969,59 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
 
     // the CLI: listed, accepted by a human only, with who and when, and in the README
     let out = lab.run(&["adr", "list"]);
-    assert!(out.stdout.contains(&one) && out.stdout.contains("PRJ-0001  Polars over pandas"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains(&one) && out.stdout.contains("PRJ-0001  Polars over pandas"),
+        "{}",
+        out.stdout
+    );
     let out = lab.run_with(&["adr", "accept", &one], None, &agent);
     assert_eq!(out.code, 1);
-    assert!(out.stderr.contains("only a human accepts a decision"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("only a human accepts a decision"),
+        "{}",
+        out.stderr
+    );
     let out = lab.run(&["adr", "accept", &one]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(lab.read(&root.join(&one)).contains("Status: accepted (tester, "), "{}", lab.read(&root.join(&one)));
-    assert!(lab.read(&dir.join("README.md")).contains("| Polars over pandas | accepted |"));
+    assert!(
+        lab.read(&root.join(&one))
+            .contains("Status: accepted (tester, "),
+        "{}",
+        lab.read(&root.join(&one))
+    );
+    assert!(lab
+        .read(&dir.join("README.md"))
+        .contains("| Polars over pandas | accepted |"));
     assert_eq!(lab.run(&["adr", "accept", &one]).code, 1);
     // the inbox lists what is still proposed
     let out = lab.run(&["review", "inbox"]);
-    assert!(out.stdout.contains("Decisions proposed") && out.stdout.contains(&format!("yajna adr accept {two}")), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("Decisions proposed")
+            && out.stdout.contains(&format!("yajna adr accept {two}")),
+        "{}",
+        out.stdout
+    );
 
     // a page waiting for a signature, and a phase to review
-    let out = lab.run_with(&["new", "experiment", "Is it faster?", "--project", "PRJ-0001"], None, &agent);
+    let out = lab.run_with(
+        &[
+            "new",
+            "experiment",
+            "Is it faster?",
+            "--project",
+            "PRJ-0001",
+        ],
+        None,
+        &agent,
+    );
     let exp_path = lab.path(&out);
     let exp = exp_path.file_name().unwrap().to_string_lossy()[..19].to_string();
-    fs::write(&exp_path, lab.read(&exp_path).replacen("\n---\n", "\nreview: pending\n---\n", 1)).unwrap();
+    fs::write(
+        &exp_path,
+        lab.read(&exp_path)
+            .replacen("\n---\n", "\nreview: pending\n---\n", 1),
+    )
+    .unwrap();
     let out = lab.run(&["new", "phase", "Phase 1", "--project", "PRJ-0001"]);
     let phs = lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
     git(&root, &["init", "-q", "-b", "main"]);
@@ -9305,14 +11030,30 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
 
     let (mut child, addr, token) = serve_writable(&lab.root);
     let origin = format!("http://{addr}");
-    let ok = [("Content-Type", "application/json"), ("Origin", origin.as_str()), ("X-Yajna-Token", token.as_str())];
+    let ok = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
     let post = |path: &str, body: &str| http(&addr, "POST", path, &ok, body);
     let (inbox_status, inbox) = api_json(&addr, "/api/inbox");
-    let (no_token, _) = http(&addr, "POST", "/api/approve", &[("Content-Type", "application/json")], &format!(r#"{{"ids":["{exp}"]}}"#));
+    let (no_token, _) = http(
+        &addr,
+        "POST",
+        "/api/approve",
+        &[("Content-Type", "application/json")],
+        &format!(r#"{{"ids":["{exp}"]}}"#),
+    );
     let signed = post("/api/approve", &format!(r#"{{"ids":["{exp}"]}}"#));
     let bogus = post("/api/decisions/accept", r#"{"paths":["notes/README.md"]}"#);
-    let accepted = post("/api/decisions/accept", &format!(r#"{{"paths":["{two}"]}}"#));
-    let opened = post("/api/reviews", &format!(r#"{{"target":"{phs}","title":"From the app"}}"#));
+    let accepted = post(
+        "/api/decisions/accept",
+        &format!(r#"{{"paths":["{two}"]}}"#),
+    );
+    let opened = post(
+        "/api/reviews",
+        &format!(r#"{{"target":"{phs}","title":"From the app"}}"#),
+    );
     child.kill().unwrap();
     let _ = child.wait();
 
@@ -9320,12 +11061,19 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
     assert_eq!(inbox["decisions"][0]["path"], two.as_str(), "{inbox}");
     assert_eq!(no_token, 403);
     assert_eq!(signed.0, 200, "{}", signed.1);
-    assert!(lab.read(&exp_path).contains("review: approved") && lab.read(&exp_path).contains("approval: {by: tester, "), "{}", lab.read(&exp_path));
+    assert!(
+        lab.read(&exp_path).contains("review: approved")
+            && lab.read(&exp_path).contains("approval: {by: tester, "),
+        "{}",
+        lab.read(&exp_path)
+    );
     assert_eq!(bogus.0, 422, "{}", bogus.1);
     assert_eq!(accepted.0, 200, "{}", accepted.1);
     let after: serde_json::Value = serde_json::from_str(&accepted.1).unwrap();
     assert_eq!(after["decisions"], serde_json::json!([]), "{after}");
-    assert!(lab.read(&root.join(&two)).contains("Status: accepted (tester, "));
+    assert!(lab
+        .read(&root.join(&two))
+        .contains("Status: accepted (tester, "));
     assert_eq!(opened.0, 200, "{}", opened.1);
     let review: serde_json::Value = serde_json::from_str(&opened.1).unwrap();
     assert_eq!(review["title"], "From the app", "{review}");
@@ -9348,8 +11096,16 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
     git(&lab.root, &["commit", "-q", "-m", "the project"]);
     assert_eq!(lab.run(&["phase", "start", &phs]).code, 0);
     assert_eq!(lab.run(&["log", "fed the cells"]).code, 0);
-    assert_eq!(lab.run_with(&["new", "agent", "speed it up"], None, &agent).code, 0);
-    let exp = lab.path(&lab.run_with(&["new", "experiment", "Faster?", "--project", "PRJ-0001"], None, &agent));
+    assert_eq!(
+        lab.run_with(&["new", "agent", "speed it up"], None, &agent)
+            .code,
+        0
+    );
+    let exp = lab.path(&lab.run_with(
+        &["new", "experiment", "Faster?", "--project", "PRJ-0001"],
+        None,
+        &agent,
+    ));
     // a conclusion drafted by the agent: what [review] sign asks a human for
     let text = lab
         .read(&exp)
@@ -9379,9 +11135,15 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
     let addr = std::io::BufReader::new(child.stdout.take().unwrap())
         .lines()
         .map(|l| l.unwrap())
-        .find_map(|l| l.strip_prefix("node on http://").map(|r| r.split('/').next().unwrap().to_string()))
+        .find_map(|l| {
+            l.strip_prefix("node on http://")
+                .map(|r| r.split('/').next().unwrap().to_string())
+        })
         .unwrap();
-    let token = fs::read_to_string(lab.root.join(".cache/state/yajna/node.token")).unwrap().trim().to_string();
+    let token = fs::read_to_string(lab.root.join(".cache/state/yajna/node.token"))
+        .unwrap()
+        .trim()
+        .to_string();
     let origin = format!("http://{addr}");
     // without the token the port answers nothing: another user of the machine could reach it
     let (no_token, _, _) = http_req(&addr, "/api/home", &[]);
@@ -9399,12 +11161,39 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
     let n_info = get("/n/yajna/api/info");
     let body = format!(r#"{{"ids":["{exp_id}"]}}"#);
     let by_cookie = ("Cookie", format!("yajna_node={token}"));
-    let foreign = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", "http://evil.example"), (by_cookie.0, &by_cookie.1)], &body);
-    let refused = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", &origin)], &body);
-    let signed = http(&addr, "POST", "/n/yajna/api/approve", &[("Content-Type", "application/json"), ("Origin", &origin), (by_cookie.0, &by_cookie.1)], &body);
+    let foreign = http(
+        &addr,
+        "POST",
+        "/n/yajna/api/approve",
+        &[
+            ("Content-Type", "application/json"),
+            ("Origin", "http://evil.example"),
+            (by_cookie.0, &by_cookie.1),
+        ],
+        &body,
+    );
+    let refused = http(
+        &addr,
+        "POST",
+        "/n/yajna/api/approve",
+        &[("Content-Type", "application/json"), ("Origin", &origin)],
+        &body,
+    );
+    let signed = http(
+        &addr,
+        "POST",
+        "/n/yajna/api/approve",
+        &[
+            ("Content-Type", "application/json"),
+            ("Origin", &origin),
+            (by_cookie.0, &by_cookie.1),
+        ],
+        &body,
+    );
     // on the owner's socket: everything, no token
     let mut s = std::os::unix::net::UnixStream::connect(&socket).unwrap();
-    s.write_all(b"GET /api/info HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+    s.write_all(b"GET /api/info HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
     let mut on_socket = String::new();
     s.read_to_string(&mut on_socket).unwrap();
     child.kill().unwrap();
@@ -9412,10 +11201,22 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
 
     // the port needs the token, the link sets it as a cookie; the socket is the owner's
     assert!(no_token.contains("401"), "{no_token}");
-    assert!(by_link.contains("200") && String::from_utf8_lossy(&root_body).contains("<div id=\"root\">"), "{by_link}");
-    assert!(link_headers.contains(&format!("set-cookie: yajna_node={token}; path=/; httponly; samesite=strict")), "{link_headers}");
+    assert!(
+        by_link.contains("200")
+            && String::from_utf8_lossy(&root_body).contains("<div id=\"root\">"),
+        "{by_link}"
+    );
+    assert!(
+        link_headers.contains(&format!(
+            "set-cookie: yajna_node={token}; path=/; httponly; samesite=strict"
+        )),
+        "{link_headers}"
+    );
     assert_eq!(info["node"], true, "{info}");
-    assert!(on_socket.contains(r#""local":true"#) && on_socket.contains(r#""review":true"#), "{on_socket}");
+    assert!(
+        on_socket.contains(r#""local":true"#) && on_socket.contains(r#""review":true"#),
+        "{on_socket}"
+    );
     assert_eq!(n_info["notebook"], "yajna", "{n_info}");
     assert_eq!(foreign.0, 403, "{}", foreign.1);
     // the home page: the project with its phase, the log line, the agent's session
@@ -9423,8 +11224,22 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
     assert_eq!(project["id"], "PRJ-0001", "{home}");
     assert_eq!(project["phase"]["id"], phs.as_str(), "{home}");
     assert_eq!(project["url"], "/n/yajna/p/PRJ-0001", "{home}");
-    assert!(home["recent"]["log"].as_array().unwrap().iter().any(|l| l["text"] == "fed the cells"), "{home}");
-    assert!(home["agents"]["sessions"].as_array().unwrap().iter().any(|s| s["title"] == "speed it up"), "{home}");
+    assert!(
+        home["recent"]["log"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["text"] == "fed the cells"),
+        "{home}"
+    );
+    assert!(
+        home["agents"]["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["title"] == "speed it up"),
+        "{home}"
+    );
     assert_eq!(waiting["waiting"][0]["pages"], 1, "{waiting}");
     // a write on the port needs the token
     assert_eq!(refused.0, 401, "{}", refused.1);
@@ -9436,7 +11251,10 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
         .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
         .output()
         .unwrap();
-    assert_eq!(String::from_utf8_lossy(&out.stdout), format!("http://127.0.0.1:7464/?token={token}\n"));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("http://127.0.0.1:7464/?token={token}\n")
+    );
 }
 
 #[cfg(unix)]
@@ -9453,15 +11271,32 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         let mut all = vec!["hub", "token", "new"];
         all.extend(args);
         all.extend(["--state", &st]);
-        let out = Command::new(env!("CARGO_BIN_EXE_yajna")).args(&all).output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .args(&all)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     };
     let rogue = token(&["node", "rogue"]);
     let spark = token(&["node", "spark"]);
-    let phone = token(&["client", "phone", "--grant", "rogue:yajna:read", "--grant", "spark:*:read"]);
+    let phone = token(&[
+        "client",
+        "phone",
+        "--grant",
+        "rogue:yajna:read",
+        "--grant",
+        "spark:*:read",
+    ]);
     let tablet = token(&["client", "tablet", "--grant", "rogue:other:read"]);
-    assert!(rogue.starts_with("yn_") && phone.starts_with("yc_") && phone.len() == 67, "{phone}");
+    assert!(
+        rogue.starts_with("yn_") && phone.starts_with("yc_") && phone.len() == 67,
+        "{phone}"
+    );
     // only hashes are kept
     let kept = fs::read_to_string(state.join("tokens.json")).unwrap();
     assert!(!kept.contains(&phone) && !kept.contains(&rogue), "{kept}");
@@ -9470,9 +11305,18 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         let mut all = vec!["hub", "token", "new"];
         all.extend(args);
         all.extend(["--state", &st]);
-        !Command::new(env!("CARGO_BIN_EXE_yajna")).args(&all).output().unwrap().status.success()
+        !Command::new(env!("CARGO_BIN_EXE_yajna"))
+            .args(&all)
+            .output()
+            .unwrap()
+            .status
+            .success()
     };
-    assert!(refused(&["client", "laptop"]) && refused(&["node", "rogue"]) && refused(&["node", "x", "--grant", "a:b:read"]));
+    assert!(
+        refused(&["client", "laptop"])
+            && refused(&["node", "rogue"])
+            && refused(&["node", "x", "--grant", "a:b:read"])
+    );
 
     let dir = lab.root.join("hub");
     fs::create_dir_all(&dir).unwrap();
@@ -9495,14 +11339,39 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     let addr = std::io::BufReader::new(hub.stdout.take().unwrap())
         .lines()
         .map(|l| l.unwrap())
-        .find_map(|l| l.strip_prefix("hub on http://").map(|r| r.trim_end_matches('/').to_string()))
+        .find_map(|l| {
+            l.strip_prefix("hub on http://")
+                .map(|r| r.trim_end_matches('/').to_string())
+        })
         .unwrap();
     let socket = lab.root.join("n.sock");
-    let mut node = spawn(&["node", "run", "--no-port", "--socket", &socket.to_string_lossy(), "--hub", &format!("http://{addr}"), "--hub-token-file", &d("node-token")]);
+    let mut node = spawn(&[
+        "node",
+        "run",
+        "--no-port",
+        "--socket",
+        &socket.to_string_lossy(),
+        "--hub",
+        &format!("http://{addr}"),
+        "--hub-token-file",
+        &d("node-token"),
+    ]);
     // a node whose machine reaches the hub only through a program, as `sandhi connect` on a
     // spark: its proxy command's stdin and stdout are the connection
     let spark_socket = lab.root.join("s.sock");
-    let mut spark_node = spawn(&["node", "run", "--no-port", "--socket", &spark_socket.to_string_lossy(), "--hub", &format!("http://{addr}"), "--hub-token-file", &d("spark-token"), "--hub-proxy-command", "nc %h %p"]);
+    let mut spark_node = spawn(&[
+        "node",
+        "run",
+        "--no-port",
+        "--socket",
+        &spark_socket.to_string_lossy(),
+        "--hub",
+        &format!("http://{addr}"),
+        "--hub-token-file",
+        &d("spark-token"),
+        "--hub-proxy-command",
+        "nc %h %p",
+    ]);
     let as_phone = format!("Authorization: Bearer {phone}");
     let as_tablet = format!("Authorization: Bearer {tablet}");
     let phone = as_phone.as_str();
@@ -9529,16 +11398,38 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     // grants: the phone reads yajna on rogue but writes nothing; the tablet may see only a
     // notebook rogue does not have
     let (granted, _, _) = http_req(&addr, "/m/rogue/n/yajna/api/notebook", &[phone]);
-    let (written, _) = http(&addr, "POST", "/m/rogue/n/yajna/api/log", &[("Content-Type", "application/json"), ("Authorization", &format!("Bearer {}", &phone[22..]))], r#"{"id":"w1","text":"x"}"#);
+    let (written, _) = http(
+        &addr,
+        "POST",
+        "/m/rogue/n/yajna/api/log",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &format!("Bearer {}", &phone[22..])),
+        ],
+        r#"{"id":"w1","text":"x"}"#,
+    );
     let (other, _, _) = http_req(&addr, "/m/rogue/n/yajna/api/notebook", &[tablet]);
     let (_, _, phone_home) = http_req(&addr, "/m/rogue/api/home", &[phone]);
     let (_, _, tablet_home) = http_req(&addr, "/m/rogue/api/home", &[tablet]);
     let (_, _, tablet_nodes) = http_req(&addr, "/api/hub/nodes", &[tablet]);
     // revoking the phone ends its requests at once
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna")).args(["hub", "token", "list", "--state", &st]).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["hub", "token", "list", "--state", &st])
+        .output()
+        .unwrap();
     let list = String::from_utf8_lossy(&out.stdout).to_string();
-    let phone_id = list.lines().find(|l| l.contains(" phone ")).unwrap().split_whitespace().next().unwrap().to_string();
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna")).args(["hub", "token", "revoke", &phone_id, "--state", &st]).output().unwrap();
+    let phone_id = list
+        .lines()
+        .find(|l| l.contains(" phone "))
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_string();
+    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        .args(["hub", "token", "revoke", &phone_id, "--state", &st])
+        .output()
+        .unwrap();
     assert!(out.status.success());
     let (revoked, _, _) = http_req(&addr, "/m/rogue/api/info", &[phone]);
     // the hub restarted a few seconds apart, three times: the node is back within 5 s each
@@ -9568,7 +11459,11 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         let _ = c.wait();
     }
     assert!(linked, "the nodes never linked");
-    assert!(info_status.contains("200") && String::from_utf8_lossy(&info).contains(r#""node":true"#), "{info_status} {}", String::from_utf8_lossy(&info));
+    assert!(
+        info_status.contains("200") && String::from_utf8_lossy(&info).contains(r#""node":true"#),
+        "{info_status} {}",
+        String::from_utf8_lossy(&info)
+    );
     assert!(no_token.contains("401"), "{no_token}");
     assert_eq!(String::from_utf8_lossy(&ticks).matches("data: ").count(), 3);
     // the answer comes chunked: its payload, without the chunk framing
@@ -9578,13 +11473,34 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     assert!(granted.contains("200"), "{granted}");
     assert_eq!(written, 403);
     assert!(other.contains("403"), "{other}");
-    let projects = |b: &[u8]| String::from_utf8_lossy(b).matches(r#""id":"PRJ-0001""#).count();
-    assert_eq!(projects(&phone_home), 1, "{}", String::from_utf8_lossy(&phone_home));
-    assert_eq!(projects(&tablet_home), 0, "{}", String::from_utf8_lossy(&tablet_home));
+    let projects = |b: &[u8]| {
+        String::from_utf8_lossy(b)
+            .matches(r#""id":"PRJ-0001""#)
+            .count()
+    };
+    assert_eq!(
+        projects(&phone_home),
+        1,
+        "{}",
+        String::from_utf8_lossy(&phone_home)
+    );
+    assert_eq!(
+        projects(&tablet_home),
+        0,
+        "{}",
+        String::from_utf8_lossy(&tablet_home)
+    );
     let tablet_nodes: serde_json::Value = serde_json::from_slice(&tablet_nodes).unwrap();
-    assert_eq!(tablet_nodes["nodes"], serde_json::json!(["rogue"]), "{tablet_nodes}");
+    assert_eq!(
+        tablet_nodes["nodes"],
+        serde_json::json!(["rogue"]),
+        "{tablet_nodes}"
+    );
     assert!(revoked.contains("401"), "{revoked}");
-    assert!(back.iter().all(|t| *t < std::time::Duration::from_secs(5)), "{back:?}");
+    assert!(
+        back.iter().all(|t| *t < std::time::Duration::from_secs(5)),
+        "{back:?}"
+    );
 }
 
 /// ADR-0057: `yajna log` moves the caller's own session's `active:` forward; a pending
@@ -9596,7 +11512,11 @@ fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command
     let v = indexed_lab();
     // a day long after the old session below went quiet, and after the check's first day
     const NOW: (&str, &str) = ("YAJNA_NOW", "2027-01-10T12:00:00Z");
-    let me = [("CLAUDE_CODE_SESSION_ID", "s-1"), ("YAJNA_AUTHOR", "agent:claude"), NOW];
+    let me = [
+        ("CLAUDE_CODE_SESSION_ID", "s-1"),
+        ("YAJNA_AUTHOR", "agent:claude"),
+        NOW,
+    ];
     let anon = [("YAJNA_AUTHOR", "agent:claude"), NOW];
     let out = v.run_with(&["new", "agent", "Plate layout"], None, &me);
     assert_eq!(out.code, 0, "{}", out.stderr);
@@ -9605,42 +11525,129 @@ fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command
     assert!(v.read(&mine).contains("active: null"), "{}", v.read(&mine));
 
     // the log moves its own session's active:, and only with the harness's session ID
-    assert_eq!(v.run_with(&["log", "started on the plates"], None, &me).code, 0);
+    assert_eq!(
+        v.run_with(&["log", "started on the plates"], None, &me)
+            .code,
+        0
+    );
     let page = v.read(&mine);
-    let active = page.lines().find(|l| l.starts_with("active: ")).unwrap().to_string();
-    assert!(active.len() > "active: null".len() && !active.contains("null"), "{page}");
-    assert_eq!(v.run_with(&["log", "no session known"], None, &anon).code, 0);
+    let active = page
+        .lines()
+        .find(|l| l.starts_with("active: "))
+        .unwrap()
+        .to_string();
+    assert!(
+        active.len() > "active: null".len() && !active.contains("null"),
+        "{page}"
+    );
+    assert_eq!(
+        v.run_with(&["log", "no session known"], None, &anon).code,
+        0
+    );
     assert!(v.read(&mine).contains(&active));
 
     // another session, left open since 22 December
-    let out = v.run_with(&["new", "agent", "Old task"], None, &[("CLAUDE_CODE_SESSION_ID", "s-0"), ("YAJNA_AUTHOR", "agent:claude"), NOW]);
+    let out = v.run_with(
+        &["new", "agent", "Old task"],
+        None,
+        &[
+            ("CLAUDE_CODE_SESSION_ID", "s-0"),
+            ("YAJNA_AUTHOR", "agent:claude"),
+            NOW,
+        ],
+    );
     let old = v.path(&out);
     let old_id = old.file_name().unwrap().to_string_lossy()[..19].to_string();
     let text = v.read(&old);
     let started = text.lines().find(|l| l.starts_with("started: ")).unwrap();
-    fs::write(&old, text.replace(started, "started: 2026-12-22T10:00+00:00")).unwrap();
+    fs::write(
+        &old,
+        text.replace(started, "started: 2026-12-22T10:00+00:00"),
+    )
+    .unwrap();
     let out = v.run_with(&["agent", "stale"], None, &anon);
-    assert!(out.stdout.contains(&old_id) && !out.stdout.contains(&mine_id), "{}", out.stdout);
-    assert!(out.stdout.contains("last active 2026-12-22"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains(&old_id) && !out.stdout.contains(&mine_id),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("last active 2026-12-22"),
+        "{}",
+        out.stdout
+    );
     let out = v.run_with(&["new", "agent", "Next task"], None, &me);
-    assert!(out.stdout.contains("stale session(s)") && out.stdout.contains(&old_id), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("stale session(s)") && out.stdout.contains(&old_id),
+        "{}",
+        out.stdout
+    );
     fs::remove_file(v.path(&out)).unwrap();
 
     // a day logged long after it went quiet is not covered by it
-    assert_eq!(v.run_with(&["log", "--date", "2026-12-31", "a day with no session"], None, &anon).code, 0);
+    assert_eq!(
+        v.run_with(
+            &["log", "--date", "2026-12-31", "a day with no session"],
+            None,
+            &anon
+        )
+        .code,
+        0
+    );
     let out = v.run_with(&["validate"], None, &anon);
-    assert!(out.stdout.contains("agent:claude logged on 2026-12-31 but has no session page"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("agent:claude logged on 2026-12-31 but has no session page"),
+        "{}",
+        out.stdout
+    );
     // within 3 days of its last activity it is
-    assert_eq!(v.run_with(&["log", "--date", "2026-12-24", "--time", "09:00", "still on it"], None, &anon).code, 0);
+    assert_eq!(
+        v.run_with(
+            &[
+                "log",
+                "--date",
+                "2026-12-24",
+                "--time",
+                "09:00",
+                "still on it"
+            ],
+            None,
+            &anon
+        )
+        .code,
+        0
+    );
     let out = v.run_with(&["validate"], None, &anon);
-    assert!(!out.stdout.contains("logged on 2026-12-24"), "{}", out.stdout);
+    assert!(
+        !out.stdout.contains("logged on 2026-12-24"),
+        "{}",
+        out.stdout
+    );
 
     // closing the stale one dates it from its last activity
-    let out = v.run_with(&["agent", "finish", "--session", &old_id, "--outcome", "aborted"], None, &anon);
+    let out = v.run_with(
+        &[
+            "agent",
+            "finish",
+            "--session",
+            &old_id,
+            "--outcome",
+            "aborted",
+        ],
+        None,
+        &anon,
+    );
     assert_eq!(out.code, 0, "{}", out.stderr);
     let page = v.read(&old);
-    assert!(page.contains("outcome: aborted") && page.contains("finished: 2026-12-22T10:00+00:00"), "{page}");
-    assert!(!v.run_with(&["agent", "stale"], None, &anon).stdout.contains(&old_id));
+    assert!(
+        page.contains("outcome: aborted") && page.contains("finished: 2026-12-22T10:00+00:00"),
+        "{page}"
+    );
+    assert!(!v
+        .run_with(&["agent", "stale"], None, &anon)
+        .stdout
+        .contains(&old_id));
     let out = v.run_with(&["agent", "finish", "--session", &old_id], None, &anon);
     assert_ne!(out.code, 0, "closing it twice: {}", out.stdout);
 
@@ -9648,12 +11655,35 @@ fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command
     let out = v.run_with(&["agent", "finish", "plates laid out"], None, &me);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let page = v.read(&mine);
-    assert!(page.contains("outcome: done") && !page.contains("finished: null"), "{page}");
-    assert!(out.stdout.contains(&format!("[[{mine_id}]] plates laid out")), "{}", out.stdout);
+    assert!(
+        page.contains("outcome: done") && !page.contains("finished: null"),
+        "{page}"
+    );
+    assert!(
+        out.stdout
+            .contains(&format!("[[{mine_id}]] plates laid out")),
+        "{}",
+        out.stdout
+    );
     let out = v.run_with(&["agent", "finish"], None, &me);
     assert_ne!(out.code, 0, "no session of mine left open: {}", out.stdout);
-    let out = v.run_with(&["agent", "finish", "--session", &old_id, "--outcome", "pending"], None, &me);
-    assert!(out.stderr.contains("done, failed or aborted"), "{}", out.stderr);
+    let out = v.run_with(
+        &[
+            "agent",
+            "finish",
+            "--session",
+            &old_id,
+            "--outcome",
+            "pending",
+        ],
+        None,
+        &me,
+    );
+    assert!(
+        out.stderr.contains("done, failed or aborted"),
+        "{}",
+        out.stderr
+    );
 }
 
 #[test]
@@ -9663,8 +11693,18 @@ fn new_names_the_types_it_creates_and_no_other() {
     let err = v.run(&["new", "nosuch", "x"]);
     assert_eq!(err.code, 1);
     for t in [
-        "project", "experiment", "phase", "run", "analysis", "artifact", "protocol", "material",
-        "equipment", "build", "agent", "doc",
+        "project",
+        "experiment",
+        "phase",
+        "run",
+        "analysis",
+        "artifact",
+        "protocol",
+        "material",
+        "equipment",
+        "build",
+        "agent",
+        "doc",
     ] {
         assert!(help.contains(t), "{t} is not in {help}");
         assert!(err.stderr.contains(t), "{t} is not in {}", err.stderr);
@@ -9689,9 +11729,21 @@ fn log_refuses_a_date_a_time_and_an_author_that_cannot_be() {
         assert!(out.stderr.contains(said), "{args:?}: {}", out.stderr);
     }
     assert_eq!(fs::read_dir(v.root.join("notes/log")).unwrap().count(), 0);
-    let out = v.run(&["log", "x", "--date", "2026-10-20", "--time", "09:05", "--author", "agent:a-b"]);
+    let out = v.run(&[
+        "log",
+        "x",
+        "--date",
+        "2026-10-20",
+        "--time",
+        "09:05",
+        "--author",
+        "agent:a-b",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(v.root.join("notes/log/2026/2026-10-20.agent-a-b.md").is_file());
+    assert!(v
+        .root
+        .join("notes/log/2026/2026-10-20.agent-a-b.md")
+        .is_file());
 }
 
 #[test]
@@ -9716,7 +11768,10 @@ fn review_resolve_takes_several_threads_or_none() {
     let out = v.run(&["review", "resolve", &id, "T1", "T2", "both", "fixed"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let text = v.read(&page);
-    assert!(text.contains("### T1 (resolved)") && text.contains("### T2 (resolved)"), "{text}");
+    assert!(
+        text.contains("### T1 (resolved)") && text.contains("### T2 (resolved)"),
+        "{text}"
+    );
     assert!(text.contains("### T3 (open)"), "{text}");
     assert_eq!(text.matches("resolved: both fixed").count(), 2, "{text}");
 }
@@ -9726,5 +11781,8 @@ fn phase_done_help_says_open_items_do_not_stop_it() {
     let v = vault();
     let help = v.run(&["phase", "done", "--help"]).stdout;
     assert!(!help.contains("once every item is ticked"), "{help}");
-    assert!(help.contains("items still open are named, not refused"), "{help}");
+    assert!(
+        help.contains("items still open are named, not refused"),
+        "{help}"
+    );
 }

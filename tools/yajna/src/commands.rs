@@ -107,9 +107,21 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         ),
         Cmd::Run { action } => crate::reproduce::run(vault, action, prompter),
         Cmd::Ref { key, note } => cmd_ref(vault, key, *note),
-        Cmd::Checkrefs { targets, threshold, update, json, mailto } => crate::checkrefs::cmd_checkrefs(
+        Cmd::Checkrefs {
+            targets,
+            threshold,
+            update,
+            json,
+            mailto,
+        } => crate::checkrefs::cmd_checkrefs(
             vault,
-            &crate::checkrefs::Options { targets, threshold: *threshold, update: *update, json: *json, mailto: mailto.as_deref() },
+            &crate::checkrefs::Options {
+                targets,
+                threshold: *threshold,
+                update: *update,
+                json: *json,
+                mailto: mailto.as_deref(),
+            },
         ),
         Cmd::Validate { against, since } => {
             cmd_validate(vault, against.as_deref(), since.as_deref())
@@ -364,7 +376,11 @@ pub fn create(
     }
     // an agent's session page says where it can be found again: the harness, its id for
     // the session and this machine, so a review can be sent back to it
-    let harness = if etype == "agent_session" { agent_harness() } else { Default::default() };
+    let harness = if etype == "agent_session" {
+        agent_harness()
+    } else {
+        Default::default()
+    };
     let template = if etype == "project" && code {
         "project-code"
     } else if etype == "doc" && kind == "meeting" {
@@ -962,18 +978,36 @@ fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>) -> Re
 /// environment the harness gives its commands: `$YAJNA_SESSION_ID` (and `$YAJNA_HARNESS`)
 /// name them for any harness; Claude Code sets `CLAUDE_CODE_SESSION_ID`. Empty when unknown.
 pub(crate) fn agent_harness() -> (String, String, String) {
-    let var = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let var = |k: &str| {
+        std::env::var(k)
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
     let claude = var("CLAUDE_CODE_SESSION_ID");
-    let harness = var("YAJNA_HARNESS").or_else(|| (claude.is_some() || var("CLAUDECODE").is_some()).then(|| "claude-code".to_string()));
+    let harness = var("YAJNA_HARNESS").or_else(|| {
+        (claude.is_some() || var("CLAUDECODE").is_some()).then(|| "claude-code".to_string())
+    });
     let id = var("YAJNA_SESSION_ID").or(claude);
-    let host = if id.is_some() { crate::reproduce::host() } else { None };
-    (harness.unwrap_or_default(), id.unwrap_or_default(), host.unwrap_or_default())
+    let host = if id.is_some() {
+        crate::reproduce::host()
+    } else {
+        None
+    };
+    (
+        harness.unwrap_or_default(),
+        id.unwrap_or_default(),
+        host.unwrap_or_default(),
+    )
 }
 
 /// A YAML scalar for a string from the environment: plain when it is a simple word, else
 /// double-quoted.
 fn yaml_str(s: &str) -> String {
-    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+    if !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
         s.to_string()
     } else {
         serde_json::to_string(s).unwrap_or_default()
@@ -984,9 +1018,22 @@ fn yaml_str(s: &str) -> String {
 fn agent(vault: &Vault, action: &crate::cli::AgentAction) -> Res<i32> {
     use crate::cli::AgentAction;
     match action {
-        AgentAction::Finish { session, outcome, at, text, author } => {
+        AgentAction::Finish {
+            session,
+            outcome,
+            at,
+            text,
+            author,
+        } => {
             let author = author.clone().unwrap_or_else(|| vault.default_author());
-            crate::session::finish(vault, session.as_deref(), outcome, at.as_deref(), text, &author)
+            crate::session::finish(
+                vault,
+                session.as_deref(),
+                outcome,
+                at.as_deref(),
+                text,
+                &author,
+            )
         }
         AgentAction::Stale => {
             crate::session::print_stale(vault, false);
@@ -1005,12 +1052,20 @@ fn adr(vault: &Vault, action: &crate::cli::AdrAction) -> Res<i32> {
                     .iter()
                     .map(|a| serde_json::json!({ "path": a.path, "number": a.number, "title": a.title, "project": a.project, "date": a.date }))
                     .collect();
-                println!("{}", serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
+                );
             } else if all.is_empty() {
                 println!("no proposed decisions");
             } else {
                 for a in &all {
-                    println!("{}  {}  {}", a.path, a.project.as_deref().unwrap_or("-"), a.title);
+                    println!(
+                        "{}  {}  {}",
+                        a.path,
+                        a.project.as_deref().unwrap_or("-"),
+                        a.title
+                    );
                 }
             }
             Ok(0)

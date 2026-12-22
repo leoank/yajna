@@ -959,14 +959,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
         fs::create_dir_all(root.join("notes")).unwrap();
-        fs::write(root.join("yajna.toml"), "shape = \"lab\"\nvault = \"notes\"\n").unwrap();
+        fs::write(
+            root.join("yajna.toml"),
+            "shape = \"lab\"\nvault = \"notes\"\n",
+        )
+        .unwrap();
         fs::write(root.join("notes/counters.yaml"), "EQP: 3\n").unwrap();
         let mut ids: Vec<String> = std::thread::scope(|s| {
             let hs: Vec<_> = (0..8)
                 .map(|_| {
                     s.spawn(|| {
                         let v = Vault::open(root.clone()).unwrap();
-                        (0..25).map(|_| v.allocate("PRO").unwrap()).collect::<Vec<_>>()
+                        (0..25)
+                            .map(|_| v.allocate("PRO").unwrap())
+                            .collect::<Vec<_>>()
                     })
                 })
                 .collect();
@@ -976,7 +982,10 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), 200);
         let v = Vault::open(root.clone()).unwrap();
-        assert_eq!(v.read_counters().unwrap(), [("EQP".to_string(), 3), ("PRO".to_string(), 200)]);
+        assert_eq!(
+            v.read_counters().unwrap(),
+            [("EQP".to_string(), 3), ("PRO".to_string(), 200)]
+        );
     }
 
     #[test]

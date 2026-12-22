@@ -113,12 +113,21 @@ pub(crate) fn parse_list(raw: &str, prefix: &str, served: &Path) -> Vec<Worktree
             match key {
                 "worktree" => path = Some(PathBuf::from(value)),
                 "HEAD" => head = Some(value.to_string()),
-                "branch" => branch = Some(value.strip_prefix("refs/heads/").unwrap_or(value).to_string()),
+                "branch" => {
+                    branch = Some(
+                        value
+                            .strip_prefix("refs/heads/")
+                            .unwrap_or(value)
+                            .to_string(),
+                    )
+                }
                 "bare" | "prunable" => skip = true,
                 _ => {}
             }
         }
-        let Some(path) = path.filter(|_| !skip) else { continue };
+        let Some(path) = path.filter(|_| !skip) else {
+            continue;
+        };
         let root = path.join(prefix.trim_end_matches('/'));
         if !root.join("yajna.toml").is_file() {
             continue;
@@ -170,21 +179,36 @@ impl Worktrees {
                 .output()
                 .map_err(|e| format!("git: {e}"))?;
             if !out.status.success() {
-                return Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()));
+                return Err(format!(
+                    "git {}: {}",
+                    args.join(" "),
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ));
             }
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         };
         let list = match git(&["rev-parse", "--show-prefix"]) {
-            Ok(prefix) => parse_list(&git(&["worktree", "list", "--porcelain"])?, prefix.trim(), &self.root),
+            Ok(prefix) => parse_list(
+                &git(&["worktree", "list", "--porcelain"])?,
+                prefix.trim(),
+                &self.root,
+            ),
             // not in git: the one checkout
             Err(_) => Vec::new(),
         };
         let list = Arc::new(list);
         // what was opened for a worktree that went goes with it
         let keep: Vec<PathBuf> = list.iter().map(|w| real(&w.path)).collect();
-        self.routers.lock().unwrap_or_else(|e| e.into_inner()).retain(|p, _| keep.contains(p));
-        self.scoped.lock().unwrap_or_else(|e| e.into_inner()).retain(|(p, _), _| keep.contains(p));
-        *self.listed.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), list.clone()));
+        self.routers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|p, _| keep.contains(p));
+        self.scoped
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|(p, _), _| keep.contains(p));
+        *self.listed.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((Instant::now(), list.clone()));
         Ok(list)
     }
 
@@ -207,7 +231,12 @@ impl Worktrees {
             return Ok(None);
         };
         let key = real(&w.path);
-        if let Some(r) = self.routers.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+        if let Some(r) = self
+            .routers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+        {
             return Ok(Some(r.clone()));
         }
         let mut cfg = (self.open)(&w.path, None)?;
@@ -215,7 +244,10 @@ impl Worktrees {
         // a worktree's own server does not list worktrees again
         cfg.worktrees = None;
         let r = crate::router(App::new(cfg, self.local));
-        self.routers.lock().unwrap_or_else(|e| e.into_inner()).insert(key, r.clone());
+        self.routers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, r.clone());
         Ok(Some(r))
     }
 }
@@ -227,7 +259,11 @@ pub(crate) async fn list_handler(State(app): State<App>) -> Response {
     };
     match tokio::task::spawn_blocking(move || wt.with_counts()).await {
         Ok(Ok(list)) => Json(serde_json::json!({ "worktrees": list })).into_response(),
-        Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": e }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e })),
+        )
+            .into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }
@@ -236,7 +272,11 @@ pub(crate) async fn list_handler(State(app): State<App>) -> Response {
 /// redirected to the slash form, which relative links in its pages need.
 pub(crate) async fn dispatch(State(app): State<App>, req: Request) -> Response {
     let Some(wt) = app.worktrees.clone() else {
-        return (StatusCode::NOT_FOUND, "this server serves its own checkout only\n").into_response();
+        return (
+            StatusCode::NOT_FOUND,
+            "this server serves its own checkout only\n",
+        )
+            .into_response();
     };
     // the raw path: a branch's `/` arrives as %2F and must not split it
     let path = req.uri().path().to_string();
@@ -259,8 +299,12 @@ pub(crate) async fn dispatch(State(app): State<App>, req: Request) -> Response {
     };
     let router = match found {
         Ok(Ok(Some(r))) => r,
-        Ok(Ok(None)) => return (StatusCode::NOT_FOUND, format!("no worktree named {name}\n")).into_response(),
-        Ok(Err(e)) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("{name}: {e}\n")).into_response(),
+        Ok(Ok(None)) => {
+            return (StatusCode::NOT_FOUND, format!("no worktree named {name}\n")).into_response()
+        }
+        Ok(Err(e)) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, format!("{name}: {e}\n")).into_response()
+        }
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     };
     forward(router, req, inner).await
@@ -317,11 +361,20 @@ mod tests {
 
     #[test]
     fn names_survive_a_url() {
-        for n in ["main", "yajna/protocol-framework", "g2a/main", "@a1b2c3d", "a b+c%"] {
+        for n in [
+            "main",
+            "yajna/protocol-framework",
+            "g2a/main",
+            "@a1b2c3d",
+            "a b+c%",
+        ] {
             assert_eq!(decode(&encode(n)).as_deref(), Some(n));
             assert!(!encode(n).contains('/'));
         }
-        assert_eq!(encode("yajna/protocol-framework"), "yajna%2Fprotocol-framework");
+        assert_eq!(
+            encode("yajna/protocol-framework"),
+            "yajna%2Fprotocol-framework"
+        );
         assert_eq!(decode("%zz"), None);
     }
 
@@ -344,8 +397,18 @@ worktree {d}/gone\nHEAD eeee\nbranch refs/heads/gone\nprunable gitdir file point
             d = dir.display()
         );
         let l = parse_list(&raw, "nb/", &dir.join("topic/nb"));
-        let got: Vec<(&str, bool, &str)> = l.iter().map(|w| (w.name.as_str(), w.current, w.url.as_str())).collect();
-        assert_eq!(got, [("main", false, "w/main/"), ("lab/topic", true, "w/lab%2Ftopic/"), ("@ccccccc", false, "w/@ccccccc/")]);
+        let got: Vec<(&str, bool, &str)> = l
+            .iter()
+            .map(|w| (w.name.as_str(), w.current, w.url.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("main", false, "w/main/"),
+                ("lab/topic", true, "w/lab%2Ftopic/"),
+                ("@ccccccc", false, "w/@ccccccc/")
+            ]
+        );
         assert_eq!(l[1].path, dir.join("topic/nb"));
     }
 }

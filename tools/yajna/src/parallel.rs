@@ -493,10 +493,12 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
 }
 
 fn bump_counter(vault: &Vault, prefix: &str, n: i64) -> Res<()> {
-    vault.update_counters(|counters| match counters.iter_mut().find(|(k, _)| k == prefix) {
-        Some((_, v)) => *v = (*v).max(n),
-        None => counters.push((prefix.to_string(), n)),
-    })
+    vault.update_counters(
+        |counters| match counters.iter_mut().find(|(k, _)| k == prefix) {
+            Some((_, v)) => *v = (*v).max(n),
+            None => counters.push((prefix.to_string(), n)),
+        },
+    )
 }
 
 /// Markdown anywhere in the repo (skipping hidden and build directories), plus scripts in

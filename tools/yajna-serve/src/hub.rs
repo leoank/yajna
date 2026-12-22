@@ -64,10 +64,20 @@ impl Grant {
     pub fn parse(s: &str) -> Result<Grant, String> {
         let parts: Vec<&str> = s.split(':').collect();
         match parts.as_slice() {
-            [node, notebook, access] if !node.is_empty() && !notebook.is_empty() && matches!(*access, "read" | "write") => {
-                Ok(Grant { node: node.to_string(), notebook: notebook.to_string(), access: access.to_string() })
+            [node, notebook, access]
+                if !node.is_empty()
+                    && !notebook.is_empty()
+                    && matches!(*access, "read" | "write") =>
+            {
+                Ok(Grant {
+                    node: node.to_string(),
+                    notebook: notebook.to_string(),
+                    access: access.to_string(),
+                })
             }
-            _ => Err(format!("{s}: a grant is <node>:<notebook>:<read|write>, `*` for every node or notebook")),
+            _ => Err(format!(
+                "{s}: a grant is <node>:<notebook>:<read|write>, `*` for every node or notebook"
+            )),
         }
     }
     fn covers(&self, node: &str, notebook: Option<&str>, write: bool) -> bool {
@@ -95,7 +105,10 @@ pub struct TokenRecord {
 }
 
 fn sha256_hex(s: &str) -> String {
-    Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(s.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn tokens_file(state: &FsPath) -> PathBuf {
@@ -121,33 +134,59 @@ fn write_tokens(state: &FsPath, records: &[TokenRecord]) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| e.to_string())?;
     }
     std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Issue a token (ADR-0050, as saarthi's ADR-0082): `yn_` for a node, `yc_` for a client, 32
 /// random bytes; only its hash is kept, so it is shown this once.
-pub fn issue_token(state: &FsPath, kind: &str, name: &str, grants: Vec<Grant>, created: &str) -> Result<(String, TokenRecord), String> {
+pub fn issue_token(
+    state: &FsPath,
+    kind: &str,
+    name: &str,
+    grants: Vec<Grant>,
+    created: &str,
+) -> Result<(String, TokenRecord), String> {
     let prefix = match kind {
         "node" => "yn_",
         "client" => "yc_",
         _ => return Err(format!("{kind}: a token is for a node or a client")),
     };
-    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    {
         return Err(format!("{name:?}: a name of letters, digits, - _ and ."));
     }
     let mut records = read_tokens(state)?;
-    if kind == "node" && records.iter().any(|r| r.kind == "node" && r.name == name && !r.revoked) {
+    if kind == "node"
+        && records
+            .iter()
+            .any(|r| r.kind == "node" && r.name == name && !r.revoked)
+    {
         return Err(format!("{name} has a node token already; revoke it first"));
     }
     let mut bytes = [0u8; 32];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes))
         .map_err(|e| format!("/dev/urandom: {e}"))?;
-    let token = format!("{prefix}{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>());
+    let token = format!(
+        "{prefix}{}",
+        bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    );
     let sha256 = sha256_hex(&token);
-    let record = TokenRecord { id: sha256[..8].to_string(), kind: kind.to_string(), name: name.to_string(), sha256, grants, created: created.to_string(), revoked: false };
+    let record = TokenRecord {
+        id: sha256[..8].to_string(),
+        kind: kind.to_string(),
+        name: name.to_string(),
+        sha256,
+        grants,
+        created: created.to_string(),
+        revoked: false,
+    };
     records.push(record.clone());
     write_tokens(state, &records)?;
     Ok((token, record))
@@ -174,7 +213,9 @@ struct Tokens {
 
 impl Tokens {
     fn current(&self) -> Vec<TokenRecord> {
-        let mtime = std::fs::metadata(tokens_file(&self.state)).and_then(|m| m.modified()).ok();
+        let mtime = std::fs::metadata(tokens_file(&self.state))
+            .and_then(|m| m.modified())
+            .ok();
         let mut c = self.cache.lock().unwrap();
         if c.0 != mtime || mtime.is_none() {
             match read_tokens(&self.state) {
@@ -189,7 +230,9 @@ impl Tokens {
             return None;
         }
         let h = sha256_hex(token);
-        self.current().into_iter().find(|r| r.kind == kind && !r.revoked && same(&r.sha256, &h))
+        self.current()
+            .into_iter()
+            .find(|r| r.kind == kind && !r.revoked && same(&r.sha256, &h))
     }
 }
 
@@ -224,7 +267,11 @@ struct Hub {
 }
 
 fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
 }
 
 fn bearer(headers: &HeaderMap) -> &str {
@@ -240,7 +287,17 @@ fn json_error(status: StatusCode, msg: &str) -> Response {
 }
 
 /// Headers that belong to one hop, never passed on.
-const HOP: &[&str] = &["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "trailer", "host", "content-length"];
+const HOP: &[&str] = &[
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "transfer-encoding",
+    "upgrade",
+    "te",
+    "trailer",
+    "host",
+    "content-length",
+];
 
 /// Run the hub until the process is killed. HTTP/1.1 and HTTP/2 on one port; an answer's
 /// stream from a node gets `ANSWER_WINDOW`.
@@ -256,7 +313,10 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
             .map_err(|e| format!("bind {}: {e}", cfg.listen))?;
         ready(listener.local_addr().map_err(|e| e.to_string())?);
         let hub = Hub {
-            tokens: Arc::new(Tokens { state: cfg.state, cache: Mutex::new((None, Vec::new())) }),
+            tokens: Arc::new(Tokens {
+                state: cfg.state,
+                cache: Mutex::new((None, Vec::new())),
+            }),
             version: Arc::new(cfg.version),
             links: Arc::default(),
             waiting: Arc::default(),
@@ -273,7 +333,8 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
             .route("/m/{node}/", any(relay_root))
             .route("/m/{node}/{*rest}", any(relay))
             .with_state(hub);
-        let mut builder = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new());
+        let mut builder =
+            hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new());
         builder
             .http2()
             .initial_stream_window_size(ANSWER_WINDOW)
@@ -294,7 +355,9 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
             let service = hyper_util::service::TowerToHyperService::new(app.clone());
             let builder = builder.clone();
             tokio::spawn(async move {
-                let _ = builder.serve_connection(hyper_util::rt::TokioIo::new(stream), service).await;
+                let _ = builder
+                    .serve_connection(hyper_util::rt::TokioIo::new(stream), service)
+                    .await;
             });
         }
     })
@@ -303,10 +366,19 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
 /// `GET /`: the app; `?token=` with a client's token sets the hub's cookie, as `yajna node
 /// url`'s address does on a node's port.
 async fn root(State(hub): State<Hub>, req: Request) -> Response {
-    let token = req.uri().query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("token=")).unwrap_or("").to_string();
+    let token = req
+        .uri()
+        .query()
+        .unwrap_or("")
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("token="))
+        .unwrap_or("")
+        .to_string();
     let mut res = crate::web_index().await;
     if hub.tokens.find(&token, "client").is_some() {
-        if let Ok(v) = HeaderValue::from_str(&format!("{HUB_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict")) {
+        if let Ok(v) = HeaderValue::from_str(&format!(
+            "{HUB_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict"
+        )) {
             res.headers_mut().append(header::SET_COOKIE, v);
         }
     }
@@ -347,18 +419,29 @@ async fn link(State(hub): State<Hub>, headers: HeaderMap) -> Response {
         loop {
             tokio::time::sleep(Duration::from_secs(15)).await;
             let valid = tokens.find(&token, "node").is_some_and(|r| r.name == name);
-            if !valid || tx.send(Bytes::from_static(b"{\"ping\":1}\n")).await.is_err() {
+            if !valid
+                || tx
+                    .send(Bytes::from_static(b"{\"ping\":1}\n"))
+                    .await
+                    .is_err()
+            {
                 let mut l = links.lock().unwrap();
                 if l.get(&name).is_some_and(|t| t.same_channel(&tx)) {
                     l.remove(&name);
-                    eprintln!("hub: {name} gone{}", if valid { "" } else { ", its token revoked" });
+                    eprintln!(
+                        "hub: {name} gone{}",
+                        if valid { "" } else { ", its token revoked" }
+                    );
                 }
                 return;
             }
         }
     });
     let stream = tokio_stream::wrappers::ReceiverStream::new(rx);
-    let body = Body::from_stream(tokio_stream::StreamExt::map(stream, Ok::<_, std::convert::Infallible>));
+    let body = Body::from_stream(tokio_stream::StreamExt::map(
+        stream,
+        Ok::<_, std::convert::Infallible>,
+    ));
     Response::builder()
         .header(header::CONTENT_TYPE, "application/x-ndjson")
         .body(body)
@@ -375,7 +458,10 @@ struct Watched {
 impl http_body::Body for Watched {
     type Data = Bytes;
     type Error = axum::Error;
-    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<http_body::Frame<Bytes>, axum::Error>>> {
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<http_body::Frame<Bytes>, axum::Error>>> {
         let p = Pin::new(&mut self.inner).poll_frame(cx);
         if let Poll::Ready(None) = p {
             if let Some(d) = self.done.take() {
@@ -403,7 +489,12 @@ async fn answer(State(hub): State<Hub>, Path(id): Path<u64>, req: Request) -> Re
     let Some(waiter) = hub.waiting.lock().unwrap().remove(&id) else {
         return json_error(StatusCode::GONE, "nobody waits for this answer any more");
     };
-    let status = req.headers().get("x-yajna-status").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(502);
+    let status = req
+        .headers()
+        .get("x-yajna-status")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(502);
     let headers: Vec<(String, String)> = req
         .headers()
         .get("x-yajna-headers")
@@ -411,8 +502,18 @@ async fn answer(State(hub): State<Hub>, Path(id): Path<u64>, req: Request) -> Re
         .and_then(|v| serde_json::from_str(v).ok())
         .unwrap_or_default();
     let (done_tx, done_rx) = oneshot::channel();
-    let body = Body::new(Watched { inner: req.into_body(), done: Some(done_tx) });
-    if waiter.send(Answer { status, headers, body }).is_err() {
+    let body = Body::new(Watched {
+        inner: req.into_body(),
+        done: Some(done_tx),
+    });
+    if waiter
+        .send(Answer {
+            status,
+            headers,
+            body,
+        })
+        .is_err()
+    {
         return json_error(StatusCode::GONE, "the client went away");
     }
     let _ = done_rx.await;
@@ -433,7 +534,10 @@ async fn nodes(State(hub): State<Hub>, headers: HeaderMap) -> Response {
         .cloned()
         .collect();
     names.sort();
-    axum::Json(serde_json::json!({ "nodes": names, "client": client.name, "grants": client.grants })).into_response()
+    axum::Json(
+        serde_json::json!({ "nodes": names, "client": client.name, "grants": client.grants }),
+    )
+    .into_response()
 }
 
 const HUB_COOKIE: &str = "yajna_hub";
@@ -445,11 +549,20 @@ fn client_of(hub: &Hub, headers: &HeaderMap, query_token: &str) -> Option<TokenR
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
-        .find_map(|c| c.trim().strip_prefix(HUB_COOKIE).and_then(|r| r.strip_prefix('=')))
+        .find_map(|c| {
+            c.trim()
+                .strip_prefix(HUB_COOKIE)
+                .and_then(|r| r.strip_prefix('='))
+        })
         .unwrap_or("");
     // the app sends the token it was opened with as `x-yajna-token`
-    let app = headers.get("x-yajna-token").and_then(|v| v.to_str().ok()).unwrap_or("");
-    [bearer(headers), cookie, query_token, app].into_iter().find_map(|t| hub.tokens.find(t, "client"))
+    let app = headers
+        .get("x-yajna-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    [bearer(headers), cookie, query_token, app]
+        .into_iter()
+        .find_map(|t| hub.tokens.find(t, "client"))
 }
 
 /// What a client may do with a request under a node.
@@ -470,20 +583,38 @@ fn decide(client: &TokenRecord, node: &str, rest: &str, method: &Method) -> Deci
     // a notebook's own pages and API: `n/<namespace>/…`
     if let Some(after) = rest.strip_prefix("n/") {
         let ns = after.split('/').next().unwrap_or("");
-        return if grants.iter().any(|g| g.covers(node, Some(ns), write)) { Decision::Allow } else { Decision::Deny };
+        return if grants.iter().any(|g| g.covers(node, Some(ns), write)) {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        };
     }
     if !grants.iter().any(|g| g.covers(node, None, false)) {
         return Decision::Deny;
     }
     if write {
         // a write outside one notebook needs every notebook
-        return if grants.iter().any(|g| g.covers(node, Some("*"), true) && g.notebook == "*") { Decision::Allow } else { Decision::Deny };
+        return if grants
+            .iter()
+            .any(|g| g.covers(node, Some("*"), true) && g.notebook == "*")
+        {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        };
     }
     if SPANNING.contains(&rest.trim_end_matches('/')) {
-        if grants.iter().any(|g| g.covers(node, None, false) && g.notebook == "*") {
+        if grants
+            .iter()
+            .any(|g| g.covers(node, None, false) && g.notebook == "*")
+        {
             return Decision::Filter(None);
         }
-        let mut keep: Vec<String> = grants.iter().filter(|g| g.covers(node, None, false)).map(|g| g.notebook.clone()).collect();
+        let mut keep: Vec<String> = grants
+            .iter()
+            .filter(|g| g.covers(node, None, false))
+            .map(|g| g.notebook.clone())
+            .collect();
         keep.sort();
         keep.dedup();
         return Decision::Filter(Some(keep));
@@ -498,7 +629,10 @@ fn filter_json(v: &mut serde_json::Value, keep: Option<&[String]>) {
         serde_json::Value::Array(items) => {
             if let Some(keep) = keep {
                 items.retain(|it| {
-                    let owner = it.get("notebook").or_else(|| it.get("namespace")).and_then(|n| n.as_str());
+                    let owner = it
+                        .get("notebook")
+                        .or_else(|| it.get("namespace"))
+                        .and_then(|n| n.as_str());
                     owner.is_none_or(|o| keep.iter().any(|k| k == o))
                 });
             }
@@ -519,7 +653,11 @@ async fn relay_root(State(hub): State<Hub>, Path(node): Path<String>, req: Reque
     forward(hub, node, String::new(), req).await
 }
 
-async fn relay(State(hub): State<Hub>, Path((node, rest)): Path<(String, String)>, req: Request) -> Response {
+async fn relay(
+    State(hub): State<Hub>,
+    Path((node, rest)): Path<(String, String)>,
+    req: Request,
+) -> Response {
     forward(hub, node, rest, req).await
 }
 
@@ -527,35 +665,64 @@ async fn relay(State(hub): State<Hub>, Path((node, rest)): Path<(String, String)
 /// link, the answer back as it streams (filtered, for an answer spanning notebooks).
 async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response {
     let query = req.uri().query().unwrap_or("").to_string();
-    let query_token = query.split('&').find_map(|kv| kv.strip_prefix("token=")).unwrap_or("").to_string();
+    let query_token = query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("token="))
+        .unwrap_or("")
+        .to_string();
     let Some(client) = client_of(&hub, req.headers(), &query_token) else {
         return json_error(StatusCode::UNAUTHORIZED, "this hub needs a client token");
     };
     let decision = decide(&client, &node, &rest, req.method());
     if decision == Decision::Deny {
-        return json_error(StatusCode::FORBIDDEN, &format!("{} has no grant for this on {node}", client.name));
+        return json_error(
+            StatusCode::FORBIDDEN,
+            &format!("{} has no grant for this on {node}", client.name),
+        );
     }
     // a write must come from the app the hub serves, as on a node's port
     if !matches!(*req.method(), Method::GET | Method::HEAD) {
-        let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok());
-        let origin = req.headers().get(header::ORIGIN).and_then(|h| h.to_str().ok());
+        let host = req
+            .headers()
+            .get(header::HOST)
+            .and_then(|h| h.to_str().ok());
+        let origin = req
+            .headers()
+            .get(header::ORIGIN)
+            .and_then(|h| h.to_str().ok());
         let from_app = matches!((host, origin), (Some(h), Some(o)) if o == format!("http://{h}") || o == format!("https://{h}"));
         if !from_app && bearer(req.headers()).is_empty() {
-            return json_error(StatusCode::FORBIDDEN, "a write must come from the app this hub serves");
+            return json_error(
+                StatusCode::FORBIDDEN,
+                "a write must come from the app this hub serves",
+            );
         }
     }
     let Some(tx) = hub.links.lock().unwrap().get(&node).cloned() else {
-        return json_error(StatusCode::BAD_GATEWAY, &format!("{node} is not linked to this hub"));
+        return json_error(
+            StatusCode::BAD_GATEWAY,
+            &format!("{node} is not linked to this hub"),
+        );
     };
     let id = hub.next.fetch_add(1, Ordering::Relaxed);
     let method = req.method().to_string();
     // the token stays with the hub
-    let query_kept: String = query.split('&').filter(|kv| !kv.starts_with("token=") && !kv.is_empty()).collect::<Vec<_>>().join("&");
-    let path = if query_kept.is_empty() { format!("/{rest}") } else { format!("/{rest}?{query_kept}") };
+    let query_kept: String = query
+        .split('&')
+        .filter(|kv| !kv.starts_with("token=") && !kv.is_empty())
+        .collect::<Vec<_>>()
+        .join("&");
+    let path = if query_kept.is_empty() {
+        format!("/{rest}")
+    } else {
+        format!("/{rest}?{query_kept}")
+    };
     let headers: Vec<(String, String)> = req
         .headers()
         .iter()
-        .filter(|(k, _)| !HOP.contains(&k.as_str()) && k.as_str() != "authorization" && k.as_str() != "cookie")
+        .filter(|(k, _)| {
+            !HOP.contains(&k.as_str()) && k.as_str() != "authorization" && k.as_str() != "cookie"
+        })
         .filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_string())))
         .collect();
     let bytes = match req.into_body().collect().await {
@@ -567,12 +734,24 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
     } else {
         match String::from_utf8(bytes.to_vec()) {
             Ok(s) => Some(s),
-            Err(_) => return json_error(StatusCode::BAD_REQUEST, "the hub relays text bodies only, so far"),
+            Err(_) => {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    "the hub relays text bodies only, so far",
+                )
+            }
         }
     };
     let (atx, arx) = oneshot::channel();
     hub.waiting.lock().unwrap().insert(id, atx);
-    let mut line = serde_json::to_vec(&Open { id, method, path, headers, body }).unwrap_or_default();
+    let mut line = serde_json::to_vec(&Open {
+        id,
+        method,
+        path,
+        headers,
+        body,
+    })
+    .unwrap_or_default();
     line.push(b'\n');
     if tx.send(Bytes::from(line)).await.is_err() {
         hub.waiting.lock().unwrap().remove(&id);
@@ -582,13 +761,19 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
         Ok(Ok(a)) => a,
         _ => {
             hub.waiting.lock().unwrap().remove(&id);
-            return json_error(StatusCode::GATEWAY_TIMEOUT, &format!("{node} did not answer"));
+            return json_error(
+                StatusCode::GATEWAY_TIMEOUT,
+                &format!("{node} did not answer"),
+            );
         }
     };
     let body = match decision {
         Decision::Filter(keep) => {
             let Ok(all) = answer.body.collect().await.map(|b| b.to_bytes()) else {
-                return json_error(StatusCode::BAD_GATEWAY, &format!("{node}'s answer broke off"));
+                return json_error(
+                    StatusCode::BAD_GATEWAY,
+                    &format!("{node}'s answer broke off"),
+                );
             };
             match serde_json::from_slice::<serde_json::Value>(&all) {
                 Ok(mut v) => {
@@ -610,7 +795,9 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
         }
     }
     if !query_token.is_empty() {
-        if let Ok(v) = HeaderValue::from_str(&format!("{HUB_COOKIE}={query_token}; Path=/; HttpOnly; SameSite=Strict")) {
+        if let Ok(v) = HeaderValue::from_str(&format!(
+            "{HUB_COOKIE}={query_token}; Path=/; HttpOnly; SameSite=Strict"
+        )) {
             res.headers_mut().append(header::SET_COOKIE, v);
         }
     }
@@ -644,11 +831,15 @@ pub async fn hold_link(hub: String, token: String, proxy: Option<String>, router
 /// sandhi's TUN.
 async fn dial(authority: &str, proxy: Option<&str>) -> Result<Box<dyn Io>, String> {
     let Some(cmd) = proxy else {
-        let tcp = tokio::net::TcpStream::connect(authority).await.map_err(|e| format!("dial {authority}: {e}"))?;
+        let tcp = tokio::net::TcpStream::connect(authority)
+            .await
+            .map_err(|e| format!("dial {authority}: {e}"))?;
         let _ = tcp.set_nodelay(true);
         return Ok(Box::new(tcp));
     };
-    let (host, port) = authority.rsplit_once(':').ok_or_else(|| format!("{authority}: no port"))?;
+    let (host, port) = authority
+        .rsplit_once(':')
+        .ok_or_else(|| format!("{authority}: no port"))?;
     let line = cmd.replace("%h", host).replace("%p", port);
     let mut child = tokio::process::Command::new("sh")
         .args(["-c", &line])
@@ -657,8 +848,14 @@ async fn dial(authority: &str, proxy: Option<&str>) -> Result<Box<dyn Io>, Strin
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| format!("{line}: {e}"))?;
-    let (out, inp) = (child.stdout.take().ok_or("no stdout")?, child.stdin.take().ok_or("no stdin")?);
-    Ok(Box::new(Proxied { io: tokio::io::join(out, inp), _child: child }))
+    let (out, inp) = (
+        child.stdout.take().ok_or("no stdout")?,
+        child.stdin.take().ok_or("no stdin")?,
+    );
+    Ok(Box::new(Proxied {
+        io: tokio::io::join(out, inp),
+        _child: child,
+    }))
 }
 
 trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin {}
@@ -671,13 +868,21 @@ struct Proxied {
 }
 
 impl tokio::io::AsyncRead for Proxied {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
         Pin::new(&mut self.io).poll_read(cx, buf)
     }
 }
 
 impl tokio::io::AsyncWrite for Proxied {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
         Pin::new(&mut self.io).poll_write(cx, buf)
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
@@ -688,17 +893,27 @@ impl tokio::io::AsyncWrite for Proxied {
     }
 }
 
-async fn link_once(hub: &str, token: &str, proxy: Option<&str>, router: Router, linked: &mut bool) -> Result<(), String> {
-    let authority = hub.trim_start_matches("http://").trim_end_matches('/').to_string();
+async fn link_once(
+    hub: &str,
+    token: &str,
+    proxy: Option<&str>,
+    router: Router,
+    linked: &mut bool,
+) -> Result<(), String> {
+    let authority = hub
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_string();
     let io = dial(&authority, proxy).await?;
-    let (send, conn) = hyper::client::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
-        .timer(hyper_util::rt::TokioTimer::new())
-        .keep_alive_interval(Duration::from_secs(15))
-        .keep_alive_timeout(Duration::from_secs(10))
-        .keep_alive_while_idle(true)
-        .handshake::<_, Body>(hyper_util::rt::TokioIo::new(io))
-        .await
-        .map_err(|e| format!("http/2 with {authority}: {e}"))?;
+    let (send, conn) =
+        hyper::client::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
+            .timer(hyper_util::rt::TokioTimer::new())
+            .keep_alive_interval(Duration::from_secs(15))
+            .keep_alive_timeout(Duration::from_secs(10))
+            .keep_alive_while_idle(true)
+            .handshake::<_, Body>(hyper_util::rt::TokioIo::new(io))
+            .await
+            .map_err(|e| format!("http/2 with {authority}: {e}"))?;
     tokio::spawn(async move {
         if let Err(e) = conn.await {
             eprintln!("node: the connection to the hub: {e}");
@@ -709,7 +924,10 @@ async fn link_once(hub: &str, token: &str, proxy: Option<&str>, router: Router, 
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .body(Body::empty())
         .map_err(|e| e.to_string())?;
-    let res = send.send_request(req).await.map_err(|e| format!("link: {e}"))?;
+    let res = send
+        .send_request(req)
+        .await
+        .map_err(|e| format!("link: {e}"))?;
     if !res.status().is_success() {
         return Err(format!("the hub refused the link: {}", res.status()));
     }
@@ -719,12 +937,21 @@ async fn link_once(hub: &str, token: &str, proxy: Option<&str>, router: Router, 
     let mut buf: Vec<u8> = Vec::new();
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(|e| e.to_string())?;
-        let Some(data) = frame.data_ref() else { continue };
+        let Some(data) = frame.data_ref() else {
+            continue;
+        };
         buf.extend_from_slice(data);
         while let Some(i) = buf.iter().position(|b| *b == b'\n') {
             let line: Vec<u8> = buf.drain(..=i).collect();
-            let Ok(open) = serde_json::from_slice::<Open>(&line) else { continue };
-            let (send, router, authority, token) = (send.clone(), router.clone(), authority.clone(), token.to_string());
+            let Ok(open) = serde_json::from_slice::<Open>(&line) else {
+                continue;
+            };
+            let (send, router, authority, token) = (
+                send.clone(),
+                router.clone(),
+                authority.clone(),
+                token.to_string(),
+            );
             tokio::spawn(async move {
                 if let Err(e) = serve_open(send, router, &authority, &token, open).await {
                     eprintln!("node: an answer: {e}");
@@ -744,7 +971,9 @@ async fn serve_open(
     open: Open,
 ) -> Result<(), String> {
     use tower::ServiceExt;
-    let mut req = axum::http::Request::builder().method(open.method.as_str()).uri(&open.path);
+    let mut req = axum::http::Request::builder()
+        .method(open.method.as_str())
+        .uri(&open.path);
     for (k, v) in &open.headers {
         req = req.header(k, v);
     }
@@ -763,7 +992,10 @@ async fn serve_open(
     let up = axum::http::Request::post(format!("http://{authority}/node/answer/{}", open.id))
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header("x-yajna-status", parts.status.as_u16().to_string())
-        .header("x-yajna-headers", serde_json::to_string(&headers).unwrap_or_default())
+        .header(
+            "x-yajna-headers",
+            serde_json::to_string(&headers).unwrap_or_default(),
+        )
         .body(body)
         .map_err(|e| e.to_string())?;
     send.ready().await.map_err(|e| e.to_string())?;
@@ -793,13 +1025,31 @@ mod tests {
         let c = client(&["rogue:manthan:read", "lgspark1:*:write"]);
         let get = Method::GET;
         let post = Method::POST;
-        assert_eq!(decide(&c, "rogue", "n/manthan/api/pages", &get), Decision::Allow);
-        assert_eq!(decide(&c, "rogue", "n/manthan/api/log", &post), Decision::Deny);
-        assert_eq!(decide(&c, "rogue", "n/yajna/api/pages", &get), Decision::Deny);
-        assert_eq!(decide(&c, "rogue", "api/home", &get), Decision::Filter(Some(vec!["manthan".into()])));
+        assert_eq!(
+            decide(&c, "rogue", "n/manthan/api/pages", &get),
+            Decision::Allow
+        );
+        assert_eq!(
+            decide(&c, "rogue", "n/manthan/api/log", &post),
+            Decision::Deny
+        );
+        assert_eq!(
+            decide(&c, "rogue", "n/yajna/api/pages", &get),
+            Decision::Deny
+        );
+        assert_eq!(
+            decide(&c, "rogue", "api/home", &get),
+            Decision::Filter(Some(vec!["manthan".into()]))
+        );
         assert_eq!(decide(&c, "rogue", "", &get), Decision::Allow);
-        assert_eq!(decide(&c, "lgspark1", "api/home/waiting", &get), Decision::Filter(None));
-        assert_eq!(decide(&c, "lgspark1", "n/anything/api/approve", &post), Decision::Allow);
+        assert_eq!(
+            decide(&c, "lgspark1", "api/home/waiting", &get),
+            Decision::Filter(None)
+        );
+        assert_eq!(
+            decide(&c, "lgspark1", "n/anything/api/approve", &post),
+            Decision::Allow
+        );
         assert_eq!(decide(&c, "oppy", "", &get), Decision::Deny);
         assert!(Grant::parse("rogue:manthan").is_err());
         assert!(Grant::parse("rogue:manthan:admin").is_err());

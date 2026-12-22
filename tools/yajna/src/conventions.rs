@@ -51,7 +51,11 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
             let run = (p.field("type") == Some("run") && p.field("kind") == Some("compute"))
                 .then(|| p.field("commit"))
                 .flatten();
-            let phase = if p.field("type") == Some("phase") { list_strs(p, "commits") } else { Vec::new() };
+            let phase = if p.field("type") == Some("phase") {
+                list_strs(p, "commits")
+            } else {
+                Vec::new()
+            };
             run.into_iter().chain(phase)
         })
         .filter(|c| *c != "unknown")
@@ -66,7 +70,8 @@ pub fn check(vault: &Vault, since: Option<&str>) -> Res<Vec<String>> {
         since,
         today: date_of(&vault.now()),
         history,
-        in_git: vault.root.join(".git").exists() || git(&vault.root, &["rev-parse", "--git-dir"]).is_ok(),
+        in_git: vault.root.join(".git").exists()
+            || git(&vault.root, &["rev-parse", "--git-dir"]).is_ok(),
         unknown,
         experiments_run: pages
             .iter()
@@ -204,7 +209,8 @@ fn lined(body: &str) -> BTreeSet<String> {
         .filter_map(|l| {
             let rest = l.trim_start().strip_prefix("- [[")?;
             let (id, after) = rest.split_once("]]")?;
-            (!after.trim().is_empty()).then(|| id.split('|').next().unwrap_or(id).trim().to_string())
+            (!after.trim().is_empty())
+                .then(|| id.split('|').next().unwrap_or(id).trim().to_string())
         })
         .collect()
 }
@@ -349,8 +355,10 @@ impl Checks<'_> {
             // (ADR-0057): one left open no longer covers every later day of its author
             let end = match str_of(p, "finished") {
                 Some(f) => day(&f).to_string(),
-                None if crate::session::is_pending(p) => crate::session::running_until(p, self.vault, &self.today)
-                    .unwrap_or_else(|| self.today.clone()),
+                None if crate::session::is_pending(p) => {
+                    crate::session::running_until(p, self.vault, &self.today)
+                        .unwrap_or_else(|| self.today.clone())
+                }
                 None => day(&started).to_string(),
             };
             spans
@@ -365,7 +373,10 @@ impl Checks<'_> {
             };
             // days before ADR-0057 were checked against sessions left open, which hid the
             // gaps; they cannot be repaired after the fact, so the check starts with it
-            if !author.starts_with("agent:") || !self.after_since(&date) || date.as_str() < crate::session::CHECKED_FROM {
+            if !author.starts_with("agent:")
+                || !self.after_since(&date)
+                || date.as_str() < crate::session::CHECKED_FROM
+            {
                 continue;
             }
             let covered = spans
@@ -466,7 +477,9 @@ impl Checks<'_> {
         }
         // what came of it is still asked, now as its own `found:` (ADR-0056); before a
         // notebook is migrated, the line its project page gives it says it
-        if page.field("status") == Some("concluded") && str_of(page, "found").is_none_or(|f| f.trim().is_empty()) {
+        if page.field("status") == Some("concluded")
+            && str_of(page, "found").is_none_or(|f| f.trim().is_empty())
+        {
             let listed = match page.field("project").and_then(|p| by_id.get(p)) {
                 Some(prj) => self
                     .lined
@@ -476,7 +489,10 @@ impl Checks<'_> {
                 None => false,
             };
             if !listed {
-                self.add(&page.path, "concluded without `found:`, what came of it in one line");
+                self.add(
+                    &page.path,
+                    "concluded without `found:`, what came of it in one line",
+                );
             }
         }
     }

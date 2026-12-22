@@ -71,7 +71,9 @@ impl<'s> Packer<'s> {
     /// Make the chunks of a stored xorb available for deduplication.
     pub fn learn(&mut self, xorb: &XorbInfo) {
         for (i, c) in xorb.chunks.iter().enumerate() {
-            self.known.entry(c.hash).or_insert((Place::Stored(xorb.hash), i as u32));
+            self.known
+                .entry(c.hash)
+                .or_insert((Place::Stored(xorb.hash), i as u32));
         }
     }
 
@@ -84,7 +86,11 @@ impl<'s> Packer<'s> {
     /// As `add`, asking `lookup` about the chunks a store indexes (a file's first chunk and
     /// those eligible for global dedup) when they are not known yet; the xorbs it returns
     /// are learned.
-    pub fn add_with(&mut self, mut reader: impl Read, lookup: &mut dyn FnMut(&Hash) -> Result<Vec<XorbInfo>, Error>) -> Result<Added, Error> {
+    pub fn add_with(
+        &mut self,
+        mut reader: impl Read,
+        lookup: &mut dyn FnMut(&Hash) -> Result<Vec<XorbInfo>, Error>,
+    ) -> Result<Added, Error> {
         let mut chunker = Chunker::new();
         let mut sha = Sha256::new();
         let mut leaves = Vec::new();
@@ -97,7 +103,11 @@ impl<'s> Packer<'s> {
             let n = reader.read(&mut buf)?;
             let data = &buf[..n];
             sha.update(data);
-            let lens = if n == 0 { chunker.finish().into_iter().collect() } else { chunker.push(data) };
+            let lens = if n == 0 {
+                chunker.finish().into_iter().collect()
+            } else {
+                chunker.push(data)
+            };
             // the chunks completed by this read: what was carried over, then `data`
             let mut at = 0;
             for len in lens {
@@ -128,11 +138,22 @@ impl<'s> Packer<'s> {
         }
         let hash = file_hash(&leaves);
         let bytes = leaves.iter().map(|l| l.1).sum();
-        self.files.push((hash, pending, Hash::from_sha256(sha.finalize().into())));
-        Ok(Added { hash, bytes, deduped })
+        self.files
+            .push((hash, pending, Hash::from_sha256(sha.finalize().into())));
+        Ok(Added {
+            hash,
+            bytes,
+            deduped,
+        })
     }
 
-    fn put(&mut self, chunk: Vec<u8>, h: Hash, pending: &mut Vec<Pending>, is_first: bool) -> Result<(), Error> {
+    fn put(
+        &mut self,
+        chunk: Vec<u8>,
+        h: Hash,
+        pending: &mut Vec<Pending>,
+        is_first: bool,
+    ) -> Result<(), Error> {
         if self.bytes + chunk.len() > MAX_XORB_BYTES || self.chunks.len() + 1 > MAX_XORB_CHUNKS {
             self.close()?;
         }
@@ -171,7 +192,10 @@ impl<'s> Packer<'s> {
             .files
             .drain(..)
             .map(|(hash, pending, sha)| {
-                let verification = pending.iter().map(|p| verification_hash(&p.hashes)).collect();
+                let verification = pending
+                    .iter()
+                    .map(|p| verification_hash(&p.hashes))
+                    .collect();
                 let terms = pending
                     .into_iter()
                     .map(|p| Term {
@@ -184,7 +208,12 @@ impl<'s> Packer<'s> {
                         end: p.end,
                     })
                     .collect();
-                FileInfo { hash, terms, verification: Some(verification), sha256: Some(sha) }
+                FileInfo {
+                    hash,
+                    terms,
+                    verification: Some(verification),
+                    sha256: Some(sha),
+                }
             })
             .collect())
     }
@@ -198,13 +227,23 @@ fn extend(pending: &mut Vec<Pending>, place: Place, index: u32, h: Hash, len: u3
             p.bytes += len;
             p.hashes.push(h);
         }
-        _ => pending.push(Pending { place, start: index, end: index + 1, bytes: len, hashes: vec![h] }),
+        _ => pending.push(Pending {
+            place,
+            start: index,
+            end: index + 1,
+            bytes: len,
+            hashes: vec![h],
+        }),
     }
 }
 
 /// Rebuild a file from its recipe into `out`, fetching whole xorbs (with footer) through
 /// `fetch`, and check every chunk, the file hash and, when recorded, the sha256.
-pub fn reconstruct(file: &FileInfo, mut fetch: impl FnMut(&Hash) -> Result<Vec<u8>, Error>, out: &mut impl Write) -> Result<u64, Error> {
+pub fn reconstruct(
+    file: &FileInfo,
+    mut fetch: impl FnMut(&Hash) -> Result<Vec<u8>, Error>,
+    out: &mut impl Write,
+) -> Result<u64, Error> {
     let mut leaves = Vec::new();
     let mut sha = Sha256::new();
     let mut written = 0u64;
@@ -214,21 +253,34 @@ pub fn reconstruct(file: &FileInfo, mut fetch: impl FnMut(&Hash) -> Result<Vec<u
             let bytes = fetch(&t.xorb)?;
             let footer = xorb::Footer::parse(&bytes)?;
             if footer.hash != t.xorb {
-                return Err(Error::HashMismatch(format!("xorb {} fetched for {}", footer.hash, t.xorb)));
+                return Err(Error::HashMismatch(format!(
+                    "xorb {} fetched for {}",
+                    footer.hash, t.xorb
+                )));
             }
             cache = Some((t.xorb, bytes, footer));
         }
         let (_, bytes, footer) = cache.as_ref().unwrap();
         let (start, end) = (t.start as usize, t.end as usize);
         if start >= end || end > footer.num_chunks() {
-            return Err(Error::Malformed(format!("term {}..{} of xorb {} with {} chunks", start, end, t.xorb, footer.num_chunks())));
+            return Err(Error::Malformed(format!(
+                "term {}..{} of xorb {} with {} chunks",
+                start,
+                end,
+                t.xorb,
+                footer.num_chunks()
+            )));
         }
         let (from, to) = footer.byte_range(start, end);
         let chunks = xorb::unpack_chunks(&bytes[from as usize..to as usize], end - start)?;
         for (i, c) in chunks.iter().enumerate() {
             let h = chunk_hash(c);
             if h != footer.chunk_hashes[start + i] {
-                return Err(Error::HashMismatch(format!("chunk {} of xorb {}", start + i, t.xorb)));
+                return Err(Error::HashMismatch(format!(
+                    "chunk {} of xorb {}",
+                    start + i,
+                    t.xorb
+                )));
             }
             leaves.push((h, c.len() as u64));
             sha.update(c);
@@ -291,7 +343,10 @@ mod tests {
         // a tampered sha256 is caught
         let mut bad = files[0].clone();
         bad.sha256 = Some(Hash::default());
-        assert!(matches!(reconstruct(&bad, |h| Ok(xorbs[h].clone()), &mut Vec::new()), Err(Error::HashMismatch(_))));
+        assert!(matches!(
+            reconstruct(&bad, |h| Ok(xorbs[h].clone()), &mut Vec::new()),
+            Err(Error::HashMismatch(_))
+        ));
     }
 
     #[test]
@@ -323,7 +378,10 @@ mod tests {
             })
             .unwrap();
         let second = p.finish().unwrap().remove(0);
-        assert_eq!(lookups, 1, "the first chunk's lookup brings the whole stored xorb");
+        assert_eq!(
+            lookups, 1,
+            "the first chunk's lookup brings the whole stored xorb"
+        );
         assert!(new_bytes < 300_000, "{new_bytes} bytes stored again");
         assert_eq!(added.deduped + new_bytes as u64, b.len() as u64);
         for (f, data) in [(&first, &a), (&second, &b)] {
@@ -353,18 +411,28 @@ mod tests {
     fn a_large_file_spans_xorbs_and_the_chunking_matches_one_pass() {
         let data = bytes(70 * 1024 * 1024, 3);
         let mut xorbs = HashMap::new();
-        let mut p = Packer::new(Compression::Fixed(crate::compress::Scheme::None), |x: Xorb| {
-            assert!(x.footer.unpacked_ends.last().copied().unwrap() as usize <= MAX_XORB_BYTES);
-            xorbs.insert(x.footer.hash, x.bytes);
-            Ok(())
-        });
+        let mut p = Packer::new(
+            Compression::Fixed(crate::compress::Scheme::None),
+            |x: Xorb| {
+                assert!(x.footer.unpacked_ends.last().copied().unwrap() as usize <= MAX_XORB_BYTES);
+                xorbs.insert(x.footer.hash, x.bytes);
+                Ok(())
+            },
+        );
         let hash = p.add(&data[..]).unwrap().hash;
         let files = p.finish().unwrap();
         assert_eq!(xorbs.len(), 2);
         assert_eq!(files[0].terms.len(), 2);
         let lens = crate::chunk::chunk_lengths(&data);
         let mut at = 0;
-        let leaves: Vec<_> = lens.iter().map(|&l| { let h = chunk_hash(&data[at..at + l]); at += l; (h, l as u64) }).collect();
+        let leaves: Vec<_> = lens
+            .iter()
+            .map(|&l| {
+                let h = chunk_hash(&data[at..at + l]);
+                at += l;
+                (h, l as u64)
+            })
+            .collect();
         assert_eq!(hash, file_hash(&leaves));
         let mut out = Vec::new();
         reconstruct(&files[0], |h| Ok(xorbs[h].clone()), &mut out).unwrap();

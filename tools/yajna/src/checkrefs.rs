@@ -36,8 +36,22 @@ pub struct Options<'a> {
 
 /// Letters and digits lowercased, every other run of characters one space.
 fn norm(s: &str) -> Vec<char> {
-    let mapped: String = s.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' }).collect();
-    mapped.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect()
+    let mapped: String = s
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    mapped
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .collect()
 }
 
 /// How alike two titles are, 0 to 1: twice the longest common subsequence of their
@@ -52,7 +66,11 @@ pub fn similarity(a: &str, b: &str) -> f64 {
     for x in &a {
         let mut cur = vec![0usize; b.len() + 1];
         for (j, y) in b.iter().enumerate() {
-            cur[j + 1] = if x == y { prev[j] + 1 } else { prev[j + 1].max(cur[j]) };
+            cur[j + 1] = if x == y {
+                prev[j] + 1
+            } else {
+                prev[j + 1].max(cur[j])
+            };
         }
         prev = cur;
     }
@@ -74,11 +92,19 @@ impl Client {
             .timeout_global(Some(Duration::from_secs(30)))
             .build()
             .into();
-        let mut ua = format!("yajna-checkrefs/{} (https://github.com/leoank/yajna)", env!("CARGO_PKG_VERSION"));
+        let mut ua = format!(
+            "yajna-checkrefs/{} (https://github.com/leoank/yajna)",
+            env!("CARGO_PKG_VERSION")
+        );
         if let Some(m) = mailto {
             ua = format!("{ua} mailto:{m}");
         }
-        let base = |k: &str, d: &str| std::env::var(k).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| d.to_string());
+        let base = |k: &str, d: &str| {
+            std::env::var(k)
+                .ok()
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| d.to_string())
+        };
         Client {
             agent,
             ua,
@@ -114,19 +140,29 @@ impl Client {
 
     /// Crossref's three best matches for a title.
     fn search(&self, title: &str) -> Result<Vec<Value>, String> {
-        let mut url = format!("{}/works?rows=3&query.bibliographic={}", self.crossref, encode(title));
+        let mut url = format!(
+            "{}/works?rows=3&query.bibliographic={}",
+            self.crossref,
+            encode(title)
+        );
         if let Some(m) = &self.mailto {
             url.push_str(&format!("&mailto={}", encode(m)));
         }
-        let body: Value = serde_json::from_str(&self.get(&url, "application/json")?).map_err(|e| e.to_string())?;
-        Ok(body["message"]["items"].as_array().cloned().unwrap_or_default())
+        let body: Value = serde_json::from_str(&self.get(&url, "application/json")?)
+            .map_err(|e| e.to_string())?;
+        Ok(body["message"]["items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default())
     }
 }
 
 fn encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()
@@ -158,7 +194,8 @@ fn csl_year(m: &Value) -> Option<i64> {
 fn check(fields: &BTreeMap<String, String>, client: &Client, threshold: f64) -> Value {
     let get = |k: &str| fields.get(k).cloned().unwrap_or_default();
     let (key, title, year, doi) = (get("key"), get("title"), get("year"), get("doi"));
-    let web = WEB_TYPES.contains(&get("type").as_str()) && (fields.contains_key("url") || fields.contains_key("howpublished"));
+    let web = WEB_TYPES.contains(&get("type").as_str())
+        && (fields.contains_key("url") || fields.contains_key("howpublished"));
     let mut row = json!({ "key": key, "doi": doi, "claimed_title": title, "claimed_year": year });
     let found = if !doi.is_empty() {
         client.doi(&doi).map(|(m, bib)| {
@@ -169,9 +206,9 @@ fn check(fields: &BTreeMap<String, String>, client: &Client, threshold: f64) -> 
         Err("no DOI and no title".to_string())
     } else {
         client.search(&title).map(|items| {
-            let best = items
-                .into_iter()
-                .max_by(|a, b| similarity(&title, &csl_title(a)).total_cmp(&similarity(&title, &csl_title(b))));
+            let best = items.into_iter().max_by(|a, b| {
+                similarity(&title, &csl_title(a)).total_cmp(&similarity(&title, &csl_title(b)))
+            });
             match best {
                 Some(b) => {
                     row["doi"] = b["DOI"].clone();
@@ -215,7 +252,9 @@ fn check(fields: &BTreeMap<String, String>, client: &Client, threshold: f64) -> 
 /// it still resolve.
 pub fn with_key(bibtex: &str, key: &str) -> String {
     match (bibtex.find('{'), bibtex.find(',')) {
-        (Some(open), Some(comma)) if open < comma => format!("{}{{{key}{}", &bibtex[..open], &bibtex[comma..]),
+        (Some(open), Some(comma)) if open < comma => {
+            format!("{}{{{key}{}", &bibtex[..open], &bibtex[comma..])
+        }
         _ => bibtex.to_string(),
     }
 }
@@ -237,7 +276,10 @@ fn cited(vault: &Vault, targets: &[PathBuf]) -> Res<(BTreeMap<String, Option<Pat
         n += 1;
         let bibs = refs::page_bibliographies(vault, page);
         for key in refs::citations(&without_code(&page.body)) {
-            let at = bibs.iter().find(|b| refs::keys_in(b).contains(&key)).cloned();
+            let at = bibs
+                .iter()
+                .find(|b| refs::keys_in(b).contains(&key))
+                .cloned();
             let slot = keys.entry(key).or_insert(None);
             if slot.is_none() {
                 *slot = at;
@@ -252,9 +294,18 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
     let targets: Vec<PathBuf> = o
         .targets
         .iter()
-        .map(|t| if t.is_relative() && !t.exists() && vault.root.join(t).exists() { vault.root.join(t) } else { t.clone() })
+        .map(|t| {
+            if t.is_relative() && !t.exists() && vault.root.join(t).exists() {
+                vault.root.join(t)
+            } else {
+                t.clone()
+            }
+        })
         .collect();
-    let o = &Options { targets: &targets, ..*o };
+    let o = &Options {
+        targets: &targets,
+        ..*o
+    };
     let whole: Option<&PathBuf> = match o.targets {
         [t] if t.extension().is_some_and(|e| e == "bib") => Some(t),
         _ => None,
@@ -272,7 +323,12 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
     match whole {
         Some(bib) => {
             let text = fs::read_to_string(bib).map_err(|e| format!("{}: {e}", bib.display()))?;
-            todo.extend(refs::keys_in(bib).into_iter().filter(|k| refs::entry_in(&text, k).is_some()).map(|k| (k, Some(bib.clone()))));
+            todo.extend(
+                refs::keys_in(bib)
+                    .into_iter()
+                    .filter(|k| refs::entry_in(&text, k).is_some())
+                    .map(|k| (k, Some(bib.clone()))),
+            );
             if !o.json {
                 println!("{} entries in {}\n", todo.len(), bib.display());
             }
@@ -296,15 +352,20 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
     for (i, (key, bib)) in todo.iter().enumerate() {
         let Some(bib) = bib else {
             failed += 1;
-            let row = json!({ "key": key, "status": "cited but in no bibliography", "verdict": "fail" });
+            let row =
+                json!({ "key": key, "status": "cited but in no bibliography", "verdict": "fail" });
             if !o.json {
                 println!("FAIL {key}\n       cited but in no bibliography");
             }
             rows.push(row);
             continue;
         };
-        let text = texts.entry(bib.clone()).or_insert_with(|| fs::read_to_string(bib).unwrap_or_default());
-        let Some(fields) = refs::entry_in(text, key) else { continue };
+        let text = texts
+            .entry(bib.clone())
+            .or_insert_with(|| fs::read_to_string(bib).unwrap_or_default());
+        let Some(fields) = refs::entry_in(text, key) else {
+            continue;
+        };
         if i > 0 {
             // polite to doi.org and Crossref
             std::thread::sleep(Duration::from_millis(300));
@@ -323,7 +384,13 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
             println!("{mark} {key}");
             let status = row["status"].as_str().unwrap_or("");
             if status != "resolved" && status != "searched" {
-                println!("       {status} (doi={})", row["doi"].as_str().filter(|d| !d.is_empty()).unwrap_or("none"));
+                println!(
+                    "       {status} (doi={})",
+                    row["doi"]
+                        .as_str()
+                        .filter(|d| !d.is_empty())
+                        .unwrap_or("none")
+                );
             } else {
                 println!(
                     "       doi={} {} ({}) match={}",
@@ -333,10 +400,20 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
                     row["title_match"]
                 );
                 if verdict == "fail" {
-                    println!("       claimed: {:?}", row["claimed_title"].as_str().unwrap_or(""));
-                    println!("       found:   {:?}", row["found_title"].as_str().unwrap_or(""));
+                    println!(
+                        "       claimed: {:?}",
+                        row["claimed_title"].as_str().unwrap_or("")
+                    );
+                    println!(
+                        "       found:   {:?}",
+                        row["found_title"].as_str().unwrap_or("")
+                    );
                 } else if row["year_delta"].as_i64().unwrap_or(0) > 0 {
-                    println!("       note: the entry says {}, the DOI {}", row["claimed_year"].as_str().unwrap_or(""), row["found_year"]);
+                    println!(
+                        "       note: the entry says {}, the DOI {}",
+                        row["claimed_year"].as_str().unwrap_or(""),
+                        row["found_year"]
+                    );
                 }
             }
         }
@@ -349,7 +426,9 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
         let mut n = 0;
         let mut seen = BTreeSet::new();
         for row in &rows {
-            let (Some(key), Some(new)) = (row["key"].as_str(), row["bibtex"].as_str()) else { continue };
+            let (Some(key), Some(new)) = (row["key"].as_str(), row["bibtex"].as_str()) else {
+                continue;
+            };
             if row["verdict"] != "ok" || !seen.insert(key.to_string()) {
                 continue;
             }
@@ -360,16 +439,30 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
         }
         fs::write(bib, text).map_err(|e| format!("{}: {e}", bib.display()))?;
         if !o.json {
-            println!("\nrewrote {n} entr{} of {} from their DOI, keys kept", if n == 1 { "y" } else { "ies" }, bib.display());
+            println!(
+                "\nrewrote {n} entr{} of {} from their DOI, keys kept",
+                if n == 1 { "y" } else { "ies" },
+                bib.display()
+            );
         }
     }
 
     if o.json {
-        println!("{}", serde_json::to_string_pretty(&rows).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rows).unwrap_or_default()
+        );
     } else {
         let checked = rows.len() - skipped;
-        let tail = if skipped > 0 { format!(", {skipped} skipped (cited by URL, no DOI)") } else { String::new() };
-        println!("\n{}/{checked} references check out{tail}", checked - failed);
+        let tail = if skipped > 0 {
+            format!(", {skipped} skipped (cited by URL, no DOI)")
+        } else {
+            String::new()
+        };
+        println!(
+            "\n{}/{checked} references check out{tail}",
+            checked - failed
+        );
     }
     Ok(if failed > 0 { 1 } else { 0 })
 }
@@ -382,12 +475,18 @@ mod tests {
     fn titles_compare_by_their_letters() {
         assert_eq!(similarity("Cloning on a Chip", "cloning on a chip."), 1.0);
         assert!(similarity("Cloning on a {Chip}", "Cloning-on-a-chip") > 0.9);
-        assert!(similarity("Cloning on a Chip", "Deep residual learning for image recognition") < THRESHOLD);
+        assert!(
+            similarity(
+                "Cloning on a Chip",
+                "Deep residual learning for image recognition"
+            ) < THRESHOLD
+        );
     }
 
     #[test]
     fn an_updated_entry_keeps_its_key() {
-        let fetched = "@article{Shih_2015, title={Cloning on a Chip}, DOI={10.1021/acs.analchem.5b01905}}";
+        let fetched =
+            "@article{Shih_2015, title={Cloning on a Chip}, DOI={10.1021/acs.analchem.5b01905}}";
         assert_eq!(
             with_key(fetched, "shih2015cloning"),
             "@article{shih2015cloning, title={Cloning on a Chip}, DOI={10.1021/acs.analchem.5b01905}}"

@@ -41,7 +41,9 @@ impl Chunker {
                 self.hash = (self.hash << 1).wrapping_add(GEAR[data[at] as usize]);
                 at += 1;
                 self.len += 1;
-                if self.len >= MAX_CHUNK_SIZE || (self.len >= MIN_CHUNK_SIZE && self.hash & MASK == 0) {
+                if self.len >= MAX_CHUNK_SIZE
+                    || (self.len >= MIN_CHUNK_SIZE && self.hash & MASK == 0)
+                {
                     cut = true;
                     break;
                 }
@@ -98,7 +100,9 @@ mod tests {
     fn zeros_cut_at_the_maximum() {
         // the hash of a run of one byte value settles and may never match
         let lens = chunk_lengths(&vec![0u8; 3 * MAX_CHUNK_SIZE + 5]);
-        assert!(lens.iter().all(|&l| (MIN_CHUNK_SIZE..=MAX_CHUNK_SIZE).contains(&l) || l == 5));
+        assert!(lens
+            .iter()
+            .all(|&l| (MIN_CHUNK_SIZE..=MAX_CHUNK_SIZE).contains(&l) || l == 5));
         assert_eq!(lens.iter().sum::<usize>(), 3 * MAX_CHUNK_SIZE + 5);
     }
 
@@ -115,7 +119,9 @@ mod tests {
         assert_eq!(whole, pieces);
         assert_eq!(whole.iter().sum::<usize>(), data.len());
         let (last, rest) = whole.split_last().unwrap();
-        assert!(rest.iter().all(|&l| (MIN_CHUNK_SIZE..=MAX_CHUNK_SIZE).contains(&l)));
+        assert!(rest
+            .iter()
+            .all(|&l| (MIN_CHUNK_SIZE..=MAX_CHUNK_SIZE).contains(&l)));
         assert!(*last <= MAX_CHUNK_SIZE);
         // about 64 KiB on average
         let mean = data.len() / whole.len();
@@ -129,11 +135,29 @@ mod tests {
         edited.splice(1_500_000..1_500_000, [1, 2, 3]);
         let a = chunk_lengths(&data);
         let b = chunk_lengths(&edited);
-        let ends = |l: &[usize]| l.iter().scan(0, |s, x| { *s += x; Some(*s) }).collect::<Vec<_>>();
+        let ends = |l: &[usize]| {
+            l.iter()
+                .scan(0, |s, x| {
+                    *s += x;
+                    Some(*s)
+                })
+                .collect::<Vec<_>>()
+        };
         let (ea, eb) = (ends(&a), ends(&b));
-        let shifted: std::collections::HashSet<usize> =
-            eb.iter().filter(|&&e| e > 1_500_000).map(|e| e - 3).collect();
-        let kept = ea.iter().filter(|&&e| e <= 1_500_000 || shifted.contains(&e)).count();
-        assert!(ea.len() - kept <= 2, "{} of {} boundaries moved", ea.len() - kept, ea.len());
+        let shifted: std::collections::HashSet<usize> = eb
+            .iter()
+            .filter(|&&e| e > 1_500_000)
+            .map(|e| e - 3)
+            .collect();
+        let kept = ea
+            .iter()
+            .filter(|&&e| e <= 1_500_000 || shifted.contains(&e))
+            .count();
+        assert!(
+            ea.len() - kept <= 2,
+            "{} of {} boundaries moved",
+            ea.len() - kept,
+            ea.len()
+        );
     }
 }

@@ -13,8 +13,8 @@
 //! [`COOKIE_WAIT`]: the request walks.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -90,12 +90,19 @@ pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
     let cookies = {
         let mut h = DefaultHasher::new();
         root.hash(&mut h);
-        crate::index::cache_dir().join("cookies").join(format!("{:016x}-{}", h.finish(), std::process::id()))
+        crate::index::cache_dir().join("cookies").join(format!(
+            "{:016x}-{}",
+            h.finish(),
+            std::process::id()
+        ))
     };
     std::fs::create_dir_all(&cookies).map_err(|e| format!("{}: {e}", cookies.display()))?;
     let cookies = key(&cookies);
     let shared = Arc::new(Shared {
-        state: Mutex::new(State { walk: true, ..Default::default() }),
+        state: Mutex::new(State {
+            walk: true,
+            ..Default::default()
+        }),
         arrived: Condvar::new(),
         cookies: cookies.clone(),
     });
@@ -109,7 +116,15 @@ pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
         .watch(&cookies, RecursiveMode::NonRecursive)
         .map_err(|e| format!("watching {}: {e}", cookies.display()))?;
     let mut dirs = vec![vault.notes.clone()];
-    dirs.extend(vault.cfg.docs.dirs.iter().map(|d| vault.root.join(d)).filter(|d| !d.starts_with(&vault.notes)));
+    dirs.extend(
+        vault
+            .cfg
+            .docs
+            .dirs
+            .iter()
+            .map(|d| vault.root.join(d))
+            .filter(|d| !d.starts_with(&vault.notes)),
+    );
     for d in dirs.iter().filter(|d| d.is_dir()) {
         watcher
             .watch(d, RecursiveMode::Recursive)
@@ -121,14 +136,23 @@ pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
             // kept meanwhile by another thread: this watcher goes
             return Ok(());
         }
-        kept.insert(root.clone(), Arc::new(Keeper { shared, _watcher: watcher }));
+        kept.insert(
+            root.clone(),
+            Arc::new(Keeper {
+                shared,
+                _watcher: watcher,
+            }),
+        );
     }
     // the first walk at once, then one per interval, off the requests' path
     let given = vault.root.clone();
     std::thread::spawn(move || loop {
         if let Ok(v) = Vault::open(given.clone()) {
             if let Err(e) = crate::index::Index::open(&v, false) {
-                eprintln!("note: {}: the index could not be brought up to date: {e}", given.display());
+                eprintln!(
+                    "note: {}: the index could not be brought up to date: {e}",
+                    given.display()
+                );
             }
         }
         std::thread::sleep(interval());
@@ -177,8 +201,13 @@ fn note(k: &Shared, root: &Path, res: notify::Result<Event>) {
     }
     for p in &ev.paths {
         let p = p.canonicalize().unwrap_or_else(|_| p.clone());
-        let Ok(rel) = p.strip_prefix(root) else { continue };
-        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let Ok(rel) = p.strip_prefix(root) else {
+            continue;
+        };
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
         if name.ends_with(".md") || name == "results.tsv" {
             s.paths.insert(rel.to_string_lossy().to_string());
         } else if p.is_dir() || (!p.exists() && p.extension().is_none()) {
@@ -190,7 +219,11 @@ fn note(k: &Shared, root: &Path, res: notify::Result<Event>) {
 
 /// What the next update of `root` does, taken: nothing when the notebook is not kept here.
 pub(crate) fn take(root: &Path) -> Option<Taken> {
-    let k = KEPT.lock().ok()?.get(&key(root)).map(|k| k.shared.clone())?;
+    let k = KEPT
+        .lock()
+        .ok()?
+        .get(&key(root))
+        .map(|k| k.shared.clone())?;
     // every change made before this request noted first
     let n = COOKIE.fetch_add(1, Ordering::Relaxed);
     let cookie = k.cookies.join(format!("c-{n}"));
@@ -231,7 +264,11 @@ pub(crate) fn again(root: &Path, paths: Vec<String>) {
     if paths.is_empty() {
         return;
     }
-    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).map(|k| k.shared.clone())) {
+    if let Some(k) = KEPT
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&key(root)).map(|k| k.shared.clone()))
+    {
         if let Ok(mut s) = k.state.lock() {
             s.paths.extend(paths);
         }
@@ -240,7 +277,11 @@ pub(crate) fn again(root: &Path, paths: Vec<String>) {
 
 /// A walk `take` handed out is over, done or failed.
 pub(crate) fn walked(root: &Path) {
-    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).map(|k| k.shared.clone())) {
+    if let Some(k) = KEPT
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&key(root)).map(|k| k.shared.clone()))
+    {
         if let Ok(mut s) = k.state.lock() {
             s.walking = false;
             k.arrived.notify_all();
@@ -250,7 +291,11 @@ pub(crate) fn walked(root: &Path) {
 
 /// The next update of `root` walks.
 pub(crate) fn walk_next(root: &Path) {
-    if let Some(k) = KEPT.lock().ok().and_then(|m| m.get(&key(root)).map(|k| k.shared.clone())) {
+    if let Some(k) = KEPT
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&key(root)).map(|k| k.shared.clone()))
+    {
         if let Ok(mut s) = k.state.lock() {
             s.walk = true;
         }

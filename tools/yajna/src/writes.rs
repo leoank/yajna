@@ -53,7 +53,11 @@ fn lines(body: &Value) -> Result<Vec<String>, WriteError> {
 impl Served {
     fn author(&self, vault: &Vault, body: &Value) -> Result<String, WriteError> {
         if let Some(a) = text(body, "author") {
-            return if AUTHOR_RE.is_match(a) { Ok(a.to_string()) } else { Err(refused(format!("{a}: not an author handle"))) };
+            return if AUTHOR_RE.is_match(a) {
+                Ok(a.to_string())
+            } else {
+                Err(refused(format!("{a}: not an author handle")))
+            };
         }
         Ok(vault
             .cfg
@@ -65,7 +69,10 @@ impl Served {
 
     /// The project the write names, else the scope's; checked to be a project page.
     fn project(&self, vault: &Vault, body: &Value) -> Result<Option<(String, String)>, WriteError> {
-        let Some(id) = text(body, "project").map(str::to_string).or_else(|| self.project.clone()) else {
+        let Some(id) = text(body, "project")
+            .map(str::to_string)
+            .or_else(|| self.project.clone())
+        else {
             return Ok(None);
         };
         let id = vault.canonical_id(&id);
@@ -73,7 +80,10 @@ impl Served {
         if page.field("type") != Some("project") {
             return Err(refused(format!("{id} is not a project")));
         }
-        Ok(Some((id, page.field("title").unwrap_or_default().to_string())))
+        Ok(Some((
+            id,
+            page.field("title").unwrap_or_default().to_string(),
+        )))
     }
 }
 
@@ -81,7 +91,9 @@ impl yajna_serve::writes::Writes for Served {
     fn ledger(&self) -> PathBuf {
         let mut h = DefaultHasher::new();
         self.root.hash(&mut h);
-        state_dir().join("writes").join(format!("{:016x}.jsonl", h.finish()))
+        state_dir()
+            .join("writes")
+            .join(format!("{:016x}.jsonl", h.finish()))
     }
 
     fn write(&self, what: &str, body: &Value) -> Result<Value, WriteError> {
@@ -90,16 +102,25 @@ impl yajna_serve::writes::Writes for Served {
         match what {
             "log" => {
                 let ls = lines(body)?;
-                let tag = self.project(&vault, body)?.map(|(id, _)| format!("[[{id}]] ")).unwrap_or_default();
+                let tag = self
+                    .project(&vault, body)?
+                    .map(|(id, _)| format!("[[{id}]] "))
+                    .unwrap_or_default();
                 let now = vault.now();
                 let (date, time) = (date_of(&now), now.strftime("%H:%M").to_string());
                 let path = append_log(&vault, &date, &time, &author, &tag, &ls).map_err(refused)?;
-                let written: Vec<String> = ls.iter().map(|l| format!("- {time} {tag}{l}")).collect();
-                Ok(json!({ "path": rel(&path, &vault.root), "date": date, "time": time, "author": author, "lines": written }))
+                let written: Vec<String> =
+                    ls.iter().map(|l| format!("- {time} {tag}{l}")).collect();
+                Ok(
+                    json!({ "path": rel(&path, &vault.root), "date": date, "time": time, "author": author, "lines": written }),
+                )
             }
             "todo" => {
                 let ls = lines(body)?;
-                let due = text(body, "due").map(|d| parse_due(d, vault.now().date())).transpose().map_err(refused)?;
+                let due = text(body, "due")
+                    .map(|d| parse_due(d, vault.now().date()))
+                    .transpose()
+                    .map_err(refused)?;
                 let priority = match &body["priority"] {
                     Value::Null => None,
                     v => match v.as_u64() {
@@ -113,17 +134,27 @@ impl yajna_serve::writes::Writes for Served {
                     .collect::<Result<_, _>>()
                     .map_err(refused)?;
                 // a project notebook's tasks have no project sections
-                let project = if vault.is_project() { None } else { self.project(&vault, body)? };
-                let section = project.as_ref().map(|(id, title)| (id.as_str(), title.as_str()));
+                let project = if vault.is_project() {
+                    None
+                } else {
+                    self.project(&vault, body)?
+                };
+                let section = project
+                    .as_ref()
+                    .map(|(id, title)| (id.as_str(), title.as_str()));
                 let path = add_todos(&vault, section, &items).map_err(refused)?;
-                Ok(json!({ "path": rel(&path, &vault.root), "items": items, "project": project.map(|p| p.0) }))
+                Ok(
+                    json!({ "path": rel(&path, &vault.root), "items": items, "project": project.map(|p| p.0) }),
+                )
             }
             "page" => {
                 let etype = text(body, "type").ok_or_else(|| refused("which type of page?"))?;
                 let title = text(body, "title");
                 let experiment = text(body, "experiment");
                 // the scope's project for a page that belongs to one, when none is named
-                let scoped = crate::vault::PROJECT_SCOPED.contains(&etype) && experiment.is_none() && !vault.is_project();
+                let scoped = crate::vault::PROJECT_SCOPED.contains(&etype)
+                    && experiment.is_none()
+                    && !vault.is_project();
                 let project = match text(body, "project") {
                     Some(p) => Some(p.to_string()),
                     None if scoped => self.project.clone(),

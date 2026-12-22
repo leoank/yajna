@@ -151,7 +151,11 @@ impl axum::extract::FromRef<App> for git::Roots {
 /// (ADR-0040); a server with neither, `dir_router`'s among them, refuses them.
 impl axum::extract::FromRef<App> for git::Writes {
     fn from_ref(app: &App) -> git::Writes {
-        git::Writes { token: app.token.clone(), local: app.local, on: true }
+        git::Writes {
+            token: app.token.clone(),
+            local: app.local,
+            on: true,
+        }
     }
 }
 
@@ -238,7 +242,10 @@ async fn bind_socket(socket: &std::path::Path) -> Result<tokio::net::UnixListene
     }
     if socket.exists() {
         if tokio::net::UnixStream::connect(socket).await.is_ok() {
-            return Err(format!("{}: a server already answers there", socket.display()));
+            return Err(format!(
+                "{}: a server already answers there",
+                socket.display()
+            ));
         }
         std::fs::remove_file(socket).map_err(|e| format!("{}: {e}", socket.display()))?;
     }
@@ -284,7 +291,9 @@ pub fn run_node(
                 let front = Arc::new(Front { token: node.token });
                 let guarded = router.layer(middleware::from_fn_with_state(front, front_door));
                 let on_port = axum::serve(listener, guarded);
-                tokio::try_join!(on_socket, on_port).map(|_| ()).map_err(|e| format!("serve: {e}"))
+                tokio::try_join!(on_socket, on_port)
+                    .map(|_| ())
+                    .map_err(|e| format!("serve: {e}"))
             }
             None => on_socket.await.map_err(|e| format!("serve: {e}")),
         }
@@ -301,7 +310,11 @@ const NODE_COOKIE: &str = "yajna_node";
 
 fn same(a: &str, b: &str) -> bool {
     // compared in full whatever the first difference, so the time taken says nothing
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
 }
 
 /// The node's port (ADR-0049, amended): requests addressed to a loopback name only, and
@@ -311,16 +324,28 @@ fn same(a: &str, b: &str) -> bool {
 /// an HttpOnly, SameSite=Strict cookie; a write must also name this host as its `Origin`.
 async fn front_door(State(f): State<Arc<Front>>, req: Request, next: Next) -> Response {
     if !host_allowed(req.headers(), &[]) {
-        return (StatusCode::FORBIDDEN, "the node's port answers to localhost only\n").into_response();
+        return (
+            StatusCode::FORBIDDEN,
+            "the node's port answers to localhost only\n",
+        )
+            .into_response();
     }
-    let header = req.headers().get("x-yajna-token").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let header = req
+        .headers()
+        .get("x-yajna-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     let cookie = req
         .headers()
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
-        .find_map(|c| c.trim().strip_prefix(NODE_COOKIE).and_then(|r| r.strip_prefix('=')))
+        .find_map(|c| {
+            c.trim()
+                .strip_prefix(NODE_COOKIE)
+                .and_then(|r| r.strip_prefix('='))
+        })
         .unwrap_or("")
         .to_string();
     let query = req
@@ -331,24 +356,44 @@ async fn front_door(State(f): State<Arc<Front>>, req: Request, next: Next) -> Re
         .find_map(|kv| kv.strip_prefix("token="))
         .unwrap_or("")
         .to_string();
-    let reading = matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD);
+    let reading = matches!(
+        *req.method(),
+        axum::http::Method::GET | axum::http::Method::HEAD
+    );
     let by_link = reading && same(&query, &f.token);
     if !(same(header, &f.token) || same(&cookie, &f.token) || by_link) {
         let msg = "this node needs its token: open the address yajna node url prints";
-        return (StatusCode::UNAUTHORIZED, axum::Json(serde_json::json!({ "error": msg }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(serde_json::json!({ "error": msg })),
+        )
+            .into_response();
     }
     if !reading {
-        let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok());
-        let origin = req.headers().get(header::ORIGIN).and_then(|h| h.to_str().ok());
+        let host = req
+            .headers()
+            .get(header::HOST)
+            .and_then(|h| h.to_str().ok());
+        let origin = req
+            .headers()
+            .get(header::ORIGIN)
+            .and_then(|h| h.to_str().ok());
         let ours = matches!((host, origin), (Some(h), Some(o)) if o == format!("http://{h}"));
         if !ours {
             let msg = "a write must come from the app this node serves";
-            return (StatusCode::FORBIDDEN, axum::Json(serde_json::json!({ "error": msg }))).into_response();
+            return (
+                StatusCode::FORBIDDEN,
+                axum::Json(serde_json::json!({ "error": msg })),
+            )
+                .into_response();
         }
     }
     let mut res = next.run(req).await;
     if by_link && !same(&cookie, &f.token) {
-        let set = format!("{NODE_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict", f.token);
+        let set = format!(
+            "{NODE_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict",
+            f.token
+        );
         if let Ok(v) = HeaderValue::from_str(&set) {
             res.headers_mut().append(header::SET_COOKIE, v);
         }
@@ -430,34 +475,33 @@ fn many(notebooks: Vec<Notebook>, home: Option<Home>, version: String) -> Router
             .route("/api/home", get(home_part(home.clone(), "")))
             .route("/api/home/waiting", get(home_part(home, "waiting")));
     }
-    top
-        .route(
-            "/api/notebooks",
-            get(move || {
-                let list = list.clone();
-                async move {
-                    // each notebook's worktrees, with what is uncommitted in each (ADR-0039)
-                    let all = tokio::task::spawn_blocking(move || {
-                        list.iter()
-                            .map(|(n, wt)| {
-                                let mut n = n.clone();
-                                if let Some(Ok(w)) = wt.as_ref().map(|w| w.with_counts()) {
-                                    n["worktrees"] = w.into();
-                                }
-                                n
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .await
-                    .unwrap_or_default();
-                    axum::Json(serde_json::json!({ "notebooks": all })).into_response()
-                }
-            }),
-        )
-        .fallback(move |req: Request| {
-            let by_name = by_name.clone();
-            async move { dispatch(&by_name, req).await }
-        })
+    top.route(
+        "/api/notebooks",
+        get(move || {
+            let list = list.clone();
+            async move {
+                // each notebook's worktrees, with what is uncommitted in each (ADR-0039)
+                let all = tokio::task::spawn_blocking(move || {
+                    list.iter()
+                        .map(|(n, wt)| {
+                            let mut n = n.clone();
+                            if let Some(Ok(w)) = wt.as_ref().map(|w| w.with_counts()) {
+                                n["worktrees"] = w.into();
+                            }
+                            n
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await
+                .unwrap_or_default();
+                axum::Json(serde_json::json!({ "notebooks": all })).into_response()
+            }
+        }),
+    )
+    .fallback(move |req: Request| {
+        let by_name = by_name.clone();
+        async move { dispatch(&by_name, req).await }
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -470,7 +514,8 @@ struct Tick {
 #[cfg_attr(not(unix), allow(dead_code))]
 async fn tick(axum::extract::Query(t): axum::extract::Query<Tick>) -> Response {
     let (n, ms) = (t.n.unwrap_or(20).min(1000), t.ms.unwrap_or(200).min(10_000));
-    let (tx, rx) = tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::convert::Infallible>>(4);
+    let (tx, rx) =
+        tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::convert::Infallible>>(4);
     tokio::spawn(async move {
         for i in 0..n {
             if tx.send(Ok(format!("data: {i}\n\n").into())).await.is_err() {
@@ -479,9 +524,15 @@ async fn tick(axum::extract::Query(t): axum::extract::Query<Tick>) -> Response {
             tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
         }
     });
-    let mut res = Response::new(Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx)));
-    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
-    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    let mut res = Response::new(Body::from_stream(
+        tokio_stream::wrappers::ReceiverStream::new(rx),
+    ));
+    res.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/event-stream"),
+    );
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     res
 }
 
@@ -501,19 +552,32 @@ async fn bytes(axum::extract::Query(b): axum::extract::Query<Bytes_>) -> Respons
         Ok::<_, std::convert::Infallible>(piece.slice(..len))
     });
     let mut res = Response::new(Body::from_stream(tokio_stream::iter(pieces)));
-    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+    res.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
     res
 }
 
 /// A handler answering one part of the node's home page.
 #[cfg_attr(not(unix), allow(dead_code))]
-fn home_part(home: Home, part: &'static str) -> impl Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> + Clone + Send + 'static {
+fn home_part(
+    home: Home,
+    part: &'static str,
+) -> impl Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>>
+       + Clone
+       + Send
+       + 'static {
     move || {
         let home = home.clone();
         Box::pin(async move {
             match tokio::task::spawn_blocking(move || home(part)).await {
                 Ok(Ok(v)) => axum::Json(v).into_response(),
-                Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({ "error": e }))).into_response(),
+                Ok(Err(e)) => (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    axum::Json(serde_json::json!({ "error": e })),
+                )
+                    .into_response(),
                 Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
             }
         })
@@ -523,7 +587,10 @@ fn home_part(home: Home, part: &'static str) -> impl Fn() -> std::pin::Pin<Box<d
 /// `/n/<namespace>/<rest>` to that notebook's router as `/<rest>`; `/n/<namespace>` is
 /// redirected to the slash form, which relative links in its pages need.
 #[cfg_attr(not(unix), allow(dead_code))]
-async fn dispatch(by_name: &std::collections::HashMap<String, Router>, mut req: Request) -> Response {
+async fn dispatch(
+    by_name: &std::collections::HashMap<String, Router>,
+    mut req: Request,
+) -> Response {
     use tower::ServiceExt;
     let path = req.uri().path().to_string();
     let Some(rest) = path.strip_prefix("/n/") else {
@@ -579,15 +646,27 @@ fn router(app: App) -> Router {
         .route("/api/info", get(info))
         .route("/api/worktrees", get(worktrees::list_handler))
         .route("/api/notebook", get(pages::overview_handler))
-        .route("/api/pages", get(pages::list_handler).post(writes::page_handler))
+        .route(
+            "/api/pages",
+            get(pages::list_handler).post(writes::page_handler),
+        )
         .route("/api/pages/{id}", get(pages::page_handler))
-        .route("/api/log", get(pages::log_handler).post(writes::log_handler))
-        .route("/api/tasks", get(pages::tasks_handler).post(writes::todo_handler))
+        .route(
+            "/api/log",
+            get(pages::log_handler).post(writes::log_handler),
+        )
+        .route(
+            "/api/tasks",
+            get(pages::tasks_handler).post(writes::todo_handler),
+        )
         .route("/api/search", get(pages::search_handler))
         .route("/w/{*rest}", any(worktrees::dispatch))
         .route("/api/projects", get(projects::list_handler))
         .route("/project/{*rest}", any(projects::dispatch))
-        .route("/api/reviews", get(reviews::list_handler).post(reviews::open_handler))
+        .route(
+            "/api/reviews",
+            get(reviews::list_handler).post(reviews::open_handler),
+        )
         .route("/api/inbox", get(reviews::inbox_handler))
         .route("/api/approve", post(reviews::approve_handler))
         .route("/api/decisions/accept", post(reviews::accept_handler))
@@ -632,8 +711,12 @@ fn embedded(f: Option<rust_embed::EmbeddedFile>, name: &str) -> Response {
     match f {
         Some(f) => {
             let mut res = Response::new(Body::from(f.data.into_owned()));
-            res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type(name)));
-            res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+            res.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(content_type(name)),
+            );
+            res.headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
             res
         }
         None => not_found(name),
@@ -728,7 +811,8 @@ mod tests {
 
     fn config(name: &str) -> Config {
         Config {
-            site: std::env::temp_dir().join(format!("yajna-serve-many-{}-{name}", std::process::id())),
+            site: std::env::temp_dir()
+                .join(format!("yajna-serve-many-{}-{name}", std::process::id())),
             site_page: Arc::new(|_| Ok(None)),
             port: 0,
             hosts: Vec::new(),
@@ -761,7 +845,11 @@ mod tests {
         let res = router.oneshot(req).await.unwrap();
         let (parts, body) = res.into_parts();
         let bytes = axum::body::to_bytes(body, 1 << 20).await.unwrap();
-        (parts.status, parts.headers, String::from_utf8_lossy(&bytes).into_owned())
+        (
+            parts.status,
+            parts.headers,
+            String::from_utf8_lossy(&bytes).into_owned(),
+        )
     }
 
     #[tokio::test]
@@ -770,7 +858,12 @@ mod tests {
         let (s, _, body) = get_path(r.clone(), "/api/notebooks").await;
         assert_eq!(s, StatusCode::OK);
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();
-        let names: Vec<_> = v["notebooks"].as_array().unwrap().iter().map(|n| n["namespace"].clone()).collect();
+        let names: Vec<_> = v["notebooks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["namespace"].clone())
+            .collect();
         assert_eq!(names, ["lab", "proj"]);
         assert_eq!(v["notebooks"][1]["url"], "/n/proj/");
 
@@ -778,12 +871,22 @@ mod tests {
         let (s, _, body) = get_path(r.clone(), "/n/proj/api/info").await;
         assert_eq!(s, StatusCode::OK);
         let info: serde_json::Value = serde_json::from_str(&body).unwrap();
-        assert_eq!((info["notebook"].as_str(), info["local"].as_bool(), info["review"].as_bool()), (Some("proj"), Some(true), Some(true)));
+        assert_eq!(
+            (
+                info["notebook"].as_str(),
+                info["local"].as_bool(),
+                info["review"].as_bool()
+            ),
+            (Some("proj"), Some(true), Some(true))
+        );
         let (s, _, body) = get_path(r.clone(), "/n/lab/api/files/roots?x=1").await;
         assert_eq!((s, body.as_str()), (StatusCode::OK, "[]"));
         let (s, _, body) = get_path(r.clone(), "/n/lab/files/").await;
         assert_eq!(s, StatusCode::OK);
-        assert!(body.contains("<html") || body.contains("<!doctype") || body.contains("<!DOCTYPE"), "{body}");
+        assert!(
+            body.contains("<html") || body.contains("<!doctype") || body.contains("<!DOCTYPE"),
+            "{body}"
+        );
 
         // the bare prefix goes to its slash form, for the pages' relative links
         let (s, h, _) = get_path(r.clone(), "/n/lab").await;
@@ -791,7 +894,11 @@ mod tests {
         assert_eq!(h.get(header::LOCATION).unwrap(), "/n/lab/");
 
         for missing in ["/n/nope/api/info", "/api/info", "/files/"] {
-            assert_eq!(get_path(r.clone(), missing).await.0, StatusCode::NOT_FOUND, "{missing}");
+            assert_eq!(
+                get_path(r.clone(), missing).await.0,
+                StatusCode::NOT_FOUND,
+                "{missing}"
+            );
         }
     }
 
@@ -812,7 +919,11 @@ mod tests {
                 .env("GIT_COMMITTER_EMAIL", "a@x")
                 .output()
                 .unwrap();
-            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
         };
         let main = dir.join("main");
         std::fs::create_dir_all(&main).unwrap();
@@ -820,7 +931,17 @@ mod tests {
         std::fs::write(main.join("yajna.toml"), "").unwrap();
         git(&main, &["add", "."]);
         git(&main, &["commit", "-q", "-m", "x"]);
-        git(&main, &["worktree", "add", "-q", "-b", "g2a/main", dir.join("g2a").to_str().unwrap()]);
+        git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "g2a/main",
+                dir.join("g2a").to_str().unwrap(),
+            ],
+        );
         std::fs::write(dir.join("g2a/new.md"), "x").unwrap();
 
         let mut nbs = notebooks();
@@ -835,17 +956,37 @@ mod tests {
         let (_, _, body) = get_path(r.clone(), "/api/notebooks").await;
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();
         let wts = v["notebooks"][0]["worktrees"].as_array().unwrap();
-        let names: Vec<_> = wts.iter().map(|w| (w["name"].as_str().unwrap(), w["untracked"].as_u64().unwrap())).collect();
+        let names: Vec<_> = wts
+            .iter()
+            .map(|w| {
+                (
+                    w["name"].as_str().unwrap(),
+                    w["untracked"].as_u64().unwrap(),
+                )
+            })
+            .collect();
         assert_eq!(names, [("main", 0), ("g2a/main", 1)]);
-        assert!(v["notebooks"][1].get("worktrees").is_none(), "proj serves its checkout only");
+        assert!(
+            v["notebooks"][1].get("worktrees").is_none(),
+            "proj serves its checkout only"
+        );
 
         let (s, _, body) = get_path(r.clone(), "/n/lab/w/g2a%2Fmain/api/info").await;
         assert_eq!(s, StatusCode::OK, "{body}");
         let info: serde_json::Value = serde_json::from_str(&body).unwrap();
-        assert_eq!((info["notebook"].as_str(), info["local"].as_bool()), (Some("g2a"), Some(true)));
+        assert_eq!(
+            (info["notebook"].as_str(), info["local"].as_bool()),
+            (Some("g2a"), Some(true))
+        );
         let (s, h, _) = get_path(r.clone(), "/n/lab/w/main").await;
-        assert_eq!((s, h.get(header::LOCATION).unwrap().to_str().unwrap()), (StatusCode::PERMANENT_REDIRECT, "main/"));
-        assert_eq!(get_path(r.clone(), "/n/proj/w/main/api/info").await.0, StatusCode::NOT_FOUND);
+        assert_eq!(
+            (s, h.get(header::LOCATION).unwrap().to_str().unwrap()),
+            (StatusCode::PERMANENT_REDIRECT, "main/")
+        );
+        assert_eq!(
+            get_path(r.clone(), "/n/proj/w/main/api/info").await.0,
+            StatusCode::NOT_FOUND
+        );
     }
 
     /// A socket server on its own thread: `Ok` once it accepts connections, or why it stopped.
@@ -869,7 +1010,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let socket = dir.join("run/serve.sock");
         let rx = serve_in_thread(socket.clone());
-        rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap().unwrap();
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap()
+            .unwrap();
         let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&socket), 0o600);
         assert_eq!(mode(socket.parent().unwrap()), 0o700);
@@ -882,11 +1025,15 @@ mod tests {
         // a process another test forks just then holds the listener until it execs, and a
         // connect still succeeds; wait until nothing answers, as after a server's death
         let t0 = std::time::Instant::now();
-        while std::os::unix::net::UnixStream::connect(&stale).is_ok() && t0.elapsed() < std::time::Duration::from_secs(5) {
+        while std::os::unix::net::UnixStream::connect(&stale).is_ok()
+            && t0.elapsed() < std::time::Duration::from_secs(5)
+        {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         let rx = serve_in_thread(stale.clone());
-        rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap().unwrap();
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap()
+            .unwrap();
     }
 
     fn with_host(h: &str) -> HeaderMap {
@@ -937,7 +1084,11 @@ mod tests {
                 .env("GIT_COMMITTER_EMAIL", "a@x")
                 .output()
                 .unwrap();
-            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
         };
         git(&["init", "-q", "-b", "main"]);
         std::fs::write(dir.join("a.md"), "one\n").unwrap();
@@ -947,7 +1098,11 @@ mod tests {
 
         let root = files::Root::new("work", dir.clone(), &[], files::Watch::Off).unwrap();
         let render: Render = Arc::new(|p: &std::path::Path| {
-            Ok(Rendered { html: format!("<p>{}</p>", p.file_name().unwrap().to_string_lossy()), id: None, title: None })
+            Ok(Rendered {
+                html: format!("<p>{}</p>", p.file_name().unwrap().to_string_lossy()),
+                id: None,
+                title: None,
+            })
         });
         let r = dir_router(vec![root], render, "9.9.9");
 
@@ -961,18 +1116,38 @@ mod tests {
         let (s, _, body) = get_path(r.clone(), "/api/git/status?path=work").await;
         assert_eq!(s, StatusCode::OK);
         assert!(body.contains("a.md"), "{body}");
-        let (s, _, body) = get_path(r.clone(), "/api/git/diff?path=work/a.md&from=HEAD&to=WORK").await;
+        let (s, _, body) =
+            get_path(r.clone(), "/api/git/diff?path=work/a.md&from=HEAD&to=WORK").await;
         assert_eq!(s, StatusCode::OK);
         assert!(body.contains("+two"), "{body}");
         let (s, _, body) = get_path(r.clone(), "/api/files/render?path=work/a.md").await;
-        assert_eq!((s, body.contains("<p>a.md</p>")), (StatusCode::OK, true), "{body}");
+        assert_eq!(
+            (s, body.contains("<p>a.md</p>")),
+            (StatusCode::OK, true),
+            "{body}"
+        );
 
         // read-only, and nothing of a notebook: no reviews, no worktree list, no site
         let (_, _, body) = get_path(r.clone(), "/api/info").await;
         let info: serde_json::Value = serde_json::from_str(&body).unwrap();
-        assert_eq!((info["notebook"].as_str(), info["version"].as_str(), info["review"].as_bool()), (Some("work"), Some("9.9.9"), Some(false)));
-        for missing in ["/api/worktrees", "/", "/index.html", "/api/reviews/x/approve"] {
-            assert!(get_path(r.clone(), missing).await.0.is_client_error(), "{missing}");
+        assert_eq!(
+            (
+                info["notebook"].as_str(),
+                info["version"].as_str(),
+                info["review"].as_bool()
+            ),
+            (Some("work"), Some("9.9.9"), Some(false))
+        );
+        for missing in [
+            "/api/worktrees",
+            "/",
+            "/index.html",
+            "/api/reviews/x/approve",
+        ] {
+            assert!(
+                get_path(r.clone(), missing).await.0.is_client_error(),
+                "{missing}"
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

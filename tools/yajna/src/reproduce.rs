@@ -472,7 +472,11 @@ pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path) -> Res<()> {
         if page.field("type") == Some("phase") {
             out = replace(&PHASE_SHA_RE, &out);
             // each commit a phase claims (ADR-0047), on its `commits:` line
-            if let Some(line) = out.lines().find(|l| l.starts_with("commits: [")).map(str::to_string) {
+            if let Some(line) = out
+                .lines()
+                .find(|l| l.starts_with("commits: ["))
+                .map(str::to_string)
+            {
                 let mapped = replace(&CLAIMED_SHA_RE, &line);
                 out = out.replacen(&line, &mapped, 1);
             }

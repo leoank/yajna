@@ -23,25 +23,42 @@ pub struct Adr {
 fn decision_dirs(vault: &Vault) -> Vec<(Option<String>, PathBuf)> {
     let mut out = Vec::new();
     let root_dir = vault.root.join("docs/decisions");
-    let single = vault.is_project().then(|| vault.single_project().ok()).flatten();
+    let single = vault
+        .is_project()
+        .then(|| vault.single_project().ok())
+        .flatten();
     if root_dir.is_dir() {
         out.push((single.clone(), root_dir.clone()));
     }
     // the projects with code of their own, from the index (ADR-0052), not every page
-    let projects: Vec<(Option<String>, Option<String>)> = match crate::index::Index::open(vault, false) {
-        Ok(ix) => ix
-            .entities("WHERE type = 'project'", &[])
-            .into_iter()
-            .map(|e| (Some(e.id), e.meta.get("code").and_then(|c| c.as_str()).map(str::to_string)))
-            .collect(),
-        Err(_) => vault
-            .pages()
-            .unwrap_or_default()
-            .iter()
-            .filter(|p| p.field("type") == Some("project"))
-            .map(|p| (p.id().map(str::to_string), p.field("code").map(str::to_string)))
-            .collect(),
-    };
+    let projects: Vec<(Option<String>, Option<String>)> =
+        match crate::index::Index::open(vault, false) {
+            Ok(ix) => ix
+                .entities("WHERE type = 'project'", &[])
+                .into_iter()
+                .map(|e| {
+                    (
+                        Some(e.id),
+                        e.meta
+                            .get("code")
+                            .and_then(|c| c.as_str())
+                            .map(str::to_string),
+                    )
+                })
+                .collect(),
+            Err(_) => vault
+                .pages()
+                .unwrap_or_default()
+                .iter()
+                .filter(|p| p.field("type") == Some("project"))
+                .map(|p| {
+                    (
+                        p.id().map(str::to_string),
+                        p.field("code").map(str::to_string),
+                    )
+                })
+                .collect(),
+        };
     for (id, code) in projects {
         let Some(code) = code.filter(|c| !c.contains(':')) else {
             continue;
@@ -72,20 +89,36 @@ pub fn proposed(vault: &Vault) -> Vec<Adr> {
     let mut out = Vec::new();
     for (project, dir) in decision_dirs(vault) {
         let mut files: Vec<PathBuf> = fs::read_dir(&dir)
-            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| is_adr(p)).collect())
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| is_adr(p))
+                    .collect()
+            })
             .unwrap_or_default();
         files.sort();
         for f in files {
-            let Ok(text) = fs::read_to_string(&f) else { continue };
+            let Ok(text) = fs::read_to_string(&f) else {
+                continue;
+            };
             if status_of(&text) != Some("proposed") {
                 continue;
             }
-            let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let name = f
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
             let number = name.get(..8).unwrap_or(&name).to_string();
             let title = text
                 .lines()
                 .find_map(|l| l.strip_prefix("# "))
-                .map(|t| t.split_once(": ").map_or(t, |(_, rest)| rest).trim().to_string())
+                .map(|t| {
+                    t.split_once(": ")
+                        .map_or(t, |(_, rest)| rest)
+                        .trim()
+                        .to_string()
+                })
                 .unwrap_or_default();
             let date = text
                 .lines()
@@ -140,7 +173,11 @@ pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
         .collect();
     fs::write(&file, new.join("\n") + "\n").map_err(|e| e.to_string())?;
     // its row in the index, `| … | proposed |`
-    let name = file.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let name = file
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
     let readme = file.with_file_name("README.md");
     let mut indexed = false;
     if let Ok(index) = fs::read_to_string(&readme) {

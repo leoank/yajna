@@ -10,8 +10,8 @@ use crate::xorb::Reader;
 use crate::Error;
 
 const TAG: [u8; 32] = [
-    b'H', b'F', b'R', b'e', b'p', b'o', b'M', b'e', b't', b'a', b'D', b'a', b't', b'a', 0, 85, 105, 103,
-    69, 106, 123, 129, 87, 131, 165, 189, 217, 92, 205, 209, 74, 169,
+    b'H', b'F', b'R', b'e', b'p', b'o', b'M', b'e', b't', b'a', b'D', b'a', b't', b'a', 0, 85, 105,
+    103, 69, 106, 123, 129, 87, 131, 165, 189, 217, 92, 205, 209, 74, 169,
 ];
 const HEADER_VERSION: u64 = 2;
 const FOOTER_VERSION: u64 = 1;
@@ -47,7 +47,9 @@ impl FileInfo {
     }
 
     fn entries(&self) -> usize {
-        1 + self.terms.len() + self.verification.as_ref().map_or(0, |v| v.len()) + usize::from(self.sha256.is_some())
+        1 + self.terms.len()
+            + self.verification.as_ref().map_or(0, |v| v.len())
+            + usize::from(self.sha256.is_some())
     }
 }
 
@@ -79,12 +81,22 @@ impl XorbInfo {
             .iter()
             .zip(&footer.unpacked_ends)
             .map(|(h, &end)| {
-                let e = ChunkEntry { hash: *h, start, len: end - start, flags: 0 };
+                let e = ChunkEntry {
+                    hash: *h,
+                    start,
+                    len: end - start,
+                    flags: 0,
+                };
                 start = end;
                 e
             })
             .collect();
-        XorbInfo { hash: footer.hash, chunks, unpacked_bytes: start, serialized_bytes }
+        XorbInfo {
+            hash: footer.hash,
+            chunks,
+            unpacked_bytes: start,
+            serialized_bytes,
+        }
     }
 }
 
@@ -112,7 +124,13 @@ pub struct Shard {
 
 impl Default for Shard {
     fn default() -> Self {
-        Shard { files: BTreeMap::new(), xorbs: BTreeMap::new(), chunk_key: Hash::default(), created: 0, key_expiry: u64::MAX }
+        Shard {
+            files: BTreeMap::new(),
+            xorbs: BTreeMap::new(),
+            chunk_key: Hash::default(),
+            created: 0,
+            key_expiry: u64::MAX,
+        }
     }
 }
 
@@ -226,9 +244,15 @@ impl Shard {
         put64(&mut w, self.created);
         put64(&mut w, self.key_expiry);
         w.extend_from_slice(&[0; 48]);
-        put64(&mut w, self.xorbs.values().map(|x| x.serialized_bytes as u64).sum());
+        put64(
+            &mut w,
+            self.xorbs.values().map(|x| x.serialized_bytes as u64).sum(),
+        );
         put64(&mut w, self.files.values().map(FileInfo::size).sum());
-        put64(&mut w, self.xorbs.values().map(|x| x.unpacked_bytes as u64).sum());
+        put64(
+            &mut w,
+            self.xorbs.values().map(|x| x.unpacked_bytes as u64).sum(),
+        );
         put64(&mut w, footer_offset);
         w
     }
@@ -262,7 +286,12 @@ impl Shard {
             for _ in 0..n {
                 let xorb = r.hash()?;
                 r.u32()?;
-                terms.push(Term { xorb, unpacked_bytes: r.u32()?, start: r.u32()?, end: r.u32()? });
+                terms.push(Term {
+                    xorb,
+                    unpacked_bytes: r.u32()?,
+                    start: r.u32()?,
+                    end: r.u32()?,
+                });
             }
             let verification = if flags & WITH_VERIFICATION != 0 {
                 let mut v = Vec::with_capacity(n);
@@ -281,7 +310,15 @@ impl Shard {
             } else {
                 None
             };
-            shard.files.insert(hash, FileInfo { hash, terms, verification, sha256 });
+            shard.files.insert(
+                hash,
+                FileInfo {
+                    hash,
+                    terms,
+                    verification,
+                    sha256,
+                },
+            );
         }
         loop {
             let hash = r.hash()?;
@@ -297,15 +334,31 @@ impl Shard {
                 let h = r.hash()?;
                 let (start, len, flags) = (r.u32()?, r.u32()?, r.u32()?);
                 r.u32()?;
-                chunks.push(ChunkEntry { hash: h, start, len, flags });
+                chunks.push(ChunkEntry {
+                    hash: h,
+                    start,
+                    len,
+                    flags,
+                });
             }
-            shard.xorbs.insert(hash, XorbInfo { hash, chunks, unpacked_bytes, serialized_bytes });
+            shard.xorbs.insert(
+                hash,
+                XorbInfo {
+                    hash,
+                    chunks,
+                    unpacked_bytes,
+                    serialized_bytes,
+                },
+            );
         }
         if footer_len != 0 {
             if footer_len != FOOTER_LEN || bytes.len() < HEADER_LEN + FOOTER_LEN {
                 return Err(bad("bad footer"));
             }
-            let mut f = Reader { b: &bytes[bytes.len() - FOOTER_LEN..], at: 0 };
+            let mut f = Reader {
+                b: &bytes[bytes.len() - FOOTER_LEN..],
+                at: 0,
+            };
             if f.u64()? != FOOTER_VERSION {
                 return Err(bad("unsupported footer version"));
             }
@@ -340,19 +393,39 @@ mod tests {
         let x = chunk_hash(b"xorb");
         let c: Vec<Hash> = (0..3u8).map(|i| chunk_hash(&[i])).collect();
         let mut s = Shard::default();
-        s.xorbs.insert(x, XorbInfo {
-            hash: x,
-            chunks: c.iter().enumerate().map(|(i, h)| ChunkEntry { hash: *h, start: 10 * i as u32, len: 10, flags: 0 }).collect(),
-            unpacked_bytes: 30,
-            serialized_bytes: 70,
-        });
+        s.xorbs.insert(
+            x,
+            XorbInfo {
+                hash: x,
+                chunks: c
+                    .iter()
+                    .enumerate()
+                    .map(|(i, h)| ChunkEntry {
+                        hash: *h,
+                        start: 10 * i as u32,
+                        len: 10,
+                        flags: 0,
+                    })
+                    .collect(),
+                unpacked_bytes: 30,
+                serialized_bytes: 70,
+            },
+        );
         let f = chunk_hash(b"file");
-        s.files.insert(f, FileInfo {
-            hash: f,
-            terms: vec![Term { xorb: x, unpacked_bytes: 20, start: 0, end: 2 }],
-            verification: Some(vec![crate::hash::verification_hash(&c[..2])]),
-            sha256: Some(Hash([7; 32])),
-        });
+        s.files.insert(
+            f,
+            FileInfo {
+                hash: f,
+                terms: vec![Term {
+                    xorb: x,
+                    unpacked_bytes: 20,
+                    start: 0,
+                    end: 2,
+                }],
+                verification: Some(vec![crate::hash::verification_hash(&c[..2])]),
+                sha256: Some(Hash([7; 32])),
+            },
+        );
         s
     }
 

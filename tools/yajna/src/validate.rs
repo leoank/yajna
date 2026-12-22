@@ -178,7 +178,8 @@ pub struct Checks {
     pub steps: Vec<(Option<String>, String)>,
 }
 
-static VALIDATORS: LazyLock<Result<BTreeMap<String, Validator>, String>> = LazyLock::new(validators);
+static VALIDATORS: LazyLock<Result<BTreeMap<String, Validator>, String>> =
+    LazyLock::new(validators);
 
 /// The checks of one page from its frontmatter and body; its file has `total` lines.
 pub fn checks(meta: &Map<String, Value>, body: &str, total: usize) -> Checks {
@@ -256,7 +257,8 @@ pub fn checks(meta: &Map<String, Value>, body: &str, total: usize) -> Checks {
             c.steps.push((None, e));
         }
         if steps.is_empty() {
-            c.steps.push((None, "no steps under `## Steps`".to_string()));
+            c.steps
+                .push((None, "no steps under `## Steps`".to_string()));
         }
         for step in &steps {
             let Some(attrs) = &step.attrs else { continue };
@@ -304,12 +306,22 @@ pub fn validate_with(vault: &Vault, ix: &crate::index::Index) -> Res<(Vec<String
     // every review's commits, asked of git at once
     let missing = crate::review::unknown_commits(
         vault,
-        pages.iter().flat_map(|(_, _, c)| c.commits.iter().map(|(_, sha)| sha.as_str())),
+        pages
+            .iter()
+            .flat_map(|(_, _, c)| c.commits.iter().map(|(_, sha)| sha.as_str())),
     );
 
     let mut ids: BTreeMap<String, PathBuf> = BTreeMap::new();
     for (path, meta, c) in &pages {
-        if let Some(pid) = first_pass(vault, path, meta, c, &missing, |pid| ids.get(pid).cloned(), &mut problems) {
+        if let Some(pid) = first_pass(
+            vault,
+            path,
+            meta,
+            c,
+            &missing,
+            |pid| ids.get(pid).cloned(),
+            &mut problems,
+        ) {
             ids.insert(pid, path.clone());
         }
     }
@@ -318,14 +330,27 @@ pub fn validate_with(vault: &Vault, ix: &crate::index::Index) -> Res<(Vec<String
     let previous: BTreeMap<String, String> = pages
         .iter()
         .filter_map(|(_, m, _)| {
-            Some((m.get("previous_id")?.as_str()?.to_string(), m.get("id")?.as_str()?.to_string()))
+            Some((
+                m.get("previous_id")?.as_str()?.to_string(),
+                m.get("id")?.as_str()?.to_string(),
+            ))
         })
         .collect();
     let keys = refs::bib_keys(vault);
     for (path, meta, c) in &pages {
         let known = |id: &str| ids.contains_key(id);
         let now = |id: &str| previous.get(id).cloned();
-        second_pass(vault, path, meta, c, &known, &now, &keys, &mut remote_ids, &mut problems);
+        second_pass(
+            vault,
+            path,
+            meta,
+            c,
+            &known,
+            &now,
+            &keys,
+            &mut remote_ids,
+            &mut problems,
+        );
     }
 
     let counters = vault.read_counters()?;
@@ -356,7 +381,8 @@ pub fn page_problems(vault: &Vault, ix: &crate::index::Index, id: &str) -> Vec<S
         root: vault.root.clone(),
         items: Vec::new(),
     };
-    let missing = crate::review::unknown_commits(vault, c.commits.iter().map(|(_, sha)| sha.as_str()));
+    let missing =
+        crate::review::unknown_commits(vault, c.commits.iter().map(|(_, sha)| sha.as_str()));
     // as `validate` reports it: on the later of the two, in the order of `Vault::pages`
     let here = rel(&path, &vault.root).to_string();
     let order = |p: &str| p.split('/').map(str::to_string).collect::<Vec<_>>();
@@ -370,7 +396,17 @@ pub fn page_problems(vault: &Vault, ix: &crate::index::Index, id: &str) -> Vec<S
     let known = |id: &str| ix.entity(id).is_some();
     let now = |old: &str| ix.path_of(old).map(|(now, _)| now).filter(|now| now != old);
     let mut remote_ids = BTreeMap::new();
-    second_pass(vault, &path, &meta, &c, &known, &now, &keys, &mut remote_ids, &mut problems);
+    second_pass(
+        vault,
+        &path,
+        &meta,
+        &c,
+        &known,
+        &now,
+        &keys,
+        &mut remote_ids,
+        &mut problems,
+    );
     let prefix = format!("{}: ", rel(&path, &vault.root));
     problems
         .items
@@ -404,7 +440,10 @@ fn first_pass(
     }
     for (what, sha) in &c.commits {
         if missing.contains(sha) {
-            problems.add(path, format!("{what}: commit {sha} is not in this repository"));
+            problems.add(
+                path,
+                format!("{what}: commit {sha} is not in this repository"),
+            );
         }
     }
     if c.markers {
@@ -422,24 +461,37 @@ fn first_pass(
     }
     if ptype == "reference" {
         let key = meta.get("citekey").map(value_str).unwrap_or_default();
-        if path.file_stem().map(|s| s.to_string_lossy() != key).unwrap_or(true) {
+        if path
+            .file_stem()
+            .map(|s| s.to_string_lossy() != key)
+            .unwrap_or(true)
+        {
             problems.add(path, format!("filename does not match citekey {key}"));
         }
         return None;
     }
     let pid = meta.get("id").and_then(|v| v.as_str())?;
     if let Some(other) = earlier(pid) {
-        problems.add(path, format!("duplicate id {pid}, also in {}", rel(&other, &vault.root)));
+        problems.add(
+            path,
+            format!("duplicate id {pid}, also in {}", rel(&other, &vault.root)),
+        );
     }
     let prefix = pid.split('-').next().unwrap_or("");
     if prefix_to_type(prefix) != Some(ptype) {
-        problems.add(path, format!("id prefix {prefix} does not match type {ptype}"));
+        problems.add(
+            path,
+            format!("id prefix {prefix} does not match type {ptype}"),
+        );
     }
     let name = file_name(path);
     let named_by_id = name.starts_with(pid)
         || (name == "README.md"
             && (*path == vault.notes.join("README.md") && vault.is_project()
-                || path.parent().map(|p| file_name(p).starts_with(pid)).unwrap_or(false)));
+                || path
+                    .parent()
+                    .map(|p| file_name(p).starts_with(pid))
+                    .unwrap_or(false)));
     if !named_by_id {
         problems.add(path, format!("filename does not start with id {pid}"));
     }
@@ -455,7 +507,9 @@ fn first_pass(
             Some(s) if codified && !vault.root.join(s).is_file() => {
                 problems.add(path, format!("source {s} does not exist"))
             }
-            None if codified => problems.add(path, "stage: codified needs source: the protocol's code"),
+            None if codified => {
+                problems.add(path, "stage: codified needs source: the protocol's code")
+            }
             _ => {}
         }
     }
@@ -494,14 +548,20 @@ fn second_pass(
         if b.is_file() {
             own_keys.extend(refs::keys_in(b));
         } else {
-            problems.add(path, format!("bibliography {} does not exist", rel(b, &vault.root)));
+            problems.add(
+                path,
+                format!("bibliography {} does not exist", rel(b, &vault.root)),
+            );
         }
     }
     for key in &c.cites {
         if !keys.contains(key) && !own_keys.contains(key) {
             let mut bibs = vec![rel(&bib, &vault.root).to_string()];
             bibs.extend(own.iter().map(|b| rel(b, &vault.root).to_string()));
-            problems.add(path, format!("citation @{key} not in {}", bibs.join(" or ")));
+            problems.add(
+                path,
+                format!("citation @{key} not in {}", bibs.join(" or ")),
+            );
         }
     }
     for target in &c.targets {

@@ -51,7 +51,9 @@ pub trait Reviews: Send + Sync {
     /// open a review of `branch` against its base, written on the branch (ADR-0040), for a
     /// comment on a worktree that has none; the review as `get` gives it
     fn open_branch(&self, branch: &str) -> Result<Value, WriteError> {
-        Err(WriteError::Refused(format!("{branch}: this server does not open reviews")))
+        Err(WriteError::Refused(format!(
+            "{branch}: this server does not open reviews"
+        )))
     }
     /// every thread of every review, for following them (`/api/events?threads=1`): a JSON
     /// array of `{review, title, n, state, replies, path, last: {when, author, action,
@@ -68,17 +70,23 @@ pub trait Reviews: Send + Sync {
     /// open a review of any target the CLI's `review open` takes (a phase, a page, a range,
     /// a branch), with an optional title; the review as `get` gives it
     fn open(&self, target: &str, _title: Option<&str>) -> Result<Value, WriteError> {
-        Err(WriteError::Refused(format!("{target}: this server does not open reviews")))
+        Err(WriteError::Refused(format!(
+            "{target}: this server does not open reviews"
+        )))
     }
     /// sign pages waiting for review (`yajna approve`), by the person at the viewer; the inbox
     /// afterwards
     fn approve_pages(&self, _ids: &[String]) -> Result<Value, WriteError> {
-        Err(WriteError::Refused("this server does not approve pages".to_string()))
+        Err(WriteError::Refused(
+            "this server does not approve pages".to_string(),
+        ))
     }
     /// accept proposed decision records (`yajna adr accept`), by the person at the viewer; the
     /// inbox afterwards
     fn accept_decisions(&self, _paths: &[String]) -> Result<Value, WriteError> {
-        Err(WriteError::Refused("this server does not accept decisions".to_string()))
+        Err(WriteError::Refused(
+            "this server does not accept decisions".to_string(),
+        ))
     }
 }
 
@@ -197,7 +205,11 @@ async fn written(f: impl FnOnce() -> Result<Value, WriteError> + Send + 'static)
 
 /// `POST /api/reviews` `{branch}`: open a review of a branch, the one already open if there
 /// is one (ADR-0040); `{target, title?}`: open a review of anything `review open` takes.
-pub(crate) async fn open_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+pub(crate) async fn open_handler(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
     if !app.local {
         if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
             return error(status, msg);
@@ -206,12 +218,21 @@ pub(crate) async fn open_handler(State(app): State<App>, headers: HeaderMap, Jso
     let Some(r) = app.reviews.clone() else {
         return no_reviews();
     };
-    let field = |k: &str| body[k].as_str().map(str::trim).filter(|b| !b.is_empty()).map(str::to_string);
+    let field = |k: &str| {
+        body[k]
+            .as_str()
+            .map(str::trim)
+            .filter(|b| !b.is_empty())
+            .map(str::to_string)
+    };
     if let Some(branch) = field("branch") {
         return written(move || r.open_branch(&branch)).await;
     }
     let Some(target) = field("target") else {
-        return error(StatusCode::BAD_REQUEST, "what is reviewed? a phase, a page, A..B or a branch");
+        return error(
+            StatusCode::BAD_REQUEST,
+            "what is reviewed? a phase, a page, A..B or a branch",
+        );
     };
     let title = field("title");
     written(move || r.open(&target, title.as_deref())).await
@@ -221,12 +242,20 @@ pub(crate) async fn open_handler(State(app): State<App>, headers: HeaderMap, Jso
 fn strings(body: &Value, key: &str) -> Vec<String> {
     body[key]
         .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
 /// `POST /api/approve` `{ids}`: sign pages waiting for review.
-pub(crate) async fn approve_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+pub(crate) async fn approve_handler(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
     if !app.local {
         if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
             return error(status, msg);
@@ -243,7 +272,11 @@ pub(crate) async fn approve_handler(State(app): State<App>, headers: HeaderMap, 
 }
 
 /// `POST /api/decisions/accept` `{paths}`: accept proposed decision records.
-pub(crate) async fn accept_handler(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+pub(crate) async fn accept_handler(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
     if !app.local {
         if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
             return error(status, msg);
@@ -416,8 +449,14 @@ mod tests {
     async fn on_the_owners_socket_writes_need_no_token() {
         let mut local = app(None);
         local.local = true;
-        assert_eq!(post(local.clone(), headers(None, None), "v1").await, StatusCode::OK);
+        assert_eq!(
+            post(local.clone(), headers(None, None), "v1").await,
+            StatusCode::OK
+        );
         // the version check still holds
-        assert_eq!(post(local, headers(None, None), "v0").await, StatusCode::CONFLICT);
+        assert_eq!(
+            post(local, headers(None, None), "v0").await,
+            StatusCode::CONFLICT
+        );
     }
 }

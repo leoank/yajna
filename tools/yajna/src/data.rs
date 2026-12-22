@@ -29,12 +29,31 @@ const FORMAT: &str = "yajna-xet/1";
 
 pub fn run(vault: &Vault, action: &DataAction) -> Res<i32> {
     match action {
-        DataAction::Add { paths, art, project, run, title, author, to } => {
-            add(vault, paths, art.as_deref(), project.as_deref(), run.as_deref(), title.as_deref(), author.as_deref(), to.as_deref())
-        }
+        DataAction::Add {
+            paths,
+            art,
+            project,
+            run,
+            title,
+            author,
+            to,
+        } => add(
+            vault,
+            paths,
+            art.as_deref(),
+            project.as_deref(),
+            run.as_deref(),
+            title.as_deref(),
+            author.as_deref(),
+            to.as_deref(),
+        ),
         DataAction::Push { targets, to } => push(vault, targets, to.as_deref()),
         DataAction::Pull { targets, from } => pull(vault, targets, from.as_deref()),
-        DataAction::Get { targets, from, only } => get(vault, targets, from.as_deref(), only.as_deref()),
+        DataAction::Get {
+            targets,
+            from,
+            only,
+        } => get(vault, targets, from.as_deref(), only.as_deref()),
         DataAction::Status { targets } => status(vault, targets),
         DataAction::Drop { targets, from } => drop_cmd(vault, targets, from),
         DataAction::Free { targets } => free(vault, targets),
@@ -55,7 +74,10 @@ fn xet_err(e: impl std::fmt::Display) -> yajna_xet::Error {
 enum Backend {
     Dir(PathBuf),
     /// `host` as ssh takes it, `path` as written in the config (`~/` expanded there)
-    Ssh { host: String, path: String },
+    Ssh {
+        host: String,
+        path: String,
+    },
 }
 
 /// Something to write into a store: an object, created only when absent (it is named by
@@ -89,7 +111,9 @@ impl Store {
 
     /// `ssh -T host 'cd <path> && <script>'`, with `stdin` fed to it.
     fn ssh(&self, script: &str, stdin: Option<Stdio>) -> Res<std::process::Child> {
-        let Backend::Ssh { host, path } = &self.backend else { unreachable!() };
+        let Backend::Ssh { host, path } = &self.backend else {
+            unreachable!()
+        };
         let cd = crate::rerun::q_home(path)?;
         Command::new("ssh")
             .args(["-T", host])
@@ -103,10 +127,20 @@ impl Store {
 
     fn ssh_lines(&self, script: &str, input: &str) -> Res<String> {
         let mut child = self.ssh(script, Some(Stdio::piped()))?;
-        child.stdin.take().unwrap().write_all(input.as_bytes()).map_err(err)?;
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .map_err(err)?;
         let out = child.wait_with_output().map_err(err)?;
         if !out.status.success() {
-            return Err(format!("store {} ({}): {}", self.name, self.describe(), String::from_utf8_lossy(&out.stderr).trim()));
+            return Err(format!(
+                "store {} ({}): {}",
+                self.name,
+                self.describe(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
         }
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
@@ -130,7 +164,8 @@ impl Store {
                         return Err(format!("{}: not a {FORMAT} store", root.display()));
                     }
                     for d in ["xorbs", "shards", "files", "chunks"] {
-                        fs::create_dir_all(root.join(d)).map_err(|e| format!("{}: {e}", root.display()))?;
+                        fs::create_dir_all(root.join(d))
+                            .map_err(|e| format!("{}: {e}", root.display()))?;
                     }
                     write_atomic(&root.join("store.toml"), marker.as_bytes())?;
                 }
@@ -148,9 +183,15 @@ impl Store {
                     .output()
                     .map_err(|e| format!("ssh {host}: {e}"))?;
                 if !out.status.success() {
-                    return Err(format!("store {} ({}): {}", self.name, self.describe(), String::from_utf8_lossy(&out.stderr).trim()));
+                    return Err(format!(
+                        "store {} ({}): {}",
+                        self.name,
+                        self.describe(),
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    ));
                 }
-                if !String::from_utf8_lossy(&out.stdout).contains(&format!("format = \"{FORMAT}\"")) {
+                if !String::from_utf8_lossy(&out.stdout).contains(&format!("format = \"{FORMAT}\""))
+                {
                     return Err(format!("{}: not a {FORMAT} store", self.describe()));
                 }
             }
@@ -164,9 +205,16 @@ impl Store {
             return Ok(HashSet::new());
         }
         match &self.backend {
-            Backend::Dir(root) => Ok(rels.iter().filter(|r| root.join(r).is_file()).cloned().collect()),
+            Backend::Dir(root) => Ok(rels
+                .iter()
+                .filter(|r| root.join(r).is_file())
+                .cloned()
+                .collect()),
             Backend::Ssh { .. } => {
-                let out = self.ssh_lines("while IFS= read -r f; do [ -f \"$f\" ] && printf '%s\\n' \"$f\"; done; true", &(rels.join("\n") + "\n"))?;
+                let out = self.ssh_lines(
+                    "while IFS= read -r f; do [ -f \"$f\" ] && printf '%s\\n' \"$f\"; done; true",
+                    &(rels.join("\n") + "\n"),
+                )?;
                 Ok(out.lines().map(str::to_string).collect())
             }
         }
@@ -206,13 +254,25 @@ impl Store {
                     // through here rather than a pipe between the two, to count it
                     let bar = Progress::new(format!("{} → here", self.name), None);
                     let mut into = tar.stdin.take().unwrap();
-                    let _ = std::io::copy(&mut Counted { inner: child.stdout.take().unwrap(), bar: &bar }, &mut into);
+                    let _ = std::io::copy(
+                        &mut Counted {
+                            inner: child.stdout.take().unwrap(),
+                            bar: &bar,
+                        },
+                        &mut into,
+                    );
                 }
                 let status = tar.wait().map_err(|e| format!("tar: {e}"))?;
                 let _ = writer.join();
                 let out = child.wait_with_output().map_err(err)?;
                 if !status.success() || !out.status.success() {
-                    return Err(format!("store {} ({}): fetching {} file(s): {}", self.name, self.describe(), rels.len(), String::from_utf8_lossy(&out.stderr).trim()));
+                    return Err(format!(
+                        "store {} ({}): fetching {} file(s): {}",
+                        self.name,
+                        self.describe(),
+                        rels.len(),
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    ));
                 }
                 Ok(())
             }
@@ -222,12 +282,18 @@ impl Store {
     /// The contents of those of `rels` that exist.
     fn read(&self, rels: &[String], staging: &Path) -> Res<HashMap<String, Vec<u8>>> {
         match &self.backend {
-            Backend::Dir(root) => Ok(rels.iter().filter_map(|r| fs::read(root.join(r)).ok().map(|b| (r.clone(), b))).collect()),
+            Backend::Dir(root) => Ok(rels
+                .iter()
+                .filter_map(|r| fs::read(root.join(r)).ok().map(|b| (r.clone(), b)))
+                .collect()),
             Backend::Ssh { .. } => {
                 let have: Vec<String> = self.exists(rels)?.into_iter().collect();
                 let dir = staging.join("read");
                 self.fetch_into(&have, &dir)?;
-                let out = have.iter().map(|r| fs::read(dir.join(r)).map(|b| (r.clone(), b)).map_err(err)).collect();
+                let out = have
+                    .iter()
+                    .map(|r| fs::read(dir.join(r)).map(|b| (r.clone(), b)).map_err(err))
+                    .collect();
                 let _ = fs::remove_dir_all(&dir);
                 out
             }
@@ -286,7 +352,8 @@ impl Store {
                                 Src::Bytes(b) => fs::write(dir.join(&name), b).map_err(err)?,
                                 Src::File(f) => {
                                     if fs::hard_link(&f, dir.join(&name)).is_err() {
-                                        fs::copy(&f, dir.join(&name)).map_err(|e| format!("{}: {e}", f.display()))?;
+                                        fs::copy(&f, dir.join(&name))
+                                            .map_err(|e| format!("{}: {e}", f.display()))?;
                                     }
                                 }
                             }
@@ -327,7 +394,12 @@ impl Store {
                 let out = child.wait_with_output().map_err(err)?;
                 let _ = fs::remove_dir_all(&dir);
                 if !status.success() || !out.status.success() {
-                    return Err(format!("store {} ({}): {}", self.name, self.describe(), String::from_utf8_lossy(&out.stderr).trim()));
+                    return Err(format!(
+                        "store {} ({}): {}",
+                        self.name,
+                        self.describe(),
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    ));
                 }
                 Ok(())
             }
@@ -341,7 +413,10 @@ impl Store {
         let mut want: BTreeMap<String, Vec<Hash>> = BTreeMap::new();
         for h in hashes {
             if let Some(list) = lists.get(&fanned("files", h)) {
-                if let Some(first) = String::from_utf8_lossy(list).lines().find(|l| !l.is_empty()) {
+                if let Some(first) = String::from_utf8_lossy(list)
+                    .lines()
+                    .find(|l| !l.is_empty())
+                {
                     want.entry(format!("shards/{first}")).or_default().push(*h);
                 }
             }
@@ -349,8 +424,11 @@ impl Store {
         let shards = self.read(&want.keys().cloned().collect::<Vec<_>>(), staging)?;
         let mut out = HashMap::new();
         for (rel, files) in want {
-            let Some(bytes) = shards.get(&rel) else { continue };
-            let mut shard = Shard::parse(bytes).map_err(|e| format!("{rel} in store {}: {e}", self.name))?;
+            let Some(bytes) = shards.get(&rel) else {
+                continue;
+            };
+            let mut shard =
+                Shard::parse(bytes).map_err(|e| format!("{rel} in store {}: {e}", self.name))?;
             for h in files {
                 if let Some(f) = shard.files.remove(&h) {
                     out.insert(h, f);
@@ -363,14 +441,24 @@ impl Store {
     /// For each of `hashes`: whether this store can rebuild it.
     fn holdings(&self, hashes: &[Hash], staging: &Path) -> Res<Holdings> {
         let recipes = self.recipes(hashes, staging)?;
-        let xorbs: BTreeSet<String> = recipes.values().flat_map(|f| f.terms.iter().map(|t| fanned("xorbs", &t.xorb))).collect();
+        let xorbs: BTreeSet<String> = recipes
+            .values()
+            .flat_map(|f| f.terms.iter().map(|t| fanned("xorbs", &t.xorb)))
+            .collect();
         let have = self.exists(&xorbs.into_iter().collect::<Vec<_>>())?;
         let mut out = HashMap::new();
         for h in hashes {
             let state = match recipes.get(h) {
                 None => Holding::Absent,
                 Some(f) => {
-                    let missing = f.terms.iter().map(|t| t.xorb).collect::<HashSet<_>>().into_iter().filter(|x| !have.contains(&fanned("xorbs", x))).count();
+                    let missing = f
+                        .terms
+                        .iter()
+                        .map(|t| t.xorb)
+                        .collect::<HashSet<_>>()
+                        .into_iter()
+                        .filter(|x| !have.contains(&fanned("xorbs", x)))
+                        .count();
                     if missing == 0 {
                         Holding::Whole(f.clone())
                     } else {
@@ -394,7 +482,12 @@ impl Store {
                         if path.is_dir() {
                             walk(base, &path, out);
                         } else if !name.starts_with('.') {
-                            out.push(path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/"));
+                            out.push(
+                                path.strip_prefix(base)
+                                    .unwrap()
+                                    .to_string_lossy()
+                                    .replace('\\', "/"),
+                            );
                         }
                     }
                 }
@@ -403,7 +496,10 @@ impl Store {
                 Ok(out)
             }
             Backend::Ssh { .. } => {
-                let out = self.ssh_lines(&format!("[ ! -d {dir} ] || find {dir} -type f ! -name '.*'"), "")?;
+                let out = self.ssh_lines(
+                    &format!("[ ! -d {dir} ] || find {dir} -type f ! -name '.*'"),
+                    "",
+                )?;
                 Ok(out.lines().map(str::to_string).collect())
             }
         }
@@ -418,14 +514,19 @@ impl Store {
             Backend::Dir(root) => {
                 for r in rels {
                     match fs::remove_file(root.join(r)) {
-                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{r}: {e}")),
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                            return Err(format!("{r}: {e}"))
+                        }
                         _ => {}
                     }
                 }
                 Ok(())
             }
             Backend::Ssh { .. } => {
-                self.ssh_lines("while IFS= read -r f; do rm -f \"$f\"; done", &(rels.join("\n") + "\n"))?;
+                self.ssh_lines(
+                    "while IFS= read -r f; do rm -f \"$f\"; done",
+                    &(rels.join("\n") + "\n"),
+                )?;
                 Ok(())
             }
         }
@@ -447,7 +548,10 @@ impl Store {
                     }
                     let _ = fs::remove_dir(root.join(&name));
                     if start.elapsed().as_secs() >= wait {
-                        return Err(format!("store {} is being dropped from (locks/drop); try again when that ends", self.name));
+                        return Err(format!(
+                            "store {} is being dropped from (locks/drop); try again when that ends",
+                            self.name
+                        ));
                     }
                     std::thread::sleep(std::time::Duration::from_secs(1));
                 }
@@ -463,24 +567,41 @@ impl Store {
                 )?;
             }
         }
-        Ok(Lock { store: self, rel: name })
+        Ok(Lock {
+            store: self,
+            rel: name,
+        })
     }
 
     /// The drop lock, `locks/drop`, taken once no write lock younger than six hours is held
     /// (an older one is a writer that died).
     fn lock_drop(&self) -> Res<Lock<'_>> {
         let wait = lock_wait();
-        let busy = || format!("store {} is in use by another yajna (locks/write-*); try again when it ends", self.name);
+        let busy = || {
+            format!(
+                "store {} is in use by another yajna (locks/write-*); try again when it ends",
+                self.name
+            )
+        };
         match &self.backend {
             Backend::Dir(root) => {
                 fs::create_dir_all(root.join("locks")).map_err(err)?;
-                fs::create_dir(root.join("locks/drop")).map_err(|_| format!("another drop from store {} runs (locks/drop)", self.name))?;
+                fs::create_dir(root.join("locks/drop")).map_err(|_| {
+                    format!("another drop from store {} runs (locks/drop)", self.name)
+                })?;
                 let start = std::time::Instant::now();
                 loop {
-                    let fresh = fs::read_dir(root.join("locks")).map_err(err)?.flatten().any(|e| {
-                        e.file_name().to_string_lossy().starts_with("write-")
-                            && e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 6 * 3600)
-                    });
+                    let fresh = fs::read_dir(root.join("locks"))
+                        .map_err(err)?
+                        .flatten()
+                        .any(|e| {
+                            e.file_name().to_string_lossy().starts_with("write-")
+                                && e.metadata()
+                                    .and_then(|m| m.modified())
+                                    .ok()
+                                    .and_then(|t| t.elapsed().ok())
+                                    .is_some_and(|age| age.as_secs() < 6 * 3600)
+                        });
                     if !fresh {
                         break;
                     }
@@ -504,7 +625,10 @@ impl Store {
                 )?;
             }
         }
-        Ok(Lock { store: self, rel: "locks/drop".into() })
+        Ok(Lock {
+            store: self,
+            rel: "locks/drop".into(),
+        })
     }
 
     /// The local directory of a directory store.
@@ -539,7 +663,10 @@ impl Drop for Lock<'_> {
 }
 
 fn lock_wait() -> u64 {
-    std::env::var("YAJNA_LOCK_WAIT").ok().and_then(|s| s.parse().ok()).unwrap_or(600)
+    std::env::var("YAJNA_LOCK_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(600)
 }
 
 #[derive(Clone)]
@@ -564,7 +691,12 @@ fn unique() -> u64 {
 fn write_atomic(path: &Path, bytes: &[u8]) -> Res<()> {
     let dir = path.parent().unwrap();
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let tmp = dir.join(format!(".{}.{}-{}.tmp", path.file_name().unwrap().to_string_lossy(), std::process::id(), unique()));
+    let tmp = dir.join(format!(
+        ".{}.{}-{}.tmp",
+        path.file_name().unwrap().to_string_lossy(),
+        std::process::id(),
+        unique()
+    ));
     fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
     fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -572,7 +704,12 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Res<()> {
 fn copy_atomic(from: &Path, to: &Path) -> Res<()> {
     let dir = to.parent().unwrap();
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let tmp = dir.join(format!(".{}.{}-{}.tmp", to.file_name().unwrap().to_string_lossy(), std::process::id(), unique()));
+    let tmp = dir.join(format!(
+        ".{}.{}-{}.tmp",
+        to.file_name().unwrap().to_string_lossy(),
+        std::process::id(),
+        unique()
+    ));
     fs::copy(from, &tmp).map_err(|e| format!("{}: {e}", from.display()))?;
     fs::rename(&tmp, to).map_err(|e| format!("{}: {e}", to.display()))
 }
@@ -580,16 +717,35 @@ fn copy_atomic(from: &Path, to: &Path) -> Res<()> {
 /// The stores on this machine: `local` first, then the configured ones by name.
 pub fn stores() -> Res<Vec<Store>> {
     let config = user_config()?;
-    let local_default = xdg("XDG_DATA_HOME", ".local/share").join("yajna").join("store");
+    let local_default = xdg("XDG_DATA_HOME", ".local/share")
+        .join("yajna")
+        .join("store");
     let mut named: BTreeMap<String, Store> = BTreeMap::new();
     for (name, s) in &config.stores {
         let backend = match s {
-            UserStore::Path(p) | UserStore::Table { path: p, ssh: None } => Backend::Dir(PathBuf::from(crate::serve::expand(p))),
-            UserStore::Table { path, ssh: Some(host) } => Backend::Ssh { host: host.clone(), path: path.clone() },
+            UserStore::Path(p) | UserStore::Table { path: p, ssh: None } => {
+                Backend::Dir(PathBuf::from(crate::serve::expand(p)))
+            }
+            UserStore::Table {
+                path,
+                ssh: Some(host),
+            } => Backend::Ssh {
+                host: host.clone(),
+                path: path.clone(),
+            },
         };
-        named.insert(name.clone(), Store { name: name.clone(), backend });
+        named.insert(
+            name.clone(),
+            Store {
+                name: name.clone(),
+                backend,
+            },
+        );
     }
-    let local = named.remove("local").unwrap_or(Store { name: "local".into(), backend: Backend::Dir(local_default) });
+    let local = named.remove("local").unwrap_or(Store {
+        name: "local".into(),
+        backend: Backend::Dir(local_default),
+    });
     if local.is_ssh() {
         return Err("the store named local must be on this machine".into());
     }
@@ -599,9 +755,12 @@ pub fn stores() -> Res<Vec<Store>> {
 }
 
 fn named<'a>(all: &'a [Store], name: &str) -> Res<&'a Store> {
-    all.iter()
-        .find(|s| s.name == name)
-        .ok_or_else(|| format!("no store {name}: name it under [stores] in {}", crate::anywhere::config_path().display()))
+    all.iter().find(|s| s.name == name).ok_or_else(|| {
+        format!(
+            "no store {name}: name it under [stores] in {}",
+            crate::anywhere::config_path().display()
+        )
+    })
 }
 
 /// A scratch directory inside `local` (so files hard-link into it), removed when dropped.
@@ -609,7 +768,11 @@ struct Staging(PathBuf);
 
 impl Staging {
     fn new(local: &Store) -> Res<Staging> {
-        let root = local.dir().unwrap().join(".staging").join(format!("{}-{}", std::process::id(), unique()));
+        let root = local.dir().unwrap().join(".staging").join(format!(
+            "{}-{}",
+            std::process::id(),
+            unique()
+        ));
         fs::create_dir_all(&root).map_err(err)?;
         Ok(Staging(root))
     }
@@ -626,14 +789,23 @@ impl Drop for Staging {
 fn shard_ops(shard: &Shard) -> Vec<Op> {
     let bytes = shard.to_bytes(Layout::Stored);
     let hex = yajna_xet::hash::chunk_hash(&bytes).hex();
-    let mut ops = vec![Op::Put { rel: format!("shards/{hex}"), src: Src::Bytes(bytes) }];
+    let mut ops = vec![Op::Put {
+        rel: format!("shards/{hex}"),
+        src: Src::Bytes(bytes),
+    }];
     for f in shard.files.keys() {
-        ops.push(Op::AddLine { rel: fanned("files", f), line: hex.clone() });
+        ops.push(Op::AddLine {
+            rel: fanned("files", f),
+            line: hex.clone(),
+        });
     }
     for x in shard.xorbs.values() {
         for c in &x.chunks {
             if c.flags & GLOBAL_DEDUP != 0 || c.hash.global_dedup_eligible() {
-                ops.push(Op::Put { rel: fanned("chunks", &c.hash), src: Src::Bytes(format!("{hex}\n").into_bytes()) });
+                ops.push(Op::Put {
+                    rel: fanned("chunks", &c.hash),
+                    src: Src::Bytes(format!("{hex}\n").into_bytes()),
+                });
             }
         }
     }
@@ -673,7 +845,10 @@ fn footer_of(path: &Path) -> Res<(Footer, u32)> {
     let mut tail = vec![0u8; info as usize];
     f.seek(SeekFrom::End(-(info as i64))).map_err(err)?;
     f.read_exact(&mut tail).map_err(err)?;
-    Ok((Footer::parse(&tail).map_err(|e| format!("{}: {e}", path.display()))?, len as u32))
+    Ok((
+        Footer::parse(&tail).map_err(|e| format!("{}: {e}", path.display()))?,
+        len as u32,
+    ))
 }
 
 /// Copy the files `recipes` describes from `from` to `to`: the xorbs `to` lacks, then a
@@ -681,7 +856,10 @@ fn footer_of(path: &Path) -> Res<(Footer, u32)> {
 /// bytes sent.
 fn copy(from: &Store, to: &Store, recipes: &[FileInfo], staging: &Path) -> Res<(usize, u64)> {
     let _lock = to.lock_write()?;
-    let need: BTreeSet<String> = recipes.iter().flat_map(|f| f.terms.iter().map(|t| fanned("xorbs", &t.xorb))).collect();
+    let need: BTreeSet<String> = recipes
+        .iter()
+        .flat_map(|f| f.terms.iter().map(|t| fanned("xorbs", &t.xorb)))
+        .collect();
     let have = to.exists(&need.iter().cloned().collect::<Vec<_>>())?;
     let missing: Vec<String> = need.into_iter().filter(|r| !have.contains(r)).collect();
     let src_dir = match from.dir() {
@@ -699,11 +877,17 @@ fn copy(from: &Store, to: &Store, recipes: &[FileInfo], staging: &Path) -> Res<(
         let path = src_dir.join(r);
         let (footer, len) = footer_of(&path)?;
         if fanned("xorbs", &footer.hash) != *r {
-            return Err(format!("{r} in store {} holds xorb {}", from.name, footer.hash));
+            return Err(format!(
+                "{r} in store {} holds xorb {}",
+                from.name, footer.hash
+            ));
         }
         bytes += len as u64;
         infos.push(XorbInfo::from_footer(&footer, len));
-        ops.push(Op::Put { rel: r.clone(), src: Src::File(path) });
+        ops.push(Op::Put {
+            rel: r.clone(),
+            src: Src::File(path),
+        });
     }
     ops.extend(shard_ops(&shard_of(recipes, infos)));
     let bar = Progress::new(format!("{} → {}", from.name, to.name), Some(bytes));
@@ -735,7 +919,15 @@ impl Progress {
             Ok("0") => (false, false),
             _ => (std::io::stderr().is_terminal(), false),
         };
-        Progress { label: label.into(), total, done: Cell::new(0), start: Instant::now(), drawn: Cell::new(None), on, eager }
+        Progress {
+            label: label.into(),
+            total,
+            done: Cell::new(0),
+            start: Instant::now(),
+            drawn: Cell::new(None),
+            on,
+            eager,
+        }
     }
 
     fn add(&self, n: u64) {
@@ -766,13 +958,24 @@ impl Progress {
     fn draw(&self, now: Instant) {
         let done = self.done.get();
         let secs = (now - self.start).as_secs_f64();
-        let rate = if secs >= 0.1 { format!(", {}/s", human((done as f64 / secs) as u64)) } else { String::new() };
+        let rate = if secs >= 0.1 {
+            format!(", {}/s", human((done as f64 / secs) as u64))
+        } else {
+            String::new()
+        };
         let line = match self.total {
             Some(total) if total > 0 => {
                 let frac = (done as f64 / total as f64).min(1.0);
                 let fill = (frac * 24.0) as usize;
                 let pct = (frac * 100.0) as u32;
-                format!("{} [{}{}] {pct:>3}% {} of {}{rate}", self.label, "#".repeat(fill), "-".repeat(24 - fill), human(done.min(total)), human(total))
+                format!(
+                    "{} [{}{}] {pct:>3}% {} of {}{rate}",
+                    self.label,
+                    "#".repeat(fill),
+                    "-".repeat(24 - fill),
+                    human(done.min(total)),
+                    human(total)
+                )
             }
             _ => format!("{} {}{rate}", self.label, human(done)),
         };
@@ -825,7 +1028,9 @@ fn compression(vault: &Vault) -> Res<Compression> {
     match vault.cfg.data.compression.as_deref() {
         None | Some("lz4") => Ok(Compression::Auto),
         Some("zstd") => Ok(Compression::Fixed(Scheme::Zstd)),
-        Some(other) => Err(format!("[data] compression = {other:?} in yajna.toml: lz4 or zstd")),
+        Some(other) => Err(format!(
+            "[data] compression = {other:?} in yajna.toml: lz4 or zstd"
+        )),
     }
 }
 
@@ -839,7 +1044,11 @@ impl Source {
     fn of(p: &Path) -> Res<Source> {
         let meta = fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
         let path = fs::canonicalize(p).map_err(|e| format!("{}: {e}", p.display()))?;
-        let members = if meta.is_dir() { Some(walk_bundle(&path)?) } else { None };
+        let members = if meta.is_dir() {
+            Some(walk_bundle(&path)?)
+        } else {
+            None
+        };
         Ok(Source { path, members })
     }
 }
@@ -853,15 +1062,25 @@ fn walk_bundle(dir: &Path) -> Res<Vec<String>> {
             let path = e.path();
             let t = e.file_type().map_err(err)?;
             if t.is_symlink() {
-                return Err(format!("{} is a symlink: a bundle holds files and folders only", path.display()));
+                return Err(format!(
+                    "{} is a symlink: a bundle holds files and folders only",
+                    path.display()
+                ));
             }
             if t.is_dir() {
                 walk(base, &path, out)?;
                 continue;
             }
-            let rel = path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+            let rel = path
+                .strip_prefix(base)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
             if rel.contains(['\t', '\n', '\r']) {
-                return Err(format!("{}: a name with a tab or newline cannot go in a bundle's manifest", path.display()));
+                return Err(format!(
+                    "{}: a name with a tab or newline cannot go in a bundle's manifest",
+                    path.display()
+                ));
             }
             out.push(rel);
         }
@@ -903,7 +1122,11 @@ struct Packed {
 
 /// Store `sources` in `local`, deduplicated against what it holds, under its write lock:
 /// what each became, and the recipes of every file stored (for a push after).
-fn pack_local(local: &Store, compression: Compression, sources: &[Source]) -> Res<(Vec<Packed>, Vec<FileInfo>)> {
+fn pack_local(
+    local: &Store,
+    compression: Compression,
+    sources: &[Source],
+) -> Res<(Vec<Packed>, Vec<FileInfo>)> {
     local.ensure()?;
     let staging = Staging::new(local)?;
     let root = local.dir().unwrap().to_path_buf();
@@ -917,7 +1140,12 @@ fn pack_local(local: &Store, compression: Compression, sources: &[Source]) -> Re
     for src in sources {
         match &src.members {
             None => total += fs::metadata(&src.path).map(|m| m.len()).unwrap_or(0),
-            Some(members) => total += members.iter().map(|r| fs::metadata(src.path.join(r)).map(|m| m.len()).unwrap_or(0)).sum::<u64>(),
+            Some(members) => {
+                total += members
+                    .iter()
+                    .map(|r| fs::metadata(src.path.join(r)).map(|m| m.len()).unwrap_or(0))
+                    .sum::<u64>()
+            }
         }
     }
     let bar = Progress::new("storing", Some(total));
@@ -927,28 +1155,57 @@ fn pack_local(local: &Store, compression: Compression, sources: &[Source]) -> Re
             if !root.join(&rel).is_file() {
                 write_atomic(&root.join(&rel), &x.bytes).map_err(xet_err)?;
             }
-            new_xorbs.borrow_mut().push(XorbInfo::from_footer(&x.footer, x.bytes.len() as u32));
+            new_xorbs
+                .borrow_mut()
+                .push(XorbInfo::from_footer(&x.footer, x.bytes.len() as u32));
             Ok(())
         };
         let mut packer = Packer::new(compression, sink);
         let mut manifests = Packer::new(compression, sink);
         let lookup = |h: &Hash| -> Res<Vec<XorbInfo>> {
-            let Ok(hex) = fs::read_to_string(root.join(fanned("chunks", h))) else { return Ok(Vec::new()) };
+            let Ok(hex) = fs::read_to_string(root.join(fanned("chunks", h))) else {
+                return Ok(Vec::new());
+            };
             let path = root.join("shards").join(hex.trim());
             let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok(Shard::parse(&bytes).map_err(|e| format!("{}: {e}", path.display()))?.xorbs.into_values().collect())
+            Ok(Shard::parse(&bytes)
+                .map_err(|e| format!("{}: {e}", path.display()))?
+                .xorbs
+                .into_values()
+                .collect())
         };
-        let pack = |packer: &mut Packer, path: &Path, reader: &mut dyn Read| -> Res<(yajna_xet::file::Added, String)> {
-            let mut r = ShaReader { inner: BufReader::new(reader), sha: Sha256::new() };
-            let a = packer.add_with(&mut r, &mut |h| lookup(h).map_err(xet_err)).map_err(|e| format!("{}: {e}", path.display()))?;
+        let pack = |packer: &mut Packer,
+                    path: &Path,
+                    reader: &mut dyn Read|
+         -> Res<(yajna_xet::file::Added, String)> {
+            let mut r = ShaReader {
+                inner: BufReader::new(reader),
+                sha: Sha256::new(),
+            };
+            let a = packer
+                .add_with(&mut r, &mut |h| lookup(h).map_err(xet_err))
+                .map_err(|e| format!("{}: {e}", path.display()))?;
             Ok((a, format!("{:x}", r.sha.finalize())))
         };
         for src in sources {
-            let open = |p: &Path| fs::File::open(p).map(|f| Counted { inner: f, bar: &bar }).map_err(|e| format!("{}: {e}", p.display()));
+            let open = |p: &Path| {
+                fs::File::open(p)
+                    .map(|f| Counted {
+                        inner: f,
+                        bar: &bar,
+                    })
+                    .map_err(|e| format!("{}: {e}", p.display()))
+            };
             match &src.members {
                 None => {
                     let (a, sha256) = pack(&mut packer, &src.path, &mut open(&src.path)?)?;
-                    packed.push(Packed { xet: a.hash, sha256, size: a.bytes, deduped: a.deduped, files: None });
+                    packed.push(Packed {
+                        xet: a.hash,
+                        sha256,
+                        size: a.bytes,
+                        deduped: a.deduped,
+                        files: None,
+                    });
                 }
                 Some(members) => {
                     // every file, then the manifest naming them
@@ -957,12 +1214,22 @@ fn pack_local(local: &Store, compression: Compression, sources: &[Source]) -> Re
                     for rel in members {
                         let path = src.path.join(rel);
                         let (a, sha256) = pack(&mut packer, &path, &mut open(&path)?)?;
-                        manifest.push_str(&format!("{rel}\t{}\t{sha256}\t{}\n", a.bytes, a.hash.hex()));
+                        manifest.push_str(&format!(
+                            "{rel}\t{}\t{sha256}\t{}\n",
+                            a.bytes,
+                            a.hash.hex()
+                        ));
                         size += a.bytes;
                         deduped += a.deduped;
                     }
                     let (a, sha256) = pack(&mut manifests, &src.path, &mut manifest.as_bytes())?;
-                    packed.push(Packed { xet: a.hash, sha256, size, deduped, files: Some(members.len()) });
+                    packed.push(Packed {
+                        xet: a.hash,
+                        sha256,
+                        size,
+                        deduped,
+                        files: Some(members.len()),
+                    });
                 }
             }
         }
@@ -970,14 +1237,20 @@ fn pack_local(local: &Store, compression: Compression, sources: &[Source]) -> Re
         files.extend(manifests.finish().map_err(err)?);
         files
     };
-    local.apply(shard_ops(&shard_of(&files, new_xorbs.into_inner())), &staging.0)?;
+    local.apply(
+        shard_ops(&shard_of(&files, new_xorbs.into_inner())),
+        &staging.0,
+    )?;
     Ok((packed, files))
 }
 
 /// Where a stored file is written out: its own path when inside the notebook (then kept out
 /// of git), else `data/<ART id>/<name>`.
 fn home_of(vault: &Vault, src: &Path, id: &str) -> Res<String> {
-    let name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     let vroot = fs::canonicalize(&vault.root).map_err(err)?;
     let path = match src.strip_prefix(&vroot) {
         Ok(inside) => inside.to_string_lossy().replace('\\', "/"),
@@ -1017,7 +1290,16 @@ fn stored_msg(id: &str, name: &str, store: &str, p: &Packed) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn add(vault: &Vault, paths: &[PathBuf], art: Option<&str>, project: Option<&str>, run: Option<&str>, title: Option<&str>, author: Option<&str>, to: Option<&str>) -> Res<i32> {
+fn add(
+    vault: &Vault,
+    paths: &[PathBuf],
+    art: Option<&str>,
+    project: Option<&str>,
+    run: Option<&str>,
+    title: Option<&str>,
+    author: Option<&str>,
+    to: Option<&str>,
+) -> Res<i32> {
     if let Some(art) = art {
         return convert(vault, art, paths, to);
     }
@@ -1030,7 +1312,11 @@ fn add(vault: &Vault, paths: &[PathBuf], art: Option<&str>, project: Option<&str
             return Err(format!("{} is not a run", p.id().unwrap_or("")));
         }
     }
-    let project = project.map(str::to_string).or_else(|| run_page.as_ref().and_then(|p| p.field("project").map(str::to_string)));
+    let project = project.map(str::to_string).or_else(|| {
+        run_page
+            .as_ref()
+            .and_then(|p| p.field("project").map(str::to_string))
+    });
     // what the page needs is checked before anything is stored
     if project.is_none() && !vault.is_project() {
         return Err("an artifact needs --project PRJ-xxxx (or --run RUN-…)".into());
@@ -1043,13 +1329,31 @@ fn add(vault: &Vault, paths: &[PathBuf], art: Option<&str>, project: Option<&str
     if let Some(t) = to {
         named(&all, t)?;
     }
-    let sources = paths.iter().map(|p| Source::of(p)).collect::<Res<Vec<_>>>()?;
+    let sources = paths
+        .iter()
+        .map(|p| Source::of(p))
+        .collect::<Res<Vec<_>>>()?;
     let local = &all[0];
     let (packed, files) = pack_local(local, compression, &sources)?;
 
     for (src, p) in sources.iter().zip(&packed) {
-        let name = src.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let page = crate::commands::create(vault, "artifact", Some(title.unwrap_or(&name)), project.as_deref(), None, None, false, author, None, None)?;
+        let name = src
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let page = crate::commands::create(
+            vault,
+            "artifact",
+            Some(title.unwrap_or(&name)),
+            project.as_deref(),
+            None,
+            None,
+            false,
+            author,
+            None,
+            None,
+        )?;
         let id = page.file_name().unwrap().to_string_lossy()[..19].to_string();
         let path = home_of(vault, &src.path, &id)?;
         let text = crate::vault::read_text(&page).map_err(err)?;
@@ -1073,7 +1377,12 @@ fn push_after(all: &[Store], to: Option<&str>, files: &[FileInfo]) -> Res<i32> {
         store.ensure()?;
         let staging = Staging::new(&all[0])?;
         let (n, bytes) = copy(&all[0], store, files, &staging.0)?;
-        eprintln!("pushed {} file(s) to {}: {n} xorb(s), {}", files.len(), store.name, human(bytes));
+        eprintln!(
+            "pushed {} file(s) to {}: {n} xorb(s), {}",
+            files.len(),
+            store.name,
+            human(bytes)
+        );
     }
     Ok(0)
 }
@@ -1090,15 +1399,25 @@ fn convert(vault: &Vault, art: &str, paths: &[PathBuf], to: Option<&str>) -> Res
     }
     let recorded = page.field("path").unwrap_or("").to_string();
     let from = match paths {
-        [] if recorded.trim().is_empty() => return Err(format!("{id} records no path: give where its data is: yajna data add --art {id} <path>")),
+        [] if recorded.trim().is_empty() => {
+            return Err(format!(
+                "{id} records no path: give where its data is: yajna data add --art {id} <path>"
+            ))
+        }
         [] => vault.root.join(&recorded),
         [one] => one.clone(),
-        _ => return Err("--art converts one page: give at most one path, where its data is".into()),
+        _ => {
+            return Err("--art converts one page: give at most one path, where its data is".into())
+        }
     };
     if !from.exists() {
         return Err(format!(
             "{id}: its data is not at {} here; give where it is: yajna data add --art {id} <path>",
-            if paths.is_empty() { recorded.clone() } else { from.display().to_string() }
+            if paths.is_empty() {
+                recorded.clone()
+            } else {
+                from.display().to_string()
+            }
         ));
     }
     let src = Source::of(&from)?;
@@ -1111,7 +1430,10 @@ fn convert(vault: &Vault, art: &str, paths: &[PathBuf], to: Option<&str>) -> Res
         // a file's recorded sha256 is checked before anything is stored
         if let Some(h) = old.as_deref().and_then(|h| h.strip_prefix("sha256:")) {
             if sha256_of(&src.path).as_deref() != Some(h) {
-                return Err(format!("{id}: {} does not match the page's hash; nothing stored", src.path.display()));
+                return Err(format!(
+                    "{id}: {} does not match the page's hash; nothing stored",
+                    src.path.display()
+                ));
             }
         }
     }
@@ -1119,14 +1441,28 @@ fn convert(vault: &Vault, art: &str, paths: &[PathBuf], to: Option<&str>) -> Res
     let p = &packed[0];
     let path = home_of(vault, &src.path, &id)?;
     let text = crate::vault::read_text(&page.path).map_err(err)?;
-    fs::write(&page.path, edit_frontmatter(&text, |fm| put_stored(fm, &path, p))).map_err(err)?;
-    let name = src.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    fs::write(
+        &page.path,
+        edit_frontmatter(&text, |fm| put_stored(fm, &path, p)),
+    )
+    .map_err(err)?;
+    let name = src
+        .path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     eprintln!("{}", stored_msg(&id, &name, &all[0].name, p));
-    if src.members.is_some() && old.as_ref().is_some_and(|h| *h != format!("sha256:{}", p.sha256)) {
+    if src.members.is_some()
+        && old
+            .as_ref()
+            .is_some_and(|h| *h != format!("sha256:{}", p.sha256))
+    {
         eprintln!("{id}: hash is now the manifest's sha256 (it was {}); the old one means what the page says it does", old.unwrap());
     }
     if path != recorded {
-        eprintln!("{id}: path is now {path} (it was {recorded:?}); `yajna data get {id}` writes it there");
+        eprintln!(
+            "{id}: path is now {path} (it was {recorded:?}); `yajna data get {id}` writes it there"
+        );
     }
     println!("{}", rel(&page.path, &vault.root));
     push_after(&all, to, &files)
@@ -1135,13 +1471,26 @@ fn convert(vault: &Vault, art: &str, paths: &[PathBuf], to: Option<&str>) -> Res
 /// The run outputs among `files` (as recorded, and where they are) at least `[data]
 /// outputs_min` large, stored in `local`: their Xet hashes by recorded path. Those inside
 /// the notebook are kept out of git.
-pub(crate) fn store_outputs(vault: &Vault, files: &[(String, PathBuf)]) -> Res<HashMap<String, String>> {
-    let min = size_setting(vault.cfg.data.outputs_min.as_deref(), "outputs_min", 1_000_000)?;
-    let big: Vec<&(String, PathBuf)> = files.iter().filter(|(_, p)| fs::metadata(p).is_ok_and(|m| m.len() >= min)).collect();
+pub(crate) fn store_outputs(
+    vault: &Vault,
+    files: &[(String, PathBuf)],
+) -> Res<HashMap<String, String>> {
+    let min = size_setting(
+        vault.cfg.data.outputs_min.as_deref(),
+        "outputs_min",
+        1_000_000,
+    )?;
+    let big: Vec<&(String, PathBuf)> = files
+        .iter()
+        .filter(|(_, p)| fs::metadata(p).is_ok_and(|m| m.len() >= min))
+        .collect();
     if big.is_empty() {
         return Ok(HashMap::new());
     }
-    let sources = big.iter().map(|(_, p)| Source::of(p)).collect::<Res<Vec<_>>>()?;
+    let sources = big
+        .iter()
+        .map(|(_, p)| Source::of(p))
+        .collect::<Res<Vec<_>>>()?;
     let all = stores()?;
     let (packed, _) = pack_local(&all[0], compression(vault)?, &sources)?;
     let mut out = HashMap::new();
@@ -1154,7 +1503,13 @@ pub(crate) fn store_outputs(vault: &Vault, files: &[(String, PathBuf)]) -> Res<H
         deduped += p.deduped;
         out.insert(name.clone(), p.xet.hex());
     }
-    eprintln!("stored {} output(s) in {} ({}, {} of it already there)", out.len(), all[0].name, human(size), human(deduped));
+    eprintln!(
+        "stored {} output(s) in {} ({}, {} of it already there)",
+        out.len(),
+        all[0].name,
+        human(size),
+        human(deduped)
+    );
     Ok(out)
 }
 
@@ -1163,7 +1518,9 @@ fn size_setting(given: Option<&str>, key: &str, default: u64) -> Res<u64> {
     let Some(s) = given else { return Ok(default) };
     let bad = || format!("[data] {key} = {s:?} in yajna.toml: a size such as \"5 MB\"");
     let t = s.trim();
-    let split = t.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(t.len());
+    let split = t
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(t.len());
     let n: f64 = t[..split].parse().map_err(|_| bad())?;
     let unit = match t[split..].trim() {
         "" | "B" => 1.0,
@@ -1180,13 +1537,21 @@ fn size_setting(given: Option<&str>, key: &str, default: u64) -> Res<u64> {
 
 /// Keep a materialized file out of git: `data/` as a whole, or the file's own path.
 fn ignore(vault: &Vault, path: &str) -> Res<()> {
-    let line = if path.starts_with("data/") { "/data/".to_string() } else { format!("/{path}") };
+    let line = if path.starts_with("data/") {
+        "/data/".to_string()
+    } else {
+        format!("/{path}")
+    };
     let gi = vault.root.join(".gitignore");
     let have = fs::read_to_string(&gi).unwrap_or_default();
     if have.lines().any(|l| l.trim() == line) {
         return Ok(());
     }
-    let sep = if have.is_empty() || have.ends_with('\n') { "" } else { "\n" };
+    let sep = if have.is_empty() || have.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
     fs::write(&gi, format!("{have}{sep}{line}\n")).map_err(err)
 }
 
@@ -1242,11 +1607,17 @@ struct Stored {
 impl Stored {
     /// Every Xet file the page needs in a store: a bundle's manifest, then its files.
     fn hashes(&self) -> Vec<Hash> {
-        self.manifest.iter().map(|m| m.0).chain(self.files.iter().map(|m| m.xet)).collect()
+        self.manifest
+            .iter()
+            .map(|m| m.0)
+            .chain(self.files.iter().map(|m| m.xet))
+            .collect()
     }
 
     fn whole_in(&self, held: &Holdings) -> bool {
-        self.hashes().iter().all(|h| matches!(held.get(h), Some(Holding::Whole(_))))
+        self.hashes()
+            .iter()
+            .all(|h| matches!(held.get(h), Some(Holding::Whole(_))))
     }
 
     /// A bundle whose manifest could not be read.
@@ -1271,7 +1642,13 @@ pub(crate) fn stored_outputs(page: &Page) -> impl Iterator<Item = (String, Strin
         .and_then(|o| o.as_array())
         .into_iter()
         .flatten()
-        .filter_map(|o| Some((o.get("path")?.as_str()?.to_string(), o.get("sha256")?.as_str()?.to_string(), Hash::from_hex(o.get("xet")?.as_str()?)?)))
+        .filter_map(|o| {
+            Some((
+                o.get("path")?.as_str()?.to_string(),
+                o.get("sha256")?.as_str()?.to_string(),
+                Hash::from_hex(o.get("xet")?.as_str()?)?,
+            ))
+        })
 }
 
 fn stored(page: &Page) -> Res<Stored> {
@@ -1286,32 +1663,85 @@ fn stored(page: &Page) -> Res<Stored> {
                     // machine kept it, which may not exist here
                     Some((var, rest)) => {
                         let here = std::env::var(var).ok().filter(|v| !v.is_empty());
-                        let base = here.or_else(|| env.iter().find(|(k, _)| k == var).map(|(_, v)| v.clone()));
-                        format!("{}/{rest}", base.ok_or_else(|| format!("{id}: output {name}: ${var} is neither set here nor in its env"))?)
+                        let base = here
+                            .or_else(|| env.iter().find(|(k, _)| k == var).map(|(_, v)| v.clone()));
+                        format!(
+                            "{}/{rest}",
+                            base.ok_or_else(|| format!(
+                                "{id}: output {name}: ${var} is neither set here nor in its env"
+                            ))?
+                        )
                     }
                 };
-                Ok(Member { path, name, xet, sha256, size: None })
+                Ok(Member {
+                    path,
+                    name,
+                    xet,
+                    sha256,
+                    size: None,
+                })
             })
             .collect::<Res<Vec<_>>>()?;
         if files.is_empty() {
             return Err(format!("{id} has no outputs in a data store (outputs at least [data] outputs_min large are stored when recorded)"));
         }
         let path = format!("{} output(s)", files.len());
-        return Ok(Stored { id, kind: Kind::Run, path, manifest: None, size: None, files });
+        return Ok(Stored {
+            id,
+            kind: Kind::Run,
+            path,
+            manifest: None,
+            size: None,
+            files,
+        });
     }
     if page.field("store") != Some("xet") {
-        return Err(format!("{id} is not kept in a data store (store: {})", page.field("store").unwrap_or("none")));
+        return Err(format!(
+            "{id} is not kept in a data store (store: {})",
+            page.field("store").unwrap_or("none")
+        ));
     }
-    let xet = page.field("xet").and_then(Hash::from_hex).ok_or_else(|| format!("{id} has no xet hash"))?;
-    let sha256 = page.field("hash").unwrap_or("").trim_start_matches("sha256:").to_string();
-    let size = page.meta.as_ref().and_then(|m| m.get("size")).and_then(|v| v.as_u64());
+    let xet = page
+        .field("xet")
+        .and_then(Hash::from_hex)
+        .ok_or_else(|| format!("{id} has no xet hash"))?;
+    let sha256 = page
+        .field("hash")
+        .unwrap_or("")
+        .trim_start_matches("sha256:")
+        .to_string();
+    let size = page
+        .meta
+        .as_ref()
+        .and_then(|m| m.get("size"))
+        .and_then(|v| v.as_u64());
     let path = page.field("path").unwrap_or("").to_string();
     Ok(if page.field("kind") == Some("bundle") {
-        Stored { id, kind: Kind::Bundle, path, manifest: Some((xet, sha256)), size, files: Vec::new() }
+        Stored {
+            id,
+            kind: Kind::Bundle,
+            path,
+            manifest: Some((xet, sha256)),
+            size,
+            files: Vec::new(),
+        }
     } else {
         let name = path.rsplit('/').next().unwrap_or(&path).to_string();
-        let file = Member { path: path.clone(), name, xet, sha256, size };
-        Stored { id, kind: Kind::File, path, manifest: None, size, files: vec![file] }
+        let file = Member {
+            path: path.clone(),
+            name,
+            xet,
+            sha256,
+            size,
+        };
+        Stored {
+            id,
+            kind: Kind::File,
+            path,
+            manifest: None,
+            size,
+            files: vec![file],
+        }
     })
 }
 
@@ -1333,7 +1763,9 @@ fn targets(vault: &Vault, targets: &[String]) -> Res<Vec<Stored>> {
         .iter()
         .map(|t| {
             let by_path = t.trim_start_matches("./").trim_end_matches('/');
-            let found = all.iter().find(|p| p.field("path") == Some(by_path) || stored_outputs(p).any(|o| o.0 == by_path));
+            let found = all.iter().find(|p| {
+                p.field("path") == Some(by_path) || stored_outputs(p).any(|o| o.0 == by_path)
+            });
             match found {
                 Some(p) => stored(p),
                 None => stored(&vault.find(t)?),
@@ -1346,7 +1778,11 @@ fn targets(vault: &Vault, targets: &[String]) -> Res<Vec<Stored>> {
 /// from the first store holding them (a manifest is small; its files are not pulled).
 /// Returns the bundles whose manifest no store reached holds.
 fn expand(all: &[Store], pages: &mut [Stored], staging: &Path) -> Res<Vec<String>> {
-    let want: Vec<Hash> = pages.iter().filter(|p| p.files.is_empty()).filter_map(|p| p.manifest.as_ref().map(|m| m.0)).collect();
+    let want: Vec<Hash> = pages
+        .iter()
+        .filter(|p| p.files.is_empty())
+        .filter_map(|p| p.manifest.as_ref().map(|m| m.0))
+        .collect();
     if want.is_empty() {
         return Ok(Vec::new());
     }
@@ -1356,17 +1792,28 @@ fn expand(all: &[Store], pages: &mut [Stored], staging: &Path) -> Res<Vec<String
     let root = local.dir().unwrap();
     let mut lost = Vec::new();
     for p in pages.iter_mut().filter(|p| p.files.is_empty()) {
-        let Some((xet, sha256)) = &p.manifest else { continue };
+        let Some((xet, sha256)) = &p.manifest else {
+            continue;
+        };
         let Some(Holding::Whole(f)) = held.get(xet) else {
             lost.push(p.id.clone());
             continue;
         };
         let mut bytes = Vec::new();
-        reconstruct(f, |h| fs::read(root.join(fanned("xorbs", h))).map_err(xet_err), &mut bytes).map_err(|e| format!("{}: manifest: {e}", p.id))?;
+        reconstruct(
+            f,
+            |h| fs::read(root.join(fanned("xorbs", h))).map_err(xet_err),
+            &mut bytes,
+        )
+        .map_err(|e| format!("{}: manifest: {e}", p.id))?;
         if format!("{:x}", Sha256::digest(&bytes)) != *sha256 {
-            return Err(format!("{}: the manifest in store local does not match the page's sha256", p.id));
+            return Err(format!(
+                "{}: the manifest in store local does not match the page's sha256",
+                p.id
+            ));
         }
-        p.files = parse_manifest(&String::from_utf8_lossy(&bytes), &p.path).map_err(|e| format!("{}: manifest: {e}", p.id))?;
+        p.files = parse_manifest(&String::from_utf8_lossy(&bytes), &p.path)
+            .map_err(|e| format!("{}: manifest: {e}", p.id))?;
     }
     Ok(lost)
 }
@@ -1379,8 +1826,13 @@ fn parse_manifest(text: &str, under: &str) -> Res<Vec<Member>> {
     lines
         .map(|l| {
             let f: Vec<&str> = l.split('\t').collect();
-            let [rel, size, sha256, xet] = f[..] else { return Err(format!("bad line {l:?}")) };
-            if rel.is_empty() || rel.starts_with('/') || rel.split('/').any(|c| c == ".." || c.is_empty()) {
+            let [rel, size, sha256, xet] = f[..] else {
+                return Err(format!("bad line {l:?}"));
+            };
+            if rel.is_empty()
+                || rel.starts_with('/')
+                || rel.split('/').any(|c| c == ".." || c.is_empty())
+            {
                 return Err(format!("path {rel:?} is not inside the bundle"));
             }
             Ok(Member {
@@ -1398,7 +1850,11 @@ fn parse_manifest(text: &str, under: &str) -> Res<Vec<Member>> {
 fn expand_all(all: &[Store], pages: &mut [Stored], staging: &Path) -> Res<()> {
     let lost = expand(all, pages, staging)?;
     if !lost.is_empty() {
-        return Err(lost.iter().map(|id| format!("{id}: its manifest is in no store reached")).collect::<Vec<_>>().join("\n"));
+        return Err(lost
+            .iter()
+            .map(|id| format!("{id}: its manifest is in no store reached"))
+            .collect::<Vec<_>>()
+            .join("\n"));
     }
     Ok(())
 }
@@ -1419,13 +1875,15 @@ fn sha256_of(path: &Path) -> Option<String> {
 
 fn push(vault: &Vault, targets_: &[String], to: Option<&str>) -> Res<i32> {
     let all = stores()?;
-    let names: Vec<String> = match to {
-        Some(t) => vec![t.to_string()],
-        None if vault.cfg.data.push.is_empty() => {
-            return Err("which store? give --to <store>, or list stores under [data] push in yajna.toml".into())
-        }
-        None => vault.cfg.data.push.clone(),
-    };
+    let names: Vec<String> =
+        match to {
+            Some(t) => vec![t.to_string()],
+            None if vault.cfg.data.push.is_empty() => return Err(
+                "which store? give --to <store>, or list stores under [data] push in yajna.toml"
+                    .into(),
+            ),
+            None => vault.cfg.data.push.clone(),
+        };
     let local = &all[0];
     local.ensure()?;
     let staging = Staging::new(local)?;
@@ -1438,7 +1896,10 @@ fn push(vault: &Vault, targets_: &[String], to: Option<&str>) -> Res<i32> {
     let hashes = unique_hashes(&pages);
     let here = local.holdings(&hashes, &staging.0)?;
     for p in pages.iter().filter(|p| !p.whole_in(&here) && !p.unread()) {
-        eprintln!("{}: local does not hold {} whole; pull or add it first", p.id, p.path);
+        eprintln!(
+            "{}: local does not hold {} whole; pull or add it first",
+            p.id, p.path
+        );
         failed += 1;
     }
     for name in names {
@@ -1461,17 +1922,31 @@ fn push(vault: &Vault, targets_: &[String], to: Option<&str>) -> Res<i32> {
             continue;
         }
         let (n, bytes) = copy(local, store, &send, &staging.0)?;
-        eprintln!("pushed {} file(s) to {}: {n} xorb(s), {}", send.len(), store.name, human(bytes));
+        eprintln!(
+            "pushed {} file(s) to {}: {n} xorb(s), {}",
+            send.len(),
+            store.name,
+            human(bytes)
+        );
     }
     Ok(if failed > 0 { 1 } else { 0 })
 }
 
 /// Copy into `local` what it lacks of the files `hashes`, from `from` or the first store
 /// holding each whole; returns those nothing could supply.
-fn pull_hashes(all: &[Store], hashes: &[Hash], from: Option<&str>, staging: &Path) -> Res<Vec<Hash>> {
+fn pull_hashes(
+    all: &[Store],
+    hashes: &[Hash],
+    from: Option<&str>,
+    staging: &Path,
+) -> Res<Vec<Hash>> {
     let local = &all[0];
     let here = local.holdings(hashes, staging)?;
-    let mut wanted: Vec<Hash> = hashes.iter().copied().filter(|h| !matches!(here[h], Holding::Whole(_))).collect();
+    let mut wanted: Vec<Hash> = hashes
+        .iter()
+        .copied()
+        .filter(|h| !matches!(here[h], Holding::Whole(_)))
+        .collect();
     let sources: Vec<&Store> = match from {
         Some(n) => vec![named(all, n)?],
         None => all[1..].iter().collect(),
@@ -1490,7 +1965,9 @@ fn pull_hashes(all: &[Store], hashes: &[Hash], from: Option<&str>, staging: &Pat
             Err(e) => return Err(e),
         }
         let there = s.holdings(&wanted, staging)?;
-        let (take, rest): (Vec<Hash>, Vec<Hash>) = wanted.into_iter().partition(|h| matches!(there[h], Holding::Whole(_)));
+        let (take, rest): (Vec<Hash>, Vec<Hash>) = wanted
+            .into_iter()
+            .partition(|h| matches!(there[h], Holding::Whole(_)));
         if !take.is_empty() {
             let recipes: Vec<FileInfo> = take
                 .iter()
@@ -1500,7 +1977,12 @@ fn pull_hashes(all: &[Store], hashes: &[Hash], from: Option<&str>, staging: &Pat
                 })
                 .collect();
             let (n, bytes) = copy(s, local, &recipes, staging)?;
-            eprintln!("pulled {} file(s) from {}: {n} xorb(s), {}", take.len(), s.name, human(bytes));
+            eprintln!(
+                "pulled {} file(s) from {}: {n} xorb(s), {}",
+                take.len(),
+                s.name,
+                human(bytes)
+            );
         }
         wanted = rest;
     }
@@ -1517,7 +1999,9 @@ fn pull(vault: &Vault, targets_: &[String], from: Option<&str>) -> Res<i32> {
         eprintln!("{id}: its manifest is in no store reached");
         failed += 1;
     }
-    let missing: HashSet<Hash> = pull_hashes(&all, &unique_hashes(&pages), from, &staging.0)?.into_iter().collect();
+    let missing: HashSet<Hash> = pull_hashes(&all, &unique_hashes(&pages), from, &staging.0)?
+        .into_iter()
+        .collect();
     for p in pages.iter().filter(|p| !p.unread()) {
         if p.hashes().iter().any(|h| missing.contains(h)) {
             eprintln!("{}: no store reached holds it whole", p.id);
@@ -1531,14 +2015,24 @@ fn get(vault: &Vault, targets_: &[String], from: Option<&str>, only: Option<&str
     let all = stores()?;
     all[0].ensure()?;
     let staging = Staging::new(&all[0])?;
-    let only = only.map(|g| globset::Glob::new(g).map(|g| g.compile_matcher()).map_err(|e| format!("--only {g}: {e}"))).transpose()?;
+    let only = only
+        .map(|g| {
+            globset::Glob::new(g)
+                .map(|g| g.compile_matcher())
+                .map_err(|e| format!("--only {g}: {e}"))
+        })
+        .transpose()?;
     let mut pages = targets(vault, targets_)?;
     expand_all(&all, &mut pages, &staging.0)?;
     let mut failed = 0;
     // (page, file) for every file to write out
     let mut todo: Vec<(&Stored, &Member)> = Vec::new();
     for p in &pages {
-        let picked: Vec<&Member> = p.files.iter().filter(|m| only.as_ref().is_none_or(|g| g.is_match(&m.name))).collect();
+        let picked: Vec<&Member> = p
+            .files
+            .iter()
+            .filter(|m| only.as_ref().is_none_or(|g| g.is_match(&m.name)))
+            .collect();
         if picked.is_empty() {
             if only.is_some() && !targets_.is_empty() {
                 eprintln!("{}: no file matches --only", p.id);
@@ -1556,7 +2050,10 @@ fn get(vault: &Vault, targets_: &[String], from: Option<&str>, only: Option<&str
                 }
             } else if dest.exists() && p.kind == Kind::Run {
                 // a run's output may be a later run's result: never written over
-                eprintln!("{}: {} differs from the recorded output; kept", p.id, m.name);
+                eprintln!(
+                    "{}: {} differs from the recorded output; kept",
+                    p.id, m.name
+                );
                 failed += 1;
             } else {
                 todo.push((p, m));
@@ -1572,7 +2069,12 @@ fn get(vault: &Vault, targets_: &[String], from: Option<&str>, only: Option<&str
         Some(n) => Some(named(&all, n)?).filter(|s| s.dir().is_some()),
         None => None,
     };
-    let hashes: Vec<Hash> = todo.iter().map(|(_, m)| m.xet).collect::<BTreeSet<_>>().into_iter().collect();
+    let hashes: Vec<Hash> = todo
+        .iter()
+        .map(|(_, m)| m.xet)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     if direct.is_none() {
         pull_hashes(&all, &hashes, from, &staging.0)?;
     }
@@ -1599,10 +2101,20 @@ fn get(vault: &Vault, targets_: &[String], from: Option<&str>, only: Option<&str
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(err)?;
         }
-        let tmp = dest.with_file_name(format!(".{}.yajna-get", dest.file_name().unwrap().to_string_lossy()));
+        let tmp = dest.with_file_name(format!(
+            ".{}.yajna-get",
+            dest.file_name().unwrap().to_string_lossy()
+        ));
         let file_out = fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-        let mut out = std::io::BufWriter::new(Counted { inner: file_out, bar: &bar });
-        let result = reconstruct(file, |h| fs::read(root.join(fanned("xorbs", h))).map_err(xet_err), &mut out);
+        let mut out = std::io::BufWriter::new(Counted {
+            inner: file_out,
+            bar: &bar,
+        });
+        let result = reconstruct(
+            file,
+            |h| fs::read(root.join(fanned("xorbs", h))).map_err(xet_err),
+            &mut out,
+        );
         out.flush().map_err(err)?;
         drop(out);
         if let Err(e) = result {
@@ -1611,7 +2123,10 @@ fn get(vault: &Vault, targets_: &[String], from: Option<&str>, only: Option<&str
         }
         if sha256_of(&tmp).as_deref() != Some(m.sha256.as_str()) {
             let _ = fs::remove_file(&tmp);
-            return Err(format!("{}: {} rebuilt from store {} does not match its sha256", p.id, m.path, reader.name));
+            return Err(format!(
+                "{}: {} rebuilt from store {} does not match its sha256",
+                p.id, m.path, reader.name
+            ));
         }
         fs::rename(&tmp, &dest).map_err(err)?;
         if p.kind == Kind::File {
@@ -1623,7 +2138,12 @@ fn get(vault: &Vault, targets_: &[String], from: Option<&str>, only: Option<&str
     }
     drop(bar);
     for p in pages.iter().filter(|p| written.contains_key(p.id.as_str())) {
-        eprintln!("{}: {} from {}", p.id, p.count(written[p.id.as_str()]), reader.name);
+        eprintln!(
+            "{}: {} from {}",
+            p.id,
+            p.count(written[p.id.as_str()]),
+            reader.name
+        );
     }
     Ok(if failed > 0 { 1 } else { 0 })
 }
@@ -1637,13 +2157,24 @@ fn held_state(p: &Stored, held: &Holdings) -> String {
             Holding::Absent => "-".to_string(),
         };
     }
-    let manifest = p.manifest.as_ref().is_none_or(|m| matches!(held[&m.0], Holding::Whole(_)));
-    let whole = p.files.iter().filter(|m| matches!(held[&m.xet], Holding::Whole(_))).count();
+    let manifest = p
+        .manifest
+        .as_ref()
+        .is_none_or(|m| matches!(held[&m.0], Holding::Whole(_)));
+    let whole = p
+        .files
+        .iter()
+        .filter(|m| matches!(held[&m.xet], Holding::Whole(_)))
+        .count();
     match (manifest, whole) {
         (true, n) if n == p.files.len() => "whole".to_string(),
         (false, 0) => "-".to_string(),
         (true, 0) if p.kind == Kind::Run => "-".to_string(),
-        (m, n) => format!("{n} of {} file(s){}", p.files.len(), if m { "" } else { ", no manifest" }),
+        (m, n) => format!(
+            "{n} of {} file(s){}",
+            p.files.len(),
+            if m { "" } else { ", no manifest" }
+        ),
     }
 }
 
@@ -1668,7 +2199,12 @@ fn status(vault: &Vault, targets_: &[String]) -> Res<i32> {
     }
     for t in &pages {
         if lost.contains(&t.id) {
-            println!("{}  {}  {}  manifest in no store reached", t.id, t.path, t.size.map(human).unwrap_or_default());
+            println!(
+                "{}  {}  {}  manifest in no store reached",
+                t.id,
+                t.path,
+                t.size.map(human).unwrap_or_default()
+            );
             continue;
         }
         let (mut present, mut differs) = (0, false);
@@ -1686,11 +2222,30 @@ fn status(vault: &Vault, targets_: &[String]) -> Res<i32> {
         };
         let held: Vec<String> = per_store
             .iter()
-            .map(|(name, h)| format!("{name}: {}", h.as_ref().map(|h| held_state(t, h)).unwrap_or_else(|_| "unreachable".to_string())))
+            .map(|(name, h)| {
+                format!(
+                    "{name}: {}",
+                    h.as_ref()
+                        .map(|h| held_state(t, h))
+                        .unwrap_or_else(|_| "unreachable".to_string())
+                )
+            })
             .collect();
-        let whole = per_store.iter().filter(|(_, h)| h.as_ref().is_ok_and(|h| t.whole_in(h))).count();
-        let size = t.size.map(|s| format!("{}  ", human(s))).unwrap_or_default();
-        println!("{}  {}  {size}{here}  {}  ({whole} cop{})", t.id, t.path, held.join(", "), if whole == 1 { "y" } else { "ies" });
+        let whole = per_store
+            .iter()
+            .filter(|(_, h)| h.as_ref().is_ok_and(|h| t.whole_in(h)))
+            .count();
+        let size = t
+            .size
+            .map(|s| format!("{}  ", human(s)))
+            .unwrap_or_default();
+        println!(
+            "{}  {}  {size}{here}  {}  ({whole} cop{})",
+            t.id,
+            t.path,
+            held.join(", "),
+            if whole == 1 { "y" } else { "ies" }
+        );
     }
     Ok(0)
 }
@@ -1702,7 +2257,12 @@ fn copies_needed(vault: &Vault) -> usize {
 }
 
 /// The other stores that hold each of `hashes` whole, among those that can be reached.
-fn holders(all: &[Store], except: &str, hashes: &[Hash], staging: &Path) -> Res<HashMap<Hash, Vec<String>>> {
+fn holders(
+    all: &[Store],
+    except: &str,
+    hashes: &[Hash],
+    staging: &Path,
+) -> Res<HashMap<Hash, Vec<String>>> {
     let mut out: HashMap<Hash, Vec<String>> = hashes.iter().map(|h| (*h, Vec::new())).collect();
     for s in all.iter().filter(|s| s.name != except) {
         match s.is_store() {
@@ -1726,7 +2286,11 @@ fn holders(all: &[Store], except: &str, hashes: &[Hash], staging: &Path) -> Res<
 fn holding_page(p: &Stored, holders: &HashMap<Hash, Vec<String>>) -> Vec<String> {
     let hashes = p.hashes();
     let first = &holders[&hashes[0]];
-    first.iter().filter(|s| hashes.iter().all(|h| holders[h].contains(s))).cloned().collect()
+    first
+        .iter()
+        .filter(|s| hashes.iter().all(|h| holders[h].contains(s)))
+        .cloned()
+        .collect()
 }
 
 fn drop_cmd(vault: &Vault, targets_: &[String], from: &str) -> Res<i32> {
@@ -1751,19 +2315,29 @@ fn drop_cmd(vault: &Vault, targets_: &[String], from: &str) -> Res<i32> {
                     "{}: {} other store(s) hold it whole{}, {need} needed",
                     p.id,
                     held.len(),
-                    if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) }
+                    if held.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", held.join(", "))
+                    }
                 )
             })
         })
         .collect();
     if !short.is_empty() {
-        return Err(format!("nothing dropped from {from}:\n{}", short.join("\n")));
+        return Err(format!(
+            "nothing dropped from {from}:\n{}",
+            short.join("\n")
+        ));
     }
     // a file another page of the notebook also names stays (a calibration frame in two
     // sessions, a run's output promoted to an ART, the same file added twice); a bundle
     // whose manifest cannot be read might name any of them, so it stops the drop
     let dropping_ids: HashSet<&str> = pages.iter().map(|p| p.id.as_str()).collect();
-    let mut others: Vec<Stored> = targets(vault, &[])?.into_iter().filter(|p| !dropping_ids.contains(p.id.as_str())).collect();
+    let mut others: Vec<Stored> = targets(vault, &[])?
+        .into_iter()
+        .filter(|p| !dropping_ids.contains(p.id.as_str()))
+        .collect();
     let lost = expand(&all, &mut others, &staging.0)?;
     if !lost.is_empty() {
         return Err(format!(
@@ -1794,19 +2368,26 @@ fn drop_files(store: &Store, dropping: &HashSet<Hash>, staging: &Path) -> Res<(u
     let shards: HashMap<String, Shard> = store
         .read(&shard_rels, staging)?
         .into_iter()
-        .map(|(rel, b)| Shard::parse(&b).map(|s| (rel.trim_start_matches("shards/").to_string(), s)).map_err(|e| format!("{rel}: {e}")))
+        .map(|(rel, b)| {
+            Shard::parse(&b)
+                .map(|s| (rel.trim_start_matches("shards/").to_string(), s))
+                .map_err(|e| format!("{rel}: {e}"))
+        })
         .collect::<Res<_>>()?;
     // the files that stay, and the shards their index entries name
     let mut keep_xorbs: HashSet<Hash> = HashSet::new();
     let mut named_shards: HashSet<String> = HashSet::new();
     let mut gone_entries = Vec::new();
     for rel in &file_rels {
-        let Some(h) = rel.rsplit('/').next().and_then(Hash::from_hex) else { continue };
+        let Some(h) = rel.rsplit('/').next().and_then(Hash::from_hex) else {
+            continue;
+        };
         if dropping.contains(&h) {
             gone_entries.push(rel.clone());
             continue;
         }
-        let listed = String::from_utf8_lossy(lists.get(rel).map(|b| &b[..]).unwrap_or(&[])).into_owned();
+        let listed =
+            String::from_utf8_lossy(lists.get(rel).map(|b| &b[..]).unwrap_or(&[])).into_owned();
         for hex in listed.lines().filter(|l| !l.is_empty()) {
             named_shards.insert(hex.to_string());
             if let Some(f) = shards.get(hex).and_then(|s| s.files.get(&h)) {
@@ -1817,28 +2398,49 @@ fn drop_files(store: &Store, dropping: &HashSet<Hash>, staging: &Path) -> Res<(u
     let xorb_rels = store.list("xorbs")?;
     let gone_xorbs: Vec<String> = xorb_rels
         .into_iter()
-        .filter(|r| r.rsplit('/').next().and_then(Hash::from_hex).is_some_and(|h| !keep_xorbs.contains(&h)))
+        .filter(|r| {
+            r.rsplit('/')
+                .next()
+                .and_then(Hash::from_hex)
+                .is_some_and(|h| !keep_xorbs.contains(&h))
+        })
         .collect();
     let gone_shards: HashSet<String> = shards
         .iter()
-        .filter(|(hex, s)| !named_shards.contains(*hex) && !s.xorbs.keys().any(|x| keep_xorbs.contains(x)))
+        .filter(|(hex, s)| {
+            !named_shards.contains(*hex) && !s.xorbs.keys().any(|x| keep_xorbs.contains(x))
+        })
         .map(|(hex, _)| hex.clone())
         .collect();
     let chunk_rels = store.list("chunks")?;
     let chunk_entries = store.read(&chunk_rels, staging)?;
     let gone_chunks: Vec<String> = chunk_rels
         .into_iter()
-        .filter(|r| chunk_entries.get(r).is_some_and(|b| gone_shards.contains(String::from_utf8_lossy(b).trim())))
+        .filter(|r| {
+            chunk_entries
+                .get(r)
+                .is_some_and(|b| gone_shards.contains(String::from_utf8_lossy(b).trim()))
+        })
         .collect();
     let bytes: u64 = gone_xorbs
         .iter()
         .filter_map(|r| r.rsplit('/').next().and_then(Hash::from_hex))
-        .filter_map(|h| shards.values().find_map(|s| s.xorbs.get(&h)).map(|x| x.serialized_bytes as u64))
+        .filter_map(|h| {
+            shards
+                .values()
+                .find_map(|s| s.xorbs.get(&h))
+                .map(|x| x.serialized_bytes as u64)
+        })
         .sum();
     // what readers look at first goes first: a dropped file is absent before its xorbs are
     store.remove(&gone_entries)?;
     store.remove(&gone_xorbs)?;
-    store.remove(&gone_shards.iter().map(|h| format!("shards/{h}")).collect::<Vec<_>>())?;
+    store.remove(
+        &gone_shards
+            .iter()
+            .map(|h| format!("shards/{h}"))
+            .collect::<Vec<_>>(),
+    )?;
     store.remove(&gone_chunks)?;
     Ok((gone_xorbs.len(), bytes))
 }
@@ -1862,7 +2464,10 @@ fn free(vault: &Vault, targets_: &[String]) -> Res<i32> {
                 continue;
             }
             if sha256_of(&dest).as_deref() != Some(m.sha256.as_str()) {
-                eprintln!("{}: {} differs from what the page names; kept", p.id, m.path);
+                eprintln!(
+                    "{}: {} differs from what the page names; kept",
+                    p.id, m.path
+                );
                 refused += 1;
                 continue;
             }
@@ -1874,13 +2479,22 @@ fn free(vault: &Vault, targets_: &[String]) -> Res<i32> {
             fs::remove_file(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
             freed += 1;
             if p.kind == Kind::File {
-                eprintln!("{}: {} freed ({} holds it)", p.id, m.path, held[&m.xet].join(", "));
+                eprintln!(
+                    "{}: {} freed ({} holds it)",
+                    p.id,
+                    m.path,
+                    held[&m.xet].join(", ")
+                );
             }
         }
         if p.kind != Kind::Run {
             // the folders left empty: a bundle's own, and the per-artifact one `data add` made
             let top = vault.root.join(&p.path);
-            let mut dirs: Vec<PathBuf> = p.files.iter().filter_map(|m| vault.root.join(&m.path).parent().map(Path::to_path_buf)).collect();
+            let mut dirs: Vec<PathBuf> = p
+                .files
+                .iter()
+                .filter_map(|m| vault.root.join(&m.path).parent().map(Path::to_path_buf))
+                .collect();
             dirs.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
             dirs.dedup();
             for d in dirs {
@@ -1909,15 +2523,36 @@ fn free(vault: &Vault, targets_: &[String]) -> Res<i32> {
 /// than `max`: path and size.
 fn large_in_git(root: &Path, staged: bool, max: u64) -> Res<Vec<(String, u64)>> {
     let git = |args: &[&str]| -> Res<Vec<u8>> {
-        let out = Command::new("git").arg("-C").arg(root).args(args).output().map_err(|e| format!("git: {e}"))?;
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .output()
+            .map_err(|e| format!("git: {e}"))?;
         if !out.status.success() {
-            return Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()));
+            return Err(format!(
+                "git {}: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
         }
         Ok(out.stdout)
     };
     let only: Option<HashSet<String>> = if staged {
-        let out = git(&["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR", "--no-renames"])?;
-        Some(out.split(|b| *b == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).into_owned()).collect())
+        let out = git(&[
+            "diff",
+            "--cached",
+            "--name-only",
+            "-z",
+            "--diff-filter=ACMR",
+            "--no-renames",
+        ])?;
+        Some(
+            out.split(|b| *b == 0)
+                .filter(|s| !s.is_empty())
+                .map(|s| String::from_utf8_lossy(s).into_owned())
+                .collect(),
+        )
     } else {
         None
     };
@@ -1930,7 +2565,8 @@ fn large_in_git(root: &Path, staged: bool, max: u64) -> Res<Vec<(String, u64)>> 
             let (meta, path) = e.split_once('\t')?;
             let mut f = meta.split(' ');
             let (mode, object) = (f.next()?, f.next()?);
-            (mode != "160000" && only.as_ref().is_none_or(|o| o.contains(path))).then(|| (path.to_string(), object.to_string()))
+            (mode != "160000" && only.as_ref().is_none_or(|o| o.contains(path)))
+                .then(|| (path.to_string(), object.to_string()))
         })
         .collect();
     if entries.is_empty() {
@@ -1949,8 +2585,16 @@ fn large_in_git(root: &Path, staged: bool, max: u64) -> Res<Vec<(String, u64)>> 
     let writer = std::thread::spawn(move || stdin.write_all(list.as_bytes()));
     let out = child.wait_with_output().map_err(err)?;
     let _ = writer.join();
-    let sizes: Vec<u64> = String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim().parse().unwrap_or(0)).collect();
-    Ok(entries.into_iter().zip(sizes).filter(|(_, s)| *s > max).map(|((p, _), s)| (p, s)).collect())
+    let sizes: Vec<u64> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| l.trim().parse().unwrap_or(0))
+        .collect();
+    Ok(entries
+        .into_iter()
+        .zip(sizes)
+        .filter(|(_, s)| *s > max)
+        .map(|((p, _), s)| (p, s))
+        .collect())
 }
 
 fn git_max(vault: &Vault) -> Res<u64> {
@@ -1962,7 +2606,12 @@ fn check(vault: &Vault, staged: bool) -> Res<i32> {
     let max = git_max(vault)?;
     let big = large_in_git(&vault.root, staged, max)?;
     for (path, size) in &big {
-        println!("{path}  {}  git rm --cached {} && yajna data add {}", human(*size), q(path), q(path));
+        println!(
+            "{path}  {}  git rm --cached {} && yajna data add {}",
+            human(*size),
+            q(path),
+            q(path)
+        );
     }
     if big.is_empty() {
         return Ok(0);
@@ -1977,13 +2626,17 @@ fn check(vault: &Vault, staged: bool) -> Res<i32> {
 }
 
 fn q(s: &str) -> String {
-    shlex::try_quote(s).map(|c| c.into_owned()).unwrap_or_else(|_| s.to_string())
+    shlex::try_quote(s)
+        .map(|c| c.into_owned())
+        .unwrap_or_else(|_| s.to_string())
 }
 
 /// `yajna validate`'s warnings: tracked files over `git_max`. Nothing when this is not a git
 /// checkout or the setting cannot be read (validate reports the config itself).
 pub(crate) fn large_tracked(vault: &Vault) -> Vec<String> {
-    let Ok(max) = git_max(vault) else { return Vec::new() };
+    let Ok(max) = git_max(vault) else {
+        return Vec::new();
+    };
     large_in_git(&vault.root, false, max)
         .unwrap_or_default()
         .into_iter()

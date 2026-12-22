@@ -12,7 +12,9 @@ use yajna_xet::Hash;
 const CSV: &str = "Electric_Vehicle_Population_Data_20250917.csv";
 
 fn fixture(name: &str) -> Vec<u8> {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
     fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
@@ -47,15 +49,24 @@ fn chunk_hashes_and_boundaries_of_the_first_chunks() {
     // the boundaries depend only on the bytes before them
     assert_eq!(chunk_lengths(&joined), vec![131072, 106099, 61389]);
     let list = chunks();
-    assert_eq!(list[..3].iter().map(|c| c.0.hex()).collect::<Vec<_>>(), names);
+    assert_eq!(
+        list[..3].iter().map(|c| c.0.hex()).collect::<Vec<_>>(),
+        names
+    );
 }
 
 #[test]
 fn file_xorb_and_range_hashes_from_the_chunk_list() {
     let list = chunks();
     assert_eq!(list.iter().map(|c| c.1).sum::<u64>(), 63_527_244);
-    assert_eq!(file_hash(&list).hex(), text(&format!("{CSV}.xet-file-hash")));
-    assert_eq!(xorb_hash(&list).hex(), text(&format!("{CSV}.xet-xorb-hash")));
+    assert_eq!(
+        file_hash(&list).hex(),
+        text(&format!("{CSV}.xet-file-hash"))
+    );
+    assert_eq!(
+        xorb_hash(&list).hex(),
+        text(&format!("{CSV}.xet-xorb-hash"))
+    );
     let hashes: Vec<Hash> = list.iter().map(|c| c.0).collect();
     assert_eq!(
         verification_hash(&hashes).hex(),
@@ -75,26 +86,43 @@ fn shards_parse_and_serialize_back_byte_for_byte() {
         let shard = Shard::parse(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
         let ours = shard.to_bytes(layout);
         let at = ours.iter().zip(&bytes).position(|(a, b)| a != b);
-        assert!(ours == bytes, "{name}: lengths {} and {}, first difference at {at:?} of {}", ours.len(), bytes.len(), bytes.len());
+        assert!(
+            ours == bytes,
+            "{name}: lengths {} and {}, first difference at {at:?} of {}",
+            ours.len(),
+            bytes.len(),
+            bytes.len()
+        );
     }
     let with = Shard::parse(&fixture(&format!("{CSV}.shard.verification"))).unwrap();
-    assert!(with.to_bytes(Layout::Upload) == fixture(&format!("{CSV}.shard.verification-no-footer")));
+    assert!(
+        with.to_bytes(Layout::Upload) == fixture(&format!("{CSV}.shard.verification-no-footer"))
+    );
     let file = &with.files[&Hash::from_hex(&text(&format!("{CSV}.xet-file-hash"))).unwrap()];
     assert_eq!(file.size(), 63_527_244);
     // the sha256 Hugging Face lists for the CSV (its git LFS oid)
-    assert_eq!(file.sha256.unwrap().hex(), "f41255b252f776125f2b657136654e4d4d5d2ccf8ef4db0ec186bd1981b69734");
+    assert_eq!(
+        file.sha256.unwrap().hex(),
+        "f41255b252f776125f2b657136654e4d4d5d2ccf8ef4db0ec186bd1981b69734"
+    );
     let list = chunks();
     let hashes: Vec<Hash> = list.iter().map(|c| c.0).collect();
     let v = file.verification.as_ref().unwrap();
     for (t, vh) in file.terms.iter().zip(v) {
-        assert_eq!(verification_hash(&hashes[t.start as usize..t.end as usize]), *vh);
+        assert_eq!(
+            verification_hash(&hashes[t.start as usize..t.end as usize]),
+            *vh
+        );
     }
 }
 
 #[test]
 fn a_global_dedup_answer_matches_keyed_chunk_hashes() {
     let shard = Shard::parse(&fixture(&format!("{CSV}.shard.dedupe"))).unwrap();
-    assert_eq!(shard.chunk_key.hex(), "1234567812345678123456781234567812345678123456781234567812345678");
+    assert_eq!(
+        shard.chunk_key.hex(),
+        "1234567812345678123456781234567812345678123456781234567812345678"
+    );
     let xorb = shard.xorbs.values().next().unwrap();
     let list = chunks();
     assert_eq!(xorb.chunks.len(), list.len());

@@ -50,7 +50,11 @@ fn checkout(root: &Path) -> Option<(PathBuf, PathBuf)> {
         }
         if let Ok(text) = std::fs::read_to_string(&dot) {
             let gitdir = PathBuf::from(text.strip_prefix("gitdir:")?.trim());
-            let gitdir = if gitdir.is_absolute() { gitdir } else { dir.join(gitdir) };
+            let gitdir = if gitdir.is_absolute() {
+                gitdir
+            } else {
+                dir.join(gitdir)
+            };
             let common = match std::fs::read_to_string(gitdir.join("commondir")) {
                 Ok(c) => gitdir.join(c.trim()).canonicalize().unwrap_or(gitdir),
                 Err(_) => gitdir,
@@ -69,7 +73,12 @@ pub(crate) fn repo_key(root: &Path) -> Option<u64> {
     let (common, top) = checkout(root)?;
     let mut h = DefaultHasher::new();
     common.hash(&mut h);
-    root.canonicalize().ok()?.strip_prefix(&top).ok().map(Path::to_path_buf).hash(&mut h);
+    root.canonicalize()
+        .ok()?
+        .strip_prefix(&top)
+        .ok()
+        .map(Path::to_path_buf)
+        .hash(&mut h);
     Some(h.finish())
 }
 
@@ -84,18 +93,28 @@ impl History {
                 let path = crate::index::cache_dir().join(format!("git-{key:016x}.sqlite"));
                 Connection::open(path).ok()
             })
-            .filter(|c| c.busy_timeout(std::time::Duration::from_secs(5)).is_ok() && c.execute_batch(DDL).is_ok())
+            .filter(|c| {
+                c.busy_timeout(std::time::Duration::from_secs(5)).is_ok()
+                    && c.execute_batch(DDL).is_ok()
+            })
             .unwrap_or_else(|| {
                 let c = Connection::open_in_memory().expect("in-memory sqlite");
                 c.execute_batch(DDL).expect("schema");
                 c
             });
-        History { root: root.to_path_buf(), db }
+        History {
+            root: root.to_path_buf(),
+            db,
+        }
     }
 
     /// HEAD's commit.
     pub(crate) fn head(&self) -> Option<String> {
-        git(&self.root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"]).ok()
+        git(
+            &self.root,
+            &["rev-parse", "--verify", "-q", "HEAD^{commit}"],
+        )
+        .ok()
     }
 
     /// Each name as the commit it names, in one process; `None` for a name that names none
@@ -105,8 +124,12 @@ impl History {
             return Vec::new();
         }
         let input: String = names.iter().map(|n| format!("{n}^{{commit}}\n")).collect();
-        let out = git_with_input(&self.root, &["cat-file", "--batch-check=%(objectname) %(objecttype)"], &input)
-            .unwrap_or_default();
+        let out = git_with_input(
+            &self.root,
+            &["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+            &input,
+        )
+        .unwrap_or_default();
         let mut lines = out.lines();
         names
             .iter()
@@ -126,7 +149,12 @@ impl History {
         bounds.sort();
         bounds.dedup();
         let key = format!("{tip} ^{}", bounds.join(" ^"));
-        if let Ok(ids) = self.db.query_row("SELECT ids FROM walk WHERE key=?1", [&key], |r| r.get::<_, String>(0)) {
+        if let Ok(ids) = self
+            .db
+            .query_row("SELECT ids FROM walk WHERE key=?1", [&key], |r| {
+                r.get::<_, String>(0)
+            })
+        {
             return ids.split_whitespace().map(str::to_string).collect();
         }
         let args = ["rev-list", "--topo-order", "--parents", "--stdin", "--"];
@@ -134,7 +162,9 @@ impl History {
             .chain(bounds.iter().map(|b| format!("^{b}")))
             .map(|l| l + "\n")
             .collect();
-        let Ok(out) = git_with_input(&self.root, &args, &input) else { return Vec::new() };
+        let Ok(out) = git_with_input(&self.root, &args, &input) else {
+            return Vec::new();
+        };
         let mut ids = Vec::new();
         let _ = self.db.execute_batch("BEGIN");
         for line in out.lines() {
@@ -147,7 +177,10 @@ impl History {
             );
             ids.push(id.to_string());
         }
-        let _ = self.db.execute("INSERT OR IGNORE INTO walk VALUES(?1, ?2)", params![key, ids.join(" ")]);
+        let _ = self.db.execute(
+            "INSERT OR IGNORE INTO walk VALUES(?1, ?2)",
+            params![key, ids.join(" ")],
+        );
         let _ = self.db.execute_batch("COMMIT");
         ids
     }
@@ -157,17 +190,28 @@ impl History {
         let mut out = HashMap::new();
         let mut missing = Vec::new();
         for c in commits {
-            match self.db.query_row("SELECT parents FROM commit_info WHERE id=?1", [c], |r| r.get::<_, String>(0)) {
+            match self
+                .db
+                .query_row("SELECT parents FROM commit_info WHERE id=?1", [c], |r| {
+                    r.get::<_, String>(0)
+                }) {
                 Ok(p) => {
-                    out.insert(c.clone(), p.split_whitespace().map(str::to_string).collect());
+                    out.insert(
+                        c.clone(),
+                        p.split_whitespace().map(str::to_string).collect(),
+                    );
                 }
                 Err(_) => missing.push(c.clone()),
             }
         }
         if !missing.is_empty() {
             let input: String = missing.iter().map(|c| format!("{c}\n")).collect();
-            let got = git_with_input(&self.root, &["rev-list", "--no-walk=unsorted", "--parents", "--stdin"], &input)
-                .unwrap_or_default();
+            let got = git_with_input(
+                &self.root,
+                &["rev-list", "--no-walk=unsorted", "--parents", "--stdin"],
+                &input,
+            )
+            .unwrap_or_default();
             let _ = self.db.execute_batch("BEGIN");
             for line in got.lines() {
                 let mut it = line.split_whitespace();
@@ -193,12 +237,18 @@ impl History {
             if out.contains_key(c) {
                 continue;
             }
-            let known = self.db.query_row("SELECT 1 FROM changed WHERE id=?1", [c], |_| Ok(())).is_ok();
+            let known = self
+                .db
+                .query_row("SELECT 1 FROM changed WHERE id=?1", [c], |_| Ok(()))
+                .is_ok();
             if !known {
                 missing.push(c.clone());
                 continue;
             }
-            let mut st = match self.db.prepare_cached("SELECT path, old, new, status FROM change WHERE id=?1") {
+            let mut st = match self
+                .db
+                .prepare_cached("SELECT path, old, new, status FROM change WHERE id=?1")
+            {
                 Ok(s) => s,
                 Err(_) => {
                     missing.push(c.clone());
@@ -207,7 +257,12 @@ impl History {
             };
             let rows: Vec<Change> = st
                 .query_map([c], |r| {
-                    Ok(Change { path: r.get(0)?, old: r.get(1)?, new: r.get(2)?, status: r.get(3)? })
+                    Ok(Change {
+                        path: r.get(0)?,
+                        old: r.get(1)?,
+                        new: r.get(2)?,
+                        status: r.get(3)?,
+                    })
                 })
                 .map(|rows| rows.flatten().collect())
                 .unwrap_or_default();
@@ -219,7 +274,19 @@ impl History {
         let input: String = missing.iter().map(|c| format!("{c}\n")).collect();
         let got = git_with_input(
             &self.root,
-            &["diff-tree", "--stdin", "-z", "-r", "--root", "--raw", "--no-abbrev", "--no-renames", "-m", "--first-parent", "--relative"],
+            &[
+                "diff-tree",
+                "--stdin",
+                "-z",
+                "-r",
+                "--root",
+                "--raw",
+                "--no-abbrev",
+                "--no-renames",
+                "-m",
+                "--first-parent",
+                "--relative",
+            ],
             &input,
         )
         .unwrap_or_default();
@@ -228,7 +295,12 @@ impl History {
         for tok in got.split('\0') {
             if let Some((old, new, status)) = pending.take() {
                 if let Some(c) = &cur {
-                    out.entry(c.clone()).or_default().push(Change { path: tok.to_string(), old, new, status });
+                    out.entry(c.clone()).or_default().push(Change {
+                        path: tok.to_string(),
+                        old,
+                        new,
+                        status,
+                    });
                 }
                 continue;
             }
@@ -247,7 +319,12 @@ impl History {
         for c in &missing {
             let rows = out.entry(c.clone()).or_default();
             // another process may have kept this commit meanwhile: its rows are the same
-            if self.db.execute("INSERT OR IGNORE INTO changed VALUES(?1)", [c]).unwrap_or(0) == 0 {
+            if self
+                .db
+                .execute("INSERT OR IGNORE INTO changed VALUES(?1)", [c])
+                .unwrap_or(0)
+                == 0
+            {
                 continue;
             }
             for ch in rows.iter() {

@@ -192,7 +192,9 @@ pub(crate) async fn events_handler(
     let reviews = match (threads, app.reviews.clone()) {
         (false, _) => None,
         (true, Some(r)) => Some(r),
-        (true, None) => return (StatusCode::NOT_FOUND, "reviews are not served here\n").into_response(),
+        (true, None) => {
+            return (StatusCode::NOT_FOUND, "reviews are not served here\n").into_response()
+        }
     };
     if paths.len() > MAX_WATCH {
         return (
@@ -365,7 +367,10 @@ fn thread_changes(seen: &mut Seen, now: &serde_json::Value) -> Vec<serde_json::V
 /// Follow every review's threads: first a `threads` event with each thread's `{review, n,
 /// state, replies}` as it is now, for a client to compare with what it saw before it was
 /// away; then a `thread` event for each thread that is new, has a new reply or a new state.
-async fn follow_threads(reviews: Arc<dyn crate::reviews::Reviews>, tx: mpsc::UnboundedSender<Event>) {
+async fn follow_threads(
+    reviews: Arc<dyn crate::reviews::Reviews>,
+    tx: mpsc::UnboundedSender<Event>,
+) {
     let read = || {
         let r = reviews.clone();
         tokio::task::spawn_blocking(move || r.threads())
@@ -380,7 +385,10 @@ async fn follow_threads(reviews: Arc<dyn crate::reviews::Reviews>, tx: mpsc::Unb
             .map(|t| serde_json::json!({ "review": t["review"], "n": t["n"], "state": t["state"], "replies": t["replies"] }))
             .collect();
         let first = serde_json::json!({ "threads": brief });
-        if tx.send(Event::default().event("threads").data(first.to_string())).is_err() {
+        if tx
+            .send(Event::default().event("threads").data(first.to_string()))
+            .is_err()
+        {
             return;
         }
     }
@@ -394,7 +402,10 @@ async fn follow_threads(reviews: Arc<dyn crate::reviews::Reviews>, tx: mpsc::Unb
         // a review that cannot be read now is looked at again next time
         let Ok(Ok(now)) = read().await else { continue };
         for e in thread_changes(&mut seen, &now) {
-            if tx.send(Event::default().event("thread").data(e.to_string())).is_err() {
+            if tx
+                .send(Event::default().event("thread").data(e.to_string()))
+                .is_err()
+            {
                 return;
             }
         }
@@ -407,18 +418,28 @@ mod tests {
 
     #[test]
     fn threads_are_sent_when_new_replied_to_or_changed() {
-        let t = |n: u64, state: &str, replies: u64| {
-            serde_json::json!({ "review": "REV-1", "n": n, "state": state, "replies": replies })
-        };
+        let t = |n: u64, state: &str, replies: u64| serde_json::json!({ "review": "REV-1", "n": n, "state": state, "replies": replies });
         let mut seen = Seen::new();
-        assert_eq!(thread_changes(&mut seen, &serde_json::json!([t(1, "open", 1)]))[0]["change"], "new");
+        assert_eq!(
+            thread_changes(&mut seen, &serde_json::json!([t(1, "open", 1)]))[0]["change"],
+            "new"
+        );
         // nothing changed, nothing sent
         assert!(thread_changes(&mut seen, &serde_json::json!([t(1, "open", 1)])).is_empty());
-        let got = thread_changes(&mut seen, &serde_json::json!([t(1, "addressed", 2), t(2, "open", 1)]));
-        let changes: Vec<_> = got.iter().map(|e| (e["n"].as_u64().unwrap(), e["change"].as_str().unwrap())).collect();
+        let got = thread_changes(
+            &mut seen,
+            &serde_json::json!([t(1, "addressed", 2), t(2, "open", 1)]),
+        );
+        let changes: Vec<_> = got
+            .iter()
+            .map(|e| (e["n"].as_u64().unwrap(), e["change"].as_str().unwrap()))
+            .collect();
         assert_eq!(changes, [(1, "reply"), (2, "new")]);
         // resolved without a reply of its own is a change of state
-        assert_eq!(thread_changes(&mut seen, &serde_json::json!([t(1, "resolved", 2)]))[0]["change"], "state");
+        assert_eq!(
+            thread_changes(&mut seen, &serde_json::json!([t(1, "resolved", 2)]))[0]["change"],
+            "state"
+        );
     }
 
     #[test]

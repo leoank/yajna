@@ -60,7 +60,11 @@ impl FromRef<Alone> for Roots {
 
 impl FromRef<Alone> for Writes {
     fn from_ref(_: &Alone) -> Writes {
-        Writes { token: Arc::new(None), local: false, on: false }
+        Writes {
+            token: Arc::new(None),
+            local: false,
+            on: false,
+        }
     }
 }
 
@@ -141,7 +145,11 @@ fn locate(roots: &[Root], path: &str) -> Result<InTree, ApiError> {
                 return Err(e);
             }
             let t = files::resolve(roots, parent)?;
-            let rel = if t.rel.is_empty() { name.to_string() } else { format!("{}/{name}", t.rel) };
+            let rel = if t.rel.is_empty() {
+                name.to_string()
+            } else {
+                format!("{}/{name}", t.rel)
+            };
             // gone from disk, not hidden: what the viewer excludes stays out of reach
             if !t.meta.is_dir() || t.root.excluded(&rel, name) {
                 return Err(e);
@@ -153,7 +161,12 @@ fn locate(roots: &[Root], path: &str) -> Result<InTree, ApiError> {
         run(git(&dir).args(["rev-parse", "--show-toplevel"]))?,
         "not in a git worktree",
     )
-    .map_err(|_| err(StatusCode::NOT_FOUND, format!("{path}: not in a git worktree")))?;
+    .map_err(|_| {
+        err(
+            StatusCode::NOT_FOUND,
+            format!("{path}: not in a git worktree"),
+        )
+    })?;
     let top = PathBuf::from(String::from_utf8_lossy(&top).trim());
     // git answers with the real path; the root may reach it through a symlink
     let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
@@ -163,7 +176,12 @@ fn locate(roots: &[Root], path: &str) -> Result<InTree, ApiError> {
     };
     let rel = abs_real
         .strip_prefix(real(&top))
-        .map_err(|_| err(StatusCode::NOT_FOUND, format!("{path}: outside its worktree")))?
+        .map_err(|_| {
+            err(
+                StatusCode::NOT_FOUND,
+                format!("{path}: outside its worktree"),
+            )
+        })?
         .to_string_lossy()
         .replace('\\', "/");
     Ok(InTree { top, rel })
@@ -177,7 +195,9 @@ fn api_path(roots: &[Root], top: &Path, rel: &str) -> Option<String> {
     let mut best: Option<(usize, String)> = None;
     for r in roots {
         let base = real(&r.path);
-        let Ok(below) = abs.strip_prefix(&base) else { continue };
+        let Ok(below) = abs.strip_prefix(&base) else {
+            continue;
+        };
         let below = below.to_string_lossy().replace('\\', "/");
         let excluded = below.split('/').scan(String::new(), |acc, seg| {
             if !acc.is_empty() {
@@ -275,7 +295,9 @@ pub(crate) fn parse_status(raw: &[u8]) -> Status {
                 // path follows as the next field
                 let n = if kind == Some('1') { 8 } else { 9 };
                 let parts: Vec<&str> = line.splitn(n + 1, ' ').collect();
-                let (Some(xy), Some(rel)) = (parts.get(1), parts.get(n)) else { continue };
+                let (Some(xy), Some(rel)) = (parts.get(1), parts.get(n)) else {
+                    continue;
+                };
                 let old = (kind == Some('2')).then(|| fields.next().unwrap_or("").to_string());
                 let mut xy = xy.chars();
                 let (x, y) = (xy.next().unwrap_or('.'), xy.next().unwrap_or('.'));
@@ -377,15 +399,28 @@ fn parse_log(raw: &[u8]) -> Vec<Commit> {
             continue;
         }
         let mut files = Vec::new();
-        let mut f = rest.trim_start_matches(['\n', '\0']).split('\0').filter(|x| !x.is_empty());
+        let mut f = rest
+            .trim_start_matches(['\n', '\0'])
+            .split('\0')
+            .filter(|x| !x.is_empty());
         while let Some(st) = f.next() {
             let status = st.chars().next().unwrap_or('M');
             let Some(first) = f.next() else { break };
             if matches!(status, 'R' | 'C') {
                 let Some(to) = f.next() else { break };
-                files.push(Changed { rel: to.to_string(), path: None, status, old: Some(first.to_string()) });
+                files.push(Changed {
+                    rel: to.to_string(),
+                    path: None,
+                    status,
+                    old: Some(first.to_string()),
+                });
             } else {
-                files.push(Changed { rel: first.to_string(), path: None, status, old: None });
+                files.push(Changed {
+                    rel: first.to_string(),
+                    path: None,
+                    status,
+                    old: None,
+                });
             }
         }
         out.push(Commit {
@@ -393,7 +428,11 @@ fn parse_log(raw: &[u8]) -> Vec<Commit> {
             short: h[1].to_string(),
             author: h[2].to_string(),
             time: h[3].parse().unwrap_or(0),
-            parents: h[4].split(' ').filter(|p| !p.is_empty()).map(str::to_string).collect(),
+            parents: h[4]
+                .split(' ')
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+                .collect(),
             subject: h[5].trim_end_matches('\n').to_string(),
             files,
         });
@@ -409,11 +448,19 @@ fn point(p: &str) -> Result<&str, ApiError> {
     if matches!(p, "WORK" | "INDEX") || base == "HEAD" || commit(base) {
         Ok(p)
     } else {
-        Err(err(StatusCode::BAD_REQUEST, format!("{p:?}: HEAD, INDEX, WORK or a commit (with ^ for its parent)")))
+        Err(err(
+            StatusCode::BAD_REQUEST,
+            format!("{p:?}: HEAD, INDEX, WORK or a commit (with ^ for its parent)"),
+        ))
     }
 }
 
-fn log(roots: &[Root], path: &str, before: Option<&str>, limit: Option<usize>) -> Result<Log, ApiError> {
+fn log(
+    roots: &[Root],
+    path: &str,
+    before: Option<&str>,
+    limit: Option<usize>,
+) -> Result<Log, ApiError> {
     let t = locate(roots, path)?;
     let limit = limit.unwrap_or(LOG_PAGE).clamp(1, 200);
     let mut cmd = git(&t.top);
@@ -432,7 +479,9 @@ fn log(roots: &[Root], path: &str, before: Option<&str>, limit: Option<usize>) -
     }
     let out = run(&mut cmd)?;
     // a repository with no commits yet has no log
-    let raw = if !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("does not have any commits") {
+    let raw = if !out.status.success()
+        && String::from_utf8_lossy(&out.stderr).contains("does not have any commits")
+    {
         Vec::new()
     } else {
         ok(out, "git log")?
@@ -450,11 +499,18 @@ fn log(roots: &[Root], path: &str, before: Option<&str>, limit: Option<usize>) -
             f.path = api_path(roots, &t.top, &f.rel);
         }
     }
-    Ok(Log { worktree: t.top, commits, next })
+    Ok(Log {
+        worktree: t.top,
+        commits,
+        next,
+    })
 }
 
 async fn log_handler(State(Roots(roots)): State<Roots>, Query(q): Query<LogQuery>) -> Response {
-    blocking(move || log(&roots, &q.path, q.before.as_deref(), q.limit).map(|l| Json(l).into_response())).await
+    blocking(move || {
+        log(&roots, &q.path, q.before.as_deref(), q.limit).map(|l| Json(l).into_response())
+    })
+    .await
 }
 
 // --- diff ------------------------------------------------------------------------------
@@ -519,22 +575,41 @@ fn hunks_of(diff: &str) -> Vec<Hunk> {
     split_hunks(diff)
         .1
         .iter()
-        .map(|h| Hunk { header: h.lines().next().unwrap_or("").to_string(), id: hunk_id(h) })
+        .map(|h| Hunk {
+            header: h.lines().next().unwrap_or("").to_string(),
+            id: hunk_id(h),
+        })
         .collect()
 }
 
 fn untracked(top: &Path, rel: &str) -> Result<bool, ApiError> {
     let out = ok(
-        run(git(top).args(["status", "--porcelain", "-z", "--untracked-files=all", "--", rel]))?,
+        run(git(top).args([
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=all",
+            "--",
+            rel,
+        ]))?,
         "git status",
     )?;
     Ok(out.starts_with(b"?? "))
 }
 
-fn diff(roots: &[Root], path: &str, old: Option<&str>, from: &str, to: &str) -> Result<Diff, ApiError> {
+fn diff(
+    roots: &[Root],
+    path: &str,
+    old: Option<&str>,
+    from: &str,
+    to: &str,
+) -> Result<Diff, ApiError> {
     let (from, to) = (point(from)?, point(to)?);
     if from == "WORK" || (from == "INDEX" && to != "WORK") {
-        return Err(err(StatusCode::BAD_REQUEST, "from must come before to: a commit, HEAD or INDEX, then INDEX or WORK or a commit"));
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "from must come before to: a commit, HEAD or INDEX, then INDEX or WORK or a commit",
+        ));
     }
     let t = locate(roots, path)?;
     let old = match old {
@@ -577,9 +652,22 @@ fn diff(roots: &[Root], path: &str, old: Option<&str>, from: &str, to: &str) -> 
     }
     let truncated = out.stdout.len() > CAP;
     let text = String::from_utf8_lossy(&out.stdout[..out.stdout.len().min(CAP)]).into_owned();
-    let binary = text.lines().any(|l| l.starts_with("Binary files ") && l.ends_with(" differ"));
-    let hunks = if truncated { Vec::new() } else { hunks_of(&text) };
-    Ok(Diff { from: from.to_string(), to: to.to_string(), diff: text, binary, truncated, hunks })
+    let binary = text
+        .lines()
+        .any(|l| l.starts_with("Binary files ") && l.ends_with(" differ"));
+    let hunks = if truncated {
+        Vec::new()
+    } else {
+        hunks_of(&text)
+    };
+    Ok(Diff {
+        from: from.to_string(),
+        to: to.to_string(),
+        diff: text,
+        binary,
+        truncated,
+        hunks,
+    })
 }
 
 async fn diff_handler(State(Roots(roots)): State<Roots>, Query(q): Query<DiffQuery>) -> Response {
@@ -603,14 +691,18 @@ fn file_at(roots: &[Root], path: &str, at: &str) -> Result<Vec<u8>, ApiError> {
     let at = point(at)?;
     let t = locate(roots, path)?;
     if at == "WORK" {
-        return std::fs::read(t.top.join(&t.rel)).map_err(|e| err(StatusCode::NOT_FOUND, format!("{path}: {e}")));
+        return std::fs::read(t.top.join(&t.rel))
+            .map_err(|e| err(StatusCode::NOT_FOUND, format!("{path}: {e}")));
     }
     let spec = match at {
         "INDEX" => format!(":{}", t.rel),
         c => format!("{c}:{}", t.rel),
     };
-    ok(run(git(&t.top).args(["show", "--no-textconv", &spec]))?, &format!("{path} at {at}"))
-        .map_err(|e| ApiError(StatusCode::NOT_FOUND, e.1))
+    ok(
+        run(git(&t.top).args(["show", "--no-textconv", &spec]))?,
+        &format!("{path} at {at}"),
+    )
+    .map_err(|e| ApiError(StatusCode::NOT_FOUND, e.1))
 }
 
 async fn file_handler(State(Roots(roots)): State<Roots>, Query(q): Query<FileQuery>) -> Response {
@@ -621,7 +713,11 @@ async fn file_handler(State(Roots(roots)): State<Roots>, Query(q): Query<FileQue
         let h = res.headers_mut();
         h.insert(
             header::CONTENT_TYPE,
-            HeaderValue::from_static(if text { "text/plain; charset=utf-8" } else { "application/octet-stream" }),
+            HeaderValue::from_static(if text {
+                "text/plain; charset=utf-8"
+            } else {
+                "application/octet-stream"
+            }),
         );
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(res)
@@ -634,11 +730,16 @@ async fn file_handler(State(Roots(roots)): State<Roots>, Query(q): Query<FileQue
 /// `git write-tree`: the tree of what is staged; `None` while a conflict is unresolved.
 fn staged_tree(top: &Path) -> Option<String> {
     let out = git(top).arg("write-tree").output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 fn has_head(top: &Path) -> bool {
-    git(top).args(["rev-parse", "-q", "--verify", "HEAD"]).output().is_ok_and(|o| o.status.success())
+    git(top)
+        .args(["rev-parse", "-q", "--verify", "HEAD"])
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 fn check_write(w: &Writes, headers: &HeaderMap) -> Result<(), ApiError> {
@@ -696,30 +797,48 @@ fn stage(roots: &[Root], b: &StageBody, undo: bool) -> Result<Status, ApiError> 
                 return Err(refused("an untracked file is staged whole"));
             }
             // read the diff again, as the view read it, and take the hunk it showed
-            let (from, to) = if undo { ("HEAD", "INDEX") } else { ("INDEX", "WORK") };
+            let (from, to) = if undo {
+                ("HEAD", "INDEX")
+            } else {
+                ("INDEX", "WORK")
+            };
             let d = diff(roots, &b.path, b.old.as_deref(), from, to)?;
             if d.truncated || d.binary {
-                return Err(refused("a hunk of a binary or cut-off diff cannot be staged on its own"));
+                return Err(refused(
+                    "a hunk of a binary or cut-off diff cannot be staged on its own",
+                ));
             }
             let (head, hunks) = split_hunks(&d.diff);
             let Some(hunk) = hunks.iter().find(|h| hunk_id(h) == *id) else {
-                return Err(err(StatusCode::CONFLICT, "that hunk has changed or gone since it was shown; read the diff again"));
+                return Err(err(
+                    StatusCode::CONFLICT,
+                    "that hunk has changed or gone since it was shown; read the diff again",
+                ));
             };
             let mut cmd = git(&t.top);
             cmd.args(["apply", "--cached", "--whitespace=nowarn"]);
             if undo {
                 cmd.arg("--reverse");
             }
-            cmd.arg("-").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-            let mut child = cmd.spawn().map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git: {e}")))?;
+            cmd.arg("-")
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            let mut child = cmd
+                .spawn()
+                .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git: {e}")))?;
             {
                 use std::io::Write;
                 let mut stdin = child.stdin.take().unwrap();
                 stdin
                     .write_all(format!("{head}{hunk}").as_bytes())
-                    .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git apply: {e}")))?;
+                    .map_err(|e| {
+                        err(StatusCode::INTERNAL_SERVER_ERROR, format!("git apply: {e}"))
+                    })?;
             }
-            let out = child.wait_with_output().map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git: {e}")))?;
+            let out = child
+                .wait_with_output()
+                .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git: {e}")))?;
             ok(out, "git apply").map_err(|e| refused(&e.1))?;
         }
     }
@@ -740,9 +859,16 @@ fn commit(roots: &[Root], b: &CommitBody) -> Result<Committed, ApiError> {
     }
     let t = locate(roots, &b.path)?;
     if staged_tree(&t.top).as_deref() != Some(b.tree.as_str()) {
-        return Err(err(StatusCode::CONFLICT, "what is staged is not what was shown; read the status again"));
+        return Err(err(
+            StatusCode::CONFLICT,
+            "what is staged is not what was shown; read the status again",
+        ));
     }
-    let nothing = git(&t.top).args(["diff", "--cached", "--quiet"]).status().is_ok_and(|s| s.success()) && has_head(&t.top);
+    let nothing = git(&t.top)
+        .args(["diff", "--cached", "--quiet"])
+        .status()
+        .is_ok_and(|s| s.success())
+        && has_head(&t.top);
     if nothing {
         return Err(err(StatusCode::UNPROCESSABLE_ENTITY, "nothing is staged"));
     }
@@ -751,37 +877,69 @@ fn commit(roots: &[Root], b: &CommitBody) -> Result<Committed, ApiError> {
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git: {e}")))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git: {e}")))?;
     {
         use std::io::Write;
         let mut stdin = child.stdin.take().unwrap();
         let _ = stdin.write_all(format!("{message}\n").as_bytes());
     }
-    let out = child.wait_with_output().map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git: {e}")))?;
+    let out = child
+        .wait_with_output()
+        .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("git: {e}")))?;
     if !out.status.success() {
         // a hook that refused says why on either stream
-        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("git commit: {}", said.trim())));
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        return Err(err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("git commit: {}", said.trim()),
+        ));
     }
-    let sha = ok(run(git(&t.top).args(["rev-parse", "HEAD"]))?, "git rev-parse")?;
-    Ok(Committed { commit: String::from_utf8_lossy(&sha).trim().to_string(), status: status(roots, &b.path)? })
+    let sha = ok(
+        run(git(&t.top).args(["rev-parse", "HEAD"]))?,
+        "git rev-parse",
+    )?;
+    Ok(Committed {
+        commit: String::from_utf8_lossy(&sha).trim().to_string(),
+        status: status(roots, &b.path)?,
+    })
 }
 
-async fn stage_handler(State(Roots(roots)): State<Roots>, State(w): State<Writes>, headers: HeaderMap, Json(b): Json<StageBody>) -> Response {
+async fn stage_handler(
+    State(Roots(roots)): State<Roots>,
+    State(w): State<Writes>,
+    headers: HeaderMap,
+    Json(b): Json<StageBody>,
+) -> Response {
     if let Err(e) = check_write(&w, &headers) {
         return e.into_response();
     }
     blocking(move || stage(&roots, &b, false).map(|s| Json(s).into_response())).await
 }
 
-async fn unstage_handler(State(Roots(roots)): State<Roots>, State(w): State<Writes>, headers: HeaderMap, Json(b): Json<StageBody>) -> Response {
+async fn unstage_handler(
+    State(Roots(roots)): State<Roots>,
+    State(w): State<Writes>,
+    headers: HeaderMap,
+    Json(b): Json<StageBody>,
+) -> Response {
     if let Err(e) = check_write(&w, &headers) {
         return e.into_response();
     }
     blocking(move || stage(&roots, &b, true).map(|s| Json(s).into_response())).await
 }
 
-async fn commit_handler(State(Roots(roots)): State<Roots>, State(w): State<Writes>, headers: HeaderMap, Json(b): Json<CommitBody>) -> Response {
+async fn commit_handler(
+    State(Roots(roots)): State<Roots>,
+    State(w): State<Writes>,
+    headers: HeaderMap,
+    Json(b): Json<CommitBody>,
+) -> Response {
     if let Err(e) = check_write(&w, &headers) {
         return e.into_response();
     }
@@ -809,7 +967,12 @@ mod tests {
         let out = Command::new("git")
             .arg("-C")
             .arg(dir)
-            .args(["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"])
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
             .args(args)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -819,7 +982,11 @@ mod tests {
             .env("GIT_COMMITTER_EMAIL", "ada@example.org")
             .output()
             .unwrap();
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     fn write(dir: &Path, rel: &str, text: &str) {
@@ -833,7 +1000,8 @@ mod tests {
     /// staged, `notes/gone.md` deleted, `notes/fresh.md` untracked, `code/x.py` edited.
     /// Roots: `notes` (the vault), `repo` (the whole repository, `notes` excluded).
     fn scratch(name: &str) -> (PathBuf, Vec<Root>) {
-        let dir = std::env::temp_dir().join(format!("yajna-serve-git-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yajna-serve-git-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         sh(&dir, &["init", "-q", "-b", "main"]);
@@ -842,7 +1010,11 @@ mod tests {
         sh(&dir, &["config", "user.name", "Ada"]);
         sh(&dir, &["config", "user.email", "ada@example.org"]);
         write(&dir, "notes/a.md", "one\ntwo\n");
-        write(&dir, "notes/old.md", "kept through a rename\nline\nline\nline\n");
+        write(
+            &dir,
+            "notes/old.md",
+            "kept through a rename\nline\nline\nline\n",
+        );
         write(&dir, "notes/gone.md", "soon gone\n");
         write(&dir, "code/x.py", "print(1)\n");
         sh(&dir, &["add", "."]);
@@ -864,10 +1036,21 @@ mod tests {
     }
 
     async fn get_json(r: &Router, uri: &str) -> (StatusCode, serde_json::Value) {
-        let res = r.clone().oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
+        let res = r
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
         let status = res.status();
-        let bytes = axum::body::to_bytes(res.into_body(), 1 << 24).await.unwrap();
-        (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::String(String::from_utf8_lossy(&bytes).into())))
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 24)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::String(
+                String::from_utf8_lossy(&bytes).into(),
+            )),
+        )
     }
 
     fn names(v: &serde_json::Value, list: &str) -> Vec<String> {
@@ -875,7 +1058,14 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|c| format!("{} {} {}", c["status"].as_str().unwrap(), c["rel"].as_str().unwrap(), c["path"].as_str().unwrap_or("-")))
+            .map(|c| {
+                format!(
+                    "{} {} {}",
+                    c["status"].as_str().unwrap(),
+                    c["rel"].as_str().unwrap(),
+                    c["path"].as_str().unwrap_or("-")
+                )
+            })
             .collect()
     }
 
@@ -889,34 +1079,57 @@ mod tests {
             assert_eq!(s, StatusCode::OK, "{v}");
             assert_eq!(v["branch"], "main");
             assert!(v["upstream"].is_null() && v["ahead"] == 0);
-            assert_eq!(names(&v, "staged"), ["M notes/a.md notes/a.md", "R notes/new.md notes/new.md"], "{v}");
+            assert_eq!(
+                names(&v, "staged"),
+                ["M notes/a.md notes/a.md", "R notes/new.md notes/new.md"],
+                "{v}"
+            );
             assert_eq!(v["staged"][1]["old"], "notes/old.md");
             assert_eq!(
                 names(&v, "unstaged"),
-                ["M code/x.py repo/code/x.py", "M notes/a.md notes/a.md", "D notes/gone.md notes/gone.md"]
+                [
+                    "M code/x.py repo/code/x.py",
+                    "M notes/a.md notes/a.md",
+                    "D notes/gone.md notes/gone.md"
+                ]
             );
             assert_eq!(names(&v, "untracked"), ["? notes/fresh.md notes/fresh.md"]);
-            assert_eq!(std::fs::canonicalize(v["worktree"].as_str().unwrap()).unwrap(), std::fs::canonicalize(&dir).unwrap());
+            assert_eq!(
+                std::fs::canonicalize(v["worktree"].as_str().unwrap()).unwrap(),
+                std::fs::canonicalize(&dir).unwrap()
+            );
         }
     }
 
     #[tokio::test]
     async fn a_path_outside_a_worktree_or_the_roots_is_refused() {
-        let outside = std::env::temp_dir().join(format!("yajna-serve-git-{}-plain", std::process::id()));
+        let outside =
+            std::env::temp_dir().join(format!("yajna-serve-git-{}-plain", std::process::id()));
         let _ = std::fs::remove_dir_all(&outside);
         std::fs::create_dir_all(&outside).unwrap();
-        let r = router(vec![Root::new("plain", outside.clone(), &[], Watch::Off).unwrap()]);
+        let r = router(vec![
+            Root::new("plain", outside.clone(), &[], Watch::Off).unwrap()
+        ]);
         let (s, v) = get_json(&r, "/api/git/status?path=plain").await;
         // a temporary directory may sit inside some repository; only then is it found
         if s != StatusCode::OK {
             assert_eq!(s, StatusCode::NOT_FOUND, "{v}");
-            assert!(v["error"].as_str().unwrap().contains("not in a git worktree"), "{v}");
+            assert!(
+                v["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("not in a git worktree"),
+                "{v}"
+            );
         }
         let (_, roots) = scratch("refused");
         let r = router(roots);
         for bad in ["nope", "notes/../code", "repo/notes/a.md", "repo/.git"] {
             let (s, v) = get_json(&r, &format!("/api/git/status?path={bad}")).await;
-            assert!(s == StatusCode::NOT_FOUND || s == StatusCode::BAD_REQUEST, "{bad}: {s} {v}");
+            assert!(
+                s == StatusCode::NOT_FOUND || s == StatusCode::BAD_REQUEST,
+                "{bad}: {s} {v}"
+            );
         }
     }
 
@@ -980,12 +1193,23 @@ mod tests {
         let d = diff("path=notes/fresh.md").await;
         assert!(d.contains("+new\n"), "{d}");
         let d = diff("path=notes/gone.md").await;
-        assert!(d.contains("-soon gone\n") && d.contains("deleted file"), "{d}");
+        assert!(
+            d.contains("-soon gone\n") && d.contains("deleted file"),
+            "{d}"
+        );
         // a staged rename, with where it came from
         let d = diff("path=notes/new.md&old=notes/old.md&from=HEAD&to=INDEX").await;
-        assert!(d.contains("rename from notes/old.md") && d.contains("rename to notes/new.md"), "{d}");
+        assert!(
+            d.contains("rename from notes/old.md") && d.contains("rename to notes/new.md"),
+            "{d}"
+        );
         // nothing that git would take as an option, and from comes first
-        for bad in ["from=--output=/tmp/x", "to=-p", "from=WORK&to=HEAD", "from=main"] {
+        for bad in [
+            "from=--output=/tmp/x",
+            "to=-p",
+            "from=WORK&to=HEAD",
+            "from=main",
+        ] {
             let (s, v) = get_json(&r, &format!("/api/git/diff?path=notes/a.md&{bad}")).await;
             assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}: {v}");
         }
@@ -999,18 +1223,37 @@ mod tests {
             let r = r.clone();
             let q = q.to_string();
             async move {
-                let res = r.oneshot(Request::builder().uri(format!("/api/git/file?{q}")).body(Body::empty()).unwrap()).await.unwrap();
+                let res = r
+                    .oneshot(
+                        Request::builder()
+                            .uri(format!("/api/git/file?{q}"))
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
                 let s = res.status();
-                let b = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+                let b = axum::body::to_bytes(res.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
                 (s, String::from_utf8_lossy(&b).into_owned())
             }
         };
-        assert_eq!(text("path=notes/a.md").await, (StatusCode::OK, "one\ntwo\nthree\n".to_string()));
+        assert_eq!(
+            text("path=notes/a.md").await,
+            (StatusCode::OK, "one\ntwo\nthree\n".to_string())
+        );
         assert_eq!(text("path=notes/a.md&at=INDEX").await.1, "one\n2\nthree\n");
-        assert_eq!(text("path=notes/a.md&at=WORK").await.1, "one\n2\nthree\nfour\n");
+        assert_eq!(
+            text("path=notes/a.md&at=WORK").await.1,
+            "one\n2\nthree\nfour\n"
+        );
         assert_eq!(text("path=notes/a.md&at=HEAD^").await.1, "one\ntwo\n");
         assert_eq!(text("path=notes/gone.md&at=HEAD").await.1, "soon gone\n");
-        assert_eq!(text("path=notes/fresh.md&at=HEAD").await.0, StatusCode::NOT_FOUND);
+        assert_eq!(
+            text("path=notes/fresh.md&at=HEAD").await.0,
+            StatusCode::NOT_FOUND
+        );
     }
 
     /// The routes with writes on, as the owner's socket has them, or behind `token`.
@@ -1030,19 +1273,42 @@ mod tests {
     }
 
     fn writable(roots: Vec<Root>, token: Option<&str>) -> Router {
-        let w = Writes { token: Arc::new(token.map(str::to_string)), local: token.is_none(), on: true };
+        let w = Writes {
+            token: Arc::new(token.map(str::to_string)),
+            local: token.is_none(),
+            on: true,
+        };
         routes().with_state(Open(Roots(Arc::new(roots)), w))
     }
 
-    async fn post(r: &Router, uri: &str, body: serde_json::Value, headers: &[(&str, &str)]) -> (StatusCode, serde_json::Value) {
-        let mut req = Request::builder().method("POST").uri(uri).header("content-type", "application/json");
+    async fn post(
+        r: &Router,
+        uri: &str,
+        body: serde_json::Value,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, serde_json::Value) {
+        let mut req = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("content-type", "application/json");
         for (k, v) in headers {
             req = req.header(*k, *v);
         }
-        let res = r.clone().oneshot(req.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+        let res = r
+            .clone()
+            .oneshot(req.body(Body::from(body.to_string())).unwrap())
+            .await
+            .unwrap();
         let status = res.status();
-        let bytes = axum::body::to_bytes(res.into_body(), 1 << 24).await.unwrap();
-        (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::String(String::from_utf8_lossy(&bytes).into())))
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 24)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::String(
+                String::from_utf8_lossy(&bytes).into(),
+            )),
+        )
     }
 
     #[tokio::test]
@@ -1053,53 +1319,136 @@ mod tests {
         write(&dir, "code/long.txt", &long);
         sh(&dir, &["add", "code/long.txt"]);
         sh(&dir, &["commit", "-q", "-m", "long"]);
-        write(&dir, "code/long.txt", &long.replace("line 3\n", "line three\n").replace("line 38\n", "line thirty-eight\n"));
+        write(
+            &dir,
+            "code/long.txt",
+            &long
+                .replace("line 3\n", "line three\n")
+                .replace("line 38\n", "line thirty-eight\n"),
+        );
         let r = writable(roots, None);
 
         // read-only without the write rules
-        let (s, _) = post(&router(scratch("stage-ro").1), "/api/git/stage", serde_json::json!({ "path": "repo/code/x.py" }), &[]).await;
+        let (s, _) = post(
+            &router(scratch("stage-ro").1),
+            "/api/git/stage",
+            serde_json::json!({ "path": "repo/code/x.py" }),
+            &[],
+        )
+        .await;
         assert_eq!(s, StatusCode::FORBIDDEN);
 
         // one hunk of two, by the ID the diff gave it
-        let (_, d) = get_json(&r, "/api/git/diff?path=repo/code/long.txt&from=INDEX&to=WORK").await;
+        let (_, d) = get_json(
+            &r,
+            "/api/git/diff?path=repo/code/long.txt&from=INDEX&to=WORK",
+        )
+        .await;
         let hunks = d["hunks"].as_array().unwrap();
         assert_eq!(hunks.len(), 2, "{d}");
         let first = hunks[0]["id"].as_str().unwrap().to_string();
-        let (s, st) = post(&r, "/api/git/stage", serde_json::json!({ "path": "repo/code/long.txt", "hunk": first }), &[]).await;
+        let (s, st) = post(
+            &r,
+            "/api/git/stage",
+            serde_json::json!({ "path": "repo/code/long.txt", "hunk": first }),
+            &[],
+        )
+        .await;
         assert_eq!(s, StatusCode::OK, "{st}");
-        assert!(names(&st, "staged").contains(&"M code/long.txt repo/code/long.txt".to_string()), "{st}");
-        assert!(names(&st, "unstaged").contains(&"M code/long.txt repo/code/long.txt".to_string()), "half is left");
-        let (_, staged) = get_json(&r, "/api/git/diff?path=repo/code/long.txt&from=HEAD&to=INDEX").await;
+        assert!(
+            names(&st, "staged").contains(&"M code/long.txt repo/code/long.txt".to_string()),
+            "{st}"
+        );
+        assert!(
+            names(&st, "unstaged").contains(&"M code/long.txt repo/code/long.txt".to_string()),
+            "half is left"
+        );
+        let (_, staged) = get_json(
+            &r,
+            "/api/git/diff?path=repo/code/long.txt&from=HEAD&to=INDEX",
+        )
+        .await;
         let staged = staged["diff"].as_str().unwrap();
-        assert!(staged.contains("+line three") && !staged.contains("thirty-eight"), "{staged}");
+        assert!(
+            staged.contains("+line three") && !staged.contains("thirty-eight"),
+            "{staged}"
+        );
 
         // the agent edits the other hunk: its old ID is refused, nothing is staged unseen
         let second = hunks[1]["id"].as_str().unwrap().to_string();
-        write(&dir, "code/long.txt", &long.replace("line 3\n", "line three\n").replace("line 38\n", "line 38, again\n"));
-        let (s, v) = post(&r, "/api/git/stage", serde_json::json!({ "path": "repo/code/long.txt", "hunk": second }), &[]).await;
+        write(
+            &dir,
+            "code/long.txt",
+            &long
+                .replace("line 3\n", "line three\n")
+                .replace("line 38\n", "line 38, again\n"),
+        );
+        let (s, v) = post(
+            &r,
+            "/api/git/stage",
+            serde_json::json!({ "path": "repo/code/long.txt", "hunk": second }),
+            &[],
+        )
+        .await;
         assert_eq!(s, StatusCode::CONFLICT, "{v}");
 
         // the staged hunk back out, by the ID the staged diff gives it
-        let (_, d) = get_json(&r, "/api/git/diff?path=repo/code/long.txt&from=HEAD&to=INDEX").await;
+        let (_, d) = get_json(
+            &r,
+            "/api/git/diff?path=repo/code/long.txt&from=HEAD&to=INDEX",
+        )
+        .await;
         let id = d["hunks"][0]["id"].as_str().unwrap().to_string();
-        let (s, st) = post(&r, "/api/git/unstage", serde_json::json!({ "path": "repo/code/long.txt", "hunk": id }), &[]).await;
+        let (s, st) = post(
+            &r,
+            "/api/git/unstage",
+            serde_json::json!({ "path": "repo/code/long.txt", "hunk": id }),
+            &[],
+        )
+        .await;
         assert_eq!(s, StatusCode::OK, "{st}");
-        assert!(!names(&st, "staged").iter().any(|n| n.contains("long.txt")), "{st}");
+        assert!(
+            !names(&st, "staged").iter().any(|n| n.contains("long.txt")),
+            "{st}"
+        );
 
         // whole files: an untracked one, and a deleted one; a hunk of an untracked file is refused
-        let (s, _) = post(&r, "/api/git/stage", serde_json::json!({ "path": "notes/fresh.md", "hunk": "0" }), &[]).await;
+        let (s, _) = post(
+            &r,
+            "/api/git/stage",
+            serde_json::json!({ "path": "notes/fresh.md", "hunk": "0" }),
+            &[],
+        )
+        .await;
         assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
         for p in ["notes/fresh.md", "notes/gone.md"] {
             let (s, st) = post(&r, "/api/git/stage", serde_json::json!({ "path": p }), &[]).await;
             assert_eq!(s, StatusCode::OK, "{p}: {st}");
         }
         let (_, st) = get_json(&r, "/api/git/status?path=notes").await;
-        assert!(names(&st, "staged").contains(&"A notes/fresh.md notes/fresh.md".to_string()), "{st}");
-        assert!(names(&st, "staged").contains(&"D notes/gone.md notes/gone.md".to_string()), "{st}");
+        assert!(
+            names(&st, "staged").contains(&"A notes/fresh.md notes/fresh.md".to_string()),
+            "{st}"
+        );
+        assert!(
+            names(&st, "staged").contains(&"D notes/gone.md notes/gone.md".to_string()),
+            "{st}"
+        );
         // and a whole file out again, the staged rename with both its sides
-        let (s, st) = post(&r, "/api/git/unstage", serde_json::json!({ "path": "notes/new.md", "old": "notes/old.md" }), &[]).await;
+        let (s, st) = post(
+            &r,
+            "/api/git/unstage",
+            serde_json::json!({ "path": "notes/new.md", "old": "notes/old.md" }),
+            &[],
+        )
+        .await;
         assert_eq!(s, StatusCode::OK, "{st}");
-        assert!(!names(&st, "staged").iter().any(|n| n.contains("new.md") || n.contains("old.md")), "{st}");
+        assert!(
+            !names(&st, "staged")
+                .iter()
+                .any(|n| n.contains("new.md") || n.contains("old.md")),
+            "{st}"
+        );
     }
 
     #[tokio::test]
@@ -1110,18 +1459,34 @@ mod tests {
         let tree = st["tree"].as_str().unwrap().to_string();
 
         for (body, code) in [
-            (serde_json::json!({ "path": "repo", "message": " ", "tree": tree }), StatusCode::BAD_REQUEST),
-            (serde_json::json!({ "path": "repo", "message": "x", "tree": "0000" }), StatusCode::CONFLICT),
+            (
+                serde_json::json!({ "path": "repo", "message": " ", "tree": tree }),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                serde_json::json!({ "path": "repo", "message": "x", "tree": "0000" }),
+                StatusCode::CONFLICT,
+            ),
         ] {
             assert_eq!(post(&r, "/api/git/commit", body, &[]).await.0, code);
         }
         // a pre-commit hook that refuses: its words come back, nothing is committed
         std::fs::create_dir_all(dir.join(".git/hooks")).unwrap();
         let hook = dir.join(".git/hooks/pre-commit");
-        std::fs::write(&hook, "#!/bin/sh\necho 'a file over git_max is staged' >&2\nexit 1\n").unwrap();
+        std::fs::write(
+            &hook,
+            "#!/bin/sh\necho 'a file over git_max is staged' >&2\nexit 1\n",
+        )
+        .unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let (s, v) = post(&r, "/api/git/commit", serde_json::json!({ "path": "repo", "message": "staged work", "tree": tree }), &[]).await;
+        let (s, v) = post(
+            &r,
+            "/api/git/commit",
+            serde_json::json!({ "path": "repo", "message": "staged work", "tree": tree }),
+            &[],
+        )
+        .await;
         assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
         assert!(v["error"].as_str().unwrap().contains("over git_max"), "{v}");
         std::fs::remove_file(&hook).unwrap();
@@ -1134,7 +1499,13 @@ mod tests {
         assert_eq!(l["commits"][0]["subject"], "staged work");
         // nothing staged now
         let tree = v["status"]["tree"].as_str().unwrap().to_string();
-        let (s, _) = post(&r, "/api/git/commit", serde_json::json!({ "path": "repo", "message": "again", "tree": tree }), &[]).await;
+        let (s, _) = post(
+            &r,
+            "/api/git/commit",
+            serde_json::json!({ "path": "repo", "message": "again", "tree": tree }),
+            &[],
+        )
+        .await;
         assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
     }
 
@@ -1143,12 +1514,33 @@ mod tests {
         let (_, roots) = scratch("token");
         let r = writable(roots, Some("s3cret"));
         let body = || serde_json::json!({ "path": "repo/code/x.py" });
-        assert_eq!(post(&r, "/api/git/stage", body(), &[]).await.0, StatusCode::FORBIDDEN);
-        let wrong = [("x-yajna-token", "nope"), ("host", "localhost:8765"), ("origin", "http://localhost:8765")];
-        assert_eq!(post(&r, "/api/git/stage", body(), &wrong).await.0, StatusCode::FORBIDDEN);
-        let elsewhere = [("x-yajna-token", "s3cret"), ("host", "localhost:8765"), ("origin", "http://evil.example")];
-        assert_eq!(post(&r, "/api/git/stage", body(), &elsewhere).await.0, StatusCode::FORBIDDEN);
-        let right = [("x-yajna-token", "s3cret"), ("host", "localhost:8765"), ("origin", "http://localhost:8765")];
+        assert_eq!(
+            post(&r, "/api/git/stage", body(), &[]).await.0,
+            StatusCode::FORBIDDEN
+        );
+        let wrong = [
+            ("x-yajna-token", "nope"),
+            ("host", "localhost:8765"),
+            ("origin", "http://localhost:8765"),
+        ];
+        assert_eq!(
+            post(&r, "/api/git/stage", body(), &wrong).await.0,
+            StatusCode::FORBIDDEN
+        );
+        let elsewhere = [
+            ("x-yajna-token", "s3cret"),
+            ("host", "localhost:8765"),
+            ("origin", "http://evil.example"),
+        ];
+        assert_eq!(
+            post(&r, "/api/git/stage", body(), &elsewhere).await.0,
+            StatusCode::FORBIDDEN
+        );
+        let right = [
+            ("x-yajna-token", "s3cret"),
+            ("host", "localhost:8765"),
+            ("origin", "http://localhost:8765"),
+        ];
         let (s, v) = post(&r, "/api/git/stage", body(), &right).await;
         assert_eq!(s, StatusCode::OK, "{v}");
     }
@@ -1160,9 +1552,34 @@ mod tests {
 2 R. N... 100644 100644 100644 h1 h2 R100 to.md\0from.md\0\
 u UU N... 100644 100644 100644 100644 h1 h2 h3 both.md\0? new dir/f\0";
         let s = parse_status(raw);
-        assert_eq!((s.branch.as_deref(), s.head.as_deref(), s.upstream.as_deref(), s.ahead, s.behind), (Some("topic"), Some("abc"), Some("origin/topic"), 2, 1));
-        assert_eq!(s.unstaged, [Changed { rel: "a b.md".into(), path: None, status: 'M', old: None }]);
-        assert_eq!(s.staged, [Changed { rel: "to.md".into(), path: None, status: 'R', old: Some("from.md".into()) }]);
+        assert_eq!(
+            (
+                s.branch.as_deref(),
+                s.head.as_deref(),
+                s.upstream.as_deref(),
+                s.ahead,
+                s.behind
+            ),
+            (Some("topic"), Some("abc"), Some("origin/topic"), 2, 1)
+        );
+        assert_eq!(
+            s.unstaged,
+            [Changed {
+                rel: "a b.md".into(),
+                path: None,
+                status: 'M',
+                old: None
+            }]
+        );
+        assert_eq!(
+            s.staged,
+            [Changed {
+                rel: "to.md".into(),
+                path: None,
+                status: 'R',
+                old: Some("from.md".into())
+            }]
+        );
         assert_eq!(s.conflicted[0].rel, "both.md");
         assert_eq!(s.untracked[0].rel, "new dir/f");
         let detached = parse_status(b"# branch.oid (initial)\0# branch.head (detached)\0");

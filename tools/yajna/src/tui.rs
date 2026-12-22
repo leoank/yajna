@@ -295,7 +295,9 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter, author: Option<&str>) -> Res<Pat
     let types: Vec<String> = new_types()
         .into_iter()
         .filter(|t| {
-            !vault.is_project() || crate::vault::PROJECT_SCOPED.contains(t) || ["agent", "doc"].contains(t)
+            !vault.is_project()
+                || crate::vault::PROJECT_SCOPED.contains(t)
+                || ["agent", "doc"].contains(t)
         })
         .map(str::to_string)
         .collect();

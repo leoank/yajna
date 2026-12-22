@@ -161,13 +161,20 @@ pub fn checkout_path(vault: &Vault) -> PathBuf {
 /// its place inside it (`history::repo_key`), so every worktree shares it, or after its
 /// path outside git; and after this binary's version.
 pub fn index_path(vault: &Vault) -> PathBuf {
-    cache_dir().join(format!("index-{VERSION}-s{SCHEMA}-{:016x}.sqlite", notebook_key(vault)))
+    cache_dir().join(format!(
+        "index-{VERSION}-s{SCHEMA}-{:016x}.sqlite",
+        notebook_key(vault)
+    ))
 }
 
 fn notebook_key(vault: &Vault) -> u64 {
     crate::history::repo_key(&vault.root).unwrap_or_else(|| {
         let mut h = DefaultHasher::new();
-        vault.root.canonicalize().unwrap_or_else(|_| vault.root.clone()).hash(&mut h);
+        vault
+            .root
+            .canonicalize()
+            .unwrap_or_else(|_| vault.root.clone())
+            .hash(&mut h);
         h.finish()
     })
 }
@@ -176,17 +183,26 @@ fn notebook_key(vault: &Vault) -> u64 {
 fn remove_old_versions(vault: &Vault) {
     let suffix = format!("-{:016x}.sqlite", notebook_key(vault));
     let mine = index_path(vault);
-    let Ok(rd) = fs::read_dir(cache_dir()) else { return };
+    let Ok(rd) = fs::read_dir(cache_dir()) else {
+        return;
+    };
     let day_ago = SystemTime::now() - Duration::from_secs(86_400);
     for e in rd.flatten() {
         let p = e.path();
-        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
         if p == mine || !name.starts_with("index-") || !name.ends_with(&suffix) {
             continue;
         }
         let used = ["", "-wal"]
             .iter()
-            .filter_map(|x| fs::metadata(format!("{}{x}", p.display())).and_then(|m| m.modified()).ok())
+            .filter_map(|x| {
+                fs::metadata(format!("{}{x}", p.display()))
+                    .and_then(|m| m.modified())
+                    .ok()
+            })
             .max();
         if used.map(|t| t < day_ago).unwrap_or(false) {
             for x in ["", "-wal", "-shm"] {
@@ -287,14 +303,24 @@ struct PageRow {
 }
 
 /// src, dst, namespace, version, context, the listed line's note.
-type LinkRow = (String, String, Option<String>, Option<String>, String, Option<String>);
+type LinkRow = (
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+);
 /// line, the page's ID, section, done, text.
 type TaskRow = (i64, Option<String>, Option<String>, bool, String);
 
 /// The file at `p` as the index reads it, when it is one: markdown (a page, the task list,
 /// or a docs directory's page) or a `results.tsv` under the vault.
 fn input_of(p: PathBuf, m: &fs::Metadata, root: &Path, docs: bool, tasks: &Path) -> Option<Input> {
-    let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = p
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     let (role, owner) = if p.extension().map(|e| e == "md").unwrap_or(false) {
         (
             if docs {
@@ -409,12 +435,17 @@ impl Index {
             }
         };
         remove_old_versions(vault);
-        let root = vault.root.canonicalize().unwrap_or_else(|_| vault.root.clone());
+        let root = vault
+            .root
+            .canonicalize()
+            .unwrap_or_else(|_| vault.root.clone());
         let root = root.to_string_lossy().to_string();
         conn.execute("INSERT OR IGNORE INTO worktree(root) VALUES (?1)", [&root])
             .map_err(|e| e.to_string())?;
         let wt: i64 = conn
-            .query_row("SELECT wt FROM worktree WHERE root = ?1", [&root], |r| r.get(0))
+            .query_row("SELECT wt FROM worktree WHERE root = ?1", [&root], |r| {
+                r.get(0)
+            })
             .map_err(|e| e.to_string())?;
         forget_lost_worktrees(&conn);
         // a served notebook's watcher says what changed; anything else walks (D3)
@@ -458,11 +489,12 @@ impl Index {
 
     fn connect(path: &Path) -> Res<Connection> {
         let conn = Connection::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        conn.busy_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
-        conn.execute_batch(DDL).map_err(|e| format!("{}: {e}", path.display()))?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        conn.execute_batch(DDL)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(conn)
     }
-
 }
 
 /// A docs directory's file is kept as `doc` or `ignored` by what it says; the walk sees `doc`.
@@ -487,7 +519,9 @@ fn forget_lost_worktrees(conn: &Connection) {
     if lost.is_empty() {
         return;
     }
-    let Ok(()) = conn.execute_batch("BEGIN IMMEDIATE") else { return };
+    let Ok(()) = conn.execute_batch("BEGIN IMMEDIATE") else {
+        return;
+    };
     for wt in lost {
         let _ = conn.execute("DELETE FROM manifest WHERE wt = ?1", [wt]);
         let _ = conn.execute("DELETE FROM wt_count WHERE wt = ?1", [wt]);
@@ -554,17 +588,35 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, scope: Scope) -> Res<Vec<St
             })
             .map_err(|e| e.to_string())?;
         let row = |r: &rusqlite::Row| -> rusqlite::Result<(String, Kept)> {
-            Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
+            Ok((
+                r.get(0)?,
+                (
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ),
+            ))
         };
         match scope {
             Scope::Walk { .. } => {
-                for r in st.query_map([wt], row).map_err(|e| e.to_string())?.flatten() {
+                for r in st
+                    .query_map([wt], row)
+                    .map_err(|e| e.to_string())?
+                    .flatten()
+                {
                     known.insert(r.0, r.1);
                 }
             }
             Scope::Paths(rels) => {
                 for p in rels {
-                    for r in st.query_map(params![wt, p], row).map_err(|e| e.to_string())?.flatten() {
+                    for r in st
+                        .query_map(params![wt, p], row)
+                        .map_err(|e| e.to_string())?
+                        .flatten()
+                    {
                         known.insert(r.0, r.1);
                     }
                 }
@@ -604,9 +656,19 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, scope: Scope) -> Res<Vec<St
         }
         let hash = blob_id(&bytes);
         if let Some((_, h, size, mtime, _, role)) = entry {
-            if *h == hash && *size == f.size && *mtime == f.mtime && same_role(role, f.role) && !force {
+            if *h == hash
+                && *size == f.size
+                && *mtime == f.mtime
+                && same_role(role, f.role)
+                && !force
+            {
                 if seen >= f.mtime + RACY_NS {
-                    changes.push(Change { input: f, seen, hash, parsed: None });
+                    changes.push(Change {
+                        input: f,
+                        seen,
+                        hash,
+                        parsed: None,
+                    });
                 }
                 continue;
             }
@@ -622,7 +684,12 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, scope: Scope) -> Res<Vec<St
             .is_some();
         // a blob already parsed is not parsed again; `None` inside marks that
         let parsed = (!known_blob).then(|| parse(&f, &bytes));
-        changes.push(Change { input: f, seen, hash, parsed: Some(parsed) });
+        changes.push(Change {
+            input: f,
+            seen,
+            hash,
+            parsed: Some(parsed),
+        });
     }
     if changes.is_empty() && gone.is_empty() {
         return Ok(skipped);
@@ -635,7 +702,10 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, scope: Scope) -> Res<Vec<St
     .map_err(|e| e.to_string())?;
     let result = write(conn, wt, &changes, &gone, &mut skipped);
     match result {
-        Ok(()) => conn.execute_batch("COMMIT").map(|_| skipped).map_err(|e| e.to_string()),
+        Ok(()) => conn
+            .execute_batch("COMMIT")
+            .map(|_| skipped)
+            .map_err(|e| e.to_string()),
         Err(e) => {
             let _ = conn.execute_batch("ROLLBACK");
             Err(e)
@@ -643,7 +713,13 @@ fn update(conn: &Connection, vault: &Vault, wt: i64, scope: Scope) -> Res<Vec<St
     }
 }
 
-fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)], skipped: &mut Vec<String>) -> Res<()> {
+fn write(
+    conn: &Connection,
+    wt: i64,
+    changes: &[Change],
+    gone: &[(String, i64)],
+    skipped: &mut Vec<String>,
+) -> Res<()> {
     let err = |e: rusqlite::Error| e.to_string();
     for c in changes {
         let f = &c.input;
@@ -679,7 +755,8 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)],
                 Some(p) => insert_parsed(conn, rid, p)?,
                 // collected by another writer since the walk looked: parse it now
                 None => {
-                    let bytes = fs::read(&f.abs).map_err(|e| format!("{}: {e}", f.abs.display()))?;
+                    let bytes =
+                        fs::read(&f.abs).map_err(|e| format!("{}: {e}", f.abs.display()))?;
                     insert_parsed(conn, rid, &parse(f, &bytes))?;
                 }
             }
@@ -687,7 +764,9 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)],
         // a docs directory's markdown counts only when it is a yajna page
         let role = if f.role == "doc" {
             let ours: Option<(String, String)> = conn
-                .query_row("SELECT id, type FROM page WHERE rid = ?1", [rid], |r| Ok((r.get(0)?, r.get(1)?)))
+                .query_row("SELECT id, type FROM page WHERE rid = ?1", [rid], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
                 .optional()
                 .map_err(err)?;
             match ours {
@@ -744,12 +823,15 @@ fn write(conn: &Connection, wt: i64, changes: &[Change], gone: &[(String, i64)],
         if n > 0 {
             conn.execute("INSERT OR IGNORE INTO temp.orphan VALUES (?1)", [rid])
                 .map_err(err)?;
-            }
+        }
     }
     // what was rendered from the worktree before this is stale (ADR-0054)
     if changed {
-        conn.execute("UPDATE worktree SET generation = generation + 1 WHERE wt = ?1", [wt])
-            .map_err(err)?;
+        conn.execute(
+            "UPDATE worktree SET generation = generation + 1 WHERE wt = ?1",
+            [wt],
+        )
+        .map_err(err)?;
     }
     collect_orphans(conn)
 }
@@ -781,16 +863,30 @@ fn tally(conn: &Connection, wt: i64, rid: i64, role: &str, sign: i64) -> Res<()>
 
 fn insert_parsed(conn: &Connection, rid: i64, p: &Parsed) -> Res<()> {
     let err = |e: rusqlite::Error| e.to_string();
-    if let Some(PageRow { id, ptype, title, cols, tags, review }) = &p.page {
+    if let Some(PageRow {
+        id,
+        ptype,
+        title,
+        cols,
+        tags,
+        review,
+    }) = &p.page
+    {
         conn.execute(
             "INSERT INTO page VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
-            params![rid, id, ptype, title, cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], tags, review],
+            params![
+                rid, id, ptype, title, cols[0], cols[1], cols[2], cols[3], cols[4], cols[5],
+                cols[6], tags, review
+            ],
         )
         .map_err(err)?;
     }
     if let Some((meta, body, checks)) = &p.text {
-        conn.execute("INSERT INTO ptext VALUES (?1,?2,?3,?4)", params![rid, meta, body, checks])
-            .map_err(err)?;
+        conn.execute(
+            "INSERT INTO ptext VALUES (?1,?2,?3,?4)",
+            params![rid, meta, body, checks],
+        )
+        .map_err(err)?;
     }
     for (src, dst, ns, version, context, note) in &p.links {
         conn.execute(
@@ -819,8 +915,11 @@ fn insert_parsed(conn: &Connection, rid: i64, p: &Parsed) -> Res<()> {
         .map_err(err)?;
     }
     for (line, id) in &p.mentions {
-        conn.execute("INSERT INTO pmention VALUES (?1,?2,?3)", params![rid, line, id])
-            .map_err(err)?;
+        conn.execute(
+            "INSERT INTO pmention VALUES (?1,?2,?3)",
+            params![rid, line, id],
+        )
+        .map_err(err)?;
     }
     for (line, id, section, done, text) in &p.tasks {
         conn.execute(
@@ -830,8 +929,11 @@ fn insert_parsed(conn: &Connection, rid: i64, p: &Parsed) -> Res<()> {
         .map_err(err)?;
     }
     for (src, key) in &p.citations {
-        conn.execute("INSERT INTO pcitation VALUES (?1,?2,?3)", params![rid, src, key])
-            .map_err(err)?;
+        conn.execute(
+            "INSERT INTO pcitation VALUES (?1,?2,?3)",
+            params![rid, src, key],
+        )
+        .map_err(err)?;
     }
     for (run, finished, key, value, num) in &p.results {
         conn.execute(
@@ -849,7 +951,11 @@ fn parse(f: &Input, bytes: &[u8]) -> Parsed {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return out;
     };
-    let text = if text.contains('\r') { text.replace("\r\n", "\n") } else { text.to_string() };
+    let text = if text.contains('\r') {
+        text.replace("\r\n", "\n")
+    } else {
+        text.to_string()
+    };
     match f.kind() {
         "tasks" => parse_tasks(&mut out, None, &text),
         "results" => parse_results(&mut out, &text),
@@ -891,16 +997,28 @@ fn parse_page(out: &mut Parsed, text: &str) {
     let tags: Vec<String> = meta
         .get("tags")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|t| t.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     out.page = Some(PageRow {
         id: id.clone(),
         ptype: ptype.to_string(),
         title,
-        cols: ["status", "kind", "outcome", "project", "experiment", "created", "author"]
-            .iter()
-            .map(|k| s(k))
-            .collect(),
+        cols: [
+            "status",
+            "kind",
+            "outcome",
+            "project",
+            "experiment",
+            "created",
+            "author",
+        ]
+        .iter()
+        .map(|k| s(k))
+        .collect(),
         tags: tags.join(" "),
         review: s("review"),
     });
@@ -915,10 +1033,12 @@ fn parse_page(out: &mut Parsed, text: &str) {
         let mut ns = Vec::new();
         ids_in(v, &mut local, &mut ns);
         for dst in local {
-            out.links.push((id.clone(), dst, None, None, k.clone(), None));
+            out.links
+                .push((id.clone(), dst, None, None, k.clone(), None));
         }
         for (n, dst) in ns {
-            out.links.push((id.clone(), dst, Some(n), None, k.clone(), None));
+            out.links
+                .push((id.clone(), dst, Some(n), None, k.clone(), None));
         }
     }
     let prose = crate::vault::without_code(&body);
@@ -944,7 +1064,14 @@ fn parse_page(out: &mut Parsed, text: &str) {
         }
         let ns = c.get(1).map(|m| m.as_str().to_string());
         let note = notes.get(target).cloned();
-        out.links.push((id.clone(), c[2].to_string(), ns, version, "body".into(), note));
+        out.links.push((
+            id.clone(),
+            c[2].to_string(),
+            ns,
+            version,
+            "body".into(),
+            note,
+        ));
     }
     if ptype == "protocol" {
         let (steps, _) = parse_steps(&body);
@@ -954,7 +1081,14 @@ fn parse_page(out: &mut Parsed, text: &str) {
             let mut ns = Vec::new();
             ids_in(&Value::Object(attrs), &mut local, &mut ns);
             for dst in local {
-                out.links.push((id.clone(), dst, None, None, format!("step {}", step.number), None));
+                out.links.push((
+                    id.clone(),
+                    dst,
+                    None,
+                    None,
+                    format!("step {}", step.number),
+                    None,
+                ));
             }
         }
     }
@@ -982,7 +1116,13 @@ fn parse_log(out: &mut Parsed, meta: &serde_json::Map<String, Value>, body: &str
             continue;
         };
         let lineno = (offset + i + 1) as i64;
-        out.logs.push((lineno, date.clone(), author.clone(), m[1].to_string(), m[2].to_string()));
+        out.logs.push((
+            lineno,
+            date.clone(),
+            author.clone(),
+            m[1].to_string(),
+            m[2].to_string(),
+        ));
         let mut seen = BTreeSet::new();
         for c in NS_ID_RE.captures_iter(&m[2]) {
             if c.get(1).is_some() {
@@ -1021,7 +1161,10 @@ fn parse_results(out: &mut Parsed, text: &str) {
         .delimiter(b'\t')
         .flexible(true)
         .from_reader(text.as_bytes());
-    let Ok(headers) = reader.headers().map(|h| h.iter().map(str::to_string).collect::<Vec<String>>()) else {
+    let Ok(headers) = reader
+        .headers()
+        .map(|h| h.iter().map(str::to_string).collect::<Vec<String>>())
+    else {
         return;
     };
     for rec in reader.records().flatten() {
@@ -1043,7 +1186,13 @@ fn parse_results(out: &mut Parsed, text: &str) {
             if value.is_empty() {
                 continue;
             }
-            out.results.push((run.clone(), finished.clone(), h.clone(), value.to_string(), value.parse::<f64>().ok()));
+            out.results.push((
+                run.clone(),
+                finished.clone(),
+                h.clone(),
+                value.to_string(),
+                value.parse::<f64>().ok(),
+            ));
         }
     }
 }
@@ -1051,7 +1200,10 @@ fn parse_results(out: &mut Parsed, text: &str) {
 impl Index {
     /// How many pages of each type there are, kept (ADR-0053).
     pub fn type_counts(&self) -> BTreeMap<String, usize> {
-        self.counts("SELECT type, sum(n) FROM wt_count WHERE wt = ?1 GROUP BY type", params![self.wt])
+        self.counts(
+            "SELECT type, sum(n) FROM wt_count WHERE wt = ?1 GROUP BY type",
+            params![self.wt],
+        )
     }
 
     /// How many pages of a type a project has, by status, kept.
@@ -1066,16 +1218,20 @@ impl Index {
     pub fn kept_count(&self, ptype: &str, project: Option<&str>) -> usize {
         let sql = "SELECT COALESCE(sum(n), 0) FROM wt_count WHERE wt = ?1 AND type = ?2 AND (?3 IS NULL OR project = ?3)";
         self.conn
-            .query_row(sql, params![self.wt, ptype, project], |r| r.get::<_, i64>(0))
+            .query_row(sql, params![self.wt, ptype, project], |r| {
+                r.get::<_, i64>(0)
+            })
             .unwrap_or(0) as usize
     }
 
     /// Open checkboxes and all of them, kept.
     pub fn task_counts(&self) -> (usize, usize) {
         self.conn
-            .query_row("SELECT open, total FROM wt_task WHERE wt = ?1", [self.wt], |r| {
-                Ok((r.get::<_, i64>(0)? as usize, r.get::<_, i64>(1)? as usize))
-            })
+            .query_row(
+                "SELECT open, total FROM wt_task WHERE wt = ?1",
+                [self.wt],
+                |r| Ok((r.get::<_, i64>(0)? as usize, r.get::<_, i64>(1)? as usize)),
+            )
             .unwrap_or((0, 0))
     }
 
@@ -1098,7 +1254,12 @@ impl Index {
             return BTreeMap::new();
         };
         st.query_map(args, |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
-            .map(|rows| rows.flatten().filter(|(_, n)| *n > 0).map(|(k, n)| (k, n as usize)).collect())
+            .map(|rows| {
+                rows.flatten()
+                    .filter(|(_, n)| *n > 0)
+                    .map(|(k, n)| (k, n as usize))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -1108,7 +1269,10 @@ impl Index {
     fn check_counts(&self) {
         // one snapshot: another process may write between the two reads
         let _ = self.conn.execute_batch("BEGIN");
-        let kept = self.counts("SELECT type || '/' || project || '/' || status, n FROM wt_count WHERE wt = ?1", [self.wt]);
+        let kept = self.counts(
+            "SELECT type || '/' || project || '/' || status, n FROM wt_count WHERE wt = ?1",
+            [self.wt],
+        );
         let counted = self.counts(
             "SELECT type || '/' || COALESCE(project, '') || '/' || COALESCE(status, ''), count(*) FROM entity GROUP BY 1",
             [],
@@ -1117,9 +1281,19 @@ impl Index {
         let (open, total) = self.task_counts();
         let counted_tasks = (self.tasks_count(false), self.tasks_count(true));
         // every page and log line searchable once, and nothing else
-        let n = |sql: &str| self.conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(-1);
-        let searchable = (n("SELECT count(*) FROM pfts"), n("SELECT count(*) FROM plogfts"));
-        let parsed = (n("SELECT count(*) FROM page p JOIN ptext x ON x.rid = p.rid"), n("SELECT count(*) FROM plog"));
+        let n = |sql: &str| {
+            self.conn
+                .query_row(sql, [], |r| r.get::<_, i64>(0))
+                .unwrap_or(-1)
+        };
+        let searchable = (
+            n("SELECT count(*) FROM pfts"),
+            n("SELECT count(*) FROM plogfts"),
+        );
+        let parsed = (
+            n("SELECT count(*) FROM page p JOIN ptext x ON x.rid = p.rid"),
+            n("SELECT count(*) FROM plog"),
+        );
         let _ = self.conn.execute_batch("COMMIT");
         assert_eq!(searchable, parsed, "search rows");
         assert_eq!((open, total), counted_tasks, "kept task counts");
@@ -1129,7 +1303,11 @@ impl Index {
     /// rendered from the index is kept under.
     pub fn generation(&self) -> i64 {
         self.conn
-            .query_row("SELECT generation FROM worktree WHERE wt = ?1", [self.wt], |r| r.get(0))
+            .query_row(
+                "SELECT generation FROM worktree WHERE wt = ?1",
+                [self.wt],
+                |r| r.get(0),
+            )
             .unwrap_or(0)
     }
 
@@ -1170,13 +1348,18 @@ impl Index {
 
     /// The current ID for `ident`: itself, or the ID of the page it was migrated to.
     pub fn canonical_id(&self, ident: &str) -> String {
-        self.path_of(ident).map(|(id, _)| id).unwrap_or_else(|| ident.to_string())
+        self.path_of(ident)
+            .map(|(id, _)| id)
+            .unwrap_or_else(|| ident.to_string())
     }
 
     /// Every markdown page of the worktree with what `validate` keeps of it, in the order
     /// `Vault::pages` gives: the vault's, then the docs directories', each by path.
     pub fn pages(&self, vault: &Vault) -> Vec<(crate::vault::Page, Option<validate::Checks>)> {
-        let Ok(mut st) = self.conn.prepare("SELECT path, meta, body, checks FROM page_text") else {
+        let Ok(mut st) = self
+            .conn
+            .prepare("SELECT path, meta, body, checks FROM page_text")
+        else {
             return Vec::new();
         };
         let mut rows: Vec<(String, Option<String>, String, Option<String>)> = st
@@ -1187,7 +1370,10 @@ impl Index {
         let under = format!("{notes}/");
         rows.sort_by_cached_key(|(p, ..)| {
             let outside = !(notes.is_empty() || p.starts_with(&under));
-            (outside, p.split('/').map(str::to_string).collect::<Vec<_>>())
+            (
+                outside,
+                p.split('/').map(str::to_string).collect::<Vec<_>>(),
+            )
         });
         rows.into_iter()
             .map(|(p, meta, body, checks)| {
@@ -1195,14 +1381,21 @@ impl Index {
                     Ok(Value::Object(m)) => Some(m),
                     _ => None,
                 });
-                let page = crate::vault::Page { path: vault.root.join(p), meta, body };
+                let page = crate::vault::Page {
+                    path: vault.root.join(p),
+                    meta,
+                    body,
+                };
                 (page, checks.and_then(|c| serde_json::from_str(&c).ok()))
             })
             .collect()
     }
 
     /// The frontmatter and kept checks of the page with this ID: (path, frontmatter, checks).
-    pub fn page_checks(&self, id: &str) -> Option<(String, serde_json::Map<String, Value>, validate::Checks)> {
+    pub fn page_checks(
+        &self,
+        id: &str,
+    ) -> Option<(String, serde_json::Map<String, Value>, validate::Checks)> {
         let (path, meta, checks): (String, String, String) = self
             .conn
             .query_row(
@@ -1212,7 +1405,9 @@ impl Index {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .ok()?;
-        let Value::Object(meta) = serde_json::from_str(&meta).ok()? else { return None };
+        let Value::Object(meta) = serde_json::from_str(&meta).ok()? else {
+            return None;
+        };
         Some((path, meta, serde_json::from_str(&checks).ok()?))
     }
 
@@ -1254,7 +1449,11 @@ impl Index {
         let mut all: Vec<&dyn rusqlite::ToSql> = args.to_vec();
         if let Some((created, id)) = &after {
             let cond = format!("(COALESCE(created, ''), id) < (?{}, ?{})", k + 1, k + 2);
-            clause = if clause.is_empty() { format!("WHERE {cond}") } else { format!("{clause} AND {cond}") };
+            clause = if clause.is_empty() {
+                format!("WHERE {cond}")
+            } else {
+                format!("{clause} AND {cond}")
+            };
             all.push(created);
             all.push(id);
         }
@@ -1272,14 +1471,24 @@ impl Index {
     /// How many entities match `where_sql`.
     pub fn count_where(&self, where_sql: &str, args: &[&dyn rusqlite::ToSql]) -> usize {
         self.conn
-            .query_row(&format!("SELECT count(*) FROM entity {where_sql}"), args, |r| r.get::<_, i64>(0))
+            .query_row(
+                &format!("SELECT count(*) FROM entity {where_sql}"),
+                args,
+                |r| r.get::<_, i64>(0),
+            )
             .map(|n| n as usize)
             .unwrap_or(0)
     }
 
     /// At most `n` pages whose words match `query` (an FTS5 query), newest first after the
     /// key `after`, or by rank (`rank` gives the offset to start at) (ADR-0053).
-    pub fn search_pages(&self, query: &str, rank: Option<usize>, after: Option<(&str, &str)>, n: usize) -> Vec<Entity> {
+    pub fn search_pages(
+        &self,
+        query: &str,
+        rank: Option<usize>,
+        after: Option<(&str, &str)>,
+        n: usize,
+    ) -> Vec<Entity> {
         let from = "FROM pfts f JOIN main.page p ON p.rid = f.rowid
              JOIN main.manifest m ON m.rid = p.rid AND +m.wt = ?1 AND m.role IN ('page', 'doc')
              JOIN main.ptext x ON x.rid = p.rid WHERE pfts MATCH ?2";
@@ -1304,9 +1513,13 @@ impl Index {
         let run = || -> rusqlite::Result<Vec<Entity>> {
             let mut st = self.conn.prepare(&sql)?;
             let rows = if rank.is_some() {
-                st.query_map(params![self.wt, query], Entity::from_row)?.flatten().collect()
+                st.query_map(params![self.wt, query], Entity::from_row)?
+                    .flatten()
+                    .collect()
             } else {
-                st.query_map(params![self.wt, query, a, b], Entity::from_row)?.flatten().collect()
+                st.query_map(params![self.wt, query, a, b], Entity::from_row)?
+                    .flatten()
+                    .collect()
             };
             Ok(rows)
         };
@@ -1329,10 +1542,18 @@ impl Index {
 
     /// At most `n` log lines whose words match `query`, newest first after `after`, and how
     /// many match, counted up to `cap`.
-    pub fn search_log(&self, query: &str, after: Option<&LogKey>, n: usize, cap: usize) -> (Vec<LogEntry>, usize) {
+    pub fn search_log(
+        &self,
+        query: &str,
+        after: Option<&LogKey>,
+        n: usize,
+        cap: usize,
+    ) -> (Vec<LogEntry>, usize) {
         let from = "FROM plogfts f JOIN main.plog e ON e.lid = f.rowid
              JOIN main.manifest m ON m.rid = e.rid AND +m.wt = ?1 AND m.role IN ('page', 'doc') WHERE plogfts MATCH ?2";
-        let k = after.cloned().unwrap_or_else(|| ("\u{10ffff}".into(), String::new(), String::new(), 0));
+        let k = after
+            .cloned()
+            .unwrap_or_else(|| ("\u{10ffff}".into(), String::new(), String::new(), 0));
         let sql = format!(
             "SELECT m.path, e.line, e.date, e.author, e.time, e.text {from}
              AND ((e.date, e.time) < (?3, ?4) OR ((e.date, e.time) = (?3, ?4) AND (m.path, e.line) > (?5, ?6)))
@@ -1342,13 +1563,20 @@ impl Index {
             .conn
             .prepare(&sql)
             .and_then(|mut st| {
-                st.query_map(params![self.wt, query, k.0, k.1, k.2, k.3], LogEntry::from_row)
-                    .map(|r| r.flatten().collect::<Vec<_>>())
+                st.query_map(
+                    params![self.wt, query, k.0, k.1, k.2, k.3],
+                    LogEntry::from_row,
+                )
+                .map(|r| r.flatten().collect::<Vec<_>>())
             })
             .unwrap_or_default();
         let total = self
             .conn
-            .query_row(&format!("SELECT count(*) FROM (SELECT 1 {from} LIMIT {cap})"), params![self.wt, query], |r| r.get::<_, i64>(0))
+            .query_row(
+                &format!("SELECT count(*) FROM (SELECT 1 {from} LIMIT {cap})"),
+                params![self.wt, query],
+                |r| r.get::<_, i64>(0),
+            )
             .unwrap_or(0) as usize;
         (rows, total)
     }
@@ -1395,7 +1623,11 @@ impl Index {
     #[cfg(debug_assertions)]
     pub fn tasks_count(&self, done: bool) -> usize {
         self.conn
-            .query_row("SELECT count(*) FROM task WHERE done = 0 OR ?1", [done], |r| r.get::<_, i64>(0))
+            .query_row(
+                "SELECT count(*) FROM task WHERE done = 0 OR ?1",
+                [done],
+                |r| r.get::<_, i64>(0),
+            )
             .map(|n| n as usize)
             .unwrap_or(0)
     }
@@ -1432,7 +1664,11 @@ impl Index {
     pub fn backlinks_first(&self, id: &str, n: usize) -> (Vec<(String, String)>, usize) {
         let total = self
             .conn
-            .query_row("SELECT count(DISTINCT src) FROM link WHERE dst = ?1 AND ns IS NULL", [id], |r| r.get::<_, i64>(0))
+            .query_row(
+                "SELECT count(DISTINCT src) FROM link WHERE dst = ?1 AND ns IS NULL",
+                [id],
+                |r| r.get::<_, i64>(0),
+            )
             .unwrap_or(0) as usize;
         let Ok(mut st) = self.conn.prepare(&format!(
             "SELECT src, min(context) FROM link WHERE dst = ?1 AND ns IS NULL GROUP BY src ORDER BY src LIMIT {n}"
@@ -1450,7 +1686,9 @@ impl Index {
     pub fn mentions_latest(&self, id: &str, n: usize) -> (Vec<LogEntry>, usize) {
         let total = self
             .conn
-            .query_row("SELECT count(*) FROM mention WHERE id = ?1", [id], |r| r.get::<_, i64>(0))
+            .query_row("SELECT count(*) FROM mention WHERE id = ?1", [id], |r| {
+                r.get::<_, i64>(0)
+            })
             .unwrap_or(0) as usize;
         let Ok(mut st) = self.conn.prepare(&format!(
             "SELECT l.path, l.line, l.date, l.author, l.time, l.text FROM log_entry l JOIN mention m ON m.path = l.path AND m.line = l.line WHERE m.id = ?1 ORDER BY l.date DESC, l.time DESC, l.path DESC LIMIT {n}"
@@ -1492,7 +1730,10 @@ impl Index {
 
     /// Every link within this notebook: (src, dst).
     pub fn local_links(&self) -> Vec<(String, String)> {
-        let Ok(mut st) = self.conn.prepare("SELECT DISTINCT src, dst FROM link WHERE ns IS NULL") else {
+        let Ok(mut st) = self
+            .conn
+            .prepare("SELECT DISTINCT src, dst FROM link WHERE ns IS NULL")
+        else {
             return Vec::new();
         };
         st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -1596,7 +1837,12 @@ impl Index {
 
 /// A page's own line: `asks; found`, either alone when the other is missing (ADR-0056).
 pub fn own_line(meta: &Value) -> Option<String> {
-    let field = |k: &str| meta.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let field = |k: &str| {
+        meta.get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    };
     match (field("asks"), field("found")) {
         (Some(a), Some(f)) => Some(format!("{a}; {f}")),
         (Some(a), None) => Some(a.to_string()),
@@ -1674,7 +1920,12 @@ pub struct LogEntry {
 
 impl LogEntry {
     pub fn key(&self) -> LogKey {
-        (self.date.clone(), self.time.clone(), self.path.clone(), self.line)
+        (
+            self.date.clone(),
+            self.time.clone(),
+            self.path.clone(),
+            self.line,
+        )
     }
 
     fn from_row(r: &rusqlite::Row) -> rusqlite::Result<LogEntry> {
@@ -1705,4 +1956,3 @@ pub struct Task {
     pub done: bool,
     pub text: String,
 }
-

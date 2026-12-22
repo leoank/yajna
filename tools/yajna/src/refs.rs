@@ -102,7 +102,10 @@ fn balanced_end(text: &str, open: usize) -> usize {
 
 /// Fields of one entry, braces balanced, or None. Good enough for title/author/year/doi.
 pub fn entry(vault: &Vault, key: &str) -> Option<BTreeMap<String, String>> {
-    entry_in(&fs::read_to_string(bib_path(vault)).unwrap_or_default(), key)
+    entry_in(
+        &fs::read_to_string(bib_path(vault)).unwrap_or_default(),
+        key,
+    )
 }
 
 /// Fields of the entry `key` in a bibtex text, with `type` and `key`, or None.

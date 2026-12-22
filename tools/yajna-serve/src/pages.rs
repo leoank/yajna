@@ -58,7 +58,13 @@ pub trait Pages: Send + Sync {
     fn overview(&self, elsewhere: &[Elsewhere]) -> Result<Value, String>;
     /// pages of a type, of a project, of an experiment, or any of these together; newest
     /// first, a window of them
-    fn list(&self, kind: Option<&str>, project: Option<&str>, experiment: Option<&str>, w: &Window) -> Result<Value, String>;
+    fn list(
+        &self,
+        kind: Option<&str>,
+        project: Option<&str>,
+        experiment: Option<&str>,
+        w: &Window,
+    ) -> Result<Value, String>;
     /// one page, `None` when no page has that ID
     fn page(&self, id: &str) -> Result<Option<Value>, String>;
     /// log lines newest first, a window of them, with the lines of each project in
@@ -79,7 +85,10 @@ fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(serde_json::json!({ "error": msg.into() }))).into_response()
 }
 
-async fn answer(app: App, f: impl FnOnce(&dyn Pages) -> Result<Option<Value>, String> + Send + 'static) -> Response {
+async fn answer(
+    app: App,
+    f: impl FnOnce(&dyn Pages) -> Result<Option<Value>, String> + Send + 'static,
+) -> Response {
     let Some(p) = app.pages.clone() else {
         return error(StatusCode::NOT_FOUND, "this server has no notebook pages");
     };
@@ -112,7 +121,16 @@ pub(crate) struct ListQuery {
 
 pub(crate) async fn list_handler(State(app): State<App>, Query(q): Query<ListQuery>) -> Response {
     let w = Window::new(q.limit, q.cursor.clone());
-    answer(app, move |p| p.list(q.kind.as_deref(), q.project.as_deref(), q.experiment.as_deref(), &w).map(Some)).await
+    answer(app, move |p| {
+        p.list(
+            q.kind.as_deref(),
+            q.project.as_deref(),
+            q.experiment.as_deref(),
+            &w,
+        )
+        .map(Some)
+    })
+    .await
 }
 
 pub(crate) async fn page_handler(State(app): State<App>, Path(id): Path<String>) -> Response {
@@ -154,10 +172,16 @@ pub(crate) struct SearchQuery {
     within: Option<String>,
 }
 
-pub(crate) async fn search_handler(State(app): State<App>, Query(q): Query<SearchQuery>) -> Response {
+pub(crate) async fn search_handler(
+    State(app): State<App>,
+    Query(q): Query<SearchQuery>,
+) -> Response {
     let text = q.q.unwrap_or_default();
     let w = Window::new(q.limit, q.cursor);
-    let (log, rank) = (q.within.as_deref() == Some("log"), q.order.as_deref() == Some("rank"));
+    let (log, rank) = (
+        q.within.as_deref() == Some("log"),
+        q.order.as_deref() == Some("rank"),
+    );
     answer(app, move |p| p.search(&text, log, rank, &w).map(Some)).await
 }
 

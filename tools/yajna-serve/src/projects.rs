@@ -51,7 +51,9 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
 
 /// Whether worktree `w` is one of the project `slug`'s.
 fn of(slug: &str, w: &Worktree) -> bool {
-    w.branch.as_deref().is_some_and(|b| b.strip_prefix(slug).is_some_and(|r| r.starts_with('/')))
+    w.branch
+        .as_deref()
+        .is_some_and(|b| b.strip_prefix(slug).is_some_and(|r| r.starts_with('/')))
 }
 
 impl Worktrees {
@@ -62,9 +64,11 @@ impl Worktrees {
                 return Ok(l.clone());
             }
         }
-        let list: Vec<Project> = serde_json::from_value(pages.projects()?).map_err(|e| format!("projects: {e}"))?;
+        let list: Vec<Project> =
+            serde_json::from_value(pages.projects()?).map_err(|e| format!("projects: {e}"))?;
         let list = Arc::new(list);
-        *self.projects.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), list.clone()));
+        *self.projects.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((Instant::now(), list.clone()));
         Ok(list)
     }
 
@@ -72,7 +76,10 @@ impl Worktrees {
     /// worktrees committed to last; `None` when it has none.
     fn home<'a>(&self, slug: &str, list: &'a [Worktree]) -> Option<&'a Worktree> {
         let mine: Vec<&Worktree> = list.iter().filter(|w| of(slug, w)).collect();
-        if let Some(w) = mine.iter().find(|w| w.branch.as_deref() == Some(&format!("{slug}/main"))) {
+        if let Some(w) = mine
+            .iter()
+            .find(|w| w.branch.as_deref() == Some(&format!("{slug}/main")))
+        {
             return Some(w);
         }
         mine.into_iter().max_by_key(|w| {
@@ -94,7 +101,12 @@ impl Worktrees {
             .iter()
             .filter_map(|p| {
                 let w = self.home(&p.slug, &list).filter(|w| !w.current)?;
-                Some(Elsewhere { root: w.path.clone(), project: p.id.clone(), slug: p.slug.clone(), worktree: w.name.clone() })
+                Some(Elsewhere {
+                    root: w.path.clone(),
+                    project: p.id.clone(),
+                    slug: p.slug.clone(),
+                    worktree: w.name.clone(),
+                })
             })
             .collect()
     }
@@ -112,7 +124,8 @@ impl Worktrees {
             add_counts(&mut v, &w.path);
             if let (Some(a), Some(b)) = (&here, &w.head) {
                 if a != b {
-                    let n = git(&self.root, &["rev-list", "--count", &format!("{a}..{b}")]).and_then(|n| n.parse::<u64>().ok());
+                    let n = git(&self.root, &["rev-list", "--count", &format!("{a}..{b}")])
+                        .and_then(|n| n.parse::<u64>().ok());
                     v["ahead"] = n.into();
                 }
             }
@@ -129,7 +142,11 @@ impl Worktrees {
                     .filter(|w| of(&p.slug, w))
                     .map(|w| {
                         claimed.push(w.name.clone());
-                        let url = if Some(w) == home { base.clone() } else { format!("{base}w/{}/", encode(&w.name)) };
+                        let url = if Some(w) == home {
+                            base.clone()
+                        } else {
+                            format!("{base}w/{}/", encode(&w.name))
+                        };
                         let mut v = worktree(w, url);
                         v["home"] = (Some(w) == home).into();
                         v
@@ -158,25 +175,47 @@ impl Worktrees {
     /// The router of project `slug` in its home worktree, or in the worktree named
     /// `branch` when that is one of the project's (or the served checkout); opened on first
     /// use; blocking.
-    fn scoped_router(&self, pages: &dyn Pages, slug: &str, branch: Option<&str>) -> Result<Option<Router>, String> {
-        let Some(p) = self.projects(pages)?.iter().find(|p| p.slug == slug).cloned() else {
+    fn scoped_router(
+        &self,
+        pages: &dyn Pages,
+        slug: &str,
+        branch: Option<&str>,
+    ) -> Result<Option<Router>, String> {
+        let Some(p) = self
+            .projects(pages)?
+            .iter()
+            .find(|p| p.slug == slug)
+            .cloned()
+        else {
             return Ok(None);
         };
         let list = self.list()?;
         let w = match branch {
-            Some(b) => list.iter().find(|w| w.name == b && (of(slug, w) || w.current)),
-            None => self.home(slug, &list).or_else(|| list.iter().find(|w| w.current)),
+            Some(b) => list
+                .iter()
+                .find(|w| w.name == b && (of(slug, w) || w.current)),
+            None => self
+                .home(slug, &list)
+                .or_else(|| list.iter().find(|w| w.current)),
         };
         let Some(w) = w.cloned() else { return Ok(None) };
         let key = (real(&w.path), p.id.clone());
-        if let Some(r) = self.scoped.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+        if let Some(r) = self
+            .scoped
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+        {
             return Ok(Some(r.clone()));
         }
         let mut cfg = (self.open)(&w.path, Some(&p.id))?;
         cfg.token = self.token.clone();
         cfg.worktrees = None;
         let r = crate::router(App::new(cfg, self.local));
-        self.scoped.lock().unwrap_or_else(|e| e.into_inner()).insert(key, r.clone());
+        self.scoped
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, r.clone());
         Ok(Some(r))
     }
 }
@@ -195,7 +234,11 @@ pub(crate) async fn list_handler(State(app): State<App>) -> Response {
     };
     match tokio::task::spawn_blocking(move || wt.listing(pages.as_ref())).await {
         Ok(Ok(v)) => Json(v).into_response(),
-        Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": e }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e })),
+        )
+            .into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }
@@ -230,11 +273,21 @@ pub(crate) async fn dispatch(State(app): State<App>, req: Request) -> Response {
     }
     let found = {
         let (slug, branch) = (slug.clone(), branch.clone());
-        tokio::task::spawn_blocking(move || wt.scoped_router(pages.as_ref(), &slug, branch.as_deref())).await
+        tokio::task::spawn_blocking(move || {
+            wt.scoped_router(pages.as_ref(), &slug, branch.as_deref())
+        })
+        .await
     };
     match found {
         Ok(Ok(Some(r))) => forward(r, req, inner).await,
-        Ok(Ok(None)) => (StatusCode::NOT_FOUND, format!("no project {slug}{}\n", branch.map(|b| format!(" in {b}")).unwrap_or_default())).into_response(),
+        Ok(Ok(None)) => (
+            StatusCode::NOT_FOUND,
+            format!(
+                "no project {slug}{}\n",
+                branch.map(|b| format!(" in {b}")).unwrap_or_default()
+            ),
+        )
+            .into_response(),
         Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, format!("{slug}: {e}\n")).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }

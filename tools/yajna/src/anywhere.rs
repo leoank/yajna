@@ -849,15 +849,29 @@ pub(crate) fn append_log(
         fs::create_dir_all(parent).map_err(err)?;
     }
     // the header once, by whichever writer creates the file
-    match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+    {
         Ok(mut f) => f
-            .write_all(vault.render("log", &[("date", date), ("author", author)])?.as_bytes())
+            .write_all(
+                vault
+                    .render("log", &[("date", date), ("author", author)])?
+                    .as_bytes(),
+            )
             .map_err(err)?,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(err(e)),
     }
-    let text: String = lines.iter().map(|l| format!("- {time} {tag}{l}\n")).collect();
-    let mut f = fs::OpenOptions::new().append(true).open(&path).map_err(err)?;
+    let text: String = lines
+        .iter()
+        .map(|l| format!("- {time} {tag}{l}\n"))
+        .collect();
+    let mut f = fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .map_err(err)?;
     f.write_all(text.as_bytes()).map_err(err)?;
     Ok(path)
 }
@@ -865,7 +879,11 @@ pub(crate) fn append_log(
 /// Add checklist `items` (`- [ ] …`) to `notes/tasks.md`, under the project's section when
 /// one is given, holding a lock on the file from the read to the write (as counters.yaml,
 /// ADR-0044) so the CLI and `yajna serve` adding at once lose no item.
-pub(crate) fn add_todos(vault: &Vault, section: Option<(&str, &str)>, items: &[String]) -> Res<PathBuf> {
+pub(crate) fn add_todos(
+    vault: &Vault,
+    section: Option<(&str, &str)>,
+    items: &[String],
+) -> Res<PathBuf> {
     let path = vault.notes.join("tasks.md");
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut f = fs::OpenOptions::new()

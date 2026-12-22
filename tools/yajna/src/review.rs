@@ -143,7 +143,14 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
                 resolvable(thread_of(&all, review, t)?, &who)?;
             }
             for t in threads {
-                said(act(vault, review, t, Act::Resolve, &text[more..], author.as_deref()))?;
+                said(act(
+                    vault,
+                    review,
+                    t,
+                    Act::Resolve,
+                    &text[more..],
+                    author.as_deref(),
+                ))?;
             }
             Ok(0)
         }
@@ -426,7 +433,11 @@ fn parse(text: &str) -> (Vec<Thread>, Vec<String>) {
             ));
         }
         // an agent resolves only a thread it started (a pre-reviewer's, ADR-0046)
-        let opener = t.replies.first().map(|r| r.author.clone()).unwrap_or_default();
+        let opener = t
+            .replies
+            .first()
+            .map(|r| r.author.clone())
+            .unwrap_or_default();
         for r in &t.replies {
             if r.action == Some(Action::Resolved)
                 && r.author.starts_with("agent:")
@@ -487,7 +498,12 @@ pub fn checks(page: &Page, total: usize) -> (Vec<String>, Vec<(String, String)>)
     }
     for t in &threads {
         // `work` is the working tree, lines not committed yet (ADR-0040), not a commit
-        if let Some(c) = t.anchor.as_ref().and_then(Anchor::commit).filter(|c| *c != "work") {
+        if let Some(c) = t
+            .anchor
+            .as_ref()
+            .and_then(Anchor::commit)
+            .filter(|c| *c != "work")
+        {
             commits.push((format!("T{} anchor", t.n), c.to_string()));
         }
         for r in &t.replies {
@@ -501,7 +517,10 @@ pub fn checks(page: &Page, total: usize) -> (Vec<String>, Vec<(String, String)>)
 
 /// The names among `names` that name no commit here, asked of git in one process (ADR-0051);
 /// none when the history is not there to ask (CI's shallow clone).
-pub fn unknown_commits<'a>(vault: &Vault, names: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
+pub fn unknown_commits<'a>(
+    vault: &Vault,
+    names: impl Iterator<Item = &'a str>,
+) -> BTreeSet<String> {
     let names: Vec<&str> = names.collect();
     if names.is_empty() || !history_available(&vault.root) {
         return BTreeSet::new();
@@ -820,7 +839,10 @@ fn project_paths(vault: &Vault, project: &str) -> Vec<String> {
         .ok()
         .and_then(|p| p.path.parent().map(|d| rel(d, &vault.root).to_string()))
         .filter(|d| !d.is_empty() && d != vault.cfg.vault.as_deref().unwrap_or("notes"));
-    joined(code_paths(vault, Some(project)), notes.into_iter().collect())
+    joined(
+        code_paths(vault, Some(project)),
+        notes.into_iter().collect(),
+    )
 }
 
 fn code_paths(vault: &Vault, project: Option<&str>) -> Vec<String> {
@@ -1114,11 +1136,15 @@ fn resolve_phase_page(vault: &Vault, page: &Page) -> Res<Resolved> {
                 match full_id(&h, a) {
                     Some(a) => {
                         let walked = h.walk(&a, &since.iter().cloned().collect::<Vec<_>>());
-                        let mut held: std::collections::HashSet<String> = walked.into_iter().collect();
+                        let mut held: std::collections::HashSet<String> =
+                            walked.into_iter().collect();
                         // claims from before the phase started are below the approved head too
                         // when it is past the start, as an approved head always is
-                        let older: Vec<String> =
-                            all.iter().filter(|c| !held.contains(*c) && is_ancestor(root, c, &a)).cloned().collect();
+                        let older: Vec<String> = all
+                            .iter()
+                            .filter(|c| !held.contains(*c) && is_ancestor(root, c, &a))
+                            .cloned()
+                            .collect();
                         held.extend(older);
                         held
                     }
@@ -1320,7 +1346,17 @@ fn open(
     about: &[String],
     author: Option<&str>,
 ) -> Res<String> {
-    let (id, said) = open_said(vault, target, phase, base_branch, paths, title, project, about, author)?;
+    let (id, said) = open_said(
+        vault,
+        target,
+        phase,
+        base_branch,
+        paths,
+        title,
+        project,
+        about,
+        author,
+    )?;
     println!("{said}");
     Ok(id)
 }
@@ -1404,7 +1440,9 @@ pub(crate) fn phase_commits(root: &Path, page: &Page) -> Option<Vec<String>> {
     page.meta.as_ref()?.get("commits")?;
     let h = History::open(root);
     let file = rel(&page.path, root).to_string();
-    let Some(head) = h.head() else { return Some(Vec::new()) };
+    let Some(head) = h.head() else {
+        return Some(Vec::new());
+    };
     let claims = strings(page, "commits");
     let since = page.field("since").and_then(|s| full_id(&h, s));
     // changes to the page before the phase started are its planning, not its work
@@ -1417,7 +1455,11 @@ pub(crate) fn phase_commits(root: &Path, page: &Page) -> Option<Vec<String>> {
     let mut set: std::collections::HashSet<String> = window
         .iter()
         .filter(|c| parents.get(*c).is_none_or(|p| p.len() < 2))
-        .filter(|c| changes.get(*c).is_some_and(|ch| ch.iter().any(|x| x.path == file)))
+        .filter(|c| {
+            changes
+                .get(*c)
+                .is_some_and(|ch| ch.iter().any(|x| x.path == file))
+        })
         .cloned()
         .collect();
     let mut older = Vec::new();
@@ -1430,13 +1472,21 @@ pub(crate) fn phase_commits(root: &Path, page: &Page) -> Option<Vec<String>> {
     }
     // newest first in the history's order, not by date: commits made in the same second
     // keep their order
-    let mut out: Vec<String> = window.iter().filter(|c| set.contains(*c)).cloned().collect();
+    let mut out: Vec<String> = window
+        .iter()
+        .filter(|c| set.contains(*c))
+        .cloned()
+        .collect();
     if let (Some(since), false) = (&since, older.is_empty()) {
         // claims from before the phase started: a walk from its start down to the oldest
         // of them orders them and proves they are reachable
         let below: Vec<String> = h.parents(&older).into_values().flatten().collect();
         let before: std::collections::HashSet<&String> = older.iter().collect();
-        out.extend(h.walk(since, &below).into_iter().filter(|c| before.contains(c)));
+        out.extend(
+            h.walk(since, &below)
+                .into_iter()
+                .filter(|c| before.contains(c)),
+        );
     }
     Some(out)
 }
@@ -1457,7 +1507,10 @@ fn set_phase(home: &Vault, page: &Page) -> Option<Page> {
     }
     let phase = home.find(&reference).ok()?;
     // a page with `commits:` is reviewed by its commits (`phase_commits`), without asking git
-    let by_commits = phase.meta.as_ref().is_some_and(|m| m.contains_key("commits"));
+    let by_commits = phase
+        .meta
+        .as_ref()
+        .is_some_and(|m| m.contains_key("commits"));
     (phase.field("type") == Some("phase") && by_commits).then_some(phase)
 }
 
@@ -1475,7 +1528,12 @@ fn review_set(home: &Vault, page: &Page, from: &str, to: &str) -> Option<Vec<Str
             _ => Default::default(),
         }
     };
-    Some(all.into_iter().rev().filter(|c| window.contains(c)).collect())
+    Some(
+        all.into_iter()
+            .rev()
+            .filter(|c| window.contains(c))
+            .collect(),
+    )
 }
 
 /// One file of a review by commits, between two commits: the file's own first and last
@@ -1491,7 +1549,10 @@ struct Segment {
 fn parent_of(root: &Path, c: &str) -> String {
     let h = History::open(root);
     match full_id(&h, c) {
-        Some(c) => h.parents(std::slice::from_ref(&c)).remove(&c).and_then(|p| p.into_iter().next()),
+        Some(c) => h
+            .parents(std::slice::from_ref(&c))
+            .remove(&c)
+            .and_then(|p| p.into_iter().next()),
         None => None,
     }
     .unwrap_or_else(|| EMPTY_TREE.to_string())
@@ -1515,13 +1576,19 @@ fn segments(root: &Path, commits: &[String], paths: &[String], own: Option<&Path
     let changes = h.changes(commits);
     let parents = h.parents(commits);
     let parent = |c: &String| {
-        parents.get(c).and_then(|p| p.first().cloned()).unwrap_or_else(|| EMPTY_TREE.to_string())
+        parents
+            .get(c)
+            .and_then(|p| p.first().cloned())
+            .unwrap_or_else(|| EMPTY_TREE.to_string())
     };
     let mut by_file: std::collections::BTreeMap<String, Vec<(String, Change)>> = Default::default();
     for c in commits {
         for x in changes.get(c).into_iter().flatten() {
             if in_paths(&x.path, paths) && own != Some(Path::new(&x.path)) {
-                by_file.entry(x.path.clone()).or_default().push((c.clone(), x.clone()));
+                by_file
+                    .entry(x.path.clone())
+                    .or_default()
+                    .push((c.clone(), x.clone()));
             }
         }
     }
@@ -1534,18 +1601,30 @@ fn segments(root: &Path, commits: &[String], paths: &[String], own: Option<&Path
     let span = match (commits.first(), commits.last()) {
         (Some(oldest), Some(newest)) => {
             let below = parent(oldest);
-            h.walk(newest, &if below == EMPTY_TREE { vec![] } else { vec![below] })
+            h.walk(
+                newest,
+                &if below == EMPTY_TREE {
+                    vec![]
+                } else {
+                    vec![below]
+                },
+            )
         }
         _ => Vec::new(),
     };
     let span_parents = h.parents(&span);
     let linear = span_parents.values().all(|p| p.len() < 2);
-    let at: HashMap<&str, usize> = span.iter().enumerate().map(|(i, c)| (c.as_str(), i)).collect();
+    let at: HashMap<&str, usize> = span
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.as_str(), i))
+        .collect();
     let mut out = Vec::new();
     for (f, mine) in by_file {
         let (first, last) = (&mine[0], &mine[mine.len() - 1]);
         let from = parent(&first.0);
-        let between: Vec<String> = match (linear, at.get(last.0.as_str()), at.get(first.0.as_str())) {
+        let between: Vec<String> = match (linear, at.get(last.0.as_str()), at.get(first.0.as_str()))
+        {
             (true, Some(&i), Some(&j)) if i <= j => span[i..=j].to_vec(),
             _ if from == EMPTY_TREE => h.walk(&last.0, &[]),
             _ => h.walk(&last.0, std::slice::from_ref(&from)),
@@ -1555,7 +1634,9 @@ fn segments(root: &Path, commits: &[String], paths: &[String], own: Option<&Path
         let others = between.iter().any(|c| {
             !mine.iter().any(|(m, _)| m == c)
                 && between_parents.get(c).is_none_or(|p| p.len() < 2)
-                && between_changes.get(c).is_some_and(|ch| ch.iter().any(|x| x.path == f))
+                && between_changes
+                    .get(c)
+                    .is_some_and(|ch| ch.iter().any(|x| x.path == f))
         });
         let chained = mine.windows(2).all(|w| w[0].1.new == w[1].1.old);
         if !others && chained {
@@ -1564,12 +1645,24 @@ fn segments(root: &Path, commits: &[String], paths: &[String], own: Option<&Path
             if first.1.old != last.1.new {
                 let commit = (mine.len() == 1).then(|| last.0.clone());
                 let status = letter(&first.1.old, &last.1.new).to_string();
-                out.push(Segment { path: f, status, from, to: last.0.clone(), commit });
+                out.push(Segment {
+                    path: f,
+                    status,
+                    from,
+                    to: last.0.clone(),
+                    commit,
+                });
             }
             continue;
         }
         for (c, x) in &mine {
-            out.push(Segment { path: f.clone(), status: x.status.clone(), from: parent(c), to: c.clone(), commit: Some(c.clone()) });
+            out.push(Segment {
+                path: f.clone(),
+                status: x.status.clone(),
+                from: parent(c),
+                to: c.clone(),
+                commit: Some(c.clone()),
+            });
         }
     }
     out
@@ -1578,11 +1671,17 @@ fn segments(root: &Path, commits: &[String], paths: &[String], own: Option<&Path
 /// The review page itself, relative to its checkout: a phase's notes commits carry it, and
 /// it is not part of the work it reviews.
 fn own_path(home: &Vault, page: &Page) -> Option<std::path::PathBuf> {
-    page.path.strip_prefix(&home.root).ok().map(Path::to_path_buf)
+    page.path
+        .strip_prefix(&home.root)
+        .ok()
+        .map(Path::to_path_buf)
 }
 
 fn subject_of(root: &Path, c: &str) -> String {
-    git(root, &["log", "-1", "--format=%s", c]).unwrap_or_default().trim().to_string()
+    git(root, &["log", "-1", "--format=%s", c])
+        .unwrap_or_default()
+        .trim()
+        .to_string()
 }
 
 /// `show --diff` and `--round` of a review by commits: its commits, then each segment.
@@ -1770,7 +1869,12 @@ fn show_files(vault: &Vault, id: &str) -> Res<i32> {
     let paths = strings(&page, "paths");
     match review_set(&home, &page, base, head) {
         Some(commits) => {
-            for s in segments(&home.root, &commits, &paths, own_path(&home, &page).as_deref()) {
+            for s in segments(
+                &home.root,
+                &commits,
+                &paths,
+                own_path(&home, &page).as_deref(),
+            ) {
                 println!("{}\t{}\t{}\t{}", s.status, s.path, s.from, s.to);
             }
         }
@@ -1808,7 +1912,18 @@ fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool) -> Res<i3
             short(head)
         );
         if let Some(commits) = review_set(&home, &page, last, head) {
-            return Ok(if print_set(&home.root, &commits, &paths, own_path(&home, &page).as_deref())? { 0 } else { 1 });
+            return Ok(
+                if print_set(
+                    &home.root,
+                    &commits,
+                    &paths,
+                    own_path(&home, &page).as_deref(),
+                )? {
+                    0
+                } else {
+                    1
+                },
+            );
         }
         return Ok(if print_diff(&home.root, last, head, &paths)? {
             0
@@ -1837,7 +1952,18 @@ fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool) -> Res<i3
     }
     if diff {
         if let Some(commits) = review_set(&home, &page, base, head) {
-            return Ok(if print_set(&home.root, &commits, &paths, own_path(&home, &page).as_deref())? { 0 } else { 1 });
+            return Ok(
+                if print_set(
+                    &home.root,
+                    &commits,
+                    &paths,
+                    own_path(&home, &page).as_deref(),
+                )? {
+                    0
+                } else {
+                    1
+                },
+            );
         }
         if !print_diff(&home.root, base, head, &paths)? {
             return Ok(1);
@@ -1878,7 +2004,10 @@ fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool) -> Res<i3
         shown(vault, &home, &page.path)
     );
     if let Some(commits) = review_set(&home, &page, base, head) {
-        println!("the phase's {} commit(s) in it, by its page (ADR-0047)", commits.len());
+        println!(
+            "the phase's {} commit(s) in it, by its page (ADR-0047)",
+            commits.len()
+        );
     }
     if !rounds.is_empty() {
         let heads: Vec<&str> = rounds.iter().map(|r| short(r)).collect();
@@ -1965,23 +2094,47 @@ fn quoted_of(body: &str, t: &Thread) -> Vec<String> {
 /// lines or heading are there now that they are committed, still `@ work` while they are
 /// only on disk, `None` when they are in neither.
 fn reanchor_work(root: &Path, anchor: &Anchor, head: &str, quoted: &[String]) -> Option<Anchor> {
-    let committed = git(root, &["show", &format!("{head}:./{}", anchor_path(anchor)?)]).ok();
+    let committed = git(
+        root,
+        &["show", &format!("{head}:./{}", anchor_path(anchor)?)],
+    )
+    .ok();
     let on_disk = std::fs::read_to_string(root.join(anchor_path(anchor)?)).ok();
     match anchor {
         Anchor::Lines { path, from, .. } => {
             let quoted: Vec<&str> = quoted.iter().map(String::as_str).collect();
             let find = |text: &str| relocate(&text.lines().collect::<Vec<_>>(), &quoted, *from);
             if let Some(at) = committed.as_deref().and_then(find) {
-                return Some(Anchor::Lines { path: path.clone(), from: at, to: at + quoted.len() - 1, commit: short(head).to_string() });
+                return Some(Anchor::Lines {
+                    path: path.clone(),
+                    from: at,
+                    to: at + quoted.len() - 1,
+                    commit: short(head).to_string(),
+                });
             }
-            on_disk.as_deref().and_then(find).map(|at| Anchor::Lines { path: path.clone(), from: at, to: at + quoted.len() - 1, commit: "work".into() })
+            on_disk.as_deref().and_then(find).map(|at| Anchor::Lines {
+                path: path.clone(),
+                from: at,
+                to: at + quoted.len() - 1,
+                commit: "work".into(),
+            })
         }
         Anchor::Heading { path, heading, .. } => {
-            let has = |text: &str| text.lines().any(|l| l.starts_with('#') && l.trim_start_matches('#').trim() == heading);
+            let has = |text: &str| {
+                text.lines()
+                    .any(|l| l.starts_with('#') && l.trim_start_matches('#').trim() == heading)
+            };
             if committed.as_deref().is_some_and(has) {
-                return Some(Anchor::Heading { path: path.clone(), heading: heading.clone(), commit: short(head).to_string() });
+                return Some(Anchor::Heading {
+                    path: path.clone(),
+                    heading: heading.clone(),
+                    commit: short(head).to_string(),
+                });
             }
-            on_disk.as_deref().filter(|t| has(t)).map(|_| anchor.clone())
+            on_disk
+                .as_deref()
+                .filter(|t| has(t))
+                .map(|_| anchor.clone())
         }
         Anchor::General => None,
     }
@@ -2162,7 +2315,11 @@ fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
         Ok(())
     })?;
     match &new_base {
-        Some(b) if head == old => println!("{id}: base -> {}, head {} as it was", short(b), short(&head)),
+        Some(b) if head == old => println!(
+            "{id}: base -> {}, head {} as it was",
+            short(b),
+            short(&head)
+        ),
         _ => println!("{id}: head {} -> {}", short(&old), short(&head)),
     }
     Ok(0)
@@ -2240,7 +2397,11 @@ fn comment(
         Some(_) => return Err("--commit places --at lines; a general thread has none".into()),
         None => page.field("head").unwrap_or("").to_string(),
     };
-    let at_head = if work { head.clone() } else { short(&head).to_string() };
+    let at_head = if work {
+        head.clone()
+    } else {
+        short(&head).to_string()
+    };
     let (anchor, quoted) = match at {
         None => (Anchor::General, Vec::new()),
         Some(at) => {
@@ -2256,9 +2417,11 @@ fn comment(
                 },
             };
             let content = if work {
-                std::fs::read_to_string(home.root.join(path)).map_err(|_| format!("{path} is not in the working tree"))?
+                std::fs::read_to_string(home.root.join(path))
+                    .map_err(|_| format!("{path} is not in the working tree"))?
             } else {
-                git(&home.root, &["show", &format!("{head}:./{path}")]).map_err(|_| format!("{path} is not in {at_head}"))?
+                git(&home.root, &["show", &format!("{head}:./{path}")])
+                    .map_err(|_| format!("{path} is not in {at_head}"))?
             };
             let file: Vec<&str> = content.lines().collect();
             match which {
@@ -2603,8 +2766,16 @@ fn set_names(root: &Path, commits: &[String], paths: &[String]) -> String {
     let changes = History::open(root).changes(commits);
     let mut blobs: std::collections::BTreeMap<String, Vec<(String, String)>> = Default::default();
     for c in commits {
-        for x in changes.get(c).into_iter().flatten().filter(|x| in_paths(&x.path, paths)) {
-            blobs.entry(x.path.clone()).or_default().push((x.old.clone(), x.new.clone()));
+        for x in changes
+            .get(c)
+            .into_iter()
+            .flatten()
+            .filter(|x| in_paths(&x.path, paths))
+        {
+            blobs
+                .entry(x.path.clone())
+                .or_default()
+                .push((x.old.clone(), x.new.clone()));
         }
     }
     blobs
@@ -2627,7 +2798,15 @@ pub(crate) fn changed_pages(home: &Vault, page: &Page) -> Vec<String> {
     let names: String = match review_set(home, page, base, head) {
         Some(commits) => set_names(&home.root, &commits, &paths),
         None => {
-            let mut args = vec!["diff", "--name-only", "--no-renames", "--relative", base, head, "--"];
+            let mut args = vec![
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "--relative",
+                base,
+                head,
+                "--",
+            ];
             args.extend(paths.iter().map(String::as_str));
             let Ok(names) = git(&home.root, &args) else {
                 return Vec::new();
@@ -2746,7 +2925,14 @@ fn last_pre_review(page: &Page) -> Option<(String, String, String, String)> {
         .iter()
         .rev()
         .find_map(|l| PRE_REVIEW_RE.captures(l))
-        .map(|m| (m[1].to_string(), m[2].to_string(), m[3].to_string(), m[4].to_string()))
+        .map(|m| {
+            (
+                m[1].to_string(),
+                m[2].to_string(),
+                m[3].to_string(),
+                m[4].to_string(),
+            )
+        })
 }
 
 /// Whole days from one `YYYY-MM-DD…` to another.
@@ -2762,7 +2948,10 @@ fn section_lines(body: &str, heading: &str) -> Vec<String> {
         return Vec::new();
     };
     let end = section_end(&lines, start);
-    lines[start + 1..end].iter().map(|l| l.to_string()).collect()
+    lines[start + 1..end]
+        .iter()
+        .map(|l| l.to_string())
+        .collect()
 }
 
 /// `yajna review inbox`: what waits for the human, what each item unblocks first: branches
@@ -2771,7 +2960,10 @@ fn section_lines(body: &str, heading: &str) -> Vec<String> {
 fn inbox(vault: &Vault, json: bool) -> Res<i32> {
     let data = inbox_data(vault)?;
     if json {
-        println!("{}", serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?
+        );
         return Ok(0);
     }
     let items = data["reviews"].as_array().cloned().unwrap_or_default();
@@ -2785,10 +2977,16 @@ fn inbox(vault: &Vault, json: bool) -> Res<i32> {
                 "  {}  {}{}",
                 d["path"].as_str().unwrap_or(""),
                 d["title"].as_str().unwrap_or(""),
-                d["project"].as_str().map(|p| format!(" ({p})")).unwrap_or_default()
+                d["project"]
+                    .as_str()
+                    .map(|p| format!(" ({p})"))
+                    .unwrap_or_default()
             );
         }
-        let paths: Vec<&str> = decisions.iter().filter_map(|d| d["path"].as_str()).collect();
+        let paths: Vec<&str> = decisions
+            .iter()
+            .filter_map(|d| d["path"].as_str())
+            .collect();
         println!("  yajna adr accept {}", paths.join(" "));
     }
     Ok(0)
@@ -2809,7 +3007,8 @@ pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
     let mut items = Vec::new();
     let mut covered_ids = std::collections::BTreeSet::new();
     // each checkout's index, opened once for all its reviews (ADR-0052)
-    let mut index_of: std::collections::HashMap<PathBuf, Option<crate::index::Index>> = Default::default();
+    let mut index_of: std::collections::HashMap<PathBuf, Option<crate::index::Index>> =
+        Default::default();
     for (root, page) in all_reviews(vault) {
         let status = page.field("status").unwrap_or("");
         if !matches!(status, "open" | "changes_requested") {
@@ -2822,7 +3021,9 @@ pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
         // what its diff covers: for a phase or a branch, git's answer, so asked once
         let cov = covered(&home, &page);
         // the pending pages approving it signs that [review] sign asks a human for
-        let ix = index_of.entry(root.clone()).or_insert_with(|| crate::index::Index::open(&home, false).ok());
+        let ix = index_of
+            .entry(root.clone())
+            .or_insert_with(|| crate::index::Index::open(&home, false).ok());
         // as `Vault::find`: by ID, else by the ID a page had before `migrate-ids`
         let find = |id: &str| -> Option<Page> {
             let ix = ix.as_ref()?;
@@ -2944,11 +3145,19 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
             "  {}  {}{}{age}",
             it["id"].as_str().unwrap_or(""),
             it["title"].as_str().unwrap_or(""),
-            if it["status"] == "changes_requested" { " (changes requested)" } else { "" },
+            if it["status"] == "changes_requested" {
+                " (changes requested)"
+            } else {
+                ""
+            },
         );
         let kind = it["kind"].as_str().unwrap_or("");
         let mut what = if kind == "range" {
-            format!("range {}..{}", it["base"].as_str().unwrap_or(""), it["head"].as_str().unwrap_or(""))
+            format!(
+                "range {}..{}",
+                it["base"].as_str().unwrap_or(""),
+                it["head"].as_str().unwrap_or("")
+            )
         } else {
             format!(
                 "{kind} {} {}..{}",
@@ -2957,7 +3166,12 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
                 it["head"].as_str().unwrap_or("")
             )
         };
-        let about: Vec<&str> = it["about"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+        let about: Vec<&str> = it["about"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .collect();
         if !about.is_empty() {
             what.push_str(&format!("; about {}", about.join(", ")));
         }
@@ -2965,7 +3179,12 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
             what.push_str(&format!("; in {r}"));
         }
         println!("      {what}");
-        let signs: Vec<&str> = it["signs"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+        let signs: Vec<&str> = it["signs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .collect();
         if !signs.is_empty() {
             println!("      signs {}", signs.join(", "));
         }
@@ -2980,13 +3199,20 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
                 "      pre-reviewed by {} at {}{}: {}",
                 p["by"].as_str().unwrap_or(""),
                 p["at"].as_str().unwrap_or(""),
-                if p["current"] == true { "" } else { " (the head has moved since)" },
+                if p["current"] == true {
+                    ""
+                } else {
+                    " (the head has moved since)"
+                },
                 p["said"].as_str().unwrap_or("")
             ),
             None => println!("      not pre-reviewed"),
         }
         if unsettled == 0 {
-            println!("      ready: yajna review approve {}", it["id"].as_str().unwrap_or(""));
+            println!(
+                "      ready: yajna review approve {}",
+                it["id"].as_str().unwrap_or("")
+            );
         }
     }
     if items.is_empty() {
@@ -2998,7 +3224,10 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
         .filter_map(|i| i["id"].as_str())
         .collect();
     if ready.len() > 1 {
-        println!("\nAll that are ready to sign or merge: yajna review approve {}", ready.join(" "));
+        println!(
+            "\nAll that are ready to sign or merge: yajna review approve {}",
+            ready.join(" ")
+        );
     }
     let needed: Vec<&serde_json::Value> = loose.iter().filter(|p| p["needed"] == true).collect();
     if !needed.is_empty() {
@@ -3427,7 +3656,9 @@ impl yajna_serve::reviews::Reviews for Served {
                         serde_json::json!({ "when": r.when, "author": r.author, "action": action, "text": r.text })
                     });
                     let file = match &t.anchor {
-                        Some(Anchor::Lines { path, .. }) | Some(Anchor::Heading { path, .. }) => Some(path.clone()),
+                        Some(Anchor::Lines { path, .. }) | Some(Anchor::Heading { path, .. }) => {
+                            Some(path.clone())
+                        }
                         _ => None,
                     };
                     out.push(serde_json::json!({
@@ -3468,7 +3699,10 @@ impl yajna_serve::reviews::Reviews for Served {
         // unfinished first, then the newest; a window of them (ADR-0053)
         let key = |r: &serde_json::Value| {
             let done = !matches!(r["status"].as_str(), Some("open" | "changes_requested"));
-            (done, std::cmp::Reverse(r["id"].as_str().unwrap_or("").to_string()))
+            (
+                done,
+                std::cmp::Reverse(r["id"].as_str().unwrap_or("").to_string()),
+            )
         };
         out.sort_by_key(key);
         let total = out.len();
@@ -3478,14 +3712,20 @@ impl yajna_serve::reviews::Reviews for Served {
             .and_then(|c| c.split_once(':'))
             .map(|(d, id)| (d == "1", id.to_string()));
         let start = after
-            .map(|(d, id)| out.iter().position(|r| key(r) > (d, std::cmp::Reverse(id.clone()))).unwrap_or(total))
+            .map(|(d, id)| {
+                out.iter()
+                    .position(|r| key(r) > (d, std::cmp::Reverse(id.clone())))
+                    .unwrap_or(total)
+            })
             .unwrap_or(0);
         let items: Vec<serde_json::Value> = out.into_iter().skip(start).take(w.limit).collect();
         let next = (start + items.len() < total)
-            .then(|| items.last().map(|r| {
-                let (d, std::cmp::Reverse(id)) = key(r);
-                format!("{}:{id}", d as u8)
-            }))
+            .then(|| {
+                items.last().map(|r| {
+                    let (d, std::cmp::Reverse(id)) = key(r);
+                    format!("{}:{id}", d as u8)
+                })
+            })
             .flatten();
         Ok(serde_json::json!({ "items": items, "next": next, "total": total }))
     }
@@ -3519,7 +3759,12 @@ impl yajna_serve::reviews::Reviews for Served {
                 .collect()
         };
         let files = match &set {
-            Some(commits) => seg_json(segments(&home.root, commits, &paths, own_path(&home, &page).as_deref())),
+            Some(commits) => seg_json(segments(
+                &home.root,
+                commits,
+                &paths,
+                own_path(&home, &page).as_deref(),
+            )),
             None => changed(&home.root, &base, &head, &paths, None),
         };
         let commits: Option<Vec<serde_json::Value>> = set.as_ref().map(|cs| {
@@ -3546,7 +3791,11 @@ impl yajna_serve::reviews::Reviews for Served {
         let mut unreviewed: Vec<serde_json::Value> = Vec::new();
         // after a phase's newest commit come other phases' commits: only what is not
         // committed yet is its work not in the review
-        let after = if set.is_some() { "HEAD".to_string() } else { head.clone() };
+        let after = if set.is_some() {
+            "HEAD".to_string()
+        } else {
+            head.clone()
+        };
         if !head.is_empty() {
             let mut args = vec![
                 "diff",
@@ -3575,9 +3824,14 @@ impl yajna_serve::reviews::Reviews for Served {
         // the agent sessions whose pages the work touches: where a review can be sent back
         let mut sessions: Vec<serde_json::Value> = Vec::new();
         for f in files.iter().chain(unreviewed.iter()) {
-            let Some(path) = f["path"].as_str() else { continue };
+            let Some(path) = f["path"].as_str() else {
+                continue;
+            };
             let p = Path::new(path);
-            let is_session = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("AGS-")) && f["status"] != "D";
+            let is_session = p
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("AGS-"))
+                && f["status"] != "D";
             if !is_session || sessions.iter().any(|s| s["path"] == path) {
                 continue;
             }
@@ -3684,7 +3938,11 @@ impl yajna_serve::reviews::Reviews for Served {
                 .and_then(|b| String::from_utf8(b).ok())
                 .and_then(readable);
             // a phase's review by its commits: what is on disk against HEAD, as `unreviewed`
-            let side = if set_phase(&home, &page).is_some() { "HEAD" } else { head };
+            let side = if set_phase(&home, &page).is_some() {
+                "HEAD"
+            } else {
+                head
+            };
             return Ok(serde_json::json!({ "path": path, "base": at(side, path), "head": disk }));
         }
         let (from, to) = match between {
@@ -3761,16 +4019,34 @@ impl yajna_serve::reviews::Reviews for Served {
         self.get(id).map_err(Refused)
     }
 
-    fn open(&self, target: &str, title: Option<&str>) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+    fn open(
+        &self,
+        target: &str,
+        title: Option<&str>,
+    ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
         let vault = Vault::open(self.root.clone()).map_err(Refused)?;
         let by = viewer(&vault);
-        let (id, _) = open_said(&vault, target, None, "main", &[], title, None, &[], Some(&by)).map_err(Refused)?;
+        let (id, _) = open_said(
+            &vault,
+            target,
+            None,
+            "main",
+            &[],
+            title,
+            None,
+            &[],
+            Some(&by),
+        )
+        .map_err(Refused)?;
         self.get(&id).map_err(Refused)
     }
 
-    fn approve_pages(&self, ids: &[String]) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+    fn approve_pages(
+        &self,
+        ids: &[String],
+    ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
         let vault = Vault::open(self.root.clone()).map_err(Refused)?;
@@ -3779,15 +4055,23 @@ impl yajna_serve::reviews::Reviews for Served {
         inbox_data(&vault).map_err(Refused)
     }
 
-    fn accept_decisions(&self, paths: &[String]) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+    fn accept_decisions(
+        &self,
+        paths: &[String],
+    ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
         let vault = Vault::open(self.root.clone()).map_err(Refused)?;
         let by = viewer(&vault);
         // every one checked before any is accepted
-        let proposed: Vec<String> = crate::adr::proposed(&vault).into_iter().map(|a| a.path).collect();
+        let proposed: Vec<String> = crate::adr::proposed(&vault)
+            .into_iter()
+            .map(|a| a.path)
+            .collect();
         if let Some(p) = paths.iter().find(|p| !proposed.contains(p)) {
-            return Err(Refused(format!("{p}: not a proposed decision of this notebook")));
+            return Err(Refused(format!(
+                "{p}: not a proposed decision of this notebook"
+            )));
         }
         for p in paths {
             crate::adr::accept(&vault, p, &by).map_err(Refused)?;
@@ -3795,7 +4079,10 @@ impl yajna_serve::reviews::Reviews for Served {
         inbox_data(&vault).map_err(Refused)
     }
 
-    fn open_branch(&self, branch: &str) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+    fn open_branch(
+        &self,
+        branch: &str,
+    ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
         let vault = Vault::open(self.root.clone()).map_err(Refused)?;
@@ -3803,7 +4090,8 @@ impl yajna_serve::reviews::Reviews for Served {
             all_reviews(vault).into_iter().find_map(|(_, page)| {
                 let (kind, reference) = target_of(&page);
                 let live = matches!(page.field("status"), Some("open" | "changes_requested"));
-                (kind == "branch" && reference == branch && live).then(|| page.id().unwrap_or_default().to_string())
+                (kind == "branch" && reference == branch && live)
+                    .then(|| page.id().unwrap_or_default().to_string())
             })
         };
         // one already open is the one, as `review list --open` would show it
@@ -3811,9 +4099,21 @@ impl yajna_serve::reviews::Reviews for Served {
             Some(id) => id,
             None => {
                 let by = viewer(&vault);
-                open_said(&vault, branch, None, "main", &[], None, None, &[], Some(&by)).map_err(Refused)?;
+                open_said(
+                    &vault,
+                    branch,
+                    None,
+                    "main",
+                    &[],
+                    None,
+                    None,
+                    &[],
+                    Some(&by),
+                )
+                .map_err(Refused)?;
                 let vault = Vault::open(self.root.clone()).map_err(Refused)?;
-                unfinished(&vault).ok_or_else(|| Refused(format!("{branch}: opened, but not found after")))?
+                unfinished(&vault)
+                    .ok_or_else(|| Refused(format!("{branch}: opened, but not found after")))?
             }
         };
         self.get(&id).map_err(Refused)

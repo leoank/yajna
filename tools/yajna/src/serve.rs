@@ -91,7 +91,9 @@ fn all_worktrees(vault: &Vault) -> Res<bool> {
     match vault.cfg.serve.worktrees.as_deref() {
         None | Some("all") => Ok(true),
         Some("this") => Ok(false),
-        Some(other) => Err(format!("[serve] worktrees = {other:?}: \"all\" or \"this\"")),
+        Some(other) => Err(format!(
+            "[serve] worktrees = {other:?}: \"all\" or \"this\""
+        )),
     }
 }
 
@@ -146,7 +148,8 @@ fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<ya
     // worktree's index changes (ADR-0054); the callback opens its own vault
     let owned = Vault::open(vault.root.clone())?;
     let site = out.clone();
-    let kept: Mutex<(i64, std::collections::HashMap<String, Vec<u8>>)> = Mutex::new((-1, Default::default()));
+    let kept: Mutex<(i64, std::collections::HashMap<String, Vec<u8>>)> =
+        Mutex::new((-1, Default::default()));
     let site_page = move |name: &str| -> Result<Option<Vec<u8>>, String> {
         if !name.ends_with(".html") {
             return Ok(None);
@@ -194,8 +197,15 @@ fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<ya
         notebook: vault.namespace().unwrap_or("notebook").to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         reviews: Some(Arc::new(crate::review::Served::new(vault.root.clone()))),
-        pages: Some(Arc::new(crate::site::ServedPages::new(vault.root.clone(), pages_links, project.map(str::to_string)))),
-        writes: Some(Arc::new(crate::writes::Served::new(vault.root.clone(), project.map(str::to_string)))),
+        pages: Some(Arc::new(crate::site::ServedPages::new(
+            vault.root.clone(),
+            pages_links,
+            project.map(str::to_string),
+        ))),
+        writes: Some(Arc::new(crate::writes::Served::new(
+            vault.root.clone(),
+            project.map(str::to_string),
+        ))),
         token: None,
         // every worktree, each opened on its first request, its site rendered then
         worktrees: all_worktrees(vault)?.then(|| yajna_serve::worktrees::WorktreesConfig {
@@ -251,7 +261,10 @@ pub fn cmd_serve(
 /// so one broken checkout does not keep the others from being served.
 #[cfg(not(unix))]
 pub fn cmd_serve_socket(_socket: &Path) -> Res<i32> {
-    Err("yajna serve --socket needs unix sockets, which this system does not have; use --port".to_string())
+    Err(
+        "yajna serve --socket needs unix sockets, which this system does not have; use --port"
+            .to_string(),
+    )
 }
 
 /// Every notebook in the registry, ready to serve, and their namespaces and checkouts; one
@@ -268,7 +281,12 @@ pub(crate) fn registered_notebooks() -> (Vec<yajna_serve::Notebook>, Vec<(String
             Ok((shape, config)) => {
                 println!("notebook: {namespace} -> {}", path.display());
                 served.push((namespace.clone(), path.clone()));
-                notebooks.push(yajna_serve::Notebook { namespace, path, shape, config });
+                notebooks.push(yajna_serve::Notebook {
+                    namespace,
+                    path,
+                    shape,
+                    config,
+                });
             }
             Err(e) => eprintln!("note: {namespace} left out ({}): {e}", path.display()),
         }

@@ -141,7 +141,9 @@ mod tests {
 
     #[test]
     fn each_scheme_round_trips() {
-        let data: Vec<u8> = (0..30_000u32).flat_map(|i| (i as f32).to_le_bytes()).collect(); // a chunk at most 128 KiB
+        let data: Vec<u8> = (0..30_000u32)
+            .flat_map(|i| (i as f32).to_le_bytes())
+            .collect(); // a chunk at most 128 KiB
         for s in [Scheme::None, Scheme::Lz4, Scheme::Bg4Lz4, Scheme::Zstd] {
             assert_eq!(s.decompress(&s.compress(&data)).unwrap(), data);
         }
@@ -149,7 +151,9 @@ mod tests {
 
     #[test]
     fn floats_choose_byte_grouping_and_text_does_not() {
-        let floats: Vec<u8> = (0..16_000u32).flat_map(|i| (1.0f32 + i as f32 * 1e-3).to_le_bytes()).collect();
+        let floats: Vec<u8> = (0..16_000u32)
+            .flat_map(|i| (1.0f32 + i as f32 * 1e-3).to_le_bytes())
+            .collect();
         assert_eq!(Scheme::choose(&floats), Scheme::Bg4Lz4);
         let text = "the quick brown fox jumps over the lazy dog. ".repeat(1000);
         assert_eq!(Scheme::choose(text.as_bytes()), Scheme::Lz4);

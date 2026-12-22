@@ -34,12 +34,15 @@ pub(crate) fn owner_of(ix: &Index, e: &Entity) -> Option<String> {
         return None;
     }
     let owners = ix.link_owners(&e.id);
-    (owners.len() == 1).then(|| owners.into_iter().next()).flatten()
+    (owners.len() == 1)
+        .then(|| owners.into_iter().next())
+        .flatten()
 }
 
 /// Whether the page with this ID belongs to `project`.
 pub(crate) fn belongs(ix: &Index, id: &str, project: &str) -> bool {
-    ix.entity(id).is_some_and(|e| owner_of(ix, &e).as_deref() == Some(project))
+    ix.entity(id)
+        .is_some_and(|e| owner_of(ix, &e).as_deref() == Some(project))
 }
 
 /// The projects a log line names pages of, page by page.

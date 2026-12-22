@@ -41,13 +41,21 @@ impl Footer {
 
     /// The uncompressed length of chunks `start..end`.
     pub fn unpacked_len(&self, start: usize, end: usize) -> u32 {
-        let before = if start == 0 { 0 } else { self.unpacked_ends[start - 1] };
+        let before = if start == 0 {
+            0
+        } else {
+            self.unpacked_ends[start - 1]
+        };
         self.unpacked_ends[end - 1] - before
     }
 
     /// The byte range of chunks `start..end` in the serialized xorb.
     pub fn byte_range(&self, start: usize, end: usize) -> (u32, u32) {
-        let from = if start == 0 { 0 } else { self.compressed_ends[start - 1] };
+        let from = if start == 0 {
+            0
+        } else {
+            self.compressed_ends[start - 1]
+        };
         (from, self.compressed_ends[end - 1])
     }
 
@@ -117,7 +125,12 @@ impl Footer {
         if r.u32()? as usize != n {
             return Err(bad("chunk counts differ"));
         }
-        Ok(Footer { hash, chunk_hashes, compressed_ends, unpacked_ends })
+        Ok(Footer {
+            hash,
+            chunk_hashes,
+            compressed_ends,
+            unpacked_ends,
+        })
     }
 }
 
@@ -130,12 +143,25 @@ pub struct Xorb {
 /// Serialize `chunks` into a xorb, with its footer when `with_footer`. `file_starts` are
 /// the indices where each file's chunks begin, which is where `Compression::Auto` chooses
 /// afresh (the first is 0).
-pub fn serialize(chunks: &[&[u8]], file_starts: &[usize], compression: Compression, with_footer: bool) -> Result<Xorb, Error> {
+pub fn serialize(
+    chunks: &[&[u8]],
+    file_starts: &[usize],
+    compression: Compression,
+    with_footer: bool,
+) -> Result<Xorb, Error> {
     if chunks.len() > MAX_XORB_CHUNKS {
-        return Err(Error::Malformed(format!("{} chunks in one xorb", chunks.len())));
+        return Err(Error::Malformed(format!(
+            "{} chunks in one xorb",
+            chunks.len()
+        )));
     }
     let mut bytes = Vec::new();
-    let mut footer = Footer { hash: Hash::default(), chunk_hashes: Vec::new(), compressed_ends: Vec::new(), unpacked_ends: Vec::new() };
+    let mut footer = Footer {
+        hash: Hash::default(),
+        chunk_hashes: Vec::new(),
+        compressed_ends: Vec::new(),
+        unpacked_ends: Vec::new(),
+    };
     let mut leaves = Vec::with_capacity(chunks.len());
     let mut unpacked = 0u32;
     let mut scheme = Scheme::None;
@@ -143,7 +169,12 @@ pub fn serialize(chunks: &[&[u8]], file_starts: &[usize], compression: Compressi
         scheme = match compression {
             Compression::Fixed(s) => s,
             Compression::Auto => {
-                let file_start = file_starts.iter().rev().find(|&&s| s <= i).copied().unwrap_or(0);
+                let file_start = file_starts
+                    .iter()
+                    .rev()
+                    .find(|&&s| s <= i)
+                    .copied()
+                    .unwrap_or(0);
                 if (i - file_start) % RETEST_INTERVAL == 0 {
                     Scheme::choose(chunk)
                 } else {
@@ -171,11 +202,17 @@ pub fn serialize(chunks: &[&[u8]], file_starts: &[usize], compression: Compressi
 
 fn write_chunk(out: &mut Vec<u8>, chunk: &[u8], scheme: Scheme) -> Result<(), Error> {
     if chunk.is_empty() || chunk.len() > crate::chunk::MAX_CHUNK_SIZE {
-        return Err(Error::Malformed(format!("a chunk of {} bytes", chunk.len())));
+        return Err(Error::Malformed(format!(
+            "a chunk of {} bytes",
+            chunk.len()
+        )));
     }
     let compressed = scheme.compress(chunk);
-    let (scheme, body): (Scheme, &[u8]) =
-        if compressed.len() >= chunk.len() { (Scheme::None, chunk) } else { (scheme, &compressed) };
+    let (scheme, body): (Scheme, &[u8]) = if compressed.len() >= chunk.len() {
+        (Scheme::None, chunk)
+    } else {
+        (scheme, &compressed)
+    };
     let c = (body.len() as u32).to_le_bytes();
     let u = (chunk.len() as u32).to_le_bytes();
     out.extend_from_slice(&[0, c[0], c[1], c[2], scheme as u8, u[0], u[1], u[2]]);
@@ -206,20 +243,33 @@ fn read_chunk(data: &[u8], at: usize) -> Result<Raw<'_>, Error> {
     let clen = u32::from_le_bytes([h[1], h[2], h[3], 0]) as usize;
     let scheme = Scheme::from_u8(h[4])?;
     let ulen = u32::from_le_bytes([h[5], h[6], h[7], 0]) as usize;
-    if ulen == 0 || ulen > crate::chunk::MAX_CHUNK_SIZE || clen == 0 || clen > 2 * crate::chunk::MAX_CHUNK_SIZE {
+    if ulen == 0
+        || ulen > crate::chunk::MAX_CHUNK_SIZE
+        || clen == 0
+        || clen > 2 * crate::chunk::MAX_CHUNK_SIZE
+    {
         return Err(bad(format!("sizes {clen} and {ulen}")));
     }
     let start = at + HEADER_LEN;
     if start + clen > data.len() {
         return Err(bad("truncated body".into()));
     }
-    Ok(Raw { scheme, body: &data[start..start + clen], unpacked_len: ulen, end: start + clen })
+    Ok(Raw {
+        scheme,
+        body: &data[start..start + clen],
+        unpacked_len: ulen,
+        end: start + clen,
+    })
 }
 
 fn unpack(raw: &Raw<'_>) -> Result<Vec<u8>, Error> {
     let out = raw.scheme.decompress(raw.body)?;
     if out.len() != raw.unpacked_len {
-        return Err(Error::Malformed(format!("chunk unpacked to {} bytes, header says {}", out.len(), raw.unpacked_len)));
+        return Err(Error::Malformed(format!(
+            "chunk unpacked to {} bytes, header says {}",
+            out.len(),
+            raw.unpacked_len
+        )));
     }
     Ok(out)
 }
@@ -239,7 +289,12 @@ pub fn unpack_chunks(data: &[u8], count: usize) -> Result<Vec<Vec<u8>>, Error> {
 
 /// Check a footerless xorb (as uploaded) against `hash` and give it its footer.
 pub fn add_footer(data: &[u8], hash: &Hash) -> Result<Vec<u8>, Error> {
-    let mut footer = Footer { hash: *hash, chunk_hashes: Vec::new(), compressed_ends: Vec::new(), unpacked_ends: Vec::new() };
+    let mut footer = Footer {
+        hash: *hash,
+        chunk_hashes: Vec::new(),
+        compressed_ends: Vec::new(),
+        unpacked_ends: Vec::new(),
+    };
     let mut leaves = Vec::new();
     let mut at = 0;
     let mut unpacked = 0u32;
@@ -273,7 +328,10 @@ pub fn verify(xorb: &[u8]) -> Result<Footer, Error> {
         let h = chunk_hash(c);
         unpacked += c.len() as u32;
         if h != footer.chunk_hashes[i] || unpacked != footer.unpacked_ends[i] {
-            return Err(Error::HashMismatch(format!("chunk {i} of xorb {}", footer.hash)));
+            return Err(Error::HashMismatch(format!(
+                "chunk {i} of xorb {}",
+                footer.hash
+            )));
         }
         leaves.push((h, c.len() as u64));
     }
@@ -320,8 +378,15 @@ mod tests {
     use super::*;
 
     fn chunks() -> Vec<Vec<u8>> {
-        let floats: Vec<u8> = (0..4000u32).flat_map(|i| (i as f32 * 0.5).to_le_bytes()).collect();
-        vec![b"hello world".repeat(900), floats, (0..=255u8).cycle().take(9000).collect(), vec![42; 10]]
+        let floats: Vec<u8> = (0..4000u32)
+            .flat_map(|i| (i as f32 * 0.5).to_le_bytes())
+            .collect();
+        vec![
+            b"hello world".repeat(900),
+            floats,
+            (0..=255u8).cycle().take(9000).collect(),
+            vec![42; 10],
+        ]
     }
 
     #[test]
@@ -336,8 +401,14 @@ mod tests {
         assert_eq!(verify(&x.bytes).unwrap().hash, x.footer.hash);
         // a range: chunks 1..3
         let (from, to) = footer.byte_range(1, 3);
-        assert_eq!(unpack_chunks(&x.bytes[from as usize..to as usize], 2).unwrap(), owned[1..3]);
-        assert_eq!(footer.unpacked_len(1, 3) as usize, owned[1].len() + owned[2].len());
+        assert_eq!(
+            unpack_chunks(&x.bytes[from as usize..to as usize], 2).unwrap(),
+            owned[1..3]
+        );
+        assert_eq!(
+            footer.unpacked_len(1, 3) as usize,
+            owned[1].len() + owned[2].len()
+        );
     }
 
     #[test]
@@ -346,8 +417,14 @@ mod tests {
         let refs: Vec<&[u8]> = owned.iter().map(|c| &c[..]).collect();
         let with = serialize(&refs, &[0], Compression::Auto, true).unwrap();
         let without = serialize(&refs, &[0], Compression::Auto, false).unwrap();
-        assert_eq!(add_footer(&without.bytes, &with.footer.hash).unwrap(), with.bytes);
-        assert!(matches!(add_footer(&without.bytes, &Hash::default()), Err(Error::HashMismatch(_))));
+        assert_eq!(
+            add_footer(&without.bytes, &with.footer.hash).unwrap(),
+            with.bytes
+        );
+        assert!(matches!(
+            add_footer(&without.bytes, &Hash::default()),
+            Err(Error::HashMismatch(_))
+        ));
     }
 
     #[test]
@@ -356,7 +433,10 @@ mod tests {
         let refs: Vec<&[u8]> = owned.iter().map(|c| &c[..]).collect();
         let z = serialize(&refs, &[0], Compression::Fixed(Scheme::Zstd), true).unwrap();
         let l = serialize(&refs, &[0], Compression::Auto, true).unwrap();
-        assert_eq!(z.footer.hash, l.footer.hash, "compression is outside the hash");
+        assert_eq!(
+            z.footer.hash, l.footer.hash,
+            "compression is outside the hash"
+        );
         assert_eq!(verify(&z.bytes).unwrap().hash, z.footer.hash);
         assert_eq!(unpack_chunks(&z.bytes, 4).unwrap(), owned);
         assert_eq!(z.bytes[4], Scheme::Zstd as u8);
