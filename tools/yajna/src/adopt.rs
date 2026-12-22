@@ -10,8 +10,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path};
 
-use crate::commands::create;
 use crate::frontmatter::split_raw;
+use crate::new::create;
 use crate::vault::{canonical_type, entity, rel, Res, Vault};
 
 pub struct Options<'a> {

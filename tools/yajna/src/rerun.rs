@@ -17,11 +17,11 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::commands::RESULT_MARK;
 use crate::frontmatter::{edit_frontmatter, set_field};
 use crate::git::git;
 use crate::git::rev;
 use crate::reproduce::{host, put_fields};
+use crate::result::RESULT_MARK;
 use crate::vault::{iso_minutes, rel, Page, Res, Vault};
 
 /// Another machine to run on (section 9, as amended by ADR-0033): reached over ssh, with a
@@ -1076,7 +1076,7 @@ fn cell(v: &Value) -> String {
         Value::Bool(true) => "True".into(),
         Value::Bool(false) => "False".into(),
         Value::Null => String::new(),
-        other => crate::commands::py_json(other),
+        other => crate::result::py_json(other),
     }
 }
 
@@ -1181,7 +1181,7 @@ pub(crate) fn reproduce(
         .collect();
 
     // the new run, written here
-    let path = crate::commands::create(
+    let path = crate::new::create(
         vault,
         "run",
         None,
@@ -1465,7 +1465,7 @@ pub(crate) fn reproduce(
             ("finished".into(), Value::String(finished)),
         ];
         row.extend(r.iter().map(|(k, v)| (k.clone(), v.clone())));
-        crate::commands::append_tsv(&tsv, &row)?;
+        crate::result::append_tsv(&tsv, &row)?;
     }
     println!("{}", rel(&path, &vault.root));
     println!("{new_id}: {verdict}");

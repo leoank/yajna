@@ -1342,7 +1342,7 @@ fn add(
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        let page = crate::commands::create(
+        let page = crate::new::create(
             vault,
             "artifact",
             Some(title.unwrap_or(&name)),

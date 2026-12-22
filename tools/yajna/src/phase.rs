@@ -513,7 +513,7 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
                 }
             }
         }
-        let path = crate::commands::create(
+        let path = crate::new::create(
             vault,
             "phase",
             Some(&g.title),

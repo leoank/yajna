@@ -161,7 +161,7 @@ impl yajna_serve::writes::Writes for Served {
                     None if scoped => self.project.clone(),
                     None => None,
                 };
-                let path = crate::commands::create(
+                let path = crate::new::create(
                     &vault,
                     etype,
                     title,

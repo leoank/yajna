@@ -384,7 +384,7 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter, author: Option<&str>) -> Res<Pat
             .starts_with('y');
     }
 
-    let path = commands::create(
+    let path = crate::new::create(
         vault,
         &etype,
         title.as_deref(),

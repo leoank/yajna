@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::commands::create;
 use crate::frontmatter::{edit_frontmatter, set_field};
+use crate::new::create;
 use crate::vault::{rel, slugify, Res, Vault};
 
 pub struct Options<'a> {

@@ -117,7 +117,7 @@ pub fn sessions(vault: &Vault) -> Vec<Page> {
 /// The caller's own session: the newest pending session of `author` whose `session_id` is
 /// the harness's. None without a session ID from the harness.
 pub fn own(vault: &Vault, author: &str) -> Option<Page> {
-    let (_, sid, _) = crate::commands::agent_harness();
+    let (_, sid, _) = crate::new::agent_harness();
     if sid.is_empty() {
         return None;
     }
