@@ -72,7 +72,8 @@ fails there. **By hand** marks what a change here must do and no check will miss
   a release never reads another's).
 - Integration tests set `YAJNA_FIXED_TIME`, which makes new date IDs that time plus a
   sequence (`EXP-20261021-000001`); leave it unset everywhere else.
-- `tools/zotero/` and `tools/corpus/` are run from a lab root, never from here.
+- `tools/zotero/` and `tools/corpus/` are run from a lab root, never from here, as the flake's apps
+  `zotero-export`, `zotero-organize` and `corpus`: `checks.lab-tools` builds them and starts each.
 - Releases for machines without Nix: tag `vX.Y.Z`, the version in `tools/Cargo.toml`, and
   `.github/workflows/release.yml` checks the tag against it and attaches the six binaries to
   the GitHub release.

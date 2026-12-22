@@ -59,12 +59,12 @@ Sources considered and not used:
 without a lockfile.
 
 ```
-python3 tools/corpus/corpus.py search bioprotocol '"heat shock" AND transformation' --limit 10
-python3 tools/corpus/corpus.py search oww "Gibson assembly"
-python3 tools/corpus/corpus.py fetch PMC8342084 PMC13449778 "oww:Muratore:Protocols/Transformation" bioprot:1007
-python3 tools/corpus/corpus.py fetch labbench        # all 108 ProtocolQA rows
-PROTOCOLS_IO_TOKEN=... python3 tools/corpus/corpus.py fetch pio:12345
-python3 tools/corpus/corpus.py index                 # rewrite corpus/index.md
+nix run github:leoank/yajna#corpus -- search bioprotocol '"heat shock" AND transformation' --limit 10
+nix run github:leoank/yajna#corpus -- search oww "Gibson assembly"
+nix run github:leoank/yajna#corpus -- fetch PMC8342084 PMC13449778 "oww:Muratore:Protocols/Transformation" bioprot:1007
+nix run github:leoank/yajna#corpus -- fetch labbench        # all 108 ProtocolQA rows
+PROTOCOLS_IO_TOKEN=... nix run github:leoank/yajna#corpus -- fetch pio:12345
+nix run github:leoank/yajna#corpus -- index                 # rewrite corpus/index.md
 ```
 
 Search sources are `bioprotocol`, `star`, `jove`, `methodsx` (Europe PMC, Lucene query

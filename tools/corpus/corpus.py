@@ -16,7 +16,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-# Run from the lab root: the corpus lives beside its lab/, not in the tooling repo.
+# Run from the lab root: the corpus lives beside its notes/, not in the tooling repo.
 CORPUS = Path.cwd() / "corpus"
 RAW = CORPUS / "raw"
 OUT = CORPUS / "protocols"

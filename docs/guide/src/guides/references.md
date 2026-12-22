@@ -88,10 +88,16 @@ Its frontmatter tracks `status` (`to-read`, `skimmed`, `read`) and `role` (`meth
 ## Zotero
 
 yajna does not manage the library; Zotero does. With the Better BibTeX plugin, keep the
-citation keys stable and export the library to the bibliography file. The yajna repository
-has a helper for that, `tools/zotero/export.sh`: run from a lab's root while Zotero is open,
-it snapshots the whole library into `references/library.bib` through Better BibTeX's local
-JSON-RPC endpoint. Commit the file with the pages that cite from it.
+citation keys stable and export the library to the bibliography file. From a lab's root, while Zotero
+is open:
+
+```sh
+nix run github:leoank/yajna#zotero-export
+```
+
+writes the whole library to `references/library.bib` through Better BibTeX's local endpoint. Commit the
+file with the pages that cite from it. Without Nix, it is `tools/zotero/export.sh` in the yajna repository,
+which needs curl and Python.
 
 A useful habit: file each paper in a Zotero collection per project
 (`Projects/PRJ-0001 <slug>`) and one per topic, and tag it by reading status.

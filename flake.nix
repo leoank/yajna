@@ -64,6 +64,17 @@
           # `cargo fmt --check`, at the width in tools/rustfmt.toml
           fmt = craneLib.cargoFmt common;
         };
+      # What a lab runs beside the CLI, from its own root: Zotero's library into its bibliography
+      # and a plan applied to it, and published protocols fetched as fixtures.
+      labTools = pkgs: {
+        zotero-export = pkgs.writeShellApplication {
+          name = "zotero-export";
+          runtimeInputs = [ pkgs.curl pkgs.python3 ];
+          text = builtins.readFile ./tools/zotero/export.sh;
+        };
+        zotero-organize = pkgs.writers.writePython3Bin "zotero-organize" { doCheck = false; } (builtins.readFile ./tools/zotero/organize.py);
+        corpus = pkgs.writers.writePython3Bin "corpus" { doCheck = false; } (builtins.readFile ./tools/corpus/corpus.py);
+      };
     in {
       packages = forAll (pkgs: rec {
         # The yajna CLI (ADR-0017): one static binary with schema/ and templates/ embedded,
@@ -139,6 +150,10 @@
 
       # `nix run .#web` from the repo root: rebuild the web app's committed bundle.
       apps = forAll (pkgs: {
+        # run from a lab's root: `nix run github:leoank/yajna#zotero-export`
+        zotero-export = { type = "app"; program = nixpkgs.lib.getExe (labTools pkgs).zotero-export; };
+        zotero-organize = { type = "app"; program = nixpkgs.lib.getExe (labTools pkgs).zotero-organize; };
+        corpus = { type = "app"; program = nixpkgs.lib.getExe (labTools pkgs).corpus; };
         # `nix run .#web`: rebuild the web app's committed bundle.
         web = {
           type = "app";
@@ -233,6 +248,17 @@
           if grep -vxFf commands shown; then
             echo "quickstart.md shows a command that docs/guide/quickstart.sh does not run" >&2; exit 1
           fi
+          touch $out
+        '';
+        # what a lab runs from its root builds (shellcheck, and Python that compiles) and starts
+        lab-tools = pkgs.runCommand "yajna-lab-tools" {
+          nativeBuildInputs = builtins.attrValues (labTools pkgs);
+        } ''
+          corpus --help | grep -q search
+          # it starts by reading a plan and a key: that it parses is what is asked here
+          ${pkgs.python3}/bin/python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' ${./tools/zotero/organize.py}
+          if zotero-export 2> said; then exit 1; fi
+          grep -q "run from a lab root" said
           touch $out
         '';
         # the guide builds and every relative link in it resolves
