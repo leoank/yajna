@@ -4,9 +4,9 @@ type: phase
 schema_version: 1
 title: "Cleanup 6: the edges"
 project: PRJ-0001
-status: active
+status: done
 since: 7952bf82dd64e54f751c7b87b5c0a3b8a704f25a
-until: null               # the commit it finished at: yajna phase done
+until: e78f435dbed8b6bf2e7ec5e2ce1eb6ad1e59c0a9
 commits: [43885d61e4da9870b44030aba889b095ca062b58, 181548cdcf471c7b4b40f6a9106b48fc6b5ce8de, f8c6e9b9aecb2b5faae0b516a94febbb7aca79cd, 0d7faf8dc989861dea644d959b901af2483574cb, 535527457e68fb36450160ee7671d618c9f748fe, f51a3e8441768e7fbe598ad08c54637579717d51, 9eb1ef04d795d9aa1f5a507e924025482ab10f70]
 created: 2026-12-22
 author: agent:claude
@@ -31,7 +31,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 Phase 6 of `docs/cleanup-plan.md`.
 
 - 6.1: the optional part, `review.lua` reading `yajna review show --json` instead of its own parser, is not done: it would
-  give up reading a review with git alone, which is ank's to decide, and `review show` has no `--json` yet.
+  give up reading a review with git alone, which is ank's to decide (`review show --json` is there since phase 2).
 - 6.2: apps, not packages: `nix run github:leoank/yajna#zotero-export` from a lab's root. The export was started, not run
   against a Zotero.
 - 6.4: 0.70.0 is ready to tag and is not tagged. The workflow passes actionlint; it has not run since 0.19, and its new steps

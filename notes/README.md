@@ -59,7 +59,7 @@ items with the rest.
 - [x] [[PHS-20261222-hnkq8v]] Cleanup 3: the CLI crate along its seams
 - [x] [[PHS-20261222-hnkqpc]] Cleanup 4: one app
 - [x] [[PHS-20261222-hnkrj6]] Cleanup 5: the prose says what is
-- [ ] [[PHS-20261222-hnkrhf]] Cleanup 6: the edges
+- [x] [[PHS-20261222-hnkrhf]] Cleanup 6: the edges
 - [ ] [[PHS-20261222-hppv8z]] Scaling: what the acceptance left open
 
 ## Open questions
