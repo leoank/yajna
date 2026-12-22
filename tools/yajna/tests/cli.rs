@@ -11765,7 +11765,7 @@ fn review_resolve_takes_several_threads_or_none() {
     assert_eq!(out.code, 1);
     assert!(out.stderr.contains("no thread T9"), "{}", out.stderr);
     assert!(v.read(&page).contains("### T1 (open)"));
-    let out = v.run(&["review", "resolve", &id, "T1", "T2", "both", "fixed"]);
+    let out = v.run(&["review", "resolve", &id, "T1", "T2", "t1", "both", "fixed"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let text = v.read(&page);
     assert!(

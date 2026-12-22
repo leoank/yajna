@@ -134,7 +134,9 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
         } => {
             // leading threads after the first are resolved with it, as `approve` takes reviews
             let more = text.iter().take_while(|w| THREAD_ID_RE.is_match(w)).count();
-            let threads: Vec<&String> = std::iter::once(thread).chain(&text[..more]).collect();
+            let mut threads: Vec<&String> = std::iter::once(thread).chain(&text[..more]).collect();
+            let mut seen = BTreeSet::new();
+            threads.retain(|t| seen.insert(t.to_uppercase()));
             // all of them, or none when one cannot be resolved
             let who = author_of(vault, author.as_deref())?;
             let (_, page) = find(vault, review)?;
