@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::common::*;
 
@@ -185,18 +184,20 @@ fn the_index_kept_per_file_equals_one_built_from_scratch() {
                 fs::write(&tsv, t + &row + "\n").unwrap();
             }
         }
-        let kept = render(&v.root.join(".cache"), &v.root.join(".site-kept"));
-        let fresh = render(
-            &v.root.join(format!(".fresh-{step}")),
-            &v.root.join(".site-fresh"),
-        );
+        // each with a cache and a site of its own, so the two are made side by side
+        let new = v.root.join(format!(".fresh-{step}"));
+        let (kept, fresh) = std::thread::scope(|t| {
+            let kept = t.spawn(|| render(&v.root.join(".cache"), &v.root.join(".site-kept")));
+            let fresh = render(&new, &v.root.join(".site-fresh"));
+            (kept.join().unwrap(), fresh)
+        });
         let differ: Vec<&String> = kept
             .keys()
             .chain(fresh.keys())
             .filter(|k| kept.get(*k) != fresh.get(*k))
             .collect();
         assert!(differ.is_empty(), "after ops {ops:?}: {differ:?}");
-        let _ = fs::remove_dir_all(v.root.join(format!(".fresh-{step}")));
+        let _ = fs::remove_dir_all(new);
     }
     // the sequence reached every kind of edit
     assert!((0..10).all(|op| ops.contains(&op)), "{ops:?}");
@@ -227,11 +228,10 @@ fn worktrees_of_one_notebook_share_one_index_file() {
     let out = v.run(&["new", "equipment", "Only on main"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let show = |root: &Path, id: &str| {
-        Command::new(env!("CARGO_BIN_EXE_yajna"))
+        yajna(&v.root.join(".cache"))
             .arg("--root")
             .arg(root)
             .args(["show", id])
-            .env("YAJNA_CACHE", v.root.join(".cache"))
             .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z")
             .output()
             .unwrap()
@@ -413,13 +413,11 @@ fn ids_complete_from_the_notebook_with_their_titles() {
     let (v, id, _) = reproducible_lab();
     // the shell calls back with the words typed so far; the notebook is the one it is in
     let complete = |index: &str, words: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        let out = yajna(&v.root.join(".cache"))
             .current_dir(&v.root)
             .env("COMPLETE", "zsh")
             .env("_CLAP_IFS", "\n")
             .env("_CLAP_COMPLETE_INDEX", index)
-            .env("XDG_STATE_HOME", v.root.join(".cache/state"))
-            .env("YAJNA_REMEMBER_TEMP", "1")
             .arg("--")
             .args(words)
             .output()
@@ -440,7 +438,7 @@ fn ids_complete_from_the_notebook_with_their_titles() {
         assert!(any.contains(want), "{want}: {any}");
     }
     // and the hook a shell sources
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let out = yajna(&v.root.join(".cache"))
         .env("COMPLETE", "zsh")
         .output()
         .unwrap();
@@ -464,13 +462,11 @@ fn each_command_completes_what_it_can_act_on_and_the_picker_searches_all() {
         .unwrap()
         .to_string();
     let complete = |index: &str, words: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        let out = yajna(&v.root.join(".cache"))
             .current_dir(&v.root)
             .env("COMPLETE", "zsh")
             .env("_CLAP_IFS", "\n")
             .env("_CLAP_COMPLETE_INDEX", index)
-            .env("XDG_STATE_HOME", v.root.join(".cache/state"))
-            .env("YAJNA_REMEMBER_TEMP", "1")
             .arg("--")
             .args(words)
             .output()

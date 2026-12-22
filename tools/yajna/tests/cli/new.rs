@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::common::*;
 
@@ -1099,15 +1099,10 @@ fn concurrent_new_pages_get_distinct_ids_and_keep_the_counters() {
     )
     .unwrap();
     let spawn = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_yajna"))
+        yajna(&v.root.join(".cache"))
             .arg("--root")
             .arg(&v.root)
             .args(args)
-            .env_remove("YAJNA_AUTHOR")
-            .env("YAJNA_CACHE", v.root.join(".cache"))
-            .env("XDG_STATE_HOME", v.root.join(".cache/state"))
-            .env("YAJNA_REMEMBER_TEMP", "1")
-            .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

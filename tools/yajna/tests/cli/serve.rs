@@ -1,5 +1,5 @@
 use std::fs;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::common::*;
 
@@ -14,17 +14,13 @@ fn spawn_server_with(
     env: &[(&str, &str)],
 ) -> (std::process::Child, String) {
     use std::io::{BufRead, BufReader};
-    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let mut child = yajna(&v.root.join(".cache"))
         .envs(env.iter().copied())
         .arg("--root")
         .arg(&v.root)
         .args(args)
         .args(["--port", "0", "--out"])
         .arg(v.root.join("site"))
-        .env("YAJNA_CACHE", v.root.join(".cache"))
-        // the user registry (ADR-0032) stays out of the real home
-        .env("XDG_STATE_HOME", v.root.join(".cache/state"))
-        .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -42,20 +38,6 @@ fn spawn_server_with(
         }
     };
     (child, url)
-}
-
-/// A raw HTTP/1.1 GET with the given Host header; the whole response as text.
-fn http_get(addr: &str, host: &str, path: &str) -> String {
-    use std::io::{Read, Write};
-    let mut s = std::net::TcpStream::connect(addr).unwrap();
-    write!(
-        s,
-        "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
-    let mut body = String::new();
-    s.read_to_string(&mut body).unwrap();
-    body
 }
 
 #[test]
@@ -215,7 +197,7 @@ fn serve_serves_every_worktree_under_its_branch() {
             topic.to_str().unwrap(),
         ],
     );
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let out = yajna(&v.root.join(".cache"))
         .args([
             "--root",
             topic.to_str().unwrap(),
@@ -223,9 +205,6 @@ fn serve_serves_every_worktree_under_its_branch() {
             "equipment",
             "Confocal on the branch",
         ])
-        .env("YAJNA_CACHE", v.root.join(".cache"))
-        .env("XDG_STATE_HOME", v.root.join(".cache/state"))
-        .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
         .output()
         .unwrap();
     assert!(
@@ -331,14 +310,11 @@ fn serve_review_stages_and_commits_from_the_changes_view() {
     git(&v.root, &["add", "."]);
     git(&v.root, &["commit", "-q", "-m", "the lab"]);
     fs::write(v.root.join("notes/scratch.md"), "an agent's note\n").unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let mut child = yajna(&v.root.join(".cache"))
         .arg("--root")
         .arg(&v.root)
         .args(["serve", "--review", "--port", "0", "--out"])
         .arg(v.root.join("site"))
-        .env("YAJNA_CACHE", v.root.join(".cache"))
-        .env("XDG_STATE_HOME", v.root.join(".cache/state"))
-        .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@example.com")
         .env("GIT_COMMITTER_NAME", "t")
@@ -761,14 +737,10 @@ fn serve_scopes_the_app_to_a_project_from_its_own_worktree() {
         0
     );
     let on_branch = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+        let out = yajna(&v.root.join(".cache"))
             .arg("--root")
             .arg(&wt)
             .args(args)
-            .env_remove("YAJNA_AUTHOR")
-            .env("YAJNA_CACHE", v.root.join(".cache"))
-            .env("XDG_STATE_HOME", v.root.join(".cache/state"))
-            .env("XDG_CONFIG_HOME", v.root.join(".cache/config"))
             .output()
             .unwrap();
         assert!(
@@ -1436,14 +1408,10 @@ fn serve_review_writes_only_with_the_token_and_never_over_a_change() {
         0
     );
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let mut child = yajna(&root.join(".cache"))
         .arg("--root")
         .arg(&root)
         .args(["serve", "--review", "--port", "0"])
-        .env("YAJNA_CACHE", root.join(".cache"))
-        .env("XDG_STATE_HOME", root.join(".cache/state"))
-        .env("YAJNA_REMEMBER_TEMP", "1")
-        .env("XDG_CONFIG_HOME", root.join(".cache/config"))
         // started from an agent's shell: the viewer still writes as the notebook's author
         .env("YAJNA_AUTHOR", "agent:claude")
         .stdout(Stdio::piped())
@@ -1869,15 +1837,9 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
     git(&lab.root, &["commit", "-q", "-m", "lab"]);
 
     let socket = lab.root.join("n.sock");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let mut child = yajna(&lab.root.join(".cache"))
         .args(["node", "run", "--port", "0", "--socket"])
         .arg(&socket)
-        .env_remove("YAJNA_AUTHOR")
-        .env("YAJNA_CACHE", lab.root.join(".cache"))
-        .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
-        .env("XDG_CONFIG_HOME", lab.root.join(".cache/config"))
-        .env("XDG_DATA_HOME", lab.root.join(".cache/data"))
-        .env("YAJNA_REMEMBER_TEMP", "1")
         .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z")
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -1997,9 +1959,8 @@ fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_po
     assert_eq!(signed.0, 200, "{}", signed.1);
     assert!(lab.read(&exp).contains("review: approved"));
     // the address with the token, for a browser here
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let out = yajna(&lab.root.join(".cache"))
         .args(["node", "url"])
-        .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
         .output()
         .unwrap();
     assert_eq!(
@@ -2022,10 +1983,7 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         let mut all = vec!["hub", "token", "new"];
         all.extend(args);
         all.extend(["--state", &st]);
-        let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
-            .args(&all)
-            .output()
-            .unwrap();
+        let out = yajna(&lab.root.join(".cache")).args(&all).output().unwrap();
         assert!(
             out.status.success(),
             "{}",
@@ -2056,7 +2014,7 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         let mut all = vec!["hub", "token", "new"];
         all.extend(args);
         all.extend(["--state", &st]);
-        !Command::new(env!("CARGO_BIN_EXE_yajna"))
+        !yajna(&lab.root.join(".cache"))
             .args(&all)
             .output()
             .unwrap()
@@ -2074,12 +2032,8 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     fs::write(dir.join("node-token"), format!("{rogue}\n")).unwrap();
     fs::write(dir.join("spark-token"), format!("{spark}\n")).unwrap();
     let spawn = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_yajna"))
+        yajna(&lab.root.join(".cache"))
             .args(args)
-            .env("YAJNA_CACHE", lab.root.join(".cache"))
-            .env("XDG_STATE_HOME", lab.root.join(".cache/state"))
-            .env("XDG_CONFIG_HOME", lab.root.join(".cache/config"))
-            .env("YAJNA_REMEMBER_TEMP", "1")
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -2164,7 +2118,7 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     let (_, _, tablet_home) = http_req(&addr, "/m/rogue/api/home", &[tablet]);
     let (_, _, tablet_nodes) = http_req(&addr, "/api/hub/nodes", &[tablet]);
     // revoking the phone ends its requests at once
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let out = yajna(&lab.root.join(".cache"))
         .args(["hub", "token", "list", "--state", &st])
         .output()
         .unwrap();
@@ -2177,7 +2131,7 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         .next()
         .unwrap()
         .to_string();
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let out = yajna(&lab.root.join(".cache"))
         .args(["hub", "token", "revoke", &phone_id, "--state", &st])
         .output()
         .unwrap();

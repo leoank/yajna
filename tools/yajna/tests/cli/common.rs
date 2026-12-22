@@ -73,33 +73,48 @@ pub struct Out {
     pub stderr: String,
 }
 
+/// The binary, kept from the machine it is tested on: the index, the registry (ADR-0032), the
+/// user's config and the data store are under `base`, and what the environment says of an
+/// author, an editor or a harness's session is taken away. A test that needs one of these
+/// sets it on the command; one that needs less takes it off (`env_remove`).
+pub fn yajna(base: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_yajna"));
+    for var in [
+        "EDITOR",
+        "VISUAL",
+        "YAJNA_ANSWERS",
+        "YAJNA_AUTHOR",
+        "CLAUDE_CODE_SESSION_ID",
+        "CLAUDECODE",
+        "YAJNA_SESSION_ID",
+        "YAJNA_HARNESS",
+    ] {
+        cmd.env_remove(var);
+    }
+    cmd.env("YAJNA_CACHE", base)
+        .env("XDG_STATE_HOME", base.join("state"))
+        .env("XDG_CONFIG_HOME", base.join("config"))
+        .env("XDG_DATA_HOME", base.join("data"))
+        .env("YAJNA_REMEMBER_TEMP", "1");
+    cmd
+}
+
 impl Vault {
+    /// The binary with this notebook's own cache, registry and config.
+    pub fn command(&self) -> Command {
+        yajna(&self.root.join(".cache"))
+    }
+
     pub fn run(&self, args: &[&str]) -> Out {
         self.run_with(args, None, &[])
     }
 
     pub fn run_with(&self, args: &[&str], stdin: Option<&str>, env: &[(&str, &str)]) -> Out {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_yajna"));
+        let mut cmd = self.command();
         cmd.arg("--root")
             .arg(&self.root)
             .args(args)
-            .env_remove("EDITOR")
-            .env_remove("VISUAL")
-            .env_remove("YAJNA_ANSWERS")
-            // an agent's session exports its handle; the tests are the human's unless they say
-            .env_remove("YAJNA_AUTHOR")
-            // nor the harness's session the tests may run in
-            .env_remove("CLAUDE_CODE_SESSION_ID")
-            .env_remove("CLAUDECODE")
-            .env_remove("YAJNA_SESSION_ID")
-            .env_remove("YAJNA_HARNESS")
-            .env("YAJNA_CACHE", self.root.join(".cache"))
-            // the user registry (ADR-0032) stays out of the real home
-            .env("XDG_STATE_HOME", self.root.join(".cache/state"))
-            .env("YAJNA_REMEMBER_TEMP", "1")
-            .env("XDG_CONFIG_HOME", self.root.join(".cache/config"))
-            .env("XDG_DATA_HOME", self.root.join(".cache/data"))
-            // reproducible date IDs: EXP-20261021-000001 of the counter days is EXP-20261021-000001 here
+            // reproducible date IDs: this day, then a sequence (EXP-20261021-000001)
             .env("YAJNA_FIXED_TIME", "2026-10-21T00:00:00Z");
         for (k, v) in env {
             cmd.env(k, v);
@@ -295,27 +310,49 @@ pub fn git_lab() -> Vault {
     v
 }
 
-/// A raw HTTP/1.1 GET with extra header lines: (status line, headers, body bytes).
-pub fn http_req(addr: &str, path: &str, extra: &[&str]) -> (String, String, Vec<u8>) {
-    use std::io::{Read, Write};
+/// One HTTP/1.1 request to the server at `addr`, its headers as given: the answer's head and
+/// body as they came.
+fn exchange(
+    addr: &str,
+    method: &str,
+    path: &str,
+    headers: &[&str],
+    body: &str,
+) -> (String, Vec<u8>) {
+    use std::io::Read;
     let mut s = std::net::TcpStream::connect(addr).unwrap();
-    let mut req = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
-    for h in extra {
+    let mut req = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    for h in headers {
         req.push_str(h);
         req.push_str("\r\n");
     }
     req.push_str("\r\n");
+    req.push_str(body);
     s.write_all(req.as_bytes()).unwrap();
-    let mut buf = Vec::new();
-    s.read_to_end(&mut buf).unwrap();
-    let split = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
-    let head = String::from_utf8_lossy(&buf[..split]).to_string();
+    let mut out = Vec::new();
+    s.read_to_end(&mut out).unwrap();
+    let split = out.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&out[..split]).to_string();
+    (head, out[split + 4..].to_vec())
+}
+
+/// A GET of `path` addressed to `host`: the whole answer as text.
+pub fn http_get(addr: &str, host: &str, path: &str) -> String {
+    let (head, body) = exchange(addr, "GET", path, &[&format!("Host: {host}")], "");
+    format!("{head}\r\n\r\n{}", String::from_utf8_lossy(&body))
+}
+
+/// A GET with more headers: (status line, headers in lower case, body).
+pub fn http_req(addr: &str, path: &str, extra: &[&str]) -> (String, String, Vec<u8>) {
+    let (head, body) = exchange(
+        addr,
+        "GET",
+        path,
+        &[&["Host: localhost"], extra].concat(),
+        "",
+    );
     let (status, headers) = head.split_once("\r\n").unwrap_or((&head, ""));
-    (
-        status.to_string(),
-        headers.to_lowercase(),
-        buf[split + 4..].to_vec(),
-    )
+    (status.to_string(), headers.to_lowercase(), body)
 }
 
 pub fn api_json(addr: &str, path: &str) -> (String, serde_json::Value) {
@@ -382,17 +419,10 @@ impl Home {
     }
 
     pub fn run(&self, cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Out {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_yajna"));
+        let mut cmd = yajna(self.dir.path());
         cmd.current_dir(cwd)
             .args(args)
-            .env_remove("EDITOR")
-            .env_remove("VISUAL")
-            .env_remove("YAJNA_ANSWERS")
-            .env_remove("YAJNA_AUTHOR")
             .env("YAJNA_CACHE", self.dir.path().join("cache"))
-            .env("XDG_STATE_HOME", self.dir.path().join("state"))
-            .env("YAJNA_REMEMBER_TEMP", "1")
-            .env("XDG_CONFIG_HOME", self.dir.path().join("config"))
             .env("GIT_AUTHOR_NAME", "t")
             .env("GIT_AUTHOR_EMAIL", "t@example.com")
             .env("GIT_COMMITTER_NAME", "t")
@@ -420,22 +450,16 @@ pub fn http(
     headers: &[(&str, &str)],
     body: &str,
 ) -> (u16, String) {
-    use std::io::Read;
-    let mut s = std::net::TcpStream::connect(addr).unwrap();
-    let mut req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Length: {}\r\n",
-        body.len()
-    );
-    for (k, v) in headers {
-        req.push_str(&format!("{k}: {v}\r\n"));
-    }
-    req.push_str("\r\n");
-    req.push_str(body);
-    s.write_all(req.as_bytes()).unwrap();
-    let mut out = String::new();
-    s.read_to_string(&mut out).unwrap();
-    let status = out[9..12].parse().unwrap();
-    let body = out.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    let mut all = vec![
+        format!("Host: {addr}"),
+        format!("Content-Length: {}", body.len()),
+    ];
+    all.extend(headers.iter().map(|(k, v)| format!("{k}: {v}")));
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    let (head, out) = exchange(addr, method, path, &all, body);
+    let status = head[9..12].parse().unwrap();
+    let out = String::from_utf8(out).unwrap();
+    let body = out.as_str();
     // a chunked body: the JSON is on the line after the first size
     let body = match body.split_once("\r\n") {
         Some((size, rest)) if u64::from_str_radix(size.trim(), 16).is_ok() => {
@@ -566,14 +590,11 @@ pub fn reproducible_lab() -> (Vault, String, PathBuf) {
 /// `yajna serve --review` started on `root`: the child and its address and token.
 pub fn serve_writable(root: &Path) -> (std::process::Child, String, String) {
     use std::io::BufRead;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let mut child = yajna(&root.join(".cache"))
         .arg("--root")
         .arg(root)
         .args(["serve", "--review", "--port", "0", "--out"])
         .arg(root.join("site"))
-        .env("YAJNA_CACHE", root.join(".cache"))
-        .env("XDG_STATE_HOME", root.join(".cache/state"))
-        .env("XDG_CONFIG_HOME", root.join(".cache/config"))
         // started from an agent's shell: what the owner writes is still the owner's
         .env("YAJNA_AUTHOR", "agent:claude")
         .stdout(Stdio::piped())

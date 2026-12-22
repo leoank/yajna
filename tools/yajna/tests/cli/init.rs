@@ -1,7 +1,6 @@
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::process::Command;
 
 use crate::common::*;
 
@@ -867,13 +866,11 @@ fn a_notebook_in_the_temporary_directory_is_not_remembered() {
     let lab = vault();
     let state = home.dir.path().join("state/yajna/repos.toml");
     // as a user runs yajna: no opt-in, the notebook under the temporary directory
-    let mut cmd_env = Command::new(env!("CARGO_BIN_EXE_yajna"));
+    let mut cmd_env = yajna(home.dir.path());
     let out = cmd_env
         .current_dir(&lab.root)
         .arg("validate")
         .env("YAJNA_CACHE", home.dir.path().join("cache"))
-        .env("XDG_STATE_HOME", home.dir.path().join("state"))
-        .env("XDG_CONFIG_HOME", home.dir.path().join("config"))
         .env_remove("YAJNA_REMEMBER_TEMP")
         .output()
         .unwrap();

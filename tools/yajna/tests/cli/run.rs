@@ -1,5 +1,4 @@
 use std::fs;
-use std::process::Command;
 
 use crate::common::*;
 
@@ -182,12 +181,8 @@ fn runs_record_commit_host_env_and_outputs_and_their_commit_resolves() {
         &shallow.root,
         &["clone", "-q", "--depth", "1", &url, clone.to_str().unwrap()],
     );
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let out = yajna(&shallow.root.join(".cache"))
         .args(["--root", clone.to_str().unwrap(), "validate"])
-        .env("YAJNA_CACHE", shallow.root.join(".cache"))
-        .env("XDG_STATE_HOME", shallow.root.join(".cache/state"))
-        .env("YAJNA_REMEMBER_TEMP", "1")
-        .env("XDG_CONFIG_HOME", shallow.root.join(".cache/config"))
         .output()
         .unwrap();
     assert!(

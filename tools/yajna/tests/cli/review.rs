@@ -59,9 +59,8 @@ fn review_comment_on_uncommitted_lines_is_anchored_at_work_and_follows_them_into
     );
     assert!(page.contains("### T2 (open) code/x.py:6 @ work"), "{page}");
     // the review is on the branch: validated there, where the `@ work` anchors are
-    let out = Command::new(env!("CARGO_BIN_EXE_yajna"))
+    let out = yajna(&lab.root.join(".cache"))
         .args(["--root", wt.to_str().unwrap(), "validate"])
-        .env("YAJNA_CACHE", lab.root.join(".cache"))
         .output()
         .unwrap();
     assert!(
