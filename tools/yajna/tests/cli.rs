@@ -9655,3 +9655,20 @@ fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command
     let out = v.run_with(&["agent", "finish", "--session", &old_id, "--outcome", "pending"], None, &me);
     assert!(out.stderr.contains("done, failed or aborted"), "{}", out.stderr);
 }
+
+#[test]
+fn new_names_the_types_it_creates_and_no_other() {
+    let v = vault();
+    let help = v.run(&["new", "--help"]).stdout;
+    let err = v.run(&["new", "nosuch", "x"]);
+    assert_eq!(err.code, 1);
+    for t in [
+        "project", "experiment", "phase", "run", "analysis", "artifact", "protocol", "material",
+        "equipment", "build", "agent", "doc",
+    ] {
+        assert!(help.contains(t), "{t} is not in {help}");
+        assert!(err.stderr.contains(t), "{t} is not in {}", err.stderr);
+    }
+    // a review is opened with `yajna review open`
+    assert!(!err.stderr.contains("review"), "{}", err.stderr);
+}
