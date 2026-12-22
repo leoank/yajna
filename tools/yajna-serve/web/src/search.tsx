@@ -5,9 +5,11 @@ import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'rea
 import { ArrowRight, Search as SearchIcon } from 'lucide-react';
 import { prefetchPage, useSearch, type SearchResult } from './api';
 import { at, base, scope } from './base';
+import { Empty, Head, Section, States } from './parts';
 import { navigate, useRoute } from './router';
 import { Shell } from './Shell';
-import { Empty, Failed, Log, Marked, PageLink, SkRows, Status } from './ui';
+import { Log, Marked, PageRow } from './ui';
+import { line, plural } from './words';
 
 /** `value`, once it has stopped changing for `ms`. */
 function useSettled<T>(value: T, ms = 150): T {
@@ -91,7 +93,7 @@ export function SearchBox({ onGo }: { onGo: () => void }) {
           {pages.map((p, i) => (
             <a
               key={p.id}
-              className={`menu-item hit-item${i === pick ? ' on' : ''}`}
+              className="menu-item hit"
               href={`${base}/p/${p.id}`}
               role="option"
               aria-selected={i === pick}
@@ -104,13 +106,13 @@ export function SearchBox({ onGo }: { onGo: () => void }) {
             >
               <span className="id">{p.id}</span>
               <span className="label">
-                <Marked text={p.title} query={settled} />
+                <Marked text={line(p)} query={settled} />
               </span>
             </a>
           ))}
           {pages.length === 0 && !isFetching && <div className="menu-item muted">No page has “{settled.trim()}”</div>}
           <a
-            className={`menu-item all${pick === pages.length ? ' on' : ''}`}
+            className="menu-item all" aria-selected={pick === pages.length}
             href={`${base}/${searchUrl(settled)}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => {
@@ -128,102 +130,66 @@ export function SearchBox({ onGo }: { onGo: () => void }) {
   );
 }
 
-/** The screen: every page with the words, best first, with the passage that has them; then
- * the log lines. The address follows what is typed, so a search can be shared and the back
- * button returns to it. */
+/** The screen: every page with the words, best first, with the passage that has them; then the log
+ * lines. The address follows what is typed, so a search can be shared and the back button returns to
+ * it. */
 export function SearchScreen({ q }: { q: string }) {
   const [text, setText] = useState(q);
   const settled = useSettled(text, 200);
   useEffect(() => {
     if (settled.trim() !== q.trim()) navigate(searchUrl(settled), true);
   }, [settled, q]);
-  const { data, error, isFetching, refetch } = useSearch(settled);
-  const ready = settled.trim().length >= 2;
+  const { data, error, refetch } = useSearch(settled);
   return (
     <Shell title={q ? `Search: ${q}` : 'Search'}>
-      <div className="page-head">
-        <h1 className="title">Search</h1>
-      </div>
+      <Head title="Search" />
       <div className="search-box big">
         <SearchIcon size={16} className="icon" />
         <input autoFocus value={text} placeholder="Words in a page's ID, title, tags or text, or in the log" aria-label="Search the notebook" onChange={(e) => setText(e.target.value)} />
       </div>
-      {!ready ? (
+      {settled.trim().length < 2 ? (
         <Empty>Type at least two characters. Every word has to be in a page for it to show.</Empty>
-      ) : error && !data ? (
-        <Failed error={error} retry={refetch} />
-      ) : !data ? (
-        <SkRows />
       ) : (
-        <div style={{ opacity: isFetching ? 0.6 : 1, transition: 'opacity 120ms' }}>
-          <Results r={data} query={settled} />
-        </div>
+        <States of={data} error={error} retry={refetch}>
+          {(r) => <Results r={r} query={settled} />}
+        </States>
       )}
     </Shell>
   );
 }
 
-/** In a project's scope, how many more there are in the whole notebook, and a link to them
- * (ADR-0043). */
+/** In a project's scope, how many more there are in the whole notebook, and a link to them (ADR-0043). */
 function Outside({ r, query }: { r: SearchResult; query: string }) {
   const n = (r.outside?.pages ?? 0) + (r.outside?.log ?? 0);
   if (!scope || !n) return null;
   return (
     <div className="banner">
       <SearchIcon size={15} />
-      <span style={{ flex: 1, minWidth: 0 }}>
-        {n} more {n === 1 ? 'result' : 'results'} outside {scope.slug}.
-      </span>
-      <a className="btn small" href={at('', searchUrl(query))}>
-        Search all projects <ArrowRight size={13} />
-      </a>
+      <span className="grow">{plural(n, 'more result')} outside {scope.slug}.</span>
+      <a className="btn small" href={at('', searchUrl(query))}>Search all projects <ArrowRight size={13} /></a>
     </div>
   );
 }
 
+/** `12`, `50 of 312`, or `50 of 1000+` where the count stopped. */
+const counted = (shown: number, total: number, exact: boolean) => (total > shown ? `${shown} of ${total}${exact ? '' : '+'}` : total);
+
 function Results({ r, query }: { r: SearchResult; query: string }) {
-  if (r.pages_total === 0 && r.log_total === 0)
-    return (
-      <>
-        <Outside r={r} query={query} />
-        <Empty>Nothing {scope ? `in ${scope.slug}` : 'in the notebook'} has “{query.trim()}”.</Empty>
-      </>
-    );
+  const none = !r.pages_total && !r.log_total;
   return (
     <>
       <Outside r={r} query={query} />
-      <h2 className="section">
-        Pages <span className="n">{r.pages_total > r.pages.length ? `${r.pages.length} of ${r.pages_total}${r.pages_exact ? '' : '+'}` : r.pages_total}</span>
-      </h2>
-      {r.pages.length ? (
-        <div className="card rows">
-          {r.pages.map((p) => (
-            <PageLink key={p.id} id={p.id} className="row hit with-command">
-              <span className="grow">
-                <div className="t">
-                  <span className="id">{p.id}</span> <Marked text={p.title} query={query} />
-                </div>
-                {p.snippet && (
-                  <div className="snip">
-                    <Marked text={p.snippet} query={query} />
-                  </div>
-                )}
-              </span>
-              <Status s={p.status} outcome={p.outcome} draft={p.draft} />
-            </PageLink>
-          ))}
-        </div>
-      ) : (
-        <Empty>No page has all of these words.</Empty>
+      {none && <Empty>Nothing {scope ? `in ${scope.slug}` : 'in the notebook'} has “{query.trim()}”.</Empty>}
+      {r.pages_total > 0 && (
+        <>
+          <Section title="Pages" n={counted(r.pages.length, r.pages_total, r.pages_exact)} />
+          <div className="card">{r.pages.map((p) => <PageRow key={p.id} p={p} mark={query} snippet={p.snippet} />)}</div>
+        </>
       )}
       {r.log_total > 0 && (
         <>
-          <h2 className="section">
-            Log <span className="n">{r.log_total > r.log.length ? `newest ${r.log.length} of ${r.log_total}${r.log_exact ? '' : '+'}` : r.log_total}</span>
-          </h2>
-          <div className="card pad">
-            <Log lines={r.log} mark={query} />
-          </div>
+          <Section title="Log" n={counted(r.log.length, r.log_total, r.log_exact)} />
+          <div className="card pad"><Log lines={r.log} mark={query} /></div>
         </>
       )}
     </>

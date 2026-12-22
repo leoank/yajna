@@ -1,68 +1,38 @@
-// Pieces every screen uses: status chips, skeletons, error and empty states, rendered HTML
-// whose links stay in the app, and the log's timeline.
+// What is a notebook's: a status, a row of a page, a line of the log, and the HTML the server made of
+// markdown, whose links stay in the app. The parts under them are in parts.tsx.
 
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { Folder, RefreshCw } from 'lucide-react';
-import { ApiError, prefetchPage, type LogLine, type Summary } from './api';
+import { Folder } from 'lucide-react';
+import { prefetchPage, type Folder as FolderAt, type LogLine, type Summary } from './api';
 import { base, notebookBase } from './base';
 import { Link, navigate, routeOfHref } from './router';
+import { Row } from './parts';
 import { useAppearance } from './theme';
+import { line, plural, under } from './words';
 
-/** What a status means, as a colour: done or supported, running, waiting, failed. */
-export function tone(s: string | null | undefined): '' | 'ok' | 'run' | 'warn' | 'bad' {
-  switch ((s ?? '').toLowerCase()) {
-    case 'done':
-    case 'complete':
-    case 'completed':
-    case 'supported':
-    case 'approved':
-    case 'merged':
-    case 'success':
-      return 'ok';
-    case 'active':
-    case 'running':
-    case 'in_progress':
-    case 'open':
-      return 'run';
-    case 'planned':
-    case 'pending':
-    case 'changes_requested':
-    case 'inconclusive':
-    case 'paused':
-      return 'warn';
-    case 'failed':
-    case 'aborted':
-    case 'refuted':
-    case 'abandoned':
-    case 'closed':
-    case 'stale':
-      return 'bad';
-    default:
-      return '';
-  }
-}
-
+/** A page's status, its outcome, and that a conclusion is an agent's draft; each word's colour is
+ * tokens.css's to say (`data-is`). */
 export function Status({ s, outcome, draft }: { s?: string | null; outcome?: string | null; draft?: boolean }) {
-  if (!s && !outcome) return null;
   return (
     <>
-      {s && (
-        <span className={`chip ${tone(s)}`}>
-          <span className="dot" />
-          {s.replace(/_/g, ' ')}
-        </span>
-      )}
-      {outcome && <span className={`chip ${tone(outcome)}`}>{outcome}</span>}
-      {draft && (
-        <span className="chip warn" title="An agent's conclusion, awaiting approval">
-          draft
-        </span>
-      )}
+      {s && <Chip is={s} dot />}
+      {outcome && <Chip is={outcome} />}
+      {draft && <Chip is="draft" title="An agent's conclusion, waiting for your approval" />}
     </>
   );
 }
+export const Chip = ({ is, dot, title, children }: { is: string; dot?: boolean; title?: string; children?: ReactNode }) => (
+  <span className="chip" data-is={is} title={title}>
+    {dot && <span className="dot" />}
+    {children ?? is.replace(/_/g, ' ')}
+  </span>
+);
 
-export const typeLabel = (t: string) => t.replace(/_/g, ' ');
+/** How much of a phase is done. */
+export function Meter({ done, total, what }: { done: number; total: number; what: string }) {
+  if (!total) return null;
+  return <progress className="meter" value={done} max={total} title={`${done} of ${plural(total, what)} done`} aria-label={`${done} of ${plural(total, what)} done`} />;
+}
 
 /** A link to a page that reads it on hover, so it opens at once. */
 export function PageLink({ id, children, className }: { id: string; children?: ReactNode; className?: string }) {
@@ -70,59 +40,6 @@ export function PageLink({ id, children, className }: { id: string; children?: R
     <Link to={`p/${id}`} className={className} onMouseEnter={() => prefetchPage(id)} onFocus={() => prefetchPage(id)}>
       {children ?? id}
     </Link>
-  );
-}
-
-export function Sk({ w = '100%', h = 14, r }: { w?: number | string; h?: number; r?: number }) {
-  return <div className="sk" style={{ width: w, height: h, borderRadius: r }} />;
-}
-
-/** The shape of a list while it loads. */
-export function SkRows({ n = 6 }: { n?: number }) {
-  return (
-    <div className="card">
-      {Array.from({ length: n }, (_, i) => (
-        <div className="row" key={i}>
-          <Sk w={84} h={12} />
-          <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <Sk w={`${55 + ((i * 17) % 35)}%`} h={13} />
-          </div>
-          <Sk w={58} h={18} r={9} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function SkPage() {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <Sk w={180} h={12} />
-      <Sk w="62%" h={28} />
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Sk w={70} h={22} r={11} />
-        <Sk w={90} h={22} r={11} />
-      </div>
-      <div style={{ height: 12 }} />
-      {[92, 88, 95, 70, 84, 60].map((w, i) => (
-        <Sk key={i} w={`${w}%`} h={13} />
-      ))}
-    </div>
-  );
-}
-
-/** One sentence and the control that does something about it. */
-export function Failed({ error, retry }: { error: unknown; retry?: () => void }) {
-  const gone = error instanceof ApiError && error.status === 404;
-  return (
-    <div className="error">
-      <div style={{ flex: 1 }}>{gone ? 'There is nothing here.' : error instanceof ApiError && error.status === 0 ? 'Couldn’t reach the notebook.' : `Couldn’t load this: ${(error as Error).message}`}</div>
-      {retry && !gone && (
-        <button className="btn small" onClick={retry}>
-          <RefreshCw size={13} /> Try again
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -165,7 +82,7 @@ export function Marked({ text, query }: { text: string; query?: string }) {
 /** The rendered HTML with its relative images served from the files API and its relative
  * links opening in the files view (with `dir`), and the words of `mark` marked in its
  * text; parsed in a template, so nothing loads before it is rewritten. */
-function rewrite(html: string, dir?: string, mark?: string, elsewhere?: string): string {
+function rewrite(html: string, dir?: string, mark?: string, elsewhere?: string, fold: string[] = []): string {
   const t = document.createElement('template');
   t.innerHTML = html;
   const re = mark ? wordsOf(mark) : null;
@@ -178,6 +95,14 @@ function rewrite(html: string, dir?: string, mark?: string, elsewhere?: string):
       if (parts.length < 2) continue;
       node.replaceWith(...parts.map((p, i) => (i % 2 ? Object.assign(document.createElement('mark'), { textContent: p }) : document.createTextNode(p))));
     }
+  }
+  // what the app lists itself, beside the page, is folded in it: once is enough
+  for (const h of t.content.querySelectorAll('h2')) {
+    if (!fold.includes(h.textContent?.trim() ?? '')) continue;
+    const box = document.createElement('details');
+    box.append(Object.assign(document.createElement('summary'), { textContent: h.textContent }));
+    for (let n = h.nextSibling; n && (n as Element).tagName !== 'H2'; n = h.nextSibling) box.append(n);
+    h.replaceWith(box);
   }
   // links of a line read in a project's own worktree open there (ADR-0043)
   if (elsewhere) {
@@ -207,9 +132,11 @@ function rewrite(html: string, dir?: string, mark?: string, elsewhere?: string):
 
 /** HTML the server rendered (yajna's own markdown renderer, raw HTML shown as text); its
  * links to pages and files open in the app. With `dir`, the files-view directory the
- * markdown came from, its relative images and links are taken from there. */
-export function Html({ html, className = 'prose', dir, mark, elsewhere }: { html: string; className?: string; dir?: string; mark?: string; elsewhere?: string }) {
-  const shown = useMemo(() => (dir || mark || elsewhere ? rewrite(html, dir, mark, elsewhere) : html), [html, dir, mark, elsewhere]);
+ * markdown came from, its relative images and links are taken from there; the sections in
+ * `fold` are closed until they are opened. */
+export function Html({ html, className = 'prose', dir, mark, elsewhere, fold }: { html: string; className?: string; dir?: string; mark?: string; elsewhere?: string; fold?: string[] }) {
+  const folded = fold?.join('\n');
+  const shown = useMemo(() => (dir || mark || elsewhere || folded ? rewrite(html, dir, mark, elsewhere, folded?.split('\n')) : html), [html, dir, mark, elsewhere, folded]);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -252,20 +179,15 @@ export function Html({ html, className = 'prose', dir, mark, elsewhere }: { html
 
 /** Log lines grouped by day, newest first as given. */
 export function Log({ lines, mark }: { lines: LogLine[]; mark?: string }) {
-  const days: [string, LogLine[]][] = [];
-  for (const l of lines) {
-    const last = days[days.length - 1];
-    if (last && last[0] === l.date) last[1].push(l);
-    else days.push([l.date, [l]]);
-  }
+  const days = [...new Set(lines.map((l) => l.date))];
   return (
     <div className="log">
-      {days.map(([day, ls]) => (
+      {days.map((day) => (
         <div key={day}>
-          <div className="log-day">{day}</div>
-          {ls.map((l, i) => (
+          <h3 className="log-day">{day}</h3>
+          {lines.filter((l) => l.date === day).map((l, i) => (
             <div className="log-line" key={i}>
-              <div className="time">{l.time}</div>
+              <span className="time">{l.time}</span>
               <div>
                 <Html html={l.html} className="what" mark={mark} elsewhere={l.scope ? `${notebookBase}/project/${encodeURIComponent(l.scope)}` : undefined} />
                 <div className="who">
@@ -281,48 +203,53 @@ export function Log({ lines, mark }: { lines: LogLine[]; mark?: string }) {
   );
 }
 
-/** A row of a list of pages: its ID, title and line, its status. */
-export function PageRow({ p }: { p: Summary }) {
+/** Inline markdown in a line of text (a page's `asks:` and `found:`), for a row that is a link
+ * itself: code and emphasis, and `[[links]]` as their names. */
+export function Inline({ children }: { children: string }) {
+  const parts = children.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\[[^\]]+\]\])/);
   return (
-    <PageLink id={p.id} className="row page-row">
-      <span className="id">{p.id}</span>
-      <span className="grow">
-        <div className="t">{p.title}</div>
-        {p.note && <div className="n2">{p.note}</div>}
-      </span>
-      <Status s={p.status} outcome={p.outcome} draft={p.draft} />
-    </PageLink>
+    <>
+      {parts.map((p, i) => {
+        if (i % 2 === 0) return p;
+        if (p[0] === '`') return <code key={i}>{p.slice(1, -1)}</code>;
+        if (p.startsWith('**')) return <b key={i}>{p.slice(2, -2)}</b>;
+        if (p[0] === '*') return <i key={i}>{p.slice(1, -1)}</i>;
+        const [id, label] = p.slice(2, -2).split('|');
+        return label ?? id;
+      })}
+    </>
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="empty">{children}</div>;
+/** A row of a list of pages: its one line, its ID beside it, what came of it, its status. */
+export function PageRow({ p, mark, snippet }: { p: Summary; mark?: string; snippet?: string | null }) {
+  const read = () => prefetchPage(p.id);
+  const more = under(p);
+  return (
+    <Row to={`p/${p.id}`} className="page-row" onMouseEnter={read} onFocus={read}>
+      <span className="id">{p.id}</span>
+      <span className="grow">
+        <span className="t">{mark ? <Marked text={line(p)} query={mark} /> : <Inline>{line(p)}</Inline>}</span>
+        {snippet ? <span className="snip"><Marked text={snippet} query={mark} /></span> : more && <span className="t2"><Inline>{more}</Inline></span>}
+      </span>
+      <span className="chips"><Status s={p.status} outcome={p.outcome} draft={p.draft} /></span>
+    </Row>
+  );
 }
 
 /** A project's folders in the files view, each a card. */
-export function Folders({ folders, href }: { folders: { label: string; path: string }[]; href?: (path: string) => string }) {
+export function Folders({ folders }: { folders: FolderAt[] }) {
   return (
     <div className="folders">
-      {folders.map((f) => {
-        const inner = (
-          <>
-            <Folder size={18} className="muted" />
-            <span style={{ minWidth: 0 }}>
-              <div className="t">{f.label}</div>
-              <div className="n2">{f.path}</div>
-            </span>
-          </>
-        );
-        return href ? (
-          <a key={f.path} className="card folder" href={href(f.path)}>
-            {inner}
-          </a>
-        ) : (
-          <Link key={f.path} className="card folder" to={`files/${f.path}`}>
-            {inner}
-          </Link>
-        );
-      })}
+      {folders.map((f) => (
+        <Link key={f.path} className="card folder" to={`files/${f.path}`}>
+          <Folder size={18} className="muted" />
+          <span className="grow">
+            <span className="t">{f.label}</span>
+            <span className="t2">{f.path}</span>
+          </span>
+        </Link>
+      ))}
     </div>
   );
 }

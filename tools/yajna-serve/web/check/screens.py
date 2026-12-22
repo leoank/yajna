@@ -111,10 +111,10 @@ def screens(nb: Notebook) -> list[tuple[str, str, str, str]]:
         ("node-notebook", "node", "n/mylab/", "Yeast heat shock"),
         ("hub", "hub", "", "bench1"),
         ("hub-notebook", "hub", "m/bench1/n/mylab/", "Yeast heat shock"),
-        ("missing-path", "write", "nowhere/at/all", "Nothing at"),
-        ("missing-page", "write", "p/EXP-20200101-nopage", "nothing here"),
-        ("missing-notebook", "node", "n/nobody/", "Nothing at"),
-        ("missing-review", "write", "reviews/REV-20200101-nopage", "nothing here"),
+        ("missing-path", "write", "nowhere/at/all", "There is nothing here"),
+        ("missing-page", "write", "p/EXP-20200101-nopage", "There is nothing here"),
+        ("missing-notebook", "node", "n/nobody/", "There is nothing here"),
+        ("missing-review", "write", "reviews/REV-20200101-nopage", "There is nothing here"),
     ]
 
 
@@ -151,15 +151,23 @@ async def comment_by_keyboard(context, nb: Notebook, at: str) -> list[str]:
         """Tab until what has the focus shows or is named `what`."""
         for _ in range(150):
             await page.keyboard.press("Tab")
-            has = await page.evaluate("() => { const e = document.activeElement; return `${e.getAttribute('aria-label') ?? ''} ${e.placeholder ?? ''} ${e.textContent}` }")
+            has = await page.evaluate("() => { const e = document.activeElement; return `${e.getAttribute('aria-label') ?? ''} ${e.placeholder ?? ''} ${e.hasAttribute('aria-pressed') ? 'choice ' : ''}${e.textContent}` }")
             if what in has:
                 return True
         return False
 
     await page.get_by_text("The fit of the growth curves").first.wait_for()
-    steps = [("The fit of the growth", "Threads"), ("Files", "Changes"), ("fit.py", "⋯"), ("return max(steps)", "Comment on")]
+    steps = [("The fit of the growth", "Threads"), ("choice Files", "Not in the review yet"), ("fit.py", "⋯"), ("def doubling", "Comment on")]
     for what, then in steps:
-        if not await reach(what):
+        if what == "def doubling":
+            # the lines are one stop, the arrows move in them
+            if not await reach("import csv"):
+                return ["no way to a line of the diff by Tab"]
+            for _ in range(8):
+                await page.keyboard.press("ArrowDown")
+                if await page.evaluate("document.activeElement.textContent.includes('def doubling')"):
+                    break
+        elif not await reach(what):
             return [f"no way to {what!r} by Tab"]
         await page.keyboard.press("Enter")
         try:

@@ -78,6 +78,10 @@ export interface Summary {
   created: string | null;
   author: string | null;
   tags: string[];
+  /** what it asks and what came of it, in one line each (ADR-0056) */
+  asks?: string | null;
+  found?: string | null;
+  /** the line it is listed by where it has neither */
   note?: string;
 }
 

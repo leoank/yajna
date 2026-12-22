@@ -7,12 +7,13 @@ import { queryClient, takeToken, useInfo } from './api';
 import { HubHome, NodeHome } from './home';
 import { RouterProvider, useRoute, type Route } from './router';
 import { Shell } from './Shell';
-import { Failed } from './ui';
+import { Failed } from './parts';
 import { Changes } from './changes';
 import { Files } from './files';
 import { ReviewView } from './review';
 import { SearchScreen } from './search';
-import { Collection, LogScreen, Missing, Overview, PageView, Reviews, Tasks } from './screens';
+import { Reviews } from './reviews';
+import { Collection, LogScreen, Missing, Overview, PageView, Tasks } from './screens';
 
 /** A screen that throws shows what failed inside the shell, so the rest of the app stays
  * reachable; another route starts afresh. */
@@ -48,7 +49,7 @@ function Screen({ r }: { r: Route }) {
   switch (r.name) {
     case 'home':
       // a node's root: every notebook on the machine (ADR-0049)
-      if (!info) return error ? <Failed error={error} retry={() => void refetch()} /> : null;
+      if (!info) return error ? <main className="content"><Failed error={error} retry={() => void refetch()} /></main> : null;
       return info.serves === 'hub' ? <HubHome /> : info.serves === 'node' ? <NodeHome /> : <Overview />;
     case 'page':
       return <PageView key={r.id} id={r.id} />;

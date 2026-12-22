@@ -7,224 +7,195 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, ChevronRight, CornerDownRight, MessageSquare, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Check, CornerDownRight, RotateCcw } from 'lucide-react';
 import { ApiError, keys, postJson, useInfo, usePage, useReview, useReviewFile, type ChangedFile, type Review, type Sides, type Thread } from './api';
-import { hunks, whole, type DHunk } from './linediff';
+import { atText, CommentOn, DiffView, usePick } from './diff';
+import { hunks, whole } from './linediff';
+import { Empty, Failed, Field, FileStatus, Head, PathText, Row, Section, Segmented, Skeleton, States, WriteError } from './parts';
 import { Link, navigate } from './router';
 import { Shell } from './Shell';
-import { Empty, Failed, Html, PageLink, Sk, SkPage, Status } from './ui';
+import { Chip, Html, PageLink } from './ui';
+import { plural, reviewOf, reviewTitle, short } from './words';
 
 const q = encodeURIComponent;
-const short = (s: string) => s.slice(0, 7);
-const tones: Record<string, string> = { open: 'run', addressed: 'warn', resolved: 'ok', outdated: '' };
 
 /** A write to the review with its version; a page changed meanwhile is read again and the
  * write is refused, never lost silently. */
 function useWrite(id: string, onDone?: () => void) {
   const qc = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
   const m = useMutation({
     mutationFn: async ({ action, body }: { action: string; body: Record<string, unknown> }) => {
       const r = qc.getQueryData<Review>(keys.review(id));
       return postJson<Review>(`/api/reviews/${q(id)}/${action}`, { version: r?.version, ...body });
     },
     onSuccess: (r) => {
-      setError(null);
       qc.setQueryData(keys.review(id), r);
       onDone?.();
     },
-    onError: (e) => {
-      setError(e instanceof ApiError && e.status === 409 ? 'The review changed while you wrote; it has been read again. Send it again.' : (e as Error).message);
-      void qc.invalidateQueries({ queryKey: keys.review(id) });
-    },
+    onError: () => void qc.invalidateQueries({ queryKey: keys.review(id) }),
   });
-  return { ...m, error };
+  const changed = m.error instanceof ApiError && m.error.status === 409;
+  return { ...m, error: changed ? 'The review changed while you wrote; it has been read again. Send it again.' : m.error };
 }
 
-function Writer({ id, action, body, placeholder, label, extra, rows = 2, onDone }: { id: string; action: string; body: Record<string, unknown>; placeholder: string; label: string; extra?: ReactNode; rows?: number; onDone?: () => void }) {
+/** A box that writes to the review: a reply, a comment on the whole of it, what has to change. */
+function Writer({ id, action, body = {}, label, placeholder, button, cancel, onDone }: { id: string; action: string; body?: Record<string, unknown>; label: string; placeholder: string; button: string; cancel?: () => void; onDone?: () => void }) {
   const [text, setText] = useState('');
   const w = useWrite(id, () => {
     setText('');
     onDone?.();
   });
+  const send = () => text.trim() && !w.isPending && w.mutate({ action, body: { ...body, text } });
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-      <textarea
-        className="input"
-        rows={rows}
-        placeholder={placeholder}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && text.trim()) w.mutate({ action, body: { ...body, text } });
-        }}
-      />
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
-        {w.error && <span style={{ color: 'var(--bad)', fontSize: 12.5, flex: 1 }}>{w.error}</span>}
-        {extra}
-        <button className="btn primary" disabled={!text.trim() || w.isPending} onClick={() => w.mutate({ action, body: { ...body, text } })}>
-          {label}
-        </button>
+    <div className="stack">
+      <Field label={label} rows={2} placeholder={`${placeholder} (⌘ or Ctrl with Enter sends)`} value={text} onChange={setText} send={send} autoFocus={!!cancel} />
+      <div className="line end">
+        <WriteError error={w.error} />
+        {cancel && <button type="button" className="btn" onClick={cancel}>Cancel</button>}
+        <button type="button" className="btn primary" disabled={!text.trim() || w.isPending} onClick={send}>{button}</button>
       </div>
     </div>
   );
 }
 
-function ThreadCard({ r, t, canWrite, human, onOpen }: { r: Review; t: Thread; canWrite: boolean; human: boolean; onOpen?: () => void }) {
+function ThreadCard({ r, t, canWrite, onOpen }: { r: Review; t: Thread; canWrite: boolean; onOpen?: () => void }) {
   const [replying, setReplying] = useState(false);
   const w = useWrite(r.id);
+  const human = !r.author.startsWith('agent:');
+  const act = (action: string, label: string, icon: ReactNode) => (
+    <button type="button" className="btn small" disabled={w.isPending} aria-label={`${label} T${t.n}`} onClick={() => w.mutate({ action, body: { thread: `T${t.n}` } })}>
+      {icon} {label}
+    </button>
+  );
   return (
-    <div className={`card thread th-${t.state}`}>
-      <div className="thread-head">
-        <span className="thread-n">T{t.n}</span>
-        <span className={`chip ${tones[t.state]}`}>{t.state}</span>
+    <div className="card pad stack thread" data-state={t.state}>
+      <div className="line">
+        <b className="mono">T{t.n}</b>
+        <Chip is={t.state} />
         {t.anchor.path ? (
-          <button className="linkish" onClick={onOpen} disabled={!onOpen}>
-            {t.anchor.raw}
-          </button>
+          <button type="button" className="linkish mono" onClick={onOpen} disabled={!onOpen}>{t.anchor.raw}</button>
         ) : (
-          <span className="muted">on the whole review</span>
+          <span className="aside">on the whole review</span>
         )}
       </div>
-      {t.quote.length > 0 && <pre className="thread-quote">{t.quote.join('\n')}</pre>}
-      <div className="replies">
-        {t.replies.map((rep, i) => (
-          <div key={i} className="reply">
-            <div className="reply-who">
-              <b>{rep.author}</b>
-              {rep.action && <span className={`chip ${rep.action === 'resolved' ? 'ok' : rep.action === 'addressed' ? 'warn' : 'run'}`}>{rep.action}{rep.commit ? ` in ${short(rep.commit)}` : ''}</span>}
-              <span className="muted">{rep.when}</span>
-            </div>
-            {rep.text && <div className="reply-text">{rep.text}</div>}
+      {t.quote.length > 0 && <pre className="quote">{t.quote.join('\n')}</pre>}
+      {t.replies.map((rep, i) => (
+        <div key={i}>
+          <div className="line">
+            <b>{rep.author}</b>
+            {rep.action && <Chip is={rep.action}>{rep.action}{rep.commit ? ` in ${short(rep.commit)}` : ''}</Chip>}
+            <span className="aside">{rep.when}</span>
           </div>
-        ))}
-      </div>
-      {canWrite && (
-        <div className="thread-actions">
-          {!replying && (
-            <button className="btn small" onClick={() => setReplying(true)}>
-              <CornerDownRight size={13} /> Reply
-            </button>
-          )}
-          {human && t.state !== 'resolved' && (
-            <button className="btn small" disabled={w.isPending} onClick={() => w.mutate({ action: 'resolve', body: { thread: `T${t.n}` } })}>
-              <Check size={13} /> Resolve
-            </button>
-          )}
-          {(t.state === 'resolved' || t.state === 'addressed') && (
-            <button className="btn small" disabled={w.isPending} onClick={() => w.mutate({ action: 'reopen', body: { thread: `T${t.n}` } })}>
-              <RotateCcw size={13} /> Reopen
-            </button>
-          )}
-          {w.error && <span style={{ color: 'var(--bad)', fontSize: 12.5 }}>{w.error}</span>}
+          {rep.text && <div className="said">{rep.text}</div>}
+        </div>
+      ))}
+      {canWrite && !replying && (
+        <div className="line">
+          <button type="button" className="btn small" onClick={() => setReplying(true)} aria-label={`Reply to T${t.n}`}><CornerDownRight size={13} /> Reply</button>
+          {human && t.state !== 'resolved' && act('resolve', 'Resolve', <Check size={13} />)}
+          {(t.state === 'resolved' || t.state === 'addressed') && act('reopen', 'Reopen', <RotateCcw size={13} />)}
+          <WriteError error={w.error} />
         </div>
       )}
-      {canWrite && replying && <Writer id={r.id} action="reply" body={{ thread: `T${t.n}` }} placeholder="Your reply… (⌘/Ctrl-Enter sends)" label="Reply" onDone={() => setReplying(false)} extra={<button className="btn" onClick={() => setReplying(false)}>Cancel</button>} />}
+      {canWrite && replying && <Writer id={r.id} action="reply" body={{ thread: `T${t.n}` }} label={`Your reply to T${t.n}`} placeholder="Your reply" button="Reply" onDone={() => setReplying(false)} cancel={() => setReplying(false)} />}
     </div>
   );
 }
 
-export function ReviewView({ id, search }: { id: string; search: URLSearchParams }) {
-  const { data: r, error, refetch } = useReview(id);
-  const { data: info } = useInfo();
-  const canWrite = !!info?.review;
-  const tab = search.get('tab') ?? 'overview';
-  const shown: Sides | null = search.get('file')
-    ? { path: search.get('file')!, old: search.get('old') ?? undefined, work: search.get('work') === '1', from: search.get('from') ?? undefined, to: search.get('to') ?? undefined }
-    : null;
-  const go = (p: Record<string, string | undefined>) => {
-    const s = new URLSearchParams();
-    for (const [k, v] of Object.entries(p)) if (v) s.set(k, v);
-    navigate(`reviews/${q(id)}${s.size ? `?${s}` : ''}`);
-  };
-  const openFile = (s: Sides) => go({ tab: 'files', file: s.path, old: s.old, work: s.work ? '1' : undefined, from: s.from, to: s.to });
-  const summary = usePage(id);
-  const summaryHtml = useMemo(() => {
-    const h = summary.data?.html;
+const Threads = ({ of, card }: { of: Thread[]; card: (t: Thread) => ReactNode }) => <div className="stack wide">{of.map(card)}</div>;
+
+/** The page's *Summary*, as the server renders it. */
+function useSummary(id: string): string | null {
+  const { data } = usePage(id);
+  return useMemo(() => {
+    const h = data?.html;
     if (!h) return null;
     const start = h.search(/<h2[^>]*>Summary<\/h2>/);
     const end = h.search(/<h2[^>]*>Threads<\/h2>/);
     return start >= 0 ? h.slice(h.indexOf('</h2>', start) + 5, end > start ? end : undefined) : null;
-  }, [summary.data]);
+  }, [data?.html]);
+}
 
-  if (error && !r) return <Shell title={id}><Failed error={error} retry={refetch} /></Shell>;
-  if (!r) return <Shell title={id}><SkPage /></Shell>;
-  const human = !r.author.startsWith('agent:');
-  const open = r.threads.filter((t) => t.state === 'open' || t.state === 'addressed');
-  const threadOpen = (t: Thread) => {
-    if (!t.anchor.path) return undefined;
-    if (t.anchor.commit === 'work') return () => openFile({ path: t.anchor.path!, work: true });
-    if (t.anchor.commit && !r.head.startsWith(t.anchor.commit)) {
-      const fx = r.fixes.find((f) => f.sha.startsWith(t.anchor.commit!));
-      if (fx) return () => openFile({ path: t.anchor.path!, from: fx.parent, to: fx.sha });
-    }
-    return () => openFile({ path: t.anchor.path! });
-  };
+export function ReviewView({ id, search }: { id: string; search: URLSearchParams }) {
+  const { data, error, refetch } = useReview(id);
+  const r = data?.id === id ? data : undefined;
   return (
-    <Shell title={r.title || id} wide={!!shown}>
-      <div style={shown ? { maxWidth: 1100, margin: '0 auto' } : undefined}>
-        <div className="page-head">
-          <div className="crumbs">
-            <Link to="reviews">Reviews</Link> <span>/</span> <span className="id">{r.id}</span>
-          </div>
-          <h1 className="title">{r.title || r.id}</h1>
-          <div className="head-row">
-            <Status s={r.status} />
-            <span className="chip">{r.kind} {r.ref}</span>
-            <span className="muted mono" style={{ fontSize: 12 }}>{short(r.base)}..{short(r.head)}</span>
-            {r.about.map((a) => <PageLink key={a} id={a} className="chip" />)}
-          </div>
-        </div>
-        <div className="segs" style={{ marginBottom: 18 }}>
-          <button className={tab === 'overview' && !shown ? 'on' : ''} onClick={() => go({})}>Overview</button>
-          <button className={tab === 'threads' ? 'on' : ''} onClick={() => go({ tab: 'threads' })}>Threads {open.length > 0 && <span className="chip run" style={{ height: 18, marginLeft: 4 }}>{open.length}</span>}</button>
-          <button className={tab === 'files' ? 'on' : ''} onClick={() => go({ tab: 'files' })}>Files {r.files.length + r.unreviewed.length}</button>
-        </div>
-        {shown ? (
-          <ReviewFile r={r} shown={shown} canWrite={canWrite} human={human} back={() => go({ tab: 'files' })} />
-        ) : tab === 'files' ? (
-          <FileLists r={r} openFile={openFile} />
-        ) : tab === 'threads' ? (
-          r.threads.length ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {[...r.threads].sort((a, b) => Number(a.state === 'resolved') - Number(b.state === 'resolved') || a.n - b.n).map((t) => (
-                <ThreadCard key={t.n} r={r} t={t} canWrite={canWrite} human={human} onOpen={threadOpen(t)} />
-              ))}
-            </div>
-          ) : (
-            <div className="card"><Empty>No threads yet.</Empty></div>
-          )
-        ) : (
-          <>
-            {r.problems.length > 0 && (
-              <div className="error" style={{ marginBottom: 14, flexDirection: 'column', alignItems: 'flex-start' }}>
-                {r.problems.map((p, i) => <div key={i}>{p}</div>)}
-              </div>
-            )}
-            <div className="card pad">
-              {summaryHtml?.trim() ? <Html html={summaryHtml} /> : summary.isLoading ? <Sk h={13} /> : r.summary.trim() ? <div className="prose" style={{ whiteSpace: 'pre-wrap' }}>{r.summary}</div> : <span className="muted">No summary yet.</span>}
-            </div>
-            {canWrite && human && (r.status === 'open' || r.status === 'changes_requested') && (
-              <Verdict r={r} />
-            )}
-            <h2 className="section">Threads <span className="n">{open.length} open of {r.threads.length}</span></h2>
-            {open.length ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {open.map((t) => <ThreadCard key={t.n} r={r} t={t} canWrite={canWrite} human={human} onOpen={threadOpen(t)} />)}
-              </div>
-            ) : (
-              <div className="card"><Empty>No open threads.</Empty></div>
-            )}
-            {canWrite && (
-              <div className="card pad" style={{ marginTop: 14 }}>
-                <div className="muted" style={{ fontSize: 13 }}><MessageSquare size={13} style={{ verticalAlign: -2 }} /> A comment on the whole review</div>
-                <Writer id={r.id} action="comment" body={{}} placeholder="What should change… (⌘/Ctrl-Enter sends)" label="Comment" />
-              </div>
-            )}
-          </>
-        )}
-      </div>
+    <Shell title={r ? reviewTitle(r) : id} wide={search.has('file')}>
+      <States of={r} error={error} retry={refetch} skeleton={<Skeleton of="page" />} missing={id}>
+        {(r) => <ReviewBody r={r} search={search} />}
+      </States>
     </Shell>
+  );
+}
+
+type Tab = 'overview' | 'threads' | 'files';
+
+function ReviewBody({ r, search }: { r: Review; search: URLSearchParams }) {
+  const { data: info } = useInfo();
+  const summary = useSummary(r.id);
+  const canWrite = !!info?.review;
+  const human = !r.author.startsWith('agent:');
+  const tab = (search.get('tab') ?? 'overview') as Tab;
+  const file = search.get('file');
+  const get = (k: string) => search.get(k) ?? undefined;
+  const shown: Sides | null = file ? { path: file, old: get('old'), work: get('work') === '1', from: get('from'), to: get('to') } : null;
+  const go = (p: Record<string, string | undefined>) => {
+    const s = new URLSearchParams(Object.entries(p).filter((e): e is [string, string] => !!e[1]));
+    navigate(`reviews/${q(r.id)}${s.size ? `?${s}` : ''}`);
+  };
+  const openFile = (s: Sides) => go({ tab: 'files', file: s.path, old: s.old, work: s.work ? '1' : undefined, from: s.from, to: s.to });
+  const open = r.threads.filter((t) => t.state === 'open' || t.state === 'addressed');
+  // a thread opens at the commit it is on: the working tree, a fix read on its own, or the head
+  const threadOpen = (t: Thread) => {
+    const { path, commit } = t.anchor;
+    if (!path) return undefined;
+    if (commit === 'work') return () => openFile({ path, work: true });
+    const fix = commit && !r.head.startsWith(commit) ? r.fixes.find((f) => f.sha.startsWith(commit)) : undefined;
+    return () => openFile(fix ? { path, from: fix.parent, to: fix.sha } : { path });
+  };
+  const card = (t: Thread) => <ThreadCard key={t.n} r={r} t={t} canWrite={canWrite} onOpen={threadOpen(t)} />;
+  const settled = (t: Thread) => Number(t.state === 'resolved');
+  return (
+    <>
+      <Head title={reviewTitle(r)} crumbs={<><Link to="reviews">Reviews</Link> <span>/</span> <span className="id">{r.id}</span></>}>
+        <Chip is={r.status} dot />
+        <span className="chip wraps">{reviewOf(r)}</span>
+        <span className="aside mono">{short(r.base)}..{short(r.head)}</span>
+        {r.about.map((a) => <PageLink key={a} id={a} className="chip" />)}
+      </Head>
+      <Segmented<Tab>
+        label="Show"
+        options={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'threads', label: 'Threads', extra: open.length > 0 && <span className="n">{open.length}</span> },
+          { value: 'files', label: 'Files', extra: <span className="n">{r.files.length + r.unreviewed.length}</span> },
+        ]}
+        value={tab}
+        onChange={(t) => go({ tab: t === 'overview' ? undefined : t })}
+      />
+      {shown ? (
+        <ReviewFile r={r} shown={shown} canWrite={canWrite} back={() => go({ tab: 'files' })} />
+      ) : tab === 'files' ? (
+        <FileLists r={r} openFile={openFile} />
+      ) : tab === 'threads' ? (
+        r.threads.length ? <Threads of={[...r.threads].sort((a, b) => settled(a) - settled(b) || a.n - b.n)} card={card} /> : <Empty>No threads yet. Pick a line of a file, under Files, to start one.</Empty>
+      ) : (
+        <>
+          {r.problems.length > 0 && <div className="error"><ul>{r.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+          <div className="card pad">
+            {summary?.trim() ? <Html html={summary} /> : r.summary.trim() ? <div className="prose said">{r.summary}</div> : <span className="muted">No summary yet.</span>}
+          </div>
+          {canWrite && human && (r.status === 'open' || r.status === 'changes_requested') && <Verdict r={r} />}
+          <Section title="Threads" n={`${open.length} open of ${r.threads.length}`} />
+          {open.length ? <Threads of={open} card={card} /> : <Empty>No open threads.</Empty>}
+          {canWrite && (
+            <div className="card pad">
+              <Writer id={r.id} action="comment" label="A comment on the whole review" placeholder="A comment on the whole review" button="Comment" />
+            </div>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -232,141 +203,97 @@ function Verdict({ r }: { r: Review }) {
   const w = useWrite(r.id);
   const [asking, setAsking] = useState(false);
   return (
-    <div className="card pad" style={{ marginTop: 14 }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ fontWeight: 600, flex: 1 }}>Your verdict</span>
-        <button className="btn" onClick={() => setAsking(!asking)}>Request changes</button>
-        <button className="btn primary" disabled={w.isPending} onClick={() => w.mutate({ action: 'approve', body: {} })}>
+    <div className="card pad stack">
+      <div className="line">
+        <b className="grow">Your verdict</b>
+        <button type="button" className="btn" onClick={() => setAsking(!asking)} aria-expanded={asking}>Request changes</button>
+        <button type="button" className="btn primary" disabled={w.isPending} onClick={() => w.mutate({ action: 'approve', body: {} })}>
           <Check size={14} /> Approve
         </button>
       </div>
-      {w.error && <div style={{ color: 'var(--bad)', fontSize: 12.5, marginTop: 8 }}>{w.error}</div>}
-      {asking && <Writer id={r.id} action="request-changes" body={{}} placeholder="What has to change first" label="Request changes" onDone={() => setAsking(false)} />}
+      <WriteError error={w.error} />
+      {asking && <Writer id={r.id} action="request-changes" label="What has to change" placeholder="What has to change first" button="Request changes" onDone={() => setAsking(false)} />}
     </div>
   );
 }
 
 function FileLists({ r, openFile }: { r: Review; openFile: (s: Sides) => void }) {
-  const count = (path: string, sha: string) => r.threads.filter((t) => t.anchor.path === path && !!t.anchor.commit && sha.startsWith(t.anchor.commit) && t.state !== 'resolved').length;
-  const list = (title: string, sub: string, files: ChangedFile[], shown: (f: ChangedFile) => Sides, sha: string) =>
+  const threads = (path: string, sha: string) => r.threads.filter((t) => t.anchor.path === path && !!t.anchor.commit && sha.startsWith(t.anchor.commit) && t.state !== 'resolved').length;
+  const list = (title: string, about: string, files: ChangedFile[], sides: (f: ChangedFile) => Sides, sha: string) =>
     files.length > 0 && (
-      <>
-        <h2 className="section">{title} <span className="n">{files.length}</span></h2>
-        {sub && <div className="sub" style={{ margin: '-4px 0 8px' }}>{sub}</div>}
-        <div className="card rows">
+      <div key={title}>
+        <Section title={title} n={files.length} about={about} />
+        <div className="card">
           {files.map((f) => {
-            const n = count(f.path, f.to ?? sha);
+            const n = threads(f.path, f.to ?? sha);
             return (
-              <div key={`${title}${f.path}${f.to ?? ''}`} className="row tap" onClick={() => openFile(shown(f))}>
-                <span className={`cv-status cv-s-${f.status === '?' ? 'u' : f.status}`}>{f.status}</span>
+              <Row key={`${f.path}${f.to ?? ''}`} onClick={() => openFile(sides(f))}>
+                <FileStatus s={f.status} />
                 <span className="grow">
-                  <span className="cv-path" title={f.path}>
-                    {f.path.includes('/') && <span className="cv-dir">{f.path.slice(0, f.path.lastIndexOf('/') + 1)}</span>}
-                    <span className="cv-name">{f.path.slice(f.path.lastIndexOf('/') + 1)}</span>
-                  </span>
-                  {f.old && <div className="n2">from {f.old}</div>}
-                  {f.commit && <div className="n2">at {f.commit.short} {f.commit.subject}</div>}
+                  <PathText path={f.path} />
+                  {f.old && <span className="t2">from {f.old}</span>}
+                  {f.commit && <span className="t2">at {f.commit.short} {f.commit.subject}</span>}
                 </span>
-                {n > 0 && <span className="chip run"><MessageSquare size={11} /> {n}</span>}
-                <ChevronRight size={16} className="muted" />
-              </div>
+                {n > 0 && <span className="chips"><Chip is="open">{plural(n, 'thread')}</Chip></span>}
+              </Row>
             );
           })}
         </div>
-      </>
+      </div>
     );
+  const since = r.since;
   return (
     <>
-      {r.commits && r.commits.length > 0 && (
+      {!!r.commits?.length && (
         <>
-          <h2 className="section">Commits of the phase <span className="n">{r.commits.length}</span></h2>
-          <div className="sub" style={{ margin: '-4px 0 8px' }}>Those that changed its page and those it claims; other work in between is left out</div>
-          <div className="card rows">
+          <Section title="Commits of the phase" n={r.commits.length} about="Those that changed its page and those it claims; other work in between is left out." />
+          <div className="card">
             {r.commits.map((c) => (
-              <div key={c.sha} className="row">
-                <span className="mono muted">{c.short}</span>
+              <Row key={c.sha}>
+                <span className="id">{c.short}</span>
                 <span className="grow">{c.subject}</span>
-              </div>
+              </Row>
             ))}
           </div>
         </>
       )}
-      {list('Changes', r.commits ? 'Each file between its first and last commit of the phase, or at each commit when other work changed it in between' : `${short(r.base)}..${short(r.head)}`, r.files, (f) => ({ path: f.path, old: f.old, from: f.from, to: f.to }), r.head)}
-      {r.since && list(`Since round ${r.rounds.length}`, `What changed since the last review update, ${short(r.since.from)}..${short(r.head)}`, r.since.files, (f) => ({ path: f.path, old: f.old, from: f.from ?? r.since!.from, to: f.to ?? r.head }), r.head)}
-      {r.fixes.map((fx) => <div key={fx.sha}>{list(`Fix ${fx.short}`, `${fx.subject}${fx.threads.length ? ` · addresses ${fx.threads.map((n) => `T${n}`).join(', ')}` : ''}`, fx.files, (f) => ({ path: f.path, old: f.old, from: fx.parent, to: fx.sha }), fx.sha)}</div>)}
-      {list('Not in the review yet', 'Committed after its head, or not committed; comments here are anchored @ work when not committed', r.unreviewed, (f) => ({ path: f.path, work: true }), 'work')}
-      {!r.files.length && !r.unreviewed.length && <div className="card"><Empty>No changed files.</Empty></div>}
+      {list('Changes', r.commits ? 'Each file between its first and last commit of the phase, or at each commit when other work changed it in between.' : `${short(r.base)}..${short(r.head)}`, r.files, (f) => ({ path: f.path, old: f.old, from: f.from, to: f.to }), r.head)}
+      {since && list(`Since round ${r.rounds.length}`, `What changed since the review was last brought up to date, ${short(since.from)}..${short(r.head)}.`, since.files, (f) => ({ path: f.path, old: f.old, from: f.from ?? since.from, to: f.to ?? r.head }), r.head)}
+      {r.fixes.map((fx) => list(`Fix ${fx.short}`, `${fx.subject}${fx.threads.length ? `; addresses ${fx.threads.map((n) => `T${n}`).join(', ')}` : ''}`, fx.files, (f) => ({ path: f.path, old: f.old, from: fx.parent, to: fx.sha }), fx.sha))}
+      {list('Not in the review yet', 'Committed after its head, or not committed; a comment on what is not committed says so (@ work).', r.unreviewed, (f) => ({ path: f.path, work: true }), 'work')}
+      {!r.files.length && !r.unreviewed.length && <Empty>No changed files.</Empty>}
     </>
   );
 }
 
-function ReviewFile({ r, shown, canWrite, human, back }: { r: Review; shown: Sides; canWrite: boolean; human: boolean; back: () => void }) {
+function ReviewFile({ r, shown, canWrite, back }: { r: Review; shown: Sides; canWrite: boolean; back: () => void }) {
   const sha = shown.work ? 'work' : shown.to ?? r.head;
   const sides = useReviewFile(r.id, shown);
-  const here = r.threads.filter((t) => t.anchor.path === shown.path && t.anchor.to && (sha === 'work' ? t.anchor.commit === 'work' : !!t.anchor.commit && sha.startsWith(t.anchor.commit)) && t.state !== 'outdated');
+  const here = r.threads.filter((t) => t.anchor.path === shown.path && t.anchor.to && t.state !== 'outdated' && (sha === 'work' ? t.anchor.commit === 'work' : !!t.anchor.commit && sha.startsWith(t.anchor.commit)));
   const [full, setFull] = useState(false);
-  const hs: DHunk[] = useMemo(() => {
+  const hs = useMemo(() => {
     if (!sides.data) return [];
-    const h = full ? hunks(sides.data.base, sides.data.head, 1e9) : hunks(sides.data.base, sides.data.head);
+    const h = hunks(sides.data.base, sides.data.head, full ? 1e9 : undefined);
     return h.length ? h : here.length ? whole(sides.data.head) : [];
   }, [sides.data, full, here.length]);
-  const [sel, setSel] = useState<[number, number] | null>(null);
-  const pick = (n: number) => setSel((s) => (!s || s[0] !== s[1] ? [n, n] : [Math.min(s[0], n), Math.max(s[0], n)]));
-  const commitFor = shown.work ? 'work' : shown.to && !r.head.startsWith(shown.to) ? shown.to : undefined;
-  const at = sel && (sel[0] === sel[1] ? `${shown.path}:${sel[0]}` : `${shown.path}:${sel[0]}-${sel[1]}`);
-  const name = shown.path.slice(shown.path.lastIndexOf('/') + 1);
-  const what = shown.work ? 'not in the review yet' : shown.from ? `${short(shown.from)}..${short(shown.to!)}` : `${short(r.base)}..${short(r.head)}`;
+  const { sel, pick, clear } = usePick();
+  const w = useWrite(r.id, clear);
+  const commit = shown.work ? 'work' : shown.to && !r.head.startsWith(shown.to) ? shown.to : undefined;
+  const between = shown.work ? 'not in the review yet' : shown.from ? `${short(shown.from)}..${short(shown.to!)}` : `${short(r.base)}..${short(r.head)}`;
   return (
     <>
-      <div className="head-row" style={{ marginBottom: 12 }}>
-        <button className="btn small" onClick={back}><ArrowLeft size={13} /> Files</button>
-        <b style={{ wordBreak: 'break-all' }}>{name}</b>
-        <span className="muted" style={{ fontSize: 12.5, wordBreak: 'break-all' }}>{shown.path} · {what}</span>
-        <span style={{ flex: 1 }} />
-        <button className="btn small" onClick={() => setFull(!full)}>{full ? 'Changes only' : 'Whole file'}</button>
+      <div className="line">
+        <button type="button" className="btn small" onClick={back}><ArrowLeft size={13} /> Files</button>
+        <PathText path={shown.path} />
+        <span className="aside grow">{between}</span>
+        <button type="button" className="btn small" aria-pressed={full} onClick={() => setFull(!full)}>Whole file</button>
       </div>
-      {sides.error && !sides.data ? (
-        <Failed error={sides.error} retry={sides.refetch} />
-      ) : !sides.data ? (
-        <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{[70, 90, 55, 80].map((w, i) => <Sk key={i} w={`${w}%`} h={12} />)}</div>
-      ) : !hs.length ? (
-        <div className="card"><Empty>No differences.</Empty></div>
-      ) : (
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <div className="cv-diff">
-            {hs.map((h, i) => (
-              <div key={i}>
-                <div className="cv-hunk"><span className="grow">{h.lines[0].b ? `⋯ line ${h.lines[0].b}` : '⋯'}</span></div>
-                {h.lines.map((l, j) => {
-                  const picked = !!sel && !!l.b && l.op !== '-' && l.b >= sel[0] && l.b <= sel[1];
-                  const pickable = canWrite && l.op !== '-' && !!l.b;
-                  const after = l.op !== '-' && l.b ? here.filter((t) => t.anchor.to === l.b) : [];
-                  return (
-                    <div key={j}>
-                      <div className={`cv-line ${l.op === '+' ? 'add' : l.op === '-' ? 'del' : ''}${picked ? ' picked' : ''}${pickable ? ' pickable' : ''}`} onClick={pickable ? () => pick(l.b!) : undefined}>
-                        <span className="cv-no">{l.a ?? ''}</span>
-                        <span className="cv-no">{l.op === '-' ? '' : l.b ?? ''}</span>
-                        <span className="cv-text">{l.text}</span>
-                      </div>
-                      {after.map((t) => (
-                        <div key={t.n} className="inline-thread">
-                          <ThreadCard r={r} t={t} canWrite={canWrite} human={human} />
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {canWrite && !sel && hs.length > 0 && <div className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>Tap a line, then another, to comment on them.</div>}
-      {canWrite && sel && at && (
-        <div className="card pad comment-box">
-          <div style={{ fontWeight: 600 }}>Comment on {sel[0] === sel[1] ? `line ${sel[0]}` : `lines ${sel[0]}–${sel[1]}`} <span className="muted" style={{ fontWeight: 400, fontSize: 12.5 }}>{shown.work ? 'not committed yet' : `at ${short(commitFor ?? r.head)}`}</span></div>
-          <Writer id={r.id} action="comment" body={{ at, commit: commitFor }} placeholder="What should change, and why" label="Comment" rows={3} onDone={() => setSel(null)} extra={<button className="btn" onClick={() => setSel(null)}>Cancel</button>} />
-        </div>
+      {sides.error && !sides.data ? <Failed error={sides.error} retry={sides.refetch} />
+        : !sides.data ? <div className="card pad"><Skeleton of="text" /></div>
+        : !hs.length ? <Empty>No differences.</Empty>
+        : <DiffView hunks={hs} sel={sel} pick={canWrite ? pick : undefined} after={(l) => l.op !== '-' && here.filter((t) => t.anchor.to === l.b).map((t) => <div key={t.n} className="inline-thread"><ThreadCard r={r} t={t} canWrite={canWrite} /></div>)} />}
+      {canWrite && sel && (
+        <CommentOn sel={sel} at={shown.work ? 'not committed yet' : `at ${short(commit ?? r.head)}`} busy={w.isPending} error={w.error} cancel={clear} send={(text) => w.mutate({ action: 'comment', body: { at: atText(shown.path, sel), commit, text } })} />
       )}
     </>
   );

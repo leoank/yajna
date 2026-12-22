@@ -1,185 +1,162 @@
-// Files (ADR-0028): the notebook's roots as a breadcrumb and a list, a directory a page at a
-// time, and a file shown by what it is: markdown rendered, an image, text in a code view
-// loaded only when one is opened. The workbench of tabs and splits is the classic viewer's.
+// Files (ADR-0028): the notebook's roots as a breadcrumb and a list, a directory a window at a time,
+// and a file shown by what it is: markdown rendered, an image, a video, text in a code view that is
+// loaded when one is opened.
 
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLive } from './live';
 import { ArrowRight, ChevronRight, Download, File, FileCode2, Film, Folder, ImageIcon, Info } from 'lucide-react';
-import { keys, rawUrl, useDir, useOverview, useProjects, useRendered, useRoots, useStat, type FileStat } from './api';
+import { keys, rawUrl, useDir, useOverview, useProjects, useRendered, useRoots, useStat, type FileEntry, type FileStat } from './api';
 import { at, scope } from './base';
-import { Link, navigate } from './router';
-import { Shell } from './Shell';
-import { Empty, Failed, Folders, Html, Sk, SkRows } from './ui';
+import { useLive } from './live';
+import { Empty, Head, More, Row, Section, Skeleton, States } from './parts';
+import { Link } from './router';
+import { dirty, Shell } from './Shell';
+import { Chip, Folders, Html } from './ui';
+import { plural } from './words';
 
 const Code = lazy(() => import('./code'));
 
 function size(n?: number) {
   if (n === undefined) return '';
   const u = ['B', 'KB', 'MB', 'GB'];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < u.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return i ? `${v.toFixed(v < 10 ? 1 : 0)} ${u[i]}` : `${n} B`;
-}
-
-function Crumbs({ path }: { path: string }) {
-  const parts = path ? path.split('/') : [];
-  return (
-    <div className="crumbs">
-      <Link to="files">Files</Link>
-      {parts.map((p, i) => (
-        <span key={i} style={{ display: 'contents' }}>
-          <ChevronRight size={13} />
-          {i < parts.length - 1 ? <Link to={`files/${parts.slice(0, i + 1).join('/')}`}>{p}</Link> : <span>{p}</span>}
-        </span>
-      ))}
-    </div>
-  );
+  const i = Math.min(u.length - 1, n < 1 ? 0 : Math.floor(Math.log2(n) / 10));
+  const v = n / 1024 ** i;
+  return `${v.toFixed(i && v < 10 ? 1 : 0)} ${u[i]}`;
 }
 
 export function Files({ path }: { path: string }) {
-  // links made for the classic viewer, `files/#root/path`
-  useEffect(() => {
-    if (!path && location.hash.length > 1) navigate(`files/${decodeURIComponent(location.hash.slice(1)).replace(/:L\d+(-\d+)?$/, '')}`, true);
-  }, [path]);
-  const title = path ? path.slice(path.lastIndexOf('/') + 1) : 'Files';
+  const parts = path ? path.split('/') : [];
+  const title = parts[parts.length - 1] ?? 'Files';
+  const crumbs = path && (
+    <>
+      <Link to="files">Files</Link>
+      {parts.slice(0, -1).map((p, i) => (
+        <span key={i} className="crumb"><ChevronRight size={13} /> <Link to={`files/${parts.slice(0, i + 1).join('/')}`}>{p}</Link></span>
+      ))}
+    </>
+  );
   return (
     <Shell title={title}>
-      <div className="page-head">
-        <Crumbs path={path} />
-        <h1 className="title" style={{ wordBreak: 'break-all' }}>{title}</h1>
-      </div>
-      <ElsewhereNote path={path} />
-      {path ? <Entry path={path} /> : <Roots />}
+      <Head title={title} crumbs={crumbs} />
+      <NewerElsewhere path={path} />
+      {path ? <Entry path={path} /> : <Start />}
     </Shell>
   );
 }
 
-/** Under *All projects*, a path in a project's folder that the project's own worktree has
- * newer or uncommitted work in: say so, with a link to the same path there (ADR-0043). */
-function ElsewhereNote({ path }: { path: string }) {
+/** Under *All projects*, a path in a project's folder that the project's own worktree has newer or
+ * uncommitted work in: say so, with a link to the same path there (ADR-0043). */
+function NewerElsewhere({ path }: { path: string }) {
   const { data: pj } = useProjects();
   if (scope || !path) return null;
   const p = pj?.projects.find((x) => x.folders.some((f) => path === f.path || path.startsWith(`${f.path}/`)));
   const home = p?.worktrees.find((w) => w.home && !w.current);
   if (!p || !home) return null;
-  const n = (home.changed ?? 0) + (home.staged ?? 0) + (home.untracked ?? 0);
+  const more = [home.ahead && `${plural(home.ahead, 'commit')} ahead of this copy`, dirty(home) && `${plural(dirty(home), 'file')} uncommitted`].filter(Boolean);
   return (
     <div className="banner">
       <Info size={15} />
-      <span style={{ flex: 1, minWidth: 0 }}>
-        {p.title} is worked on in <b>{home.name}</b>
-        {home.ahead ? `, ${home.ahead} commits ahead of this copy` : ''}
-        {n ? `${home.ahead ? ' and' : ','} ${n} files uncommitted` : ''}.
-      </span>
-      <a className="btn small" href={at(p.url, `files/${path}`)}>
-        Open it there <ArrowRight size={13} />
-      </a>
+      <span className="grow">{p.title} is worked on in <b>{home.name}</b>{more.length > 0 && `, ${more.join(' and ')}`}.</span>
+      <a className="btn small" href={at(p.url, `files/${path}`)}>Open it there <ArrowRight size={13} /></a>
     </div>
   );
 }
 
-/** Where Files opens (ADR-0043): in a project's scope its folders, under *All projects*
- * each project's folders in its own scope; then the roots. */
-function Roots() {
+/** Where Files opens (ADR-0043): in a project's scope its folders, under *All projects* each
+ * project's folders in its own scope; then the folders the notebook shows whole. */
+function Start() {
   const { data: ov } = useOverview();
   const { data: pj } = useProjects();
+  const { data: roots, error, refetch } = useRoots();
   const sc = ov?.scope;
-  const others = !sc ? (pj?.projects ?? []).filter((p) => p.folders.length) : [];
+  const others = sc ? [] : (pj?.projects ?? []).filter((p) => p.folders.length);
   return (
     <>
-      {sc && sc.folders.length > 0 && (
+      {!!sc?.folders.length && (
         <>
-          <h2 className="section" style={{ marginTop: 0 }}>{sc.title}</h2>
+          <Section title={sc.title} />
           <Folders folders={sc.folders} />
         </>
       )}
       {others.length > 0 && (
         <>
-          <h2 className="section" style={{ marginTop: 0 }}>Projects</h2>
-          <div className="card rows">
+          <Section title="By project" />
+          <div className="card">
             {others.map((p) => (
-              <div key={p.id} className="row" style={{ flexWrap: 'wrap', rowGap: 6 }}>
-                <span className="grow" style={{ minWidth: 160 }}>
-                  <div className="t">{p.title}</div>
-                  <div className="n2">{p.home ?? 'no worktree of its own'}</div>
+              <Row key={p.id} className="with-command">
+                <span className="grow">
+                  <span className="t">{p.title}</span>
+                  <span className="t2">{p.home ?? 'no worktree of its own'}</span>
                 </span>
-                <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {p.folders.map((f) => (
-                    <a key={f.path} className="chip" href={at(p.url, `files/${f.path}`)} title={f.path}>
-                      <Folder size={12} style={{ marginRight: 4 }} /> {f.label}
-                    </a>
-                  ))}
+                <span className="chips">
+                  {p.folders.map((f) => <a key={f.path} className="chip" href={at(p.url, `files/${f.path}`)} title={f.path}><Folder size={12} /> {f.label}</a>)}
                 </span>
-              </div>
+              </Row>
             ))}
           </div>
         </>
       )}
-      {(sc?.folders.length || others.length) ? <h2 className="section">Roots</h2> : null}
-      <RootList />
+      <Section title="Everything" />
+      <States of={roots} error={error} retry={refetch} skeleton={<Skeleton of="rows" n={3} />}>
+        {(all) => (
+          <div className="card">
+            {all.map((r) => (
+              <Row key={r.name} to={r.exists ? `files/${r.name}` : undefined} className={r.exists ? '' : 'off'}>
+                <Folder size={16} className="folder-icon" />
+                <span className="grow">
+                  <span className="t">{r.name}</span>
+                  <span className="t2">{r.path}{r.exists ? '' : ' (not on this machine)'}</span>
+                </span>
+              </Row>
+            ))}
+          </div>
+        )}
+      </States>
     </>
   );
 }
 
-function RootList() {
-  const { data, error, refetch } = useRoots();
-  if (error && !data) return <Failed error={error} retry={refetch} />;
-  if (!data) return <SkRows n={3} />;
+function Entry({ path }: { path: string }) {
+  const { data, error, refetch } = useStat(path);
+  const clean = (p: string) => p.replace(/\/$/, '');
   return (
-    <div className="card rows">
-      {data.map((r) => (
-        <Link key={r.name} to={`files/${r.name}`} className="row" style={r.exists ? undefined : { opacity: 0.5, pointerEvents: 'none' }}>
-          <Folder size={16} className="muted" />
-          <span className="grow">
-            <div className="t">{r.name}</div>
-            <div className="n2">{r.exists ? r.path : `${r.path} (not on this machine)`}</div>
-          </span>
-          <ChevronRight size={16} className="muted" />
-        </Link>
-      ))}
-    </div>
+    <States of={data && clean(data.path) === clean(path) ? data : undefined} error={error} retry={refetch} missing={path}>
+      {(st) => (st.kind === 'dir' ? <Dir path={path} /> : <FileView st={st} />)}
+    </States>
   );
 }
 
-function Entry({ path }: { path: string }) {
-  const { data: st, error, refetch } = useStat(path);
-  if (error && !st) return <Failed error={error} retry={refetch} />;
-  if (!st || st.path.replace(/\/$/, '') !== path.replace(/\/$/, '')) return <SkRows n={6} />;
-  if (st.kind === 'dir') return <Dir path={path} />;
-  return <FileView st={st} />;
-}
+const KINDS: [RegExp, ReactNode][] = [
+  [/\.(png|jpe?g|gif|svg|webp)$/i, <ImageIcon size={16} className="muted" />],
+  [/\.(mp4|m4v|webm|mov|ogv)$/i, <Film size={16} className="muted" />],
+  [/\.(md|txt)$/i, <File size={16} className="muted" />],
+];
+const icon = (e: FileEntry) => (e.kind === 'dir' ? <Folder size={16} className="folder-icon" /> : KINDS.find(([re]) => re.test(e.name))?.[1] ?? <FileCode2 size={16} className="muted" />);
 
 function Dir({ path }: { path: string }) {
   const qc = useQueryClient();
   useLive([path], (c) => c.kind === 'dir' && void qc.invalidateQueries({ queryKey: keys.dir(path) }));
   const list = useDir(path);
-  const entries = list.items;
-  if (list.error && !entries) return <Failed error={list.error} retry={list.refetch} />;
-  if (!entries) return <SkRows n={8} />;
-  if (!entries.length) return <div className="card"><Empty>An empty directory.</Empty></div>;
   return (
     <>
-      <div className="card rows">
-        {entries.map((e) => (
-          <Link key={e.name} to={`files/${path}/${e.name}`} className="row">
-            {e.kind === 'dir' ? <Folder size={16} style={{ color: 'var(--accent)' }} /> : /\.(png|jpe?g|gif|svg|webp)$/i.test(e.name) ? <ImageIcon size={16} className="muted" /> : /\.(mp4|m4v|webm|mov|ogv)$/i.test(e.name) ? <Film size={16} className="muted" /> : /\.(md|txt)$/i.test(e.name) ? <File size={16} className="muted" /> : <FileCode2 size={16} className="muted" />}
-            <span className="grow t">{e.name}</span>
-            <span className="muted" style={{ fontSize: 12.5 }}>{e.kind === 'dir' ? '' : size(e.size)}</span>
-          </Link>
-        ))}
-      </div>
-      {list.hasMore && (
-        <div style={{ textAlign: 'center', marginTop: 14 }}>
-          <button className="btn" onClick={list.more} disabled={list.loadingMore}>
-            More ({list.total - entries.length} left)
-          </button>
-        </div>
-      )}
+      <States of={list.items} error={list.error} retry={list.refetch} skeleton={<Skeleton of="rows" n={8} />}>
+        {(entries) =>
+          entries.length ? (
+            <div className="card">
+              {entries.map((e) => (
+                <Row key={e.name} to={`files/${path}/${e.name}`}>
+                  {icon(e)}
+                  <span className="grow t">{e.name}</span>
+                  <span className="aside">{e.kind === 'dir' ? '' : size(e.size)}</span>
+                </Row>
+              ))}
+            </div>
+          ) : (
+            <Empty>An empty directory.</Empty>
+          )
+        }
+      </States>
+      <More list={list} label={`More (${list.total - (list.items?.length ?? 0)} left)`} />
     </>
   );
 }
@@ -187,7 +164,6 @@ function Dir({ path }: { path: string }) {
 /** Text larger than this opens at its end: the last TAIL bytes, followed as it grows. */
 const TEXT_CAP = 4 << 20;
 const TAIL = 1 << 20;
-
 const LOGS = /\.(log|out|err|jsonl)$/i;
 
 function FileView({ st }: { st: FileStat }) {
@@ -199,77 +175,39 @@ function FileView({ st }: { st: FileStat }) {
     void qc.invalidateQueries({ queryKey: keys.rendered(st.path) });
   });
   const raw = rawUrl(st.path);
-  const md = /\.(md|markdown)$/i.test(st.path);
-  const img = st.mime.startsWith('image/');
-  const video = st.mime.startsWith('video/');
-  const meta = (
-    <div className="head-row" style={{ marginBottom: 14 }}>
-      <span className="chip">{st.mime}</span>
-      <span className="muted" style={{ fontSize: 12.5 }}>{size(st.size)}</span>
-      {live === 'live' && <span className="chip ok" title="Changes on disk show here as they happen"><span className="dot" /> live</span>}
-      {live === 'connecting' && <span className="chip warn">reconnecting…</span>}
-      <a className="btn small" href={raw} download>
-        <Download size={13} /> Raw
-      </a>
-    </div>
-  );
-  if (md) {
-    return (
-      <>
-        {meta}
-        <Rendered path={st.path} />
-      </>
-    );
-  }
-  if (img) {
-    return (
-      <>
-        {meta}
-        <div className="card pad" style={{ display: 'grid', placeItems: 'center' }}>
-          <img src={`${raw}&v=${st.mtime ?? 0}`} alt={st.path} style={{ maxWidth: '100%', height: 'auto' }} />
-        </div>
-      </>
-    );
-  }
-  if (video) {
-    return (
-      <>
-        {meta}
-        <div className="card pad" style={{ display: 'grid', placeItems: 'center' }}>
-          <video key={st.mtime ?? 0} src={`${raw}&v=${st.mtime ?? 0}`} controls playsInline preload="metadata" style={{ maxWidth: '100%', maxHeight: '75vh', background: '#000' }} />
-        </div>
-      </>
-    );
-  }
-  if (st.text) {
-    const big = (st.size ?? 0) > TEXT_CAP;
-    return (
-      <>
-        {meta}
-        {big && <div className="muted" style={{ fontSize: 12.5, margin: '-6px 0 10px' }}>The last {size(TAIL)} of {size(st.size)}, followed as it grows; Raw has the whole file.</div>}
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <Suspense fallback={<div className="pad" style={{ padding: 16 }}><Sk h={12} /></div>}>
-            <Code url={raw} path={st.path} size={st.size ?? 0} mtime={st.mtime ?? 0} follow={big || LOGS.test(st.path)} start={big ? (st.size ?? 0) - TAIL : 0} />
-          </Suspense>
-        </div>
-      </>
-    );
-  }
+  // another address when the file changed, so the picture is read again
+  const now = `${raw}&v=${st.mtime ?? 0}`;
+  const big = st.text && (st.size ?? 0) > TEXT_CAP;
   return (
     <>
-      {meta}
-      <div className="card"><Empty>{st.text ? 'Too large to show here; download it.' : 'A binary file; download it.'}</Empty></div>
+      <div className="line">
+        <span className="chip">{st.mime}</span>
+        <span className="aside">{size(st.size)}</span>
+        {live === 'live' && <Chip is="done" dot title="Changes on disk show here as they happen">live</Chip>}
+        <a className="btn small" href={raw} download><Download size={13} /> Download</a>
+      </div>
+      {big && <p className="hint">The last {size(TAIL)} of {size(st.size)}, followed as it grows; the download has the whole file.</p>}
+      {/\.(md|markdown)$/i.test(st.path) ? <Rendered path={st.path} />
+        : st.mime.startsWith('image/') ? <div className="card pad media"><img src={now} alt={st.path} /></div>
+        : st.mime.startsWith('video/') ? <div className="card pad media"><video key={st.mtime ?? 0} src={now} controls playsInline preload="metadata" /></div>
+        : st.text ? (
+          <div className="card code-view">
+            <Suspense fallback={<div className="pad"><Skeleton of="text" /></div>}>
+              <Code url={raw} path={st.path} size={st.size ?? 0} mtime={st.mtime ?? 0} follow={big || LOGS.test(st.path)} start={big ? (st.size ?? 0) - TAIL : 0} />
+            </Suspense>
+          </div>
+        ) : <Empty>A binary file: it can be downloaded, not shown.</Empty>}
     </>
   );
 }
 
 function Rendered({ path }: { path: string }) {
   const { data, error, refetch } = useRendered(path);
-  if (error && !data) return <Failed error={error} retry={refetch} />;
-  if (!data) return <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{[90, 75, 85, 60].map((w, i) => <Sk key={i} w={`${w}%`} h={13} />)}</div>;
   return (
     <div className="card pad">
-      <Html html={data.html} dir={path.replace(/\/?[^/]*$/, '')} />
+      <States of={data} error={error} retry={refetch} skeleton={<Skeleton of="text" />}>
+        {(d) => <Html html={d.html} dir={path.replace(/\/?[^/]*$/, '')} />}
+      </States>
     </div>
   );
 }

@@ -308,7 +308,7 @@ yajna phase claim PHS-… [<sha>…]               # commits as the phase's work
 - Since v0.50.1 the app's *Reviews* screen opens with the inbox (ADR-0046) from `GET
   /api/inbox`, the JSON of `yajna review inbox --json` with each review's `version`; where
   the viewer writes, *Approve* sends the review's ordinary `approve` write, and *Approve the
-  N ready* sends one per review that is ready to sign or merge.
+  N ready* sends one per review that is ready to approve.
 - Since v0.52.0 (ADR-0048) the inbox also signs pages no open review covers (`POST
   /api/approve {ids}`, as `yajna approve`) and accepts proposed decision records (`POST
   /api/decisions/accept {paths}`, as `yajna adr accept`); a page with `review: pending`

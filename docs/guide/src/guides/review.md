@@ -183,7 +183,7 @@ yajna serve --review --open
 
 *Reviews* in the app's sidebar lists them, unfinished first (ADR-0041), under *Waiting for
 you*: the inbox, grouped and ordered as `yajna review inbox` orders it, with an *Approve*
-button on each review that is ready and *Approve the N ready* for every one ready to sign
+button on each review that is ready and *Approve the N ready* for every one ready to approve
 or merge (from `GET /api/inbox`). Pages no review covers have their own *Approve*, and
 proposed decisions an *Accept*; a page waiting for your signature also has *Approve* at its
 top. *New review* opens one from the app: pick an active phase, or type any target

@@ -772,7 +772,7 @@ fn index_page(ix: &Index, site: &Site) -> String {
         ("analysis", "Analyses"),
         ("artifact", "Artifacts"),
         ("doc", "Docs"),
-        ("review", "Reviews"),
+        ("review", "Review pages"),
         ("agent_session", "Agent sessions"),
         ("reference", "Reading notes"),
     ] {

@@ -17,10 +17,14 @@ use yajna_serve::pages::Window;
 
 /// What the web app is told about a page wherever it is listed.
 pub(crate) fn summary(e: &Entity) -> Value {
+    // an experiment's or a run's own line (ADR-0056)
+    let own = |k: &str| e.meta.get(k).filter(|v| v.is_string());
     serde_json::json!({
         "id": e.id,
         "type": e.etype,
         "title": e.title,
+        "asks": own("asks"),
+        "found": own("found"),
         "status": e.status,
         "outcome": shown_outcome(e),
         "draft": e.draft_conclusion(),
@@ -611,7 +615,7 @@ const COLLECTIONS: [(&str, &str); 12] = [
     ("analysis", "Analyses"),
     ("artifact", "Artifacts"),
     ("doc", "Docs"),
-    ("review", "Reviews"),
+    ("review", "Review pages"),
     ("agent_session", "Agent sessions"),
 ];
 

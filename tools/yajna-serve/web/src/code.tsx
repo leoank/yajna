@@ -7,6 +7,7 @@ import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { EditorView, lineNumbers, highlightActiveLineGutter } from '@codemirror/view';
 import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
+import { Failed } from './parts';
 import { isDark, useAppearance } from './theme';
 
 async function language(path: string): Promise<Extension[]> {
@@ -132,6 +133,6 @@ export default function Code({ url, path, size, mtime, follow, start = 0 }: { ur
     })().catch(() => setGeneration((g) => g + 1));
   }, [size, mtime, url, follow]);
 
-  if (failed) return <div className="error" style={{ margin: 12 }}>Couldn’t load the file: {failed}</div>;
+  if (failed) return <Failed error={failed} retry={() => { setFailed(null); setGeneration((g) => g + 1); }} />;
   return <div ref={host} />;
 }

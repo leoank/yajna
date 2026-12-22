@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -629,13 +629,28 @@ struct RootInfo {
     live: &'static str,
 }
 
+/// `path` without its `.` and `..`, as it is told to a reader.
+fn plain(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            part => out.push(part),
+        }
+    }
+    out
+}
+
 pub(crate) async fn roots_handler(State(app): State<crate::App>) -> Response {
     let roots: Vec<RootInfo> = app
         .roots
         .iter()
         .map(|r| RootInfo {
             name: r.name.clone(),
-            path: r.path.display().to_string(),
+            path: plain(&r.path).display().to_string(),
             exists: r.path.is_dir(),
             watch: r.watch.as_str(),
             live: crate::live::Live::of(r.watch, &r.path).as_str(),

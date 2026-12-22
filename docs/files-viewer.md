@@ -263,7 +263,7 @@ sections. What follows describes the app's files, changes and review screens.
   and the page types, lab-wide ones apart in a scope; on a phone it is a drawer behind the
   top bar's menu button, and the top bar names the scope.
 - **A project's home**: in a scope the overview is the project's: its counts, its phases,
-  *Needs you* (draft conclusions and pages under `review: pending`), its folders and its
+  *Waiting for you* (draft conclusions and pages under `review: pending`), its folders and its
   latest lines. Under *All projects* each card says where its project is worked on, how far
   ahead and how much is uncommitted; a page or a file of a project whose worktree is ahead
   of the served checkout says so and links to the current one.

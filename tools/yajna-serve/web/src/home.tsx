@@ -1,195 +1,170 @@
-// The node's home page (ADR-0049): every notebook on this machine at once. Projects with
-// their active phase, what waits for you, the agents at work, and what happened lately;
-// each links into its notebook's own app under /n/<namespace>/.
+// The home page of a node (ADR-0049): every notebook on its machine at once, the projects with their
+// active phase, what waits for you, the agents at work and what happened lately, each a link into its
+// notebook's own app under /n/<namespace>/. And of a hub (ADR-0050): the machines this device may reach.
 
-import { useEffect } from 'react';
-import { ApiError, useHubNodes, useNodeHome, useNodeWaiting, type NodeHomeData } from './api';
+import { useEffect, type ReactNode } from 'react';
+import { ApiError, useHubNodes, useNodeHome, useNodeWaiting, type NodeHomeData, type NodeWaiting } from './api';
 import { base } from './base';
-import { Empty, Failed, Sk } from './ui';
+import { Empty, Head, Row, Section, Skeleton, States } from './parts';
+import { Inline, Meter } from './ui';
+import { fullTime, plural, when } from './words';
 
 /** A node's own path, from wherever the node is served: its root, or `/m/<node>` on a hub. */
 const at = (url: string) => `${base}${url}`;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-// a log line's links read as plain IDs here
-const plain = (t: string) => t.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, id, label) => label ?? id);
+function Front({ title, under, children }: { title: string; under?: ReactNode; children: ReactNode }) {
+  useEffect(() => {
+    document.title = `${title} · yajna`;
+  }, [title]);
+  return (
+    <main className="content">
+      <Head title={title}>{under}</Head>
+      {children}
+    </main>
+  );
+}
+
+const waits = (w: NodeWaiting['waiting'][number]) =>
+  [
+    w.merge && `${plural(w.merge, 'branch', 'branches')} to merge`,
+    w.sign && `${plural(w.sign, 'review')} to approve`,
+    w.pages && `${plural(w.pages, 'page')} to approve`,
+    w.decisions && `${plural(w.decisions, 'decision')} to accept`,
+    w.read && `${plural(w.read, 'review')} to read`,
+  ].filter(Boolean).join(' · ');
 
 export function NodeHome() {
   const home = useNodeHome();
   const waiting = useNodeWaiting();
-  const d = home.data;
-  useEffect(() => {
-    document.title = 'This machine · yajna';
-  }, []);
   return (
-    <div className="node-home" style={{ maxWidth: 1080, margin: '0 auto', padding: '20px 16px 48px' }}>
-      <div className="page-head">
-        <h1 className="title">This machine</h1>
-        <div className="sub" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {d ? d.notebooks.map((n) => (
-            <a key={n.namespace} className="chip" href={at(n.url)}>
-              {n.namespace}
-            </a>
-          )) : home.error ? null : <Sk w={240} />}
-        </div>
-      </div>
-
-      <h2 className="section">Waiting for you</h2>
-      {waiting.error && !waiting.data ? (
-        <Failed error={waiting.error} retry={() => void waiting.refetch()} />
-      ) : !waiting.data ? (
-        <div className="card pad"><Sk w="60%" /></div>
-      ) : !waiting.data.waiting.length ? (
-        <div className="card"><Empty>Nothing waits for you.</Empty></div>
-      ) : (
-        <div className="card rows">
-          {waiting.data.waiting.map((w) => {
-            const parts = [
-              w.merge && `${plural(w.merge, 'branch', 'branches')} to merge`,
-              w.sign && `${plural(w.sign, 'review')} to sign`,
-              w.pages && `${plural(w.pages, 'page')} to approve`,
-              w.decisions && `${plural(w.decisions, 'decision')} to accept`,
-              w.read && `${plural(w.read, 'review')} to read`,
-            ].filter(Boolean);
-            return (
-              <a key={w.namespace} className="row" href={at(w.url)}>
-                <span className="id">{w.namespace}</span>
-                <span className="grow">{parts.join(' · ')}</span>
-              </a>
-            );
-          })}
-        </div>
-      )}
-
-      {home.error && !d ? <Failed error={home.error} retry={() => void home.refetch()} /> : <Home d={d} />}
-    </div>
+    <Front title="This machine" under={home.data?.notebooks.map((n) => <a key={n.namespace} className="chip" href={at(n.url)}>{n.namespace}</a>)}>
+      <Section title="Waiting for you" />
+      <States of={waiting.data?.waiting} error={waiting.error} retry={waiting.refetch} skeleton={<Skeleton of="rows" n={2} />}>
+        {(all) =>
+          all.length ? (
+            <div className="card">
+              {all.map((w) => (
+                <Row key={w.namespace} href={at(w.url)}>
+                  <span className="t">{w.namespace}</span>
+                  <span className="grow aside">{waits(w)}</span>
+                </Row>
+              ))}
+            </div>
+          ) : (
+            <Empty>Nothing waits for you.</Empty>
+          )
+        }
+      </States>
+      <States of={home.data} error={home.error} retry={home.refetch}>
+        {(d) => <Machine d={d} />}
+      </States>
+    </Front>
   );
 }
 
 /** The projects, the agents at work and what happened lately. */
-function Home({ d }: { d?: NodeHomeData }) {
+function Machine({ d }: { d: NodeHomeData }) {
+  const { sessions, worktrees } = d.agents;
+  // log lines and commits as one list, newest first
+  const lately = [
+    ...d.recent.log.map((l) => ({ key: `${l.namespace}${l.date}${l.time}${l.text}`, at: `${l.date} ${l.time}`, title: undefined, text: l.text, who: [l.namespace, l.author] })),
+    ...d.recent.commits.map((c) => ({ key: c.sha, at: fullTime(c.time), title: when(c.time), text: c.subject, who: [c.namespace, c.author, c.short] })),
+  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
   return (
     <>
-      <h2 className="section">Projects</h2>
-      {!d ? (
-        <div className="grid">{[0, 1, 2].map((i) => <div key={i} className="card pad"><Sk w="70%" /></div>)}</div>
-      ) : (
+      <Section title="Projects" />
+      {d.projects.length ? (
         <div className="grid">
           {d.projects.map((p) => (
-            <a key={`${p.namespace}/${p.id}`} className="card pad" href={at(p.url)} style={{ color: 'inherit', textDecoration: 'none', display: 'grid', gap: 6 }}>
-              <div className="muted" style={{ fontSize: 12 }}>
-                {p.namespace} · {p.id} · {p.status}
-              </div>
-              <div style={{ fontWeight: 600 }}>{p.title ?? p.id}</div>
+            <a key={`${p.namespace}/${p.id}`} className="card pad project" href={at(p.url)}>
+              <span className="aside">{p.namespace} · {p.id} · {p.status}</span>
+              <span className="card-title">{p.title ?? p.id}</span>
               {p.phase ? (
-                <div style={{ display: 'grid', gap: 4 }}>
-                  <div style={{ fontSize: 13 }}>{p.phase.title}</div>
-                  {p.phase.total > 0 && (
-                    <>
-                      <div className="meter"><div style={{ width: `${(100 * p.phase.done) / p.phase.total}%` }} /></div>
-                      <div className="muted" style={{ fontSize: 12 }}>{p.phase.done}/{p.phase.total} done</div>
-                    </>
-                  )}
-                </div>
+                <>
+                  <span className="t2">Now: {p.phase.title}</span>
+                  <Meter done={p.phase.done} total={p.phase.total} what="item" />
+                </>
               ) : (
-                <div className="muted" style={{ fontSize: 13 }}>No active phase</div>
+                <span className="t2">No active phase</span>
               )}
             </a>
           ))}
         </div>
-      )}
-
-      <h2 className="section">Agents working now</h2>
-      {!d ? (
-        <div className="card pad"><Sk w="50%" /></div>
-      ) : !d.agents.sessions.length && !d.agents.worktrees.length ? (
-        <div className="card"><Empty>No agent is at work.</Empty></div>
       ) : (
-        <div className="card rows">
-          {d.agents.sessions.slice(0, 10).map((s) => (
-            <a key={`${s.namespace}/${s.id}`} className="row" href={at(s.url)}>
+        <Empty>No projects yet. <code>yajna new project "…"</code> makes one in a notebook.</Empty>
+      )}
+      <Section title="Agents at work" />
+      {sessions.length + worktrees.length ? (
+        <div className="card">
+          {sessions.slice(0, 10).map((s) => (
+            <Row key={`${s.namespace}/${s.id}`} href={at(s.url)}>
               <span className="grow">
-                <div className="t">{s.title}</div>
-                <div className="n2">{[s.namespace, s.author, s.started].filter(Boolean).join(' · ')}</div>
+                <span className="t">{s.title}</span>
+                <span className="t2">{[s.namespace, s.author, s.started?.slice(0, 16).replace('T', ' ')].filter(Boolean).join(' · ')}</span>
               </span>
-            </a>
+            </Row>
           ))}
-          {d.agents.worktrees.map((w) => (
-            <a key={w.path} className="row" href={at(`/n/${w.namespace}/changes`)}>
+          {worktrees.map((w) => (
+            <Row key={w.path} href={at(`/n/${w.namespace}/changes`)}>
               <span className="grow">
-                <div className="t">{w.branch}</div>
-                <div className="n2">{w.namespace} · {plural(w.changed, 'uncommitted file')}</div>
+                <span className="t">{w.branch}</span>
+                <span className="t2">{w.namespace} · {plural(w.changed, 'uncommitted file')}</span>
               </span>
-            </a>
+            </Row>
           ))}
         </div>
-      )}
-
-      <h2 className="section">Recently</h2>
-      {!d ? (
-        <div className="card pad"><Sk w="80%" /></div>
       ) : (
-        <div className="card rows">
-          {d.recent.log.slice(0, 15).map((l, i) => (
-            <div key={i} className="row" style={{ alignItems: 'flex-start' }}>
+        <Empty>No agent is at work.</Empty>
+      )}
+      <Section title="Recently" />
+      {lately.length ? (
+        <div className="card">
+          {lately.map((l) => (
+            <Row key={l.key}>
               <span className="grow">
-                <div style={{ fontSize: 13.5 }}>{plain(l.text)}</div>
-                <div className="n2">{l.namespace} · {l.date} {l.time} · {l.author}</div>
+                <span className="said"><Inline>{l.text}</Inline></span>
+                <span className="t2">{l.at} · {l.who.join(' · ')}</span>
               </span>
-            </div>
-          ))}
-          {d.recent.commits.slice(0, 8).map((c) => (
-            <div key={c.sha} className="row">
-              <span className="mono muted">{c.short}</span>
-              <span className="grow">
-                <div style={{ fontSize: 13.5 }}>{c.subject}</div>
-                <div className="n2">{c.namespace} · {new Date(c.time * 1000).toISOString().slice(0, 16).replace('T', ' ')} · {c.author}</div>
-              </span>
-            </div>
+            </Row>
           ))}
         </div>
+      ) : (
+        <Empty>Nothing logged or committed yet.</Empty>
       )}
     </>
   );
 }
 
-/** The hub's home page (ADR-0050): the nodes this device may reach, each with what it may
- * see there. */
+/** A hub's home: the nodes this device may reach, each with what it may see there. */
 export function HubHome() {
-  const q = useHubNodes();
-  useEffect(() => {
-    document.title = 'All machines · yajna';
-  }, []);
+  const { data, error, refetch } = useHubNodes();
   const grantsOn = (node: string) =>
-    (q.data?.grants ?? []).filter((g) => g.node === '*' || g.node === node).map((g) => `${g.notebook === '*' ? 'every notebook' : g.notebook} (${g.access})`);
+    (data?.grants ?? []).filter((g) => g.node === '*' || g.node === node).map((g) => `${g.notebook === '*' ? 'every notebook' : g.notebook} (${g.access})`);
+  const stranger = error instanceof ApiError && error.status === 401;
   return (
-    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '20px 16px 48px' }}>
-      <div className="page-head">
-        <h1 className="title">All machines</h1>
-        <div className="sub">{q.data ? `As ${q.data.client}.` : ''}</div>
-      </div>
-      {q.error && !(q.error instanceof ApiError && q.error.status === 401) ? (
-        <Failed error={q.error} retry={() => void q.refetch()} />
-      ) : q.error ? (
-        <div className="card">
-          <Empty>This hub needs a client token: open the address with <code>?token=</code> that <code>yajna hub token new client</code> printed.</Empty>
-        </div>
-      ) : !q.data ? (
-        <div className="card pad"><Sk w="60%" /></div>
-      ) : !q.data.nodes.length ? (
-        <div className="card"><Empty>No machine you may reach is linked to this hub.</Empty></div>
+    <Front title="All machines" under={data && <span className="aside">As {data.client}.</span>}>
+      {stranger && !data ? (
+        <Empty>This hub needs a client's token: open the address with <code>?token=</code> that <code>yajna hub token new client</code> printed.</Empty>
       ) : (
-        <div className="card rows">
-          {q.data.nodes.map((n) => (
-            <a key={n} className="row" href={`m/${encodeURIComponent(n)}/`}>
-              <span className="grow">
-                <div className="t">{n}</div>
-                <div className="n2">{grantsOn(n).join(' · ')}</div>
-              </span>
-            </a>
-          ))}
-        </div>
+        <States of={data?.nodes} error={error} retry={refetch} skeleton={<Skeleton of="rows" n={2} />}>
+          {(nodes) =>
+            nodes.length ? (
+              <div className="card">
+                {nodes.map((n) => (
+                  <Row key={n} href={`m/${encodeURIComponent(n)}/`}>
+                    <span className="grow">
+                      <span className="t">{n}</span>
+                      <span className="t2">{grantsOn(n).join(' · ')}</span>
+                    </span>
+                  </Row>
+                ))}
+              </div>
+            ) : (
+              <Empty>No machine you may reach is linked to this hub. <code>yajna node run --hub</code> links one.</Empty>
+            )
+          }
+        </States>
       )}
-    </div>
+    </Front>
   );
 }

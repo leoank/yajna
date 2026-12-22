@@ -10,21 +10,26 @@ export type Density = 'comfortable' | 'compact';
 const KEY = { theme: 'yajna.theme', density: 'yajna.density' };
 const system = matchMedia('(prefers-color-scheme: dark)');
 
-function load<T extends string>(key: string, ok: readonly T[], fallback: T): T {
+/** What this browser was told to remember, and remembering it: conveniences only, which a private
+ * window or blocked storage may forget. */
+export function kept(key: string): string | null {
   try {
-    const v = localStorage.getItem(key);
-    return ok.includes(v as T) ? (v as T) : fallback;
+    return localStorage.getItem(key);
   } catch {
-    return fallback;
+    return null;
   }
 }
-
-function save(key: string, v: string) {
+export function keep(key: string, v: string) {
   try {
     localStorage.setItem(key, v);
   } catch {
-    // a private window: the choice lasts until the page is closed
+    // forgotten when the page is closed
   }
+}
+
+function load<T extends string>(key: string, ok: readonly T[], fallback: T): T {
+  const v = kept(key);
+  return ok.includes(v as T) ? (v as T) : fallback;
 }
 
 let theme: Theme = load(KEY.theme, ['system', 'light', 'dark'] as const, 'system');
@@ -45,13 +50,13 @@ apply();
 
 export function setTheme(t: Theme) {
   theme = t;
-  save(KEY.theme, t);
+  keep(KEY.theme, t);
   apply();
 }
 
 export function setDensity(d: Density) {
   density = d;
-  save(KEY.density, d);
+  keep(KEY.density, d);
   apply();
 }
 

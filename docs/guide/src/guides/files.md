@@ -151,7 +151,7 @@ that belong to no project come last.
 A project's scope is an address of its own, `/project/<slug>/`, and every screen works
 under it: `/project/g2a/files/code/g2a/train.py`, `/project/g2a/log`. In a scope:
 
-- **Home** is the project's: its counts and phases, *Needs you* (draft conclusions waiting
+- **Home** is the project's: its counts and phases, *Waiting for you* (draft conclusions waiting
   for `yajna approve` and other pages under `review: pending`), its folders, its latest
   lines.
 - **Experiments, runs and the other pages** are the project's. Protocols, materials and
