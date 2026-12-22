@@ -7,7 +7,7 @@ project: PRJ-0001
 status: done
 since: 4ba8d98679073fa06607a032e03d2dfa5492f24f
 until: bd401f8fe6bb73cc600bf1bb7e9ec5fb5e465156
-commits: [bd401f8fe6bb73cc600bf1bb7e9ec5fb5e465156, dee37ed8a08dc34c6abe6a47b9be7eb28c16fe69, d4fb73f8e2c67cbd2ef9cd3fabbfcee0dab50d53, f83fb7e4d3aac130cba4ddd3589ee2e101a119a6, a4bc79d9191d1db08c332d81083bd0bc5dc78e3b, 207e9346c42b93e443e8f67f524b727c9008b816, d76fdb74b323021ccbe67efe0446c80088d4e967, b27a76a2429870672c6f43ab8c784e6535dd9f82, 099a73fe65e57897604606eb912982d411fbaef3, ee98caf2622c726067982c7542ae70ee9e466b62, 70c40fbc6548b38bdf51cb1c3109bae67e1cd481, 4846e85407a6635f61e076c0264ac7698fc257e0, 1c1cd1507f1f391296206f06bc994ee3e77b02a0]
+commits: [bd401f8fe6bb73cc600bf1bb7e9ec5fb5e465156, dee37ed8a08dc34c6abe6a47b9be7eb28c16fe69, d4fb73f8e2c67cbd2ef9cd3fabbfcee0dab50d53, f83fb7e4d3aac130cba4ddd3589ee2e101a119a6, a4bc79d9191d1db08c332d81083bd0bc5dc78e3b, 207e9346c42b93e443e8f67f524b727c9008b816, d76fdb74b323021ccbe67efe0446c80088d4e967, b27a76a2429870672c6f43ab8c784e6535dd9f82, 099a73fe65e57897604606eb912982d411fbaef3, ee98caf2622c726067982c7542ae70ee9e466b62, 70c40fbc6548b38bdf51cb1c3109bae67e1cd481, 4846e85407a6635f61e076c0264ac7698fc257e0, 1c1cd1507f1f391296206f06bc994ee3e77b02a0, d2334e96c4bd1a09d2e4d3934712a4be7f1be8b3, 0bcccf529a361044d77b90db9f46938afbf11f8f, 8de613b11011adf4053bcd681689b630b6e972b6, acefad5f0837d3e50500016abebb6a5e04b76d97, e70cc9e0ba05a01d43c163f1e5bed902f4e45941]
 created: 2026-12-22
 author: agent:claude
 tags: []
@@ -44,3 +44,6 @@ Phase 1 of `docs/cleanup-plan.md`, done on 2026-12-22 (0.66.0).
 - Seen to fail on purpose: an unformatted file, a guide page naming a command that does not exist, a link to
   a heading that does not exist, a template comment with a status the schema lacks, and a decision record
   whose row says another status. Clippy failed on the two warnings it had before they were fixed.
+- The pre-review found that the date rule of 1.4 never fired: the validator ignores `format` unless asked. It
+  now holds for every date field, with a test, and X2 was counted again. A zero in a count of failures says
+  nothing until the rule has been seen to fail.
