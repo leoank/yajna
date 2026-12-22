@@ -63,7 +63,7 @@ fails there. **By hand** marks what a change here must do and no check will miss
   own schema and an example lab (ADR-0037): `checks.yajna-protocol`, `checks.notes`.
 - `nix/` holds the home-manager modules of the node and the hub: `checks.node-module`.
 - The index (`tools/yajna/src/index.rs`) is a cache outside the repo (ADR-0052). A new table
-  or column bumps `SCHEMA` there (**by hand**; the file's name also carries the version, so
+  or column, or a change to what the kept checks of a page say, bumps `SCHEMA` there (**by hand**; the file's name also carries the version, so
   a release never reads another's).
 - Integration tests set `YAJNA_FIXED_TIME`, which makes new date IDs that time plus a
   sequence (`EXP-20261021-000001`); leave it unset everywhere else.

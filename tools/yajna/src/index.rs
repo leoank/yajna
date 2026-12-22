@@ -27,7 +27,7 @@ use crate::vault::{is_path_field, rel, split_frontmatter, Res, Vault, LINK_RE, N
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Bumped with the tables or the parser between releases, so a build of the same version
 /// does not read another build's rows.
-const SCHEMA: u32 = 6;
+const SCHEMA: u32 = 7;
 
 /// An entry whose `stat` was taken less than this after its mtime may change again without
 /// its size or mtime changing (git's racy-clean problem); it is hashed again on the next
