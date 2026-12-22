@@ -11,46 +11,66 @@ reasoning; check the ADRs before changing anything they cover.
 Everything runs through the flake. Enter with `nix develop` at the root; `yajna` on PATH
 then runs the checked-out source through `cargo run`, so edits take effect immediately.
 
+`nix flake check` holds the rules below that name a check, and a change that breaks one
+fails there. What no check holds is marked **by hand**.
+
 - `tools/` is a Cargo workspace (`tools/Cargo.toml`, one `Cargo.lock`) with three crates.
   `tools/yajna/` is the CLI, which embeds `schema/` and `templates/` (ADR-0017);
   `tools/yajna-serve/` is the library behind `yajna serve`, axum on tokio, which knows HTTP
   and files but not the notebook (ADR-0027, `docs/files-viewer.md`); `tools/yajna-xet/` is
   the Xet format behind the data stores, which knows bytes but not stores or notebooks
-  (ADR-0035, `docs/data.md`), byte-exact with xet-core: its `tests/reference.rs` checks it
-  against Hugging Face's reference files, and a change to it reruns EXP-20261106-3t3nn2's
-  comparison (`notes/runs/RUN-20261106-4a78zt/run.sh`). `cargo test
-  --workspace` and `cargo clippy --workspace --all-targets` in `tools/` must pass,
-  and `nix flake check` runs the same tests in the sandbox (`checks.yajna`; the
-  `yajna` package is built with crane and without its tests). The integration tests in
+  (ADR-0035, `docs/data.md`).
+- Tests, clippy without a warning, and `cargo fmt` at `tools/rustfmt.toml`'s width:
+  `checks.yajna`, `checks.clippy`, `checks.fmt`. The integration tests in
   `tools/yajna/tests/cli.rs` drive the binary against scratch vaults; add one for every
-  behaviour change.
-- `schema/` and `templates/` are the contract for every page. A schema change needs the
-  template, `docs/conventions.md` and a test updated in the same change. Pages written
-  by the CLI go through templates and text substitution so key order and comments
-  survive; do not switch that to serialising a parsed tree.
+  behaviour change (**by hand**). A test there sees only `tools/`, `schema/`, `templates/`
+  and `plugins/`: a check that reads `docs/` or `notes/` is a flake check over the whole
+  source, as `checks.docs` is.
+- `tools/yajna-xet` is byte-exact with xet-core. `tests/reference.rs` checks it against
+  Hugging Face's reference files, and a change to it reruns EXP-20261106-3t3nn2's comparison,
+  `notes/runs/RUN-20261106-4a78zt/run.sh` (**by hand**: it fetches xet-core).
+- `schema/` and `templates/` are the contract for every page. The registry of page types is
+  `ENTITIES` in `tools/yajna/src/vault.rs`; tests hold the schemas' IDs, the templates and
+  the values their comments list to it and to each other, and `checks.prose-current` the
+  pages that list every type. A schema change also says what it means in
+  `docs/conventions.md` (**by hand**). Pages written by the CLI go through templates and text
+  substitution so key order and comments survive; do not switch that to serialising a
+  parsed tree.
+- The prose, the guide and the help name only commands, flags, decision records and
+  variables that exist: `checks.prose-current` (`docs/guide/prose.py`, over `yajna __tree`).
+  The guide builds and its links reach a page and a heading: `checks.docs`.
+- The web app is `tools/yajna-serve/web/src`, bundled into the committed `web/dist`, which
+  the crate embeds. A change to it rebuilds the bundle in the same commit, `nix run .#web`:
+  `checks.web-bundle`.
 - `plugins/yajna/` is the Claude Code plugin, and `.claude-plugin/marketplace.json` makes
   this repo its marketplace. `skills/yajna/SKILL.md` in it is the agent skill for notebook
-  repos, also embedded in the binary and written by `yajna skill` and `yajna init`; it
-  restates `docs/conventions.md` for an agent, so change both together. This repo keeps
-  its own copy in `.claude/skills/yajna/` (written by `yajna skill`); run `yajna skill`
-  after changing the skill, or `checks.skill-current` fails. `commands/` are
-  the `/yajna:project` family. `claude plugin validate --strict plugins/yajna` and
-  `claude plugin validate .` must pass. Everything here has one version,
-  bumped every round: `[workspace.package] version` in `tools/Cargo.toml` (the crates
-  inherit it, the flake reads it for every package), `version` in `plugin.json` (so the
-  plugin says which CLI its skill describes) and in `tools/yajna-protocol/pyproject.toml`;
-  `Cargo.lock` follows on the next build, and a test fails when they differ.
-- `tools/yajna.nvim/` is the Neovim plugin (plain Lua, no binary). Its headless tests run
-  with `nvim --headless -u NONE --cmd "set rtp^=tools/yajna.nvim" -l tools/yajna.nvim/tests/run.lua`
-  and as `checks.yajna-nvim`.
-- The index (`tools/yajna/src/index.rs`) is a cache outside the repo (ADR-0019); every
-  query command and the site read it and rebuild it when stale. A new table or column
-  bumps `SCHEMA` there.
+  repos, also embedded in the binary and written by `yajna skill` and `yajna init`. It
+  restates `docs/conventions.md` for an agent, so change both together (**by hand**). This
+  repo keeps its own copy in `.claude/skills/yajna/`; run `yajna skill` after changing the
+  skill: `checks.skill-current`. `commands/` are the `/yajna:project` family. `claude plugin
+  validate --strict plugins/yajna` and `claude plugin validate .` must pass (**by hand**:
+  `claude` is not in the sandbox).
+- Everything here has one version, bumped every round: `[workspace.package] version` in
+  `tools/Cargo.toml` (the crates inherit it, the flake reads it for every package),
+  `version` in `plugin.json` (so the plugin says which CLI its skill describes) and in
+  `tools/yajna-protocol/pyproject.toml`; `Cargo.lock` follows on the next build. A test
+  fails when they differ.
+- `tools/yajna.nvim/` is the Neovim plugin (plain Lua, no binary). Its headless tests are
+  `checks.yajna-nvim`; in the dev shell, `nvim --headless -u NONE --cmd "set
+  rtp^=tools/yajna.nvim" -l tools/yajna.nvim/tests/run.lua`.
+- `tools/yajna-protocol/` is protocols as code, a standard-library Python package with its
+  own schema and an example lab (ADR-0037): `checks.yajna-protocol`, `checks.notes`.
+- `nix/` holds the home-manager modules of the node and the hub: `checks.node-module`.
+- The index (`tools/yajna/src/index.rs`) is a cache outside the repo (ADR-0052). A new table
+  or column bumps `SCHEMA` there (**by hand**; the file's name also carries the version, so
+  a release never reads another's).
 - Integration tests set `YAJNA_FIXED_TIME`, which makes new date IDs that time plus a
   sequence (`EXP-20261021-000001`); leave it unset everywhere else.
 - `tools/zotero/` and `tools/corpus/` are run from a lab root, never from here.
-- Releases for machines without Nix: tag `vX.Y.Z` matching `tools/yajna/Cargo.toml` and
-  `.github/workflows/release.yml` attaches the six binaries to the GitHub release.
+- Releases for machines without Nix: tag `vX.Y.Z`, the version in `tools/Cargo.toml`, and
+  `.github/workflows/release.yml` checks the tag against it and attaches the six binaries to
+  the GitHub release.
+- A commit that only moves or reformats lines goes in `.git-blame-ignore-revs`.
 - Never install tools ad hoc; add them to `flake.nix`.
 
 ## Trying changes against a real notebook
@@ -61,7 +81,7 @@ finish with `yajna validate` there. Do not commit in the lab repo from here.
 ## Documents
 
 - Decisions that change the architecture get an ADR in `docs/decisions/` and a row in its
-  README.
+  README; `yajna validate` fails when the two disagree on its status.
 - `docs/conventions.md` is the writer's cheat sheet and must stay in step with the
   schemas and templates.
 
