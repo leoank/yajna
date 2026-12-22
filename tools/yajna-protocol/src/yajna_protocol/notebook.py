@@ -33,12 +33,18 @@ def _frontmatter(path: Path) -> dict:
     return out
 
 
+def _vault(root: Path) -> str:
+    """The directory its pages are in: `vault` in yajna.toml, `notes` when it does not say."""
+    said = re.search(r'^vault\s*=\s*"([^"]+)"', (root / "yajna.toml").read_text(encoding="utf-8"), re.M)
+    return said.group(1) if said else "notes"
+
+
 class Notebook:
-    """Materials and equipment pages under `notes/` (or `lab/` in older notebooks)."""
+    """The materials and equipment pages of the notebook at `root`."""
 
     def __init__(self, root: Path):
         self.root = root
-        base = root / "notes" if (root / "notes").is_dir() else root / "lab"
+        base = root / _vault(root)
         self._pages: dict[str, dict] = {}
         for sub in ("materials", "equipment"):
             for p in sorted((base / sub).glob("*.md")) if (base / sub).is_dir() else []:

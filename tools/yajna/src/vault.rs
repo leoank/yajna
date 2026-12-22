@@ -1069,6 +1069,20 @@ mod tests {
         }
     }
 
+    /// The attributes `yajna-protocol` writes on a step are the ones the step schema has, in its order.
+    #[test]
+    fn the_step_schema_has_every_attribute_that_is_rendered() {
+        let render = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../yajna-protocol/src/yajna_protocol/render.py");
+        let source = fs::read_to_string(render).unwrap();
+        let (_, order) = source.split_once("ATTR_ORDER = (").unwrap();
+        let order = order.split(')').next().unwrap();
+        let rendered: Vec<&str> = order.split('"').skip(1).step_by(2).collect();
+        let step: Value = serde_json::from_slice(&Schemas::get("step.json").unwrap().data).unwrap();
+        let known: Vec<&String> = step["properties"].as_object().unwrap().keys().collect();
+        assert_eq!(rendered, known);
+    }
+
     /// The values a template lists after a field (`status: open   # open | closed`) are the
     /// schema's, in its order.
     #[test]

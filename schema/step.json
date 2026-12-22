@@ -13,6 +13,10 @@
     "wait": {
       "type": "boolean"
     },
+    "parallel": {
+      "description": "with a `wait`: the next steps can be done meanwhile",
+      "type": "boolean"
+    },
     "materials": {
       "type": "array",
       "items": {
@@ -33,10 +37,22 @@
     "temp": {
       "type": "string"
     },
+    "measure": {
+      "description": "what the step measures",
+      "type": "string"
+    },
+    "record": {
+      "description": "the run's page needs what this step gives",
+      "type": "boolean"
+    },
+    "check": {
+      "type": "string"
+    },
     "hazard": {
       "type": "string"
     },
-    "check": {
+    "checkpoint": {
+      "description": "where the protocol can stop, and for how long",
       "type": "string"
     },
     "actor": {
@@ -46,6 +62,17 @@
         "instrument",
         "agent"
       ]
+    },
+    "key": {
+      "description": "a codified step's name, the same in every version",
+      "type": "string"
+    },
+    "keys": {
+      "description": "the names of a step done on several containers",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "additionalProperties": true

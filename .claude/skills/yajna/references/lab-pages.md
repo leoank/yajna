@@ -14,8 +14,8 @@ A `PRO` page is free markdown but for `## Steps`, an ordered list where a step m
 4. Incubate at 37C. {duration: 2h, wait: true, equipment: [EQP-0002]}
 ```
 
-- Known attributes: `duration` (`15m`, `1h30m`, `90s`), `wait`, `materials`, `equipment`, `volume`, `temp`, `hazard`, `check`,
-  `actor`. Others are allowed.
+- Known attributes: `duration` (`15m`, `1h30m`, `90s`), `wait`, `parallel`, `materials`, `equipment`, `volume`, `temp`, `measure`,
+  `record`, `check`, `hazard`, `checkpoint`, `actor`. Others are allowed.
 - Steps are numbered from 1 without gaps. `PRO-0012@3.s4` is step 4 of version 3: raise `version` whenever a step changes, and
   say why under *Notes*.
 - **A codified protocol's steps are generated.** With `stage: codified` they come from the Python file in `source:`,
