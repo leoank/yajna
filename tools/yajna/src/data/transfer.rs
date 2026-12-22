@@ -15,7 +15,7 @@ use crate::data::pages::{
 use crate::data::progress::{Counted, Progress};
 use crate::data::store::{copy, fanned, named, stores, Holding, Holdings, Staging, Store};
 use crate::data::{err, human, xet_err};
-use crate::vault::{Res, Vault};
+use crate::vault::{plural, Res, Vault};
 
 // --- push, pull, get, status -----------------------------------------------------------
 
@@ -36,7 +36,7 @@ pub(crate) fn push(vault: &Vault, targets_: &[String], to: Option<&str>) -> Res<
     let mut pages = targets(vault, targets_)?;
     let mut failed = 0;
     for id in expand(&all, &mut pages, &staging.0)? {
-        eprintln!("{id}: its manifest is in no store reached");
+        crate::out::warn(format!("{id}: its manifest is in no store reached"));
         failed += 1;
     }
     let hashes = unique_hashes(&pages);
@@ -64,14 +64,15 @@ pub(crate) fn push(vault: &Vault, targets_: &[String], to: Option<&str>) -> Res<
             })
             .collect();
         if send.is_empty() {
-            eprintln!("{}: holds them all already", store.name);
+            crate::out::note(format!("{}: holds them all already", store.name));
             continue;
         }
         let (n, bytes) = copy(local, store, &send, &staging.0)?;
-        eprintln!(
-            "pushed {} file(s) to {}: {n} xorb(s), {}",
-            send.len(),
+        println!(
+            "pushed {} to {}: {}, {}",
+            crate::vault::plural(send.len(), "file"),
             store.name,
+            crate::vault::plural(n, "xorb"),
             human(bytes)
         );
     }
@@ -105,7 +106,7 @@ pub(crate) fn pull_hashes(
             Ok(true) => {}
             Ok(false) => continue,
             Err(e) if from.is_none() => {
-                eprintln!("{} skipped: {e}", s.name);
+                crate::out::warn(format!("{} skipped: {e}", s.name));
                 continue;
             }
             Err(e) => return Err(e),
@@ -123,10 +124,11 @@ pub(crate) fn pull_hashes(
                 })
                 .collect();
             let (n, bytes) = copy(s, local, &recipes, staging)?;
-            eprintln!(
-                "pulled {} file(s) from {}: {n} xorb(s), {}",
-                take.len(),
+            println!(
+                "pulled {} from {}: {}, {}",
+                crate::vault::plural(take.len(), "file"),
                 s.name,
+                crate::vault::plural(n, "xorb"),
                 human(bytes)
             );
         }
@@ -142,7 +144,7 @@ pub(crate) fn pull(vault: &Vault, targets_: &[String], from: Option<&str>) -> Re
     let mut pages = targets(vault, targets_)?;
     let mut failed = 0;
     for id in expand(&all, &mut pages, &staging.0)? {
-        eprintln!("{id}: its manifest is in no store reached");
+        crate::out::warn(format!("{id}: its manifest is in no store reached"));
         failed += 1;
     }
     let missing: HashSet<Hash> = pull_hashes(&all, &unique_hashes(&pages), from, &staging.0)?
@@ -150,7 +152,7 @@ pub(crate) fn pull(vault: &Vault, targets_: &[String], from: Option<&str>) -> Re
         .collect();
     for p in pages.iter().filter(|p| !p.unread()) {
         if p.hashes().iter().any(|h| missing.contains(h)) {
-            eprintln!("{}: no store reached holds it whole", p.id);
+            crate::out::warn(format!("{}: no store reached holds it whole", p.id));
             failed += 1;
         }
     }
@@ -186,7 +188,7 @@ pub(crate) fn get(
             .collect();
         if picked.is_empty() {
             if only.is_some() && !targets_.is_empty() {
-                eprintln!("{}: no file matches --only", p.id);
+                crate::out::warn(format!("{}: no file matches --only", p.id));
             }
             continue;
         }
@@ -197,7 +199,7 @@ pub(crate) fn get(
             if dest.is_file() && sha256_of(&dest).as_deref() == Some(m.sha256.as_str()) {
                 here += 1;
                 if p.kind == Kind::File {
-                    eprintln!("{}: {} is here already", p.id, p.path);
+                    crate::out::note(format!("{}: {} is here already", p.id, p.path));
                 }
             } else if dest.exists() && p.kind == Kind::Run {
                 // a run's output may be a later run's result: never written over
@@ -211,7 +213,11 @@ pub(crate) fn get(
             }
         }
         if p.kind != Kind::File && here > 0 {
-            eprintln!("{}: {here} of {} here already", p.id, p.count(total));
+            crate::out::note(format!(
+                "{}: {here} of {} here already",
+                p.id,
+                p.count(total)
+            ));
         }
     }
     // read from a directory store where the file is whole; anything else comes into local
@@ -244,7 +250,7 @@ pub(crate) fn get(
     for (p, m) in &todo {
         let Holding::Whole(file) = &held[&m.xet] else {
             bar.clear();
-            eprintln!("{}: no store reached holds {} whole", p.id, m.name);
+            crate::out::warn(format!("{}: no store reached holds {} whole", p.id, m.name));
             failed += 1;
             continue;
         };
@@ -282,14 +288,14 @@ pub(crate) fn get(
         fs::rename(&tmp, &dest).map_err(err)?;
         if p.kind == Kind::File {
             bar.clear();
-            eprintln!("{}: {} from {}", p.id, p.path, reader.name);
+            println!("{}: {} from {}", p.id, p.path, reader.name);
         } else {
             *written.entry(p.id.as_str()).or_default() += 1;
         }
     }
     drop(bar);
     for p in pages.iter().filter(|p| written.contains_key(p.id.as_str())) {
-        eprintln!(
+        println!(
             "{}: {} from {}",
             p.id,
             p.count(written[p.id.as_str()]),
@@ -304,7 +310,7 @@ fn held_state(p: &Stored, held: &Holdings) -> String {
     if p.kind == Kind::File {
         return match &held[&p.files[0].xet] {
             Holding::Whole(_) => "whole".to_string(),
-            Holding::Partial(n) => format!("missing {n} xorb(s)"),
+            Holding::Partial(n) => format!("missing {}", crate::vault::plural(*n, "xorb")),
             Holding::Absent => "-".to_string(),
         };
     }
@@ -322,14 +328,14 @@ fn held_state(p: &Stored, held: &Holdings) -> String {
         (false, 0) => "-".to_string(),
         (true, 0) if p.kind == Kind::Run => "-".to_string(),
         (m, n) => format!(
-            "{n} of {} file(s){}",
+            "{n} of {} files{}",
             p.files.len(),
             if m { "" } else { ", no manifest" }
         ),
     }
 }
 
-pub(crate) fn status(vault: &Vault, targets_: &[String]) -> Res<i32> {
+pub(crate) fn status(vault: &Vault, targets_: &[String], json: bool) -> Res<i32> {
     let all = stores()?;
     all[0].ensure()?;
     let staging = Staging::new(&all[0])?;
@@ -344,18 +350,24 @@ pub(crate) fn status(vault: &Vault, targets_: &[String]) -> Res<i32> {
             Err(e) => Err(e),
         };
         if let Err(e) = &held {
-            eprintln!("{}: {e}", s.name);
+            crate::out::warn(format!("{}: {e}", s.name));
         }
         per_store.push((s.name.clone(), held));
     }
+    let mut rows = Vec::new();
     for t in &pages {
+        let row = |here: Option<&str>, stores: serde_json::Value| {
+            let size = t.size;
+            serde_json::json!({ "id": t.id, "path": t.path, "size": size, "here": here, "stores": stores })
+        };
         if lost.contains(&t.id) {
-            println!(
+            let line = format!(
                 "{}  {}  {}  manifest in no store reached",
                 t.id,
                 t.path,
                 t.size.map(human).unwrap_or_default()
             );
+            rows.push((row(None, serde_json::Value::Null), line));
             continue;
         }
         let (mut present, mut differs) = (0, false);
@@ -390,13 +402,19 @@ pub(crate) fn status(vault: &Vault, targets_: &[String]) -> Res<i32> {
             .size
             .map(|s| format!("{}  ", human(s)))
             .unwrap_or_default();
-        println!(
-            "{}  {}  {size}{here}  {}  ({whole} cop{})",
+        let line = format!(
+            "{}  {}  {size}{here}  {}  ({})",
             t.id,
             t.path,
             held.join(", "),
-            if whole == 1 { "y" } else { "ies" }
+            plural(whole, "copy|copies")
         );
+        let stores = per_store.iter().map(|(name, h)| {
+            let state = h.as_ref().map(|h| held_state(t, h));
+            (name.clone(), serde_json::json!(state.ok()))
+        });
+        rows.push((row(Some(&here), stores.collect()), line));
     }
+    crate::out::list(json, rows, "nothing is stored yet");
     Ok(0)
 }

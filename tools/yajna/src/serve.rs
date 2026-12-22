@@ -132,7 +132,7 @@ fn notebook_config(vault: &Vault, out: PathBuf, project: Option<&str>) -> Res<ya
     std::thread::spawn(move || {
         let watched = Vault::open(kept).and_then(|v| crate::keeper::keep(&v));
         if let Err(e) = watched {
-            eprintln!("note: {e}; each request walks the notebook instead");
+            crate::out::note(format!("{e}; each request walks the notebook instead"));
         }
     });
     let roots = roots(vault)?;
@@ -290,7 +290,7 @@ pub(crate) fn registered_notebooks() -> (Vec<yajna_serve::Notebook>, Vec<(String
                     config,
                 });
             }
-            Err(e) => eprintln!("note: {namespace} left out ({}): {e}", path.display()),
+            Err(e) => crate::out::note(format!("{namespace} left out ({}): {e}", path.display())),
         }
     }
     (notebooks, served)
@@ -315,7 +315,7 @@ pub fn cmd_serve_socket(socket: &Path) -> Res<i32> {
                     config,
                 });
             }
-            Err(e) => eprintln!("note: {namespace} left out ({}): {e}", path.display()),
+            Err(e) => crate::out::note(format!("{namespace} left out ({}): {e}", path.display())),
         }
     }
     let at = socket.clone();

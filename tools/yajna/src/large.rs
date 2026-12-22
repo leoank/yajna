@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::data::{err, human, q, size_setting};
-use crate::vault::{Res, Vault};
+use crate::vault::{plural, Res, Vault};
 
 // --- large files in git ----------------------------------------------------------------
 
@@ -93,26 +93,28 @@ fn git_max(vault: &Vault) -> Res<u64> {
 }
 
 /// `yajna data check [--staged]`: the files git would take that are over `git_max`.
-pub(crate) fn check(vault: &Vault, staged: bool) -> Res<i32> {
+pub(crate) fn check(vault: &Vault, staged: bool, json: bool) -> Res<i32> {
     let max = git_max(vault)?;
     let big = large_in_git(&vault.root, staged, max)?;
-    for (path, size) in &big {
-        println!(
-            "{path}  {}  git rm --cached {} && yajna data add {}",
-            human(*size),
-            q(path),
-            q(path)
+    let rows = big.iter().map(|(path, size)| {
+        let p = q(path);
+        let line = format!(
+            "{path}  {}  git rm --cached {p} && yajna data add {p}",
+            human(*size)
         );
-    }
+        (serde_json::json!({ "path": path, "size": size }), line)
+    });
+    let where_ = if staged { "staged" } else { "in git" };
+    let none = format!("nothing {where_} is over {}", human(max));
+    crate::out::list(json, rows.collect(), &none);
     if big.is_empty() {
         return Ok(0);
     }
-    eprintln!(
-        "{} file(s) {} over [data] git_max ({}): store each in a data store instead (docs/data.md section 8)",
-        big.len(),
-        if staged { "staged" } else { "in git" },
+    crate::out::next(format!(
+        "store {} {where_} over [data] git_max ({}) with the command beside each",
+        plural(big.len(), "file"),
         human(max)
-    );
+    ));
     Ok(1)
 }
 

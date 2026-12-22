@@ -10,8 +10,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::git::git;
+use crate::out;
 use crate::vault::{
-    is_dated, lives, prefix_to_type, prefixes, rel, slugify, Home, Ids, Res, Vault, NS_ID_RE,
+    is_dated, lives, plural, prefix_to_type, prefixes, rel, slugify, Home, Ids, Res, Vault,
+    NS_ID_RE,
 };
 
 /// Counter IDs come from `counters.yaml` and are the ones two branches can both allocate.
@@ -158,7 +160,8 @@ pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)
         .count();
     if theirs_new > 0 && problems.is_empty() {
         notes.push(format!(
-            "{reference} has {theirs_new} curated page(s) this branch has not merged; merge {reference} before allocating more IDs"
+            "{reference} has {} this branch has not merged; merge {reference} before allocating more IDs",
+            plural(theirs_new, "counter page")
         ));
     }
     Ok((problems, notes))
@@ -169,7 +172,7 @@ pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)
 /// Give a curated page a new ID: rename its file (or project directory) and sidecar
 /// directory, rewrite every reference in the repo's markdown and the vault's scripts, and
 /// keep the counter at or above the new number.
-pub fn renumber(vault: &Vault, old: &str, new: Option<&str>) -> Res<i32> {
+pub fn renumber(vault: &Vault, old: &str, new: Option<&str>, dry_run: bool) -> Res<i32> {
     let Some(c) = CURATED_RE.captures(old) else {
         return Err(format!(
             "{old}: only counter IDs (PRJ, PRO, MAT, EQP, BLD) are renumbered; date IDs never collide, and older experiment IDs move with `yajna migrate-ids`"
@@ -208,14 +211,22 @@ pub fn renumber(vault: &Vault, old: &str, new: Option<&str>) -> Res<i32> {
             if index.contains_key(n) {
                 return Err(format!("{n} already exists"));
             }
-            bump_counter(vault, &prefix, nc[3].parse().unwrap_or(0))?;
+            if !dry_run {
+                bump_counter(vault, &prefix, nc[3].parse().unwrap_or(0))?;
+            }
             n.to_string()
         }
+        None if dry_run => vault.next_counter(&prefix)?,
         None => vault.allocate(&prefix)?,
     };
 
-    let rewritten = move_id(vault, &page, old, &new)?;
-    println!("{old} -> {new}: {rewritten} file(s) rewritten; next: yajna validate");
+    let rewritten = plural(move_id(vault, &page, old, &new, dry_run)?, "file");
+    if dry_run {
+        println!("{old} -> {new}: {rewritten} would be rewritten");
+        return Ok(0);
+    }
+    println!("{old} -> {new}: {rewritten} rewritten");
+    out::next("yajna validate");
     Ok(0)
 }
 
@@ -224,7 +235,13 @@ pub fn renumber(vault: &Vault, old: &str, new: Option<&str>) -> Res<i32> {
 /// ID. Returns the number of files rewritten.
 /// `paths_only` rewrites only IDs inside paths (`experiments/EXP-0003/run.log`): the repair
 /// pass, which must leave prose that names an old ID on purpose alone.
-fn rewrite_refs(vault: &Vault, old: &str, new: &str, paths_only: bool) -> Res<usize> {
+fn rewrite_refs(
+    vault: &Vault,
+    old: &str,
+    new: &str,
+    paths_only: bool,
+    dry_run: bool,
+) -> Res<usize> {
     let new = new.to_string();
     let mut files = Vec::new();
     collect(&vault.root, &vault.notes, &mut files);
@@ -260,7 +277,9 @@ fn rewrite_refs(vault: &Vault, old: &str, new: &str, paths_only: bool) -> Res<us
             })
             .collect();
         if out != text {
-            fs::write(&f, &out).map_err(|e| format!("{}: {e}", f.display()))?;
+            if !dry_run {
+                fs::write(&f, &out).map_err(|e| format!("{}: {e}", f.display()))?;
+            }
             rewritten += 1;
         }
     }
@@ -271,7 +290,13 @@ fn rewrite_refs(vault: &Vault, old: &str, new: &str, paths_only: bool) -> Res<us
 /// sidecar directory, and rewrite every reference in the repo's markdown and the vault's
 /// scripts. Namespaced IDs point into other repos and are left alone. Returns the number of
 /// files rewritten.
-pub fn move_id(vault: &Vault, page: &crate::vault::Page, old: &str, new: &str) -> Res<usize> {
+pub fn move_id(
+    vault: &Vault,
+    page: &crate::vault::Page,
+    old: &str,
+    new: &str,
+    dry_run: bool,
+) -> Res<usize> {
     let new = new.to_string();
     // 1. renames: the page (or the project's directory) and the sidecar directory
     let mut renames: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -301,15 +326,18 @@ pub fn move_id(vault: &Vault, page: &crate::vault::Page, old: &str, new: &str) -
         if to.exists() {
             return Err(format!("{} already exists", rel(to, &vault.root)));
         }
-        fs::rename(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+        if !dry_run {
+            fs::rename(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+        }
         println!(
-            "renamed {} -> {}",
+            "{} {} -> {}",
+            if dry_run { "would rename" } else { "renamed" },
             rel(from, &vault.root),
             rel(to, &vault.root)
         );
     }
 
-    rewrite_refs(vault, old, &new, false)
+    rewrite_refs(vault, old, &new, false, dry_run)
 }
 
 // --- migrate-ids -------------------------------------------------------------------------
@@ -412,7 +440,7 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
         plan.push((page.path.clone(), id, new));
     }
     if plan.is_empty() {
-        println!("nothing to migrate: every experiment, analysis, run, artifact and session has a current ID");
+        eprintln!("nothing to migrate: every experiment, analysis, run, artifact and session has a current ID");
     }
     for (path, old, new) in &plan {
         println!("{old} -> {new}  {}", rel(path, &vault.root));
@@ -420,7 +448,7 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
             continue;
         }
         let page = vault.read(path)?;
-        move_id(vault, &page, old, new)?;
+        move_id(vault, &page, old, new, false)?;
         // the page has moved; keep the old ID on it so old references still find it
         let moved = vault.find(new)?;
         let text = crate::vault::read_text(&moved.path).map_err(|e| e.to_string())?;
@@ -430,7 +458,10 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
         fs::write(&moved.path, text).map_err(|e| e.to_string())?;
     }
     if dry_run {
-        println!("{} page(s) would be migrated", plan.len());
+        println!(
+            "{} would be migrated",
+            crate::vault::plural(plan.len(), "page")
+        );
         return Ok(0);
     }
     // references a migration missed (paths such as `experiments/EXP-0003/run.log`) are
@@ -438,18 +469,19 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
     let mut repaired = 0;
     for page in vault.pages()? {
         if let (Some(old), Some(id)) = (page.field("previous_id"), page.id()) {
-            repaired += rewrite_refs(vault, old, id, true)?;
+            repaired += rewrite_refs(vault, old, id, true, false)?;
         }
     }
     if repaired > 0 {
-        println!("{repaired} file(s) still named an old ID in a path; rewritten");
+        crate::out::note(format!(
+            "{} still named an old ID in a path; rewritten",
+            crate::vault::plural(repaired, "file")
+        ));
     }
     // experiments and analyses no longer count
     vault.update_counters(|counters| counters.retain(|(k, _)| !is_dated(k)))?;
-    println!(
-        "{} page(s) migrated; next: yajna validate, then commit",
-        plan.len()
-    );
+    println!("{} migrated", plural(plan.len(), "page"));
+    out::next("yajna validate, then commit");
     Ok(0)
 }
 
@@ -563,13 +595,15 @@ pub fn worktree(
         fs::create_dir_all(exclude.parent().unwrap()).map_err(|e| e.to_string())?;
         fs::write(&exclude, format!("{existing}**/.yajna/author\n")).map_err(|e| e.to_string())?;
     }
-    println!("worktree {}", target.display());
-    println!("branch   {branch} (from {from})");
-    println!("author   {author} (in .yajna/author; pages and log lines made there carry it)");
-    println!(
-        "next: create curated pages (experiments, protocols, materials) on {from} and merge it in, \
+    println!("{}", target.display());
+    crate::out::note(format!("branch   {branch} (from {from})"));
+    crate::out::note(format!(
+        "author   {author} (in .yajna/author; pages and log lines made there carry it)"
+    ));
+    crate::out::next(format!(
+        "create projects, protocols, materials, equipment and builds on {from} and merge it in, \
          or run `yajna validate --against {from}` before merging back"
-    );
+    ));
     Ok(0)
 }
 

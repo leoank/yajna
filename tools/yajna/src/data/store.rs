@@ -216,10 +216,10 @@ impl Store {
                 let out = child.wait_with_output().map_err(err)?;
                 if !status.success() || !out.status.success() {
                     return Err(format!(
-                        "store {} ({}): fetching {} file(s): {}",
+                        "store {} ({}): fetching {}: {}",
                         self.name,
                         self.describe(),
-                        rels.len(),
+                        crate::vault::plural(rels.len(), "file"),
                         String::from_utf8_lossy(&out.stderr).trim()
                     ));
                 }

@@ -51,7 +51,7 @@ fn export_bundles_what_changed_since_the_last_export() {
     // the first export takes everything
     let r = out(&[]);
     assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
-    assert!(r.stdout.contains("2 page(s), all pages"), "{}", r.stdout);
+    assert!(r.stderr.contains("2 pages, all pages"), "{}", r.stderr);
     let bundles: Vec<PathBuf> = fs::read_dir(&out_dir)
         .unwrap()
         .flatten()
@@ -105,7 +105,7 @@ fn export_bundles_what_changed_since_the_last_export() {
     git(&v.root, &["commit", "-q", "-m", "export recorded"]);
     let r = out(&[]);
     assert_eq!(r.code, 0);
-    assert!(r.stdout.contains("nothing to export"), "{}", r.stdout);
+    assert!(r.stderr.contains("nothing to export"), "{}", r.stderr);
 
     // a change to a page and to a run's sidecar exports just those pages
     let exp = first_md(&v.root.join("notes/projects/PRJ-0001-toy/experiments"));
@@ -130,7 +130,7 @@ fn export_bundles_what_changed_since_the_last_export() {
     let r = out(&["--dry-run"]);
     assert!(
         r.stdout
-            .contains("2 page(s) would be exported (changed since"),
+            .contains("2 pages would be exported (changed since"),
         "{}",
         r.stdout
     );
@@ -166,7 +166,7 @@ fn export_bundles_what_changed_since_the_last_export() {
     let r = out(&["PRJ-0001", "--dry-run"]);
     assert!(
         r.stdout
-            .contains("1 page(s) would be exported (named: PRJ-0001)"),
+            .contains("1 page would be exported (named: PRJ-0001)"),
         "{}",
         r.stdout
     );
@@ -388,7 +388,7 @@ fn checkrefs_checks_what_pages_cite_and_updates_keeping_keys() {
     let out = v.run_with(&["checkrefs"], None, &env);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(
-        out.stdout.contains("2 key(s) cited") && out.stdout.contains("2/2 references check out"),
+        out.stdout.contains("2 keys cited") && out.stdout.contains("2/2 references check out"),
         "{}",
         out.stdout
     );

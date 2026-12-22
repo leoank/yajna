@@ -301,7 +301,7 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
         }
     }
     if items.is_empty() {
-        println!("no open reviews");
+        eprintln!("no open reviews");
     }
     let ready: Vec<&str> = items
         .iter()
@@ -330,8 +330,8 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
     }
     let other = loose.len() - needed.len();
     if other > 0 {
-        println!(
-            "\n{other} more page(s) carry `review: pending` that [review] sign no longer asks for; yajna review inbox --json lists them"
+        eprintln!(
+            "\n{} with `review: pending` that [review] sign no longer asks for; yajna review inbox --json lists them", crate::vault::plural(other, "page")
         );
     }
 }
@@ -352,16 +352,16 @@ pub fn unfinished(vault: &Vault) -> Vec<String> {
         .filter(|(_, p)| matches!(p.field("status"), Some("open" | "changes_requested")))
         .map(|(_, p)| {
             format!(
-                "{} reviews {branch} and is {} with {} thread(s) unsettled",
+                "{} reviews {branch} and is {} with {} unsettled",
                 p.id().unwrap_or(""),
                 p.field("status").unwrap_or(""),
-                unsettled(&p).len()
+                crate::vault::plural(unsettled(&p).len(), "thread")
             )
         })
         .collect()
 }
 
-pub(crate) fn todo(vault: &Vault) -> Res<i32> {
+pub(crate) fn todo(vault: &Vault, json: bool) -> Res<i32> {
     let branch = current_branch(vault);
     let here = vault.root.canonicalize().ok();
     let mut owed = Vec::new();
@@ -403,11 +403,13 @@ pub(crate) fn todo(vault: &Vault) -> Res<i32> {
         }
     }
     owed.sort();
-    for (_, id, n, state, anchor, last) in &owed {
-        println!("{id} T{n} ({state}) {anchor}\n    {last}");
-    }
-    if owed.is_empty() {
-        println!("no open threads");
-    }
+    let rows = owed.into_iter().map(|(since, id, n, state, anchor, last)| {
+        let line = format!("{id} T{n} ({state}) {anchor}\n    {last}");
+        let row = serde_json::json!({
+            "review": id, "n": n, "state": state, "anchor": anchor, "since": since, "last": last,
+        });
+        (row, line)
+    });
+    crate::out::list(json, rows.collect(), "no open threads");
     Ok(0)
 }

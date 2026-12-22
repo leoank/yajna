@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use jsonschema::error::ValidationErrorKind;
 use jsonschema::Validator;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,14 @@ static LISTED_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\s*[-*]\s+(?:\[[ xX]\]\s+)?\[\[([^\]|]+)(?:\|[^\]]*)?\]\]\s*(.*?)\s*$").unwrap()
 });
 
+/// Malformed links are a problem from this day on: the log is not rewritten, and seven older
+/// ones were in two notebooks' logs and session pages when the check was made.
+const MALFORMED_FROM: &str = "2026-12-22";
+
+/// What begins as an ID of a page does.
+static LIKE_ID_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!("^(?:{})-", crate::vault::prefixes(|_| true))).unwrap());
+
 struct Problems {
     root: PathBuf,
     items: Vec<String>,
@@ -37,6 +46,71 @@ impl Problems {
         self.items
             .push(format!("{}: {}", rel(path, &self.root), msg.as_ref()));
     }
+}
+
+/// A problem and where it is: `path:line: message`.
+pub struct Found {
+    pub path: Option<String>,
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+impl std::fmt::Display for Found {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match (&self.path, self.line) {
+            (Some(p), Some(n)) => write!(f, "{p}:{n}: {}", self.message),
+            (Some(p), None) => write!(f, "{p}: {}", self.message),
+            (None, _) => write!(f, "{}", self.message),
+        }
+    }
+}
+
+/// The problems (`<path>: <message>`, or a message of no one file) with their lines, a file's
+/// together and the files in order.
+pub fn placed(vault: &Vault, problems: Vec<String>) -> Vec<Found> {
+    let mut texts: BTreeMap<String, String> = BTreeMap::new();
+    let mut out: Vec<Found> = problems
+        .into_iter()
+        .map(|p| {
+            let split = p
+                .split_once(": ")
+                .filter(|(path, _)| !path.contains(' ') && vault.root.join(path).exists());
+            let Some((path, message)) = split.map(|(a, b)| (a.to_string(), b.to_string())) else {
+                return Found {
+                    path: None,
+                    line: None,
+                    message: p,
+                };
+            };
+            let text = texts.entry(path.clone()).or_insert_with(|| {
+                crate::vault::read_text(vault.root.join(&path)).unwrap_or_default()
+            });
+            Found {
+                line: line_of(text, &message),
+                path: Some(path),
+                message,
+            }
+        })
+        .collect();
+    // stable: what one file says keeps its order; what is of no file comes first
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+/// The line a message is about: the frontmatter key it begins with (`status: "x" is not …`), or
+/// the first line with the link, the ID or the citation it names.
+fn line_of(text: &str, message: &str) -> Option<usize> {
+    static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([a-z_]+)(?:/\S*)?: ").unwrap());
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?:link to unknown id|malformed link|citation) (@?[\w/@.:\[\]-]+)").unwrap()
+    });
+    let line = |found: &dyn Fn(&str) -> bool| text.lines().position(found).map(|i| i + 1);
+    if let Some(m) = KEY.captures(message) {
+        return line(&|l| l.strip_prefix(&m[1]).is_some_and(|r| r.starts_with(':')));
+    }
+    let m = NAMED.captures(message)?;
+    let named = m[1].trim_end_matches(':');
+    line(&|l| l.contains(named))
 }
 
 fn validators() -> Res<BTreeMap<String, Validator>> {
@@ -67,7 +141,17 @@ fn schema_errors(validator: &Validator, instance: &Value, fallback: &str) -> Vec
         .map(|e| {
             let p = e.instance_path().to_string();
             let p = p.trim_start_matches('/').to_string();
-            (p, e.to_string())
+            // the library names two of an enum's values and counts the rest
+            let said = match e.kind() {
+                ValidationErrorKind::Enum { options } => {
+                    let all = options.as_array().map(Vec::as_slice).unwrap_or_default();
+                    let names: Vec<&str> =
+                        all.iter().map(|v| v.as_str().unwrap_or("null")).collect();
+                    format!("{} is not one of {}", e.instance(), names.join(", "))
+                }
+                _ => e.to_string(),
+            };
+            (p, said)
         })
         .collect();
     errs.sort();
@@ -174,6 +258,9 @@ pub struct Checks {
     pub markers: bool,
     pub cites: Vec<String>,
     pub targets: Vec<String>,
+    /// links whose target begins as an ID does and is none: `[[EXP-nope]]`
+    #[serde(default)]
+    pub malformed: Vec<String>,
     pub namespaced: Vec<(String, String)>,
     /// listed children without their line
     pub listed: Vec<String>,
@@ -230,6 +317,8 @@ pub fn checks(meta: &Map<String, Value>, body: &str, total: usize) -> Checks {
             _ => {
                 if ID_FULL_RE.is_match(&target) {
                     targets.insert(target);
+                } else if LIKE_ID_RE.is_match(&target) {
+                    c.malformed.push(target);
                 }
             }
         }
@@ -608,6 +697,13 @@ fn second_pass(
                 Some(now) => format!("link to {target}, which is now {now}"),
                 None => format!("link to unknown id {target}"),
             };
+            problems.add(path, msg);
+        }
+    }
+    let day = meta.get("date").or(meta.get("created")).map(value_str);
+    if day.is_none_or(|d| d.as_str() >= MALFORMED_FROM) {
+        for target in &c.malformed {
+            let msg = format!("malformed link [[{target}]]: it begins as an ID and is none");
             problems.add(path, msg);
         }
     }

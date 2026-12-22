@@ -16,7 +16,7 @@ use yajna_serve::pages::Window;
 // --- the JSON API of pages for the web app (ADR-0041) ---------------------------------
 
 /// What the web app is told about a page wherever it is listed.
-fn summary(e: &Entity) -> Value {
+pub(crate) fn summary(e: &Entity) -> Value {
     serde_json::json!({
         "id": e.id,
         "type": e.etype,
@@ -617,6 +617,179 @@ const COLLECTIONS: [(&str, &str); 12] = [
     ("agent_session", "Agent sessions"),
 ];
 
+/// A page as the API gives it: its summary, fields, body, what links to it, and what its type
+/// holds (a project's phases and experiments, an experiment's runs). `yajna show --json` is
+/// this too.
+pub(crate) fn page_json(vault: &Vault, ix: &Index, e: &Entity, links: &FileLinks) -> Value {
+    let mut v = summary(e);
+    v["path"] = e.path.clone().into();
+    // what `validate` says is wrong with it, shown on the page (ADR-0052)
+    v["problems"] = crate::validate::page_problems(vault, ix, &e.id).into();
+    v["html"] = markdown_for_viewer(Some(ix), &e.body).into();
+    // where the files view has the page's directory, which its relative images and
+    // links are relative to
+    if let Some(dir) = Path::new(&e.path)
+        .parent()
+        .and_then(|d| links.href(&d.to_string_lossy()))
+    {
+        v["dir"] = dir.trim_start_matches("files/#").into();
+    }
+    // the frontmatter beyond the summary, each value with the IDs in it that are pages
+    // and, for a path, where the files view shows it
+    let mut fields = Vec::new();
+    if let Some(obj) = e.meta.as_object() {
+        for (k, val) in obj {
+            if ["id", "type", "title", "schema_version"].contains(&k.as_str()) {
+                continue;
+            }
+            let shown = match val {
+                Value::Null => continue,
+                Value::Array(a) if a.is_empty() => continue,
+                Value::String(s) => s.clone(),
+                Value::Array(a) => a
+                    .iter()
+                    .map(|x| {
+                        x.as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| x.to_string())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                other => other.to_string(),
+            };
+            let ids: Vec<String> = NS_ID_RE
+                .captures_iter(&shown)
+                .filter(|c| c.get(1).is_none() && ix.entity(&c[2]).is_some())
+                .map(|c| c[2].to_string())
+                .collect();
+            let file = match val {
+                Value::String(s) if ["script", "code", "path", "source"].contains(&k.as_str()) => {
+                    links
+                        .href(s)
+                        .map(|h| h.trim_start_matches("files/#").to_string())
+                }
+                _ => None,
+            };
+            fields.push(serde_json::json!({ "key": k, "value": shown, "ids": ids, "file": file }));
+        }
+    }
+    v["fields"] = fields.into();
+    let note = |parent: &str, e: &Entity| {
+        let mut s = summary(e);
+        if let Some(n) = ix.note(parent, &e.id) {
+            s["note"] = n.into();
+        }
+        s
+    };
+    match e.etype.as_str() {
+        "project" => {
+            let phases: Vec<Value> = ix
+                .entities_window(
+                    "WHERE type = 'phase' AND project = ?1",
+                    &[&e.id],
+                    None,
+                    IN_PAGE,
+                )
+                .iter()
+                .rev()
+                .map(|ph| {
+                    let (done, all) = checkboxes(&ph.body);
+                    let mut s = summary(ph);
+                    s["items"] = serde_json::json!({ "done": done, "total": all });
+                    s
+                })
+                .collect();
+            // the newest, in the order they were made; the rest through the list (ADR-0053)
+            let exps: Vec<Value> = ix
+                .entities_window(
+                    "WHERE type = 'experiment' AND project = ?1",
+                    &[&e.id],
+                    None,
+                    IN_PAGE,
+                )
+                .iter()
+                .rev()
+                .map(|x| note(&e.id, x))
+                .collect();
+            v["phases"] = phases.into();
+            v["phases_total"] = ix
+                .count_where("WHERE type = 'phase' AND project = ?1", &[&e.id])
+                .into();
+            v["experiments"] = exps.into();
+            v["experiments_total"] = ix
+                .count_where("WHERE type = 'experiment' AND project = ?1", &[&e.id])
+                .into();
+            let svg = tree_svg(ix, &e.id);
+            if !svg.is_empty() {
+                v["tree"] = svg.into();
+            }
+        }
+        "phase" => {
+            let (done, all) = checkboxes(&e.body);
+            v["items"] = serde_json::json!({ "done": done, "total": all });
+        }
+        "experiment" => {
+            let results = ix.results(&e.id);
+            let mut columns: Vec<String> = Vec::new();
+            for r in &results {
+                for (k, _, _) in &r.metrics {
+                    if !columns.contains(k) {
+                        columns.push(k.clone());
+                    }
+                }
+            }
+            let runs: Vec<Value> = ix
+                .entities_window(
+                    "WHERE type = 'run' AND experiment = ?1",
+                    &[&e.id],
+                    None,
+                    IN_PAGE,
+                )
+                .iter()
+                .rev()
+                .map(|r| {
+                    let mut s = note(&e.id, r);
+                    s["finished"] = r.meta.get("finished").cloned().unwrap_or(Value::Null);
+                    let metrics: serde_json::Map<String, Value> = results
+                        .iter()
+                        .find(|x| x.run == r.id)
+                        .map(|x| {
+                            x.metrics
+                                .iter()
+                                .map(|(k, v, _)| (k.clone(), Value::String(v.clone())))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    s["metrics"] = metrics.into();
+                    s
+                })
+                .collect();
+            v["runs"] = serde_json::json!({ "columns": columns, "rows": runs });
+            v["runs_total"] = ix
+                .count_where("WHERE type = 'run' AND experiment = ?1", &[&e.id])
+                .into();
+        }
+        _ => {}
+    }
+    let (back, back_total) = ix.backlinks_first(&e.id, IN_PAGE);
+    let back: Vec<Value> = back
+        .into_iter()
+        .filter_map(|(src, ctx)| {
+            ix.entity(&src).map(|s| {
+                let mut v = summary(&s);
+                v["context"] = ctx.into();
+                v
+            })
+        })
+        .collect();
+    v["backlinks"] = back.into();
+    v["backlinks_total"] = back_total.into();
+    let (mentions, mentions_total) = ix.mentions_latest(&e.id, IN_PAGE);
+    v["log"] = log_json(ix, &mentions);
+    v["log_total"] = mentions_total.into();
+    v
+}
+
 impl yajna_serve::pages::Pages for ServedPages {
     fn overview(&self, elsewhere: &[Elsewhere]) -> Result<Value, String> {
         let (vault, ix) = self.index()?;
@@ -731,180 +904,8 @@ impl yajna_serve::pages::Pages for ServedPages {
 
     fn page(&self, id: &str) -> Result<Option<Value>, String> {
         let (vault, ix) = self.index()?;
-        let Some(e) = ix.entity(id) else {
-            return Ok(None);
-        };
-        let mut v = summary(&e);
-        v["path"] = e.path.clone().into();
-        // what `validate` says is wrong with it, shown on the page (ADR-0052)
-        v["problems"] = crate::validate::page_problems(&vault, &ix, id).into();
-        v["html"] = markdown_for_viewer(Some(&ix), &e.body).into();
-        // where the files view has the page's directory, which its relative images and
-        // links are relative to
-        if let Some(dir) = Path::new(&e.path)
-            .parent()
-            .and_then(|d| self.links.href(&d.to_string_lossy()))
-        {
-            v["dir"] = dir.trim_start_matches("files/#").into();
-        }
-        // the frontmatter beyond the summary, each value with the IDs in it that are pages
-        // and, for a path, where the files view shows it
-        let mut fields = Vec::new();
-        if let Some(obj) = e.meta.as_object() {
-            for (k, val) in obj {
-                if ["id", "type", "title", "schema_version"].contains(&k.as_str()) {
-                    continue;
-                }
-                let shown = match val {
-                    Value::Null => continue,
-                    Value::Array(a) if a.is_empty() => continue,
-                    Value::String(s) => s.clone(),
-                    Value::Array(a) => a
-                        .iter()
-                        .map(|x| {
-                            x.as_str()
-                                .map(str::to_string)
-                                .unwrap_or_else(|| x.to_string())
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    other => other.to_string(),
-                };
-                let ids: Vec<String> = NS_ID_RE
-                    .captures_iter(&shown)
-                    .filter(|c| c.get(1).is_none() && ix.entity(&c[2]).is_some())
-                    .map(|c| c[2].to_string())
-                    .collect();
-                let file = match val {
-                    Value::String(s)
-                        if ["script", "code", "path", "source"].contains(&k.as_str()) =>
-                    {
-                        self.links
-                            .href(s)
-                            .map(|h| h.trim_start_matches("files/#").to_string())
-                    }
-                    _ => None,
-                };
-                fields.push(
-                    serde_json::json!({ "key": k, "value": shown, "ids": ids, "file": file }),
-                );
-            }
-        }
-        v["fields"] = fields.into();
-        let note = |parent: &str, e: &Entity| {
-            let mut s = summary(e);
-            if let Some(n) = ix.note(parent, &e.id) {
-                s["note"] = n.into();
-            }
-            s
-        };
-        match e.etype.as_str() {
-            "project" => {
-                let phases: Vec<Value> = ix
-                    .entities_window(
-                        "WHERE type = 'phase' AND project = ?1",
-                        &[&e.id],
-                        None,
-                        IN_PAGE,
-                    )
-                    .iter()
-                    .rev()
-                    .map(|ph| {
-                        let (done, all) = checkboxes(&ph.body);
-                        let mut s = summary(ph);
-                        s["items"] = serde_json::json!({ "done": done, "total": all });
-                        s
-                    })
-                    .collect();
-                // the newest, in the order they were made; the rest through the list (ADR-0053)
-                let exps: Vec<Value> = ix
-                    .entities_window(
-                        "WHERE type = 'experiment' AND project = ?1",
-                        &[&e.id],
-                        None,
-                        IN_PAGE,
-                    )
-                    .iter()
-                    .rev()
-                    .map(|x| note(&e.id, x))
-                    .collect();
-                v["phases"] = phases.into();
-                v["phases_total"] = ix
-                    .count_where("WHERE type = 'phase' AND project = ?1", &[&e.id])
-                    .into();
-                v["experiments"] = exps.into();
-                v["experiments_total"] = ix
-                    .count_where("WHERE type = 'experiment' AND project = ?1", &[&e.id])
-                    .into();
-                let svg = tree_svg(&ix, &e.id);
-                if !svg.is_empty() {
-                    v["tree"] = svg.into();
-                }
-            }
-            "phase" => {
-                let (done, all) = checkboxes(&e.body);
-                v["items"] = serde_json::json!({ "done": done, "total": all });
-            }
-            "experiment" => {
-                let results = ix.results(&e.id);
-                let mut columns: Vec<String> = Vec::new();
-                for r in &results {
-                    for (k, _, _) in &r.metrics {
-                        if !columns.contains(k) {
-                            columns.push(k.clone());
-                        }
-                    }
-                }
-                let runs: Vec<Value> = ix
-                    .entities_window(
-                        "WHERE type = 'run' AND experiment = ?1",
-                        &[&e.id],
-                        None,
-                        IN_PAGE,
-                    )
-                    .iter()
-                    .rev()
-                    .map(|r| {
-                        let mut s = note(&e.id, r);
-                        s["finished"] = r.meta.get("finished").cloned().unwrap_or(Value::Null);
-                        let metrics: serde_json::Map<String, Value> = results
-                            .iter()
-                            .find(|x| x.run == r.id)
-                            .map(|x| {
-                                x.metrics
-                                    .iter()
-                                    .map(|(k, v, _)| (k.clone(), Value::String(v.clone())))
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        s["metrics"] = metrics.into();
-                        s
-                    })
-                    .collect();
-                v["runs"] = serde_json::json!({ "columns": columns, "rows": runs });
-                v["runs_total"] = ix
-                    .count_where("WHERE type = 'run' AND experiment = ?1", &[&e.id])
-                    .into();
-            }
-            _ => {}
-        }
-        let (back, back_total) = ix.backlinks_first(&e.id, IN_PAGE);
-        let back: Vec<Value> = back
-            .into_iter()
-            .filter_map(|(src, ctx)| {
-                ix.entity(&src).map(|s| {
-                    let mut v = summary(&s);
-                    v["context"] = ctx.into();
-                    v
-                })
-            })
-            .collect();
-        v["backlinks"] = back.into();
-        v["backlinks_total"] = back_total.into();
-        let (mentions, mentions_total) = ix.mentions_latest(&e.id, IN_PAGE);
-        v["log"] = log_json(&ix, &mentions);
-        v["log_total"] = mentions_total.into();
-        Ok(Some(v))
+        let page = ix.entity(id);
+        Ok(page.map(|e| page_json(&vault, &ix, &e, &self.links)))
     }
 
     fn log(&self, w: &Window, elsewhere: &[Elsewhere]) -> Result<Value, String> {

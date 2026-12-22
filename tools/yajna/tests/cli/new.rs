@@ -755,7 +755,7 @@ fn migrate_lines_moves_listed_lines_into_the_pages() {
     let out = v.run(&["migrate-lines", "--dry-run"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stdout.contains("2 line(s) moved out") || out.stdout.contains("line(s) moved out"),
+        out.stdout.contains("2 lines moved out") || out.stdout.contains("line moved out"),
         "{}",
         out.stdout
     );
@@ -767,7 +767,7 @@ fn migrate_lines_moves_listed_lines_into_the_pages() {
     let out = v.run(&["migrate-lines"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stdout.contains("3 line(s) moved into 3 page(s)"),
+        out.stdout.contains("3 lines moved into 3 pages"),
         "{}",
         out.stdout
     );
@@ -800,7 +800,7 @@ fn migrate_lines_moves_listed_lines_into_the_pages() {
     // run again: nothing left to move
     let out = v.run(&["migrate-lines"]);
     assert!(
-        out.stdout.contains("0 line(s) moved into 0 page(s)"),
+        out.stdout.contains("0 lines moved into 0 pages"),
         "{}",
         out.stdout
     );
@@ -1310,4 +1310,61 @@ fn a_date_in_the_frontmatter_is_a_day_that_exists() {
         );
         fs::write(&page, text).unwrap();
     }
+}
+
+/// A problem is said as a compiler says it, `path:line: what`, a file's together, and counted.
+#[test]
+fn validate_says_where_each_problem_is() {
+    let v = vault();
+    let page = v.path(&v.run(&["new", "project", "Toy"]));
+    let rel = "notes/projects/PRJ-0001-toy/README.md";
+    let links = "\nSee [[EXP-nope]] and\n[[EXP-20261021-zzzzzz]].\n";
+    let dated = |day: &str| {
+        let text = v.read(&page).replace("status: active", "status: bogus");
+        let made = text
+            .lines()
+            .find(|l| l.starts_with("created: "))
+            .unwrap()
+            .to_string();
+        text.replace(&made, &format!("created: {day}"))
+            .replace(links, "")
+            + links
+    };
+    let text = dated("2026-12-23");
+    fs::write(&page, &text).unwrap();
+    fs::write(v.root.join("notes/protocols/jotted.md"), "# A protocol\n").unwrap();
+    let line = |has: &str| text.lines().position(|l| l.contains(has)).unwrap() + 1;
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 1);
+    let said: Vec<&str> = out.stdout.lines().collect();
+    for want in [
+        format!("{rel}:{}: status: \"bogus\" is not one of", line("status:")),
+        format!(
+            "{rel}:{}: malformed link [[EXP-nope]]",
+            line("[[EXP-nope]]")
+        ),
+        format!(
+            "{rel}:{}: link to unknown id EXP-20261021-zzzzzz",
+            line("zzzzzz")
+        ),
+        "notes/protocols/jotted.md: no frontmatter, so it is not a page".to_string(),
+    ] {
+        assert!(
+            said.iter().any(|l| l.starts_with(&want)),
+            "{want}\n{}",
+            out.stdout
+        );
+    }
+    assert_eq!(said.last(), Some(&"4 problems in 2 files, 1 page checked"));
+    let json = v.run(&["validate", "--json"]).stdout;
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["total"], 4, "{json}");
+    let there = |p: &serde_json::Value| p["path"] == rel && p["line"] == line("zzzzzz");
+    assert!(
+        json["items"].as_array().unwrap().iter().any(there),
+        "{json}"
+    );
+    // a page from before the rule keeps its malformed link
+    fs::write(&page, dated("2026-12-21")).unwrap();
+    assert!(!v.run(&["validate"]).stdout.contains("malformed"));
 }

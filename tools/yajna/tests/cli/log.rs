@@ -147,7 +147,7 @@ fn todos_and_log_lines_from_anywhere() {
     );
     let out = home.run(away, &["log", "--in", "yajna", "-e"], &[("EDITOR", "true")]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("nothing added"), "{}", out.stdout);
+    assert!(out.stderr.contains("nothing added"), "{}", out.stderr);
 
     // the default notebook, outside any
     home.config("default = \"yajna\"\n");
@@ -357,9 +357,9 @@ fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command
     );
     let out = v.run_with(&["new", "agent", "Next task"], None, &me);
     assert!(
-        out.stdout.contains("stale session(s)") && out.stdout.contains(&old_id),
+        out.stderr.contains("left open with nothing for 3 days") && out.stderr.contains(&old_id),
         "{}",
-        out.stdout
+        out.stderr
     );
     fs::remove_file(v.path(&out)).unwrap();
 

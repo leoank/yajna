@@ -570,9 +570,9 @@ fn worktree_branches_with_its_own_author() {
     ]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(
-        out.stdout.contains("branch   toy/aero-map"),
+        out.stderr.contains("branch   toy/aero-map"),
         "{}",
-        out.stdout
+        out.stderr
     );
     assert_eq!(
         git(&target, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
@@ -722,7 +722,7 @@ fn migrate_ids_moves_experiments_to_date_ids_the_same_way_everywhere() {
 
     let dry = v.run(&["migrate-ids", "--dry-run"]);
     assert!(
-        dry.stdout.contains("4 page(s) would be migrated"),
+        dry.stdout.contains("4 pages would be migrated"),
         "{}",
         dry.stdout
     );
@@ -838,7 +838,7 @@ fn migrate_ids_moves_experiments_to_date_ids_the_same_way_everywhere() {
     )
     .unwrap();
     let out = v.run(&["migrate-ids"]);
-    assert!(out.stdout.contains("nothing to migrate"), "{}", out.stdout);
+    assert!(out.stderr.contains("nothing to migrate"), "{}", out.stderr);
     let text = v.read(&note);
     assert!(
         text.contains(&format!(
@@ -1049,10 +1049,10 @@ fn graduate_maps_the_commits_runs_name_to_the_split_ones() {
         page(4)
     );
     assert!(
-        out.stdout
+        out.stderr
             .contains("no split commit has the code of: RUN-20261021-000004"),
         "{}",
-        out.stdout
+        out.stderr
     );
     let readme = into.read(&into.root.join("notes/README.md"));
     assert!(
@@ -1116,9 +1116,9 @@ fn a_project_repos_worktree_is_named_by_its_topic_alone() {
     let out = main.run(&["worktree", "PRJ-0001", "Aero map"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(
-        out.stdout.contains("branch   toy/aero-map"),
+        out.stderr.contains("branch   toy/aero-map"),
         "{}",
-        out.stdout
+        out.stderr
     );
     assert!(
         container.root.join("aero-map/.yajna/author").is_file(),
@@ -1141,4 +1141,33 @@ fn a_project_repos_worktree_is_named_by_its_topic_alone() {
         out.stdout
     );
     let _ = fs::remove_dir_all(src.root.with_file_name(format!("{name}-wind-tunnel")));
+}
+
+/// ADR-0058: `--dry-run` says what would change and changes nothing.
+#[test]
+fn renumber_says_what_it_would_do() {
+    let v = vault();
+    assert_eq!(v.run(&["new", "project", "Toy"]).code, 0);
+    let exp = v.path(&v.run(&["new", "experiment", "Q", "--project", "PRJ-0001"]));
+    let before = snapshot(&v.root);
+    let out = v.run(&["renumber", "PRJ-0001", "--dry-run"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout
+            .contains("would rename notes/projects/PRJ-0001-toy -> notes/projects/PRJ-0002-toy")
+            && out
+                .stdout
+                .contains("PRJ-0001 -> PRJ-0002: 2 files would be rewritten"),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(snapshot(&v.root), before);
+    let real = v.run(&["renumber", "PRJ-0001"]);
+    assert!(
+        real.stdout
+            .contains("PRJ-0001 -> PRJ-0002: 2 files rewritten"),
+        "{}",
+        real.stdout
+    );
+    assert!(!exp.exists() && v.root.join("notes/projects/PRJ-0002-toy").is_dir());
 }

@@ -283,8 +283,17 @@ fn put_stored(fm: &mut Vec<String>, path: &str, p: &Packed) {
 
 fn stored_msg(id: &str, name: &str, store: &str, p: &Packed) -> String {
     match p.files {
-        None => format!("{id}: {name} stored in {store} ({}, {} of it already there)", human(p.size), human(p.deduped)),
-        Some(n) => format!("{id}: {name}/ stored in {store} as a bundle of {n} file(s) ({}, {} of it already there)", human(p.size), human(p.deduped)),
+        None => format!(
+            "{id}: {name} stored in {store} ({}, {} of it already there)",
+            human(p.size),
+            human(p.deduped)
+        ),
+        Some(n) => format!(
+            "{id}: {name}/ stored in {store} as a bundle of {} ({}, {} of it already there)",
+            crate::vault::plural(n, "file"),
+            human(p.size),
+            human(p.deduped)
+        ),
     }
 }
 
@@ -361,7 +370,7 @@ pub(crate) fn add(
             put_stored(fm, &path, p);
         });
         fs::write(&page, text).map_err(err)?;
-        eprintln!("{}", stored_msg(&id, &name, &local.name, p));
+        crate::out::note(stored_msg(&id, &name, &local.name, p));
         println!("{}", rel(&page, &vault.root));
     }
     push_after(&all, to, &files)
@@ -374,10 +383,11 @@ fn push_after(all: &[Store], to: Option<&str>, files: &[FileInfo]) -> Res<i32> {
         store.ensure()?;
         let staging = Staging::new(&all[0])?;
         let (n, bytes) = copy(&all[0], store, files, &staging.0)?;
-        eprintln!(
-            "pushed {} file(s) to {}: {n} xorb(s), {}",
-            files.len(),
+        println!(
+            "pushed {} to {}: {}, {}",
+            crate::vault::plural(files.len(), "file"),
             store.name,
+            crate::vault::plural(n, "xorb"),
             human(bytes)
         );
     }
@@ -448,13 +458,13 @@ fn convert(vault: &Vault, art: &str, paths: &[PathBuf], to: Option<&str>) -> Res
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    eprintln!("{}", stored_msg(&id, &name, &all[0].name, p));
+    crate::out::note(stored_msg(&id, &name, &all[0].name, p));
     if src.members.is_some()
         && old
             .as_ref()
             .is_some_and(|h| *h != format!("sha256:{}", p.sha256))
     {
-        eprintln!("{id}: hash is now the manifest's sha256 (it was {}); the old one means what the page says it does", old.unwrap());
+        crate::out::note(format!("{id}: hash is now the manifest's sha256 (it was {}); the old one means what the page says it does", old.unwrap()));
     }
     if path != recorded {
         eprintln!(
@@ -500,13 +510,13 @@ pub(crate) fn store_outputs(
         deduped += p.deduped;
         out.insert(name.clone(), p.xet.hex());
     }
-    eprintln!(
-        "stored {} output(s) in {} ({}, {} of it already there)",
-        out.len(),
+    crate::out::note(format!(
+        "stored {} in {} ({}, {} of it already there)",
+        crate::vault::plural(out.len(), "output"),
         all[0].name,
         human(size),
         human(deduped)
-    );
+    ));
     Ok(out)
 }
 

@@ -266,32 +266,41 @@ pub fn stale(vault: &Vault) -> Vec<(Page, Timestamp)> {
     out
 }
 
-/// `yajna agent stale`: list them; `brief` for the lines `yajna new agent` prints.
-pub fn print_stale(vault: &Vault, brief: bool) -> usize {
+fn stale_line(vault: &Vault, p: &Page, t: &Timestamp) -> String {
+    format!(
+        "{}  {}  last active {}  {}",
+        p.id().unwrap_or(""),
+        p.field("author").unwrap_or(""),
+        crate::vault::date_of(&t.to_zoned(vault.tz.clone())),
+        p.field("title").unwrap_or("")
+    )
+}
+
+/// `yajna agent stale`: the sessions to close.
+pub fn list_stale(vault: &Vault, json: bool) {
+    let rows = stale(vault).into_iter().map(|(p, t)| {
+        let at = crate::vault::iso_minutes(&t.to_zoned(vault.tz.clone()));
+        let row = serde_json::json!({
+            "id": p.id(), "title": p.field("title"), "author": p.field("author"), "active": at,
+        });
+        (row, stale_line(vault, &p, &t))
+    });
+    crate::out::list(json, rows.collect(), "no stale sessions");
+}
+
+/// The same, after a new session's page is made: the moment to close the others.
+pub fn note_stale(vault: &Vault) {
     let list = stale(vault);
     if list.is_empty() {
-        if !brief {
-            println!("no stale sessions");
-        }
-        return 0;
+        return;
     }
-    if brief {
-        println!(
-            "{} stale session(s), pending with nothing for {STALE_DAYS} days; close each with \
-             `yajna agent finish <ID> --outcome done|aborted` (see `yajna agent stale`):",
-            list.len()
-        );
-    }
+    crate::out::next(format!(
+        "close {} left open with nothing for {STALE_DAYS} days, with `yajna agent finish --session <ID> --outcome done|aborted`:",
+        crate::vault::plural(list.len(), "session")
+    ));
     for (p, t) in &list {
-        println!(
-            "{}  {}  last active {}  {}",
-            p.id().unwrap_or(""),
-            p.field("author").unwrap_or(""),
-            crate::vault::date_of(&t.to_zoned(vault.tz.clone())),
-            p.field("title").unwrap_or("")
-        );
+        eprintln!("  {}", stale_line(vault, p, t));
     }
-    list.len()
 }
 
 #[cfg(test)]

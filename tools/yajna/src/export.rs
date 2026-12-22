@@ -154,8 +154,8 @@ pub fn cmd_export(
     let (problems, _) = validate::validate(vault)?;
     if !problems.is_empty() {
         return Err(format!(
-            "{} problem(s); only a valid notebook is exported (run yajna validate)",
-            problems.len()
+            "{}; only a valid notebook is exported (run yajna validate)",
+            crate::vault::plural(problems.len(), "problem")
         ));
     }
     let commit = git(&vault.root, &["rev-parse", "HEAD"])
@@ -223,14 +223,17 @@ pub fn cmd_export(
         }
     }
     if chosen.is_empty() {
-        println!("nothing to export ({basis})");
+        eprintln!("nothing to export ({basis})");
         return Ok(0);
     }
     if dry_run {
         for p in &chosen {
             println!("{p}");
         }
-        println!("{} page(s) would be exported ({basis})", chosen.len());
+        println!(
+            "{} would be exported ({basis})",
+            crate::vault::plural(chosen.len(), "page")
+        );
         return Ok(0);
     }
 
@@ -321,9 +324,9 @@ pub fn cmd_export(
         }));
     }
     let index = format!(
-        "<h1>ELN export {}</h1>\n<p>{} page(s), {basis}.</p>\n<table><tr><th>id</th><th>type</th><th>title</th><th>path</th></tr>\n{rows}</table>",
+        "<h1>ELN export {}</h1>\n<p>{}, {basis}.</p>\n<table><tr><th>id</th><th>type</th><th>title</th><th>path</th></tr>\n{rows}</table>",
         esc(&exported_at),
-        chosen.len()
+        crate::vault::plural(chosen.len(), "page")
     );
     fs::write(dir.join("index.html"), html_page(&name, &stamp, &index))
         .map_err(|e| e.to_string())?;
@@ -382,14 +385,18 @@ pub fn cmd_export(
     ));
     fs::write(&record, text).map_err(|e| e.to_string())?;
 
-    println!("{}: {} page(s), {basis}", dir.display(), chosen.len());
+    crate::out::note(format!(
+        "{}: {}, {basis}",
+        dir.display(),
+        crate::vault::plural(chosen.len(), "page")
+    ));
     if tarred {
         println!("{}", archive.display());
     }
-    println!(
-        "next: upload the bundle to the ELN, then commit {} so the next export starts from here",
+    crate::out::next(format!(
+        "upload the bundle to the ELN, then commit {} so the next export starts from here",
         rel(&record, &vault.root)
-    );
+    ));
     Ok(0)
 }
 

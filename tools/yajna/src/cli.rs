@@ -299,6 +299,9 @@ pub enum Cmd {
         /// every notebook `yajna repos` lists
         #[arg(long, conflicts_with = "target")]
         all: bool,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// add a loose todo, or tick one
     ///
@@ -340,6 +343,9 @@ pub enum Cmd {
     Repos {
         #[command(subcommand)]
         action: Option<ReposAction>,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// show a reference by its citation key
     #[command(
@@ -393,6 +399,9 @@ pub enum Cmd {
         /// regardless.
         #[arg(long, value_name = "YYYY-MM-DD")]
         since: Option<String>,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// bundle changed pages, read-only, for an institution's ELN
     ///
@@ -487,6 +496,9 @@ pub enum Cmd {
         old: String,
         /// its new ID (default: the next free one)
         new: Option<String>,
+        /// say what would change, and change nothing
+        #[arg(long)]
+        dry_run: bool,
     },
     /// start a branch in a git worktree of its own for an agent
     ///
@@ -608,6 +620,9 @@ pub enum Cmd {
         /// any page's ID
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         id: Option<String>,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// list everything that happened to a page, by date
     ///
@@ -619,6 +634,9 @@ pub enum Cmd {
         /// any page's ID, such as a material's
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         id: Option<String>,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// show a project's experiments by theme
     ///
@@ -630,6 +648,9 @@ pub enum Cmd {
         /// the project, PRJ-… (left out in a project notebook)
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// list an experiment's runs with their metrics
     #[command(
@@ -645,6 +666,9 @@ pub enum Cmd {
         /// largest first
         #[arg(long)]
         desc: bool,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// write the agent skill into .claude/skills/yajna/
     ///
@@ -728,6 +752,9 @@ pub enum Cmd {
         /// already
         #[arg(long)]
         commits_only: bool,
+        /// say what would change, and change nothing
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -864,6 +891,9 @@ pub enum DataAction {
         /// the store to remove them from
         #[arg(long, required = true)]
         from: String,
+        /// say what would change, and change nothing
+        #[arg(long)]
+        dry_run: bool,
     },
     /// delete written-out files that a store holds whole
     ///
@@ -873,6 +903,9 @@ pub enum DataAction {
         /// ART-… or RUN-… (its stored outputs) IDs, or paths
         #[arg(required = true, add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
+        /// say what would change, and change nothing
+        #[arg(long)]
+        dry_run: bool,
     },
     /// list files in git that are too large for it
     ///
@@ -883,6 +916,9 @@ pub enum DataAction {
         /// only what is staged, for a pre-commit hook
         #[arg(long)]
         staged: bool,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// say where each stored file is
     ///
@@ -892,6 +928,9 @@ pub enum DataAction {
         /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
         #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -918,7 +957,11 @@ pub enum AgentAction {
         text: Vec<String>,
     },
     /// list sessions left open with nothing for 3 days
-    Stale,
+    Stale {
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -975,6 +1018,9 @@ pub enum PhaseAction {
         /// the phase, PHS-…
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         phase: String,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// turn a project's Progress checklist into phase pages
     ///
@@ -1076,6 +1122,9 @@ pub enum HubTokenAction {
         /// where the tokens are kept (default: hub/ in yajna's state directory)
         #[arg(long)]
         state: Option<PathBuf>,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// end a token at once
     #[command(after_help = "Examples:\n  yajna hub token revoke 3f1a09bc")]
@@ -1186,6 +1235,9 @@ pub enum RunAction {
         /// bastion -A"
         #[arg(long, value_name = "OPTIONS", allow_hyphen_values = true)]
         ssh: Vec<String>,
+        /// say what would change, and change nothing
+        #[arg(long)]
+        dry_run: bool,
     },
     /// show what differs between two runs
     ///
@@ -1287,6 +1339,9 @@ pub enum ReviewAction {
         /// only reviews of this branch, range or ID
         #[arg(long)]
         target: Option<String>,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// move a review to its target's newest commits
     ///
@@ -1321,6 +1376,9 @@ pub enum ReviewAction {
         /// between
         #[arg(long, conflicts_with_all = ["diff", "round", "fixes"])]
         files: bool,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// start a thread on lines, a heading or the whole review
     #[command(
@@ -1435,11 +1493,18 @@ pub enum ReviewAction {
         /// although it is not approved or threads are open; the page says so
         #[arg(long)]
         force: bool,
+        /// say what would change, and change nothing
+        #[arg(long)]
+        dry_run: bool,
     },
     /// list the threads you owe an answer, oldest first
     ///
     /// On reviews of the branch you are on, and on this checkout's other reviews.
-    Todo,
+    Todo {
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// record an agent's reading of a review before the human's
     ///
     /// By an agent other than the author: the threads it raised, those it settled, and what is
@@ -1615,6 +1680,58 @@ mod tests {
         real.sort_unstable();
         grouped.sort_unstable();
         assert_eq!(grouped, real);
+    }
+
+    /// ADR-0058: what lists or shows has `--json`, what renames, moves or deletes `--dry-run`.
+    #[test]
+    fn the_shared_flags_are_where_they_belong() {
+        let json = [
+            "tasks",
+            "repos",
+            "show",
+            "timeline",
+            "tree",
+            "runs",
+            "validate",
+            "checkrefs",
+            "review list",
+            "review show",
+            "review todo",
+            "review inbox",
+            "agent stale",
+            "adr list",
+            "phase log",
+            "data status",
+            "data check",
+            "hub token list",
+        ];
+        let dry_run = [
+            "adopt",
+            "export",
+            "sync",
+            "import benchling",
+            "migrate-lines",
+            "migrate-ids",
+            "phase migrate",
+            "renumber",
+            "graduate",
+            "data drop",
+            "data free",
+            "run clean",
+            "review merge",
+        ];
+        let all = all();
+        for (flag, names) in [("json", &json[..]), ("dry-run", &dry_run[..])] {
+            let have: Vec<&str> = all
+                .iter()
+                .filter(|(_, c)| c.get_arguments().any(|a| a.get_long() == Some(flag)))
+                .map(|(path, _)| path.strip_prefix("yajna ").unwrap())
+                .collect();
+            for name in names {
+                assert!(have.contains(name), "yajna {name} has no --{flag}");
+            }
+            assert_eq!(have.len(), names.len(), "--{flag}: {have:?}");
+        }
     }
 
     #[test]

@@ -162,7 +162,7 @@ pub(crate) fn reproduce(
 
     let tree = open_tree(vault, &page, false, remote)?;
     for line in &tree.banner {
-        eprintln!("yajna: {line}");
+        crate::out::note(line);
     }
     let script_in_tree = tree.root().join(&script);
     if tree.remote.is_none() && !script_in_tree.is_file() {
@@ -253,7 +253,7 @@ pub(crate) fn reproduce(
             tree.sh(&prep, None)?;
         }
     }
-    eprintln!("yajna: {new_id} reproduces {id}; running {script}");
+    crate::out::note(format!("{new_id} reproduces {id}; running {script}"));
 
     let mut run_env = env.clone();
     run_env.extend([

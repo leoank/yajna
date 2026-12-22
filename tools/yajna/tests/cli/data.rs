@@ -83,9 +83,12 @@ fn data_add_and_get_draw_a_progress_bar_on_a_terminal_and_none_in_a_pipe() {
     );
     // the bar is off the line before the line saying what was written
     assert!(
-        out.stderr
-            .contains(&format!("\r\x1b[K{id}: data/{id}/a.bin from local")),
-        "{:?}",
+        out.stderr.ends_with("\r\x1b[K")
+            && out
+                .stdout
+                .ends_with(&format!("{id}: data/{id}/a.bin from local\n")),
+        "{:?} {:?}",
+        out.stdout,
         out.stderr
     );
 
@@ -311,9 +314,9 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr.contains("pushed 1 file(s) to oppy"),
+        out.stdout.contains("pushed 1 file to oppy"),
         "{}",
-        out.stderr
+        out.stdout
     );
     let id = lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
     assert!(store.join("store.toml").is_file());
@@ -330,9 +333,9 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
     let out = run(&["data", "get", &id], "other");
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr.contains("pulled 1 file(s) from oppy"),
+        out.stdout.contains("pulled 1 file from oppy"),
         "{}",
-        out.stderr
+        out.stdout
     );
     assert_eq!(
         fs::read(lab.root.join(format!("data/{id}/a.bin"))).unwrap(),
@@ -369,9 +372,9 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
     let out = run(&["data", "push"], "laptop");
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr.contains("pushed 1 file(s) to oppy"),
+        out.stdout.contains("pushed 1 file to oppy"),
         "{}",
-        out.stderr
+        out.stdout
     );
     assert!(run(&["data", "push"], "laptop")
         .stderr
@@ -400,10 +403,10 @@ fn data_push_and_pull_reach_a_store_over_ssh_and_zstd_is_an_option() {
     let out = run(&["data", "drop", &t_id, "--from", "oppy"], "laptop");
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr
-            .contains("dropped 1 page(s) from oppy: 1 file(s), 1 xorb(s)"),
+        out.stdout
+            .contains("dropped 1 page from oppy: 1 file, 1 xorb"),
         "{}",
-        out.stderr
+        out.stdout
     );
     assert!(!store.join("locks/drop").exists());
     let out = run(&["data", "status"], "laptop");
@@ -490,7 +493,7 @@ fn data_drop_keeps_copies_and_shared_xorbs_and_free_keeps_what_no_store_holds() 
         out.code != 0
             && out
                 .stderr
-                .contains("0 other store(s) hold it whole, 1 needed"),
+                .contains("0 other stores hold it whole, 1 needed"),
         "{}",
         out.stderr
     );
@@ -539,7 +542,7 @@ fn data_drop_keeps_copies_and_shared_xorbs_and_free_keeps_what_no_store_holds() 
         out.code != 0
             && out
                 .stderr
-                .contains("1 other store(s) hold it whole (lab), 2 needed"),
+                .contains("1 other store holds it whole (lab), 2 needed"),
         "{}",
         out.stderr
     );
@@ -664,9 +667,7 @@ fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_fi
     };
     let (s1, err, page) = add("s1");
     assert!(
-        err.contains(&format!(
-            "{s1}: s1/ stored in local as a bundle of 5 file(s)"
-        )),
+        err.contains(&format!("{s1}: s1/ stored in local as a bundle of 5 files")),
         "{err}"
     );
     assert!(
@@ -676,7 +677,7 @@ fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_fi
     assert!(page.contains(&format!("path: data/{s1}/s1\n")), "{page}");
     let (s2, err, _) = add("s2");
     assert!(
-        err.contains("bundle of 2 file(s) (700.0 kB, 400.0 kB of it already there)"),
+        err.contains("bundle of 2 files (700.0 kB, 400.0 kB of it already there)"),
         "the shared calibration frame is stored once: {err}"
     );
     assert_eq!(lab.run(&["validate"]).code, 0);
@@ -685,10 +686,10 @@ fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_fi
     let out = lab.run(&["data", "get", &s1, "--only", "frames/*"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr
-            .contains(&format!("{s1}: 2 file(s) under data/{s1}/s1 from local")),
+        out.stdout
+            .contains(&format!("{s1}: 2 files under data/{s1}/s1 from local")),
         "{}",
-        out.stderr
+        out.stdout
     );
     let under = lab.root.join(format!("data/{s1}/s1"));
     assert!(under.join("frames/t0002.tif").is_file() && !under.join("calib").exists());
@@ -702,7 +703,7 @@ fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_fi
     let out = lab.run(&["data", "get", &s1]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr.contains("2 of 5 file(s)") && out.stderr.contains("3 file(s) under"),
+        out.stderr.contains("2 of 5 files") && out.stdout.contains("3 files under"),
         "{}",
         out.stderr
     );
@@ -743,15 +744,15 @@ fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_fi
         "{}",
         out.stderr
     );
-    assert!(out.stderr.contains("4 file(s) under"), "{}", out.stderr);
+    assert!(out.stdout.contains("4 files under"), "{}", out.stdout);
     assert!(!under.join("frames").exists() && under.join("acquisition notes.txt").is_file());
     fs::remove_file(under.join("acquisition notes.txt")).unwrap();
     let out = lab.run(&["data", "get", &s1]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr.contains("from local"),
+        out.stdout.contains("from local"),
         "pulled back from lab through local: {}",
-        out.stderr
+        out.stdout
     );
     assert_eq!(lab.run(&["data", "free", &s1]).code, 0);
     assert!(!lab.root.join(format!("data/{s1}")).exists());
@@ -761,15 +762,13 @@ fn data_add_stores_a_folder_as_one_bundle_get_only_writes_part_and_drop_keeps_fi
     fs::remove_dir_all(lab.root.join(".cache/data/yajna/store")).unwrap();
     let out = lab.run(&["data", "status", &s1]);
     assert!(
-        out.stderr
-            .contains("pulled 1 file(s) from lab: 1 xorb(s), ")
-            && out.stderr.contains(" B\n"),
+        out.stdout.contains("pulled 1 file from lab: 1 xorb, ") && out.stdout.contains(" B\n"),
         "{}",
-        out.stderr
+        out.stdout
     );
     assert!(
         out.stdout
-            .contains("missing  local: 0 of 5 file(s), lab: whole  (1 copy)"),
+            .contains("missing  local: 0 of 5 files, lab: whole  (1 copy)"),
         "{}",
         out.stdout
     );
@@ -877,7 +876,7 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr.contains("stored 2 output(s) in local (500.0 kB"),
+        out.stderr.contains("stored 2 outputs in local (500.0 kB"),
         "{}",
         out.stderr
     );
@@ -914,7 +913,7 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
     let out = v.run(&["data", "status", &id]);
     assert!(
         out.stdout.contains(&format!(
-            "{id}  2 output(s)  here  local: whole, lab: -  (1 copy)"
+            "{id}  2 outputs  here  local: whole, lab: -  (1 copy)"
         )),
         "{}",
         out.stdout
@@ -928,10 +927,9 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
     let out = v.run(&["data", "get", &id]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr
-            .contains(&format!("{id}: 2 output(s) from local")),
+        out.stdout.contains(&format!("{id}: 2 outputs from local")),
         "{}",
-        out.stderr
+        out.stdout
     );
     assert_eq!(fs::read(dir.join("checkpoint.bin")).unwrap(), ckpt);
     assert_eq!(fs::read(data.root.join("model.bin")).unwrap(), model);
@@ -957,10 +955,9 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
         &[("VPI_DATA", elsewhere.root.to_str().unwrap())],
     );
     assert!(
-        out.stderr
-            .contains(&format!("{id}: 1 output(s) from local")),
+        out.stdout.contains(&format!("{id}: 1 output from local")),
         "{}",
-        out.stderr
+        out.stdout
     );
     assert_eq!(fs::read(elsewhere.root.join("model.bin")).unwrap(), model);
 
@@ -1069,7 +1066,7 @@ fn run_outputs_over_outputs_min_are_stored_data_get_run_brings_them_back_and_add
     );
     assert!(
         out.stderr
-            .contains("1 file(s) staged over [data] git_max (1000.0 kB)"),
+            .contains("store 1 file staged over [data] git_max (1000.0 kB)"),
         "{}",
         out.stderr
     );

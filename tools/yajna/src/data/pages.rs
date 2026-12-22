@@ -77,8 +77,8 @@ impl Stored {
     /// "3 file(s) under data/…/s1", "2 output(s)"
     pub(crate) fn count(&self, n: usize) -> String {
         match self.kind {
-            Kind::Run => format!("{n} output(s)"),
-            _ => format!("{n} file(s) under {}", self.path),
+            Kind::Run => crate::vault::plural(n, "output"),
+            _ => format!("{} under {}", crate::vault::plural(n, "file"), self.path),
         }
     }
 }
@@ -134,7 +134,7 @@ fn stored(page: &Page) -> Res<Stored> {
         if files.is_empty() {
             return Err(format!("{id} has no outputs in a data store (outputs at least [data] outputs_min large are stored when recorded)"));
         }
-        let path = format!("{} output(s)", files.len());
+        let path = crate::vault::plural(files.len(), "output");
         return Ok(Stored {
             id,
             kind: Kind::Run,

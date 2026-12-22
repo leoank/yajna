@@ -16,7 +16,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::git::git;
-use crate::vault::{date_of, lives, rel, without_code, Home, Page, Res, Vault, LINK_RE};
+use crate::vault::{date_of, lives, rel, without_code, Home, Page, Res, Vault, ENTITIES, LINK_RE};
 
 static LOG_LINE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^- \d{2}:\d{2} \S").unwrap());
 static PIN_RE: LazyLock<Regex> =
@@ -247,6 +247,15 @@ impl Checks<'_> {
                 "the frontmatter does not parse (or has no closing ---), so nothing else in the page is checked",
             );
         }
+        // a file beside the pages of its type that is none: nothing reads it
+        let beside = page.path.parent().and_then(|p| p.file_name());
+        let in_pages = beside.is_some_and(|d| ENTITIES.iter().any(|e| d == e.subdir));
+        if page.meta.is_none() && !page.body.starts_with("---") && in_pages {
+            self.add(
+                &page.path,
+                "no frontmatter, so it is not a page; `yajna adopt` makes it one",
+            );
+        }
     }
 
     /// `[[PRO-0012@3]]` names a version the protocol has reached, and `@3.s4` a step it has.
@@ -275,7 +284,11 @@ impl Checks<'_> {
                 if n == 0 || n > steps {
                     self.add(
                         &page.path,
-                        format!("{target}: {} has {steps} step(s)", &m[1]),
+                        format!(
+                            "{target}: {} has {}",
+                            &m[1],
+                            crate::vault::plural(steps, "step")
+                        ),
                     );
                 }
             }

@@ -10,7 +10,8 @@ use yajna_xet::Hash;
 use crate::data::human;
 use crate::data::pages::{expand, expand_all, sha256_of, targets, unique_hashes, Kind, Stored};
 use crate::data::store::{named, stores, Holding, Staging, Store};
-use crate::vault::{Res, Vault};
+use crate::out::{note, warn};
+use crate::vault::{plural, Res, Vault};
 
 // --- drop and free ---------------------------------------------------------------------
 
@@ -31,7 +32,7 @@ fn holders(
             Ok(true) => {}
             Ok(false) => continue,
             Err(e) => {
-                eprintln!("{} not counted: {e}", s.name);
+                crate::out::warn(format!("{} not counted: {e}", s.name));
                 continue;
             }
         }
@@ -55,7 +56,7 @@ fn holding_page(p: &Stored, holders: &HashMap<Hash, Vec<String>>) -> Vec<String>
         .collect()
 }
 
-pub(crate) fn drop_cmd(vault: &Vault, targets_: &[String], from: &str) -> Res<i32> {
+pub(crate) fn drop_cmd(vault: &Vault, targets_: &[String], from: &str, dry_run: bool) -> Res<i32> {
     let all = stores()?;
     all[0].ensure()?;
     let staging = Staging::new(&all[0])?;
@@ -74,9 +75,9 @@ pub(crate) fn drop_cmd(vault: &Vault, targets_: &[String], from: &str) -> Res<i3
             let held = holding_page(p, &elsewhere);
             (held.len() < need).then(|| {
                 format!(
-                    "{}: {} other store(s) hold it whole{}, {need} needed",
+                    "{}: {} it whole{}, {need} needed",
                     p.id,
-                    held.len(),
+                    plural(held.len(), "other store holds|other stores hold"),
                     if held.is_empty() {
                         String::new()
                     } else {
@@ -109,11 +110,13 @@ pub(crate) fn drop_cmd(vault: &Vault, targets_: &[String], from: &str) -> Res<i3
     }
     let kept: HashSet<Hash> = others.iter().flat_map(|p| p.hashes()).collect();
     let dropping: HashSet<Hash> = hashes.into_iter().filter(|h| !kept.contains(h)).collect();
-    let (xorbs, bytes) = drop_files(store, &dropping, &staging.0)?;
-    eprintln!(
-        "dropped {} page(s) from {from}: {} file(s), {xorbs} xorb(s) no other file there uses, {}",
-        pages.len(),
-        dropping.len(),
+    let (xorbs, bytes) = drop_files(store, &dropping, &staging.0, dry_run)?;
+    println!(
+        "{} {} from {from}: {}, {} no other file there uses, {}",
+        if dry_run { "would drop" } else { "dropped" },
+        plural(pages.len(), "page"),
+        plural(dropping.len(), "file"),
+        plural(xorbs, "xorb"),
         human(bytes)
     );
     Ok(0)
@@ -122,7 +125,12 @@ pub(crate) fn drop_cmd(vault: &Vault, targets_: &[String], from: &str) -> Res<i3
 /// Remove `dropping` from a store: their index entries, then the xorbs no file still
 /// indexed there uses, the shards that neither list such a file nor describe a kept xorb,
 /// and the dedup entries pointing at those shards. Under the store's drop lock.
-fn drop_files(store: &Store, dropping: &HashSet<Hash>, staging: &Path) -> Res<(usize, u64)> {
+fn drop_files(
+    store: &Store,
+    dropping: &HashSet<Hash>,
+    staging: &Path,
+    dry_run: bool,
+) -> Res<(usize, u64)> {
     let _lock = store.lock_drop()?;
     let file_rels = store.list("files")?;
     let lists = store.read(&file_rels, staging)?;
@@ -194,6 +202,9 @@ fn drop_files(store: &Store, dropping: &HashSet<Hash>, staging: &Path) -> Res<(u
                 .map(|x| x.serialized_bytes as u64)
         })
         .sum();
+    if dry_run {
+        return Ok((gone_xorbs.len(), bytes));
+    }
     // what readers look at first goes first: a dropped file is absent before its xorbs are
     store.remove(&gone_entries)?;
     store.remove(&gone_xorbs)?;
@@ -207,7 +218,8 @@ fn drop_files(store: &Store, dropping: &HashSet<Hash>, staging: &Path) -> Res<(u
     Ok((gone_xorbs.len(), bytes))
 }
 
-pub(crate) fn free(vault: &Vault, targets_: &[String]) -> Res<i32> {
+pub(crate) fn free(vault: &Vault, targets_: &[String], dry_run: bool) -> Res<i32> {
+    let freed_ = if dry_run { "would be freed" } else { "freed" };
     let all = stores()?;
     all[0].ensure()?;
     let staging = Staging::new(&all[0])?;
@@ -221,35 +233,37 @@ pub(crate) fn free(vault: &Vault, targets_: &[String]) -> Res<i32> {
             let dest = vault.root.join(&m.path);
             if !dest.is_file() {
                 if p.kind == Kind::File {
-                    eprintln!("{}: {} is not here", p.id, m.path);
+                    note(format!("{}: {} is not here", p.id, m.path));
                 }
                 continue;
             }
             if sha256_of(&dest).as_deref() != Some(m.sha256.as_str()) {
-                eprintln!(
+                warn(format!(
                     "{}: {} differs from what the page names; kept",
                     p.id, m.path
-                );
+                ));
                 refused += 1;
                 continue;
             }
             if held[&m.xet].is_empty() {
-                eprintln!("{}: no store holds {} whole; kept", p.id, m.path);
+                warn(format!("{}: no store holds {} whole; kept", p.id, m.path));
                 refused += 1;
                 continue;
             }
-            fs::remove_file(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+            if !dry_run {
+                fs::remove_file(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+            }
             freed += 1;
             if p.kind == Kind::File {
-                eprintln!(
-                    "{}: {} freed ({} holds it)",
+                println!(
+                    "{}: {} {freed_} ({} holds it)",
                     p.id,
                     m.path,
                     held[&m.xet].join(", ")
                 );
             }
         }
-        if p.kind != Kind::Run {
+        if p.kind != Kind::Run && !dry_run {
             // the folders left empty: a bundle's own, and the per-artifact one `data add` made
             let top = vault.root.join(&p.path);
             let mut dirs: Vec<PathBuf> = p
@@ -273,7 +287,7 @@ pub(crate) fn free(vault: &Vault, targets_: &[String]) -> Res<i32> {
             }
         }
         if p.kind != Kind::File && freed > 0 {
-            eprintln!("{}: {} freed", p.id, p.count(freed));
+            println!("{}: {} {freed_}", p.id, p.count(freed));
         }
     }
     Ok(if refused > 0 { 1 } else { 0 })

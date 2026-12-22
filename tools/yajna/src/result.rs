@@ -144,7 +144,8 @@ pub(crate) fn cmd_result(
         }
     }
     append_tsv(&tsv, &row)?;
-    println!("{}\n{}", rel(&path, &vault.root), rel(&tsv, &vault.root));
+    crate::out::note(format!("a row in {}", rel(&tsv, &vault.root)));
+    println!("{}", rel(&path, &vault.root));
     Ok(0)
 }
 

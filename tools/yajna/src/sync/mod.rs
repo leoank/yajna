@@ -281,7 +281,7 @@ pub fn cmd_sync(
         .filter(|p| ids.is_empty() || p.id().map(|i| ids.iter().any(|x| x == i)).unwrap_or(false))
         .collect();
     if pages.is_empty() {
-        println!(
+        eprintln!(
             "no page has `sync: {{provider: gdoc, mode: publish}}`{}",
             if ids.is_empty() {
                 ""
@@ -296,22 +296,25 @@ pub fn cmd_sync(
         let s = sync_field(&p).unwrap();
         let r = rel(&p.path, &vault.root).to_string();
         if s.provider != "gdoc" {
-            println!("skip {r}: provider {} is not supported", s.provider);
+            crate::out::note(format!(
+                "skipped {r}: provider {} is not supported",
+                s.provider
+            ));
         } else if s.mode != "publish" && s.mode != "mirror" {
-            println!(
-                "skip {r}: mode {} is not built yet (publish and mirror are)",
+            crate::out::note(format!(
+                "skipped {r}: mode {} is not built yet (publish and mirror are)",
                 s.mode
-            );
+            ));
         } else if has_markers(&p.body) {
-            println!(
-                "skip {r}: it has conflict markers from `yajna sync pull`; resolve them and commit"
-            );
+            crate::out::note(format!(
+                "skipped {r}: it has conflict markers from `yajna sync pull`; resolve them and commit"
+            ));
         } else if let Err(e) = if s.mode == "mirror" {
             committed(vault, &p)
         } else {
             Ok(String::new())
         } {
-            println!("skip {r}: {e}");
+            crate::out::note(format!("skipped {r}: {e}"));
         } else {
             work.push((p, s));
         }
@@ -409,23 +412,26 @@ pub fn cmd_sync(
                 fs::write(&page.path, &new_text).map_err(|e| e.to_string())?;
             }
             if fresh > 0 {
-                println!("{r}: {fresh} new comment(s) under {REVIEW}");
+                println!(
+                    "{r}: {} under {REVIEW}",
+                    crate::vault::plural(fresh, "new comment")
+                );
             }
             pulled += fresh;
         }
         let page = vault.read(&page.path)?;
         let mirror = s.mode == "mirror";
         if has_markers(&page.body) {
-            println!(
-                "skip {r}: it has conflict markers from `yajna sync pull`; resolve them and commit"
-            );
+            crate::out::note(format!(
+                "skipped {r}: it has conflict markers from `yajna sync pull`; resolve them and commit"
+            ));
             continue;
         }
         let commit = if mirror {
             match committed(vault, &page) {
                 Ok(c) => Some(c),
                 Err(e) => {
-                    println!("skip {r}: {e}");
+                    crate::out::note(format!("skipped {r}: {e}"));
                     continue;
                 }
             }
@@ -435,7 +441,7 @@ pub fn cmd_sync(
         let html = match render(vault, &page, &docs) {
             Ok(h) => h,
             Err(e) => {
-                println!("skip {r}: {e}");
+                crate::out::note(format!("skipped {r}: {e}"));
                 continue;
             }
         };
@@ -444,9 +450,9 @@ pub fn cmd_sync(
             "/drive/v3/files/{doc}?fields=id,trashed,appProperties,parents"
         ))?;
         if current["trashed"].as_bool().unwrap_or(false) {
-            println!(
+            crate::out::warn(format!(
                 "{r}: the doc is in the trash; restore it or remove doc_id to publish a new one"
-            );
+            ));
             continue;
         }
         // a page that moved (or a doc from before folders) goes where the page is now
@@ -502,7 +508,7 @@ pub fn cmd_sync(
                 }
             };
             if let (Some(why), false) = (missing, overwrite) {
-                println!("skip {r}: {why}");
+                crate::out::note(format!("skipped {r}: {why}"));
                 continue;
             }
             if same && matches!(edits, Edits::None) {
@@ -537,11 +543,12 @@ pub fn cmd_sync(
         println!("published {r} -> {}", doc_url(&doc));
     }
     println!(
-        "{} page(s) synced: {published} published, {pulled} new comment(s), {resolved} resolved in the doc, {moved} moved",
-        work.len()
+        "{} synced: {published} published, {}, {resolved} resolved in the doc, {moved} moved",
+        crate::vault::plural(work.len(), "page"),
+        crate::vault::plural(pulled, "new comment")
     );
     if published + pulled + resolved > 0 {
-        println!("next: yajna validate, review the Review sections, and commit the pages");
+        crate::out::next("yajna validate, review the Review sections, and commit the pages");
     }
     Ok(0)
 }
@@ -689,7 +696,7 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
         .filter(|p| ids.is_empty() || p.id().map(|i| ids.iter().any(|x| x == i)).unwrap_or(false))
         .collect();
     if pages.is_empty() {
-        println!("no page has `sync: {{provider: gdoc, mode: mirror}}` and a doc yet; `yajna sync` publishes them first");
+        eprintln!("no page has `sync: {{provider: gdoc, mode: mirror}}` and a doc yet; `yajna sync` publishes them first");
         return Ok(0);
     }
     let api = Api::new()?;
@@ -706,30 +713,32 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
         let id = page.id().unwrap_or("");
         let doc = sync_field(page).unwrap().doc_id.unwrap();
         if has_markers(&page.body) {
-            println!("skip {r}: resolve the conflict markers from the last pull first");
+            crate::out::note(format!(
+                "skipped {r}: resolve the conflict markers from the last pull first"
+            ));
             continue;
         }
         let current = api.get(&format!("/drive/v3/files/{doc}?fields=appProperties"))?;
         let found = match doc_edits(&api, vault, page, &doc, &current["appProperties"], &links)? {
             Edits::Unpublished => {
-                println!(
-                    "skip {r}: not published as a mirror page yet; `yajna sync {id}` does that"
-                );
+                crate::out::note(format!(
+                    "skipped {r}: not published as a mirror page yet; `yajna sync {id}` does that"
+                ));
                 continue;
             }
             Edits::None => {
-                println!("{r}: no edits in the doc to pull");
+                crate::out::note(format!("{r}: no edits in the doc to pull"));
                 continue;
             }
             Edits::Unknown(why) => {
-                println!("skip {r}: {why}");
+                crate::out::note(format!("skipped {r}: {why}"));
                 continue;
             }
             Edits::Found(f) => f,
         };
         let theirs = &found.theirs;
         if let Some(t) = &theirs.title {
-            println!("{r}: the title was changed in the doc to \"{t}\"; titles live in the frontmatter, so change it there if it should stay");
+            crate::out::note(format!("{r}: the title was changed in the doc to \"{t}\"; titles live in the frontmatter, so change it there if it should stay"));
         }
         let by = if found.editors.is_empty() {
             String::new()
@@ -737,13 +746,15 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
             format!(" by {}", found.editors.join(", "))
         };
         if theirs.changes == 0 {
-            println!("{r}: the doc changed{by} only in ways the page does not keep (formatting)");
+            crate::out::note(format!(
+                "{r}: the doc changed{by} only in ways the page does not keep (formatting)"
+            ));
             continue;
         }
         let ours = without_review(&page.body);
         let m = mirror::merge3(&ours, &found.base, &theirs.body, ["this page", "the doc"]);
         if m.conflicts == 0 && m.theirs_only == 0 {
-            println!("{r}: the doc's edits{by} are already in the page");
+            crate::out::note(format!("{r}: the doc's edits{by} are already in the page"));
             continue;
         }
         // the page around the merged body: its frontmatter and its review section, untouched
@@ -772,10 +783,10 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
         pulled += 1;
         conflicts += n;
         println!(
-            "pulled {r}: {} edited line(s) from the doc{by}{}{}",
-            theirs.changes,
+            "pulled {r}: {} from the doc{by}{}{}",
+            crate::vault::plural(theirs.changes, "edited line"),
             if n > 0 {
-                format!(", {n} conflict(s) left as markers")
+                format!(", {} left as markers", crate::vault::plural(n, "conflict"))
             } else {
                 String::new()
             },
@@ -790,14 +801,14 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
         );
     }
     if pulled > 0 {
-        println!(
-            "next: review with git diff{}, commit, then yajna sync publishes the result",
+        crate::out::next(format!(
+            "review with git diff{}, commit, then yajna sync publishes the result",
             if conflicts > 0 {
                 ", resolve the conflict markers"
             } else {
                 ""
             }
-        );
+        ));
     }
     Ok(0)
 }

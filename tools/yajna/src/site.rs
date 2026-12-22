@@ -908,17 +908,17 @@ pub fn cmd_site(vault: &Vault, out: Option<&Path>) -> Res<i32> {
         .map(Path::to_path_buf)
         .unwrap_or_else(|| site_dir(vault));
     let n = render(vault, &out, &FileLinks::default())?;
-    println!("{}: {n} page(s)", out.display());
+    println!("{}: {}", out.display(), crate::vault::plural(n, "page"));
     // an invalid vault is rendered too (ADR-0052); its problems are said, not hidden
     let (problems, _) = crate::validate::validate(vault)?;
     for p in &problems {
         eprintln!("{p}");
     }
     if !problems.is_empty() {
-        eprintln!(
-            "{} problem(s); the site is rendered with them",
+        crate::out::warn(format!(
+            "{}; the site is rendered with them",
             problems.len()
-        );
+        ));
     }
     Ok(0)
 }

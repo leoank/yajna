@@ -286,10 +286,10 @@ impl<'a> Folders<'a> {
                     Some(id) => id,
                     None => {
                         let id = f.create(&ns, None, &[("yajna_notebook", &ns)])?;
-                        println!(
+                        crate::out::note(format!(
                             "created the folder {ns} in My Drive for this notebook's docs; share it once with your readers: {}",
                             folder_url(&id)
-                        );
+                        ));
                         id
                     }
                 }

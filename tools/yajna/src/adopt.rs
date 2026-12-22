@@ -205,10 +205,9 @@ pub fn cmd_adopt(vault: &Vault, file: &Path, o: &Options) -> Res<i32> {
     let new = fs::canonicalize(&path).map_err(|e| e.to_string())?;
     if new != src {
         fs::remove_file(&src).map_err(|e| format!("{shown_src}: {e}"))?;
-        eprintln!(
-            "adopted {shown_src}; it is now {} (links to the old name need updating by hand)",
-            rel(&path, &vault.root)
-        );
+        crate::out::note(format!(
+            "adopted {shown_src}; links to the old name need updating by hand"
+        ));
     }
     println!("{}", rel(&path, &vault.root));
     Ok(0)

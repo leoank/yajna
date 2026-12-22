@@ -10,7 +10,7 @@ use crate::refs;
 use crate::result::cmd_result;
 use crate::tui::{self, Prompter};
 use crate::validate;
-use crate::vault::{canonical_type, find_root, rel, Res, Vault};
+use crate::vault::{canonical_type, find_root, plural, rel, Res, Vault};
 
 pub const PROJECTS_MARK: &str = "# projects: registered by yajna new project --code\n";
 
@@ -112,7 +112,7 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             println!("{}", rel(&path, &vault()?.root));
             // a new session is the moment to close the ones left open (ADR-0057)
             if etype.as_deref().map(canonical_type).as_deref() == Some("agent_session") {
-                crate::session::print_stale(vault()?, true);
+                crate::session::note_stale(vault()?);
             }
             Ok(0)
         }
@@ -176,9 +176,11 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                 mailto: mailto.as_deref(),
             },
         ),
-        Cmd::Validate { against, since } => {
-            cmd_validate(vault()?, against.as_deref(), since.as_deref())
-        }
+        Cmd::Validate {
+            against,
+            since,
+            json,
+        } => cmd_validate(vault()?, against.as_deref(), since.as_deref(), *json),
         Cmd::Approve { ids } => crate::review::verdict::approve_pages(vault()?, ids),
         Cmd::Adr { action } => adr(vault()?, action),
         Cmd::Agent { action } => agent(vault()?, action),
@@ -236,7 +238,9 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         } => crate::sync::cmd_sync(vault()?, ids, *dry_run, *no_comments, *overwrite),
         Cmd::MigrateLines { dry_run } => crate::migrate::cmd_migrate_lines(vault()?, *dry_run),
         Cmd::MigrateIds { dry_run } => crate::parallel::migrate_ids(vault()?, *dry_run),
-        Cmd::Renumber { old, new } => crate::parallel::renumber(vault()?, old, new.as_deref()),
+        Cmd::Renumber { old, new, dry_run } => {
+            crate::parallel::renumber(vault()?, old, new.as_deref(), *dry_run)
+        }
         Cmd::Worktree {
             project,
             topic,
@@ -248,20 +252,23 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         Cmd::Phase { action } => crate::phase::run(vault()?, action, prompter),
         Cmd::Data { action } => crate::data::run(vault()?, action),
         Cmd::Index => crate::query::cmd_index(vault()?),
-        Cmd::Show { id } => crate::query::cmd_show(
+        Cmd::Show { id, json } => crate::query::cmd_show(
             vault()?,
             &crate::complete::given_or_picked(vault()?, id.as_deref(), &[], "page", prompter)?,
+            *json,
         ),
-        Cmd::Timeline { id } => crate::query::cmd_timeline(
+        Cmd::Timeline { id, json } => crate::query::cmd_timeline(
             vault()?,
             &crate::complete::given_or_picked(vault()?, id.as_deref(), &[], "page", prompter)?,
+            *json,
         ),
-        Cmd::Tree { project } => crate::query::cmd_tree(vault()?, project.as_deref()),
+        Cmd::Tree { project, json } => crate::query::cmd_tree(vault()?, project.as_deref(), *json),
         Cmd::Runs {
             experiment,
             by,
             desc,
-        } => crate::query::cmd_runs(vault()?, experiment, by.as_deref(), *desc),
+            json,
+        } => crate::query::cmd_runs(vault()?, experiment, by.as_deref(), *desc, *json),
         Cmd::Site {
             out, serve: false, ..
         } => crate::site::cmd_site(vault()?, out.as_deref()),
@@ -287,21 +294,28 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             into,
             namespace,
             commits_only: true,
-        } => {
-            crate::init::graduate_commits(vault()?, project, into.as_deref(), namespace.as_deref())
-        }
+            dry_run,
+        } => crate::init::graduate_commits(
+            vault()?,
+            project,
+            into.as_deref(),
+            namespace.as_deref(),
+            *dry_run,
+        ),
         Cmd::Graduate {
             project,
             to,
             into,
             namespace,
             commits_only: false,
+            dry_run,
         } => crate::init::graduate(
             vault()?,
             project,
             to.as_deref().unwrap_or_default(),
             into.as_deref(),
             namespace.as_deref(),
+            *dry_run,
         ),
         // no notebook yet: in --root as given, or here
         Cmd::Init { shape } => {
@@ -397,33 +411,51 @@ fn cmd_ref(vault: &Vault, key: &str, note: bool) -> Res<i32> {
 
 // --- validate ------------------------------------------------------------------------
 
-fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>) -> Res<i32> {
+fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>, json: bool) -> Res<i32> {
     let (mut problems, counted) = validate::validate(vault)?;
     problems.extend(crate::conventions::check(vault, since)?);
     problems.extend(crate::adr::problems(vault));
     for n in validate::unclosed(vault)? {
-        eprintln!("note: {n}");
+        crate::out::note(n);
     }
     for w in crate::large::large_tracked(vault) {
-        eprintln!("warning: {w}");
+        crate::out::warn(w);
     }
     if let Some(reference) = against {
         let (collisions, mut notes) = crate::parallel::against(vault, reference)?;
         problems.extend(collisions);
         notes.extend(crate::review::inbox::unfinished(vault));
         for n in notes {
-            eprintln!("note: {n}");
+            crate::out::note(n);
         }
     }
-    for p in &problems {
+    let found = validate::placed(vault, problems);
+    let code = if found.is_empty() { 0 } else { 1 };
+    if json {
+        let rows = found.iter().map(|p| {
+            let row = serde_json::json!({ "path": p.path, "line": p.line, "message": p.message });
+            (row, String::new())
+        });
+        crate::out::list(true, rows.collect(), "");
+        return Ok(code);
+    }
+    // as a compiler says it, `path:line: what`, so an editor can go there
+    for p in &found {
         println!("{p}");
     }
-    if !problems.is_empty() {
-        eprintln!("{} problem(s) in {counted} page(s)", problems.len());
-        return Ok(1);
+    let pages = plural(counted, "page");
+    if found.is_empty() {
+        println!("ok: {pages} valid");
+        return Ok(code);
     }
-    println!("ok: {counted} page(s) valid");
-    Ok(0)
+    let mut files: Vec<&str> = found.iter().filter_map(|p| p.path.as_deref()).collect();
+    files.dedup();
+    println!(
+        "{} in {}, {pages} checked",
+        plural(found.len(), "problem"),
+        plural(files.len().max(1), "file")
+    );
+    Ok(code)
 }
 
 /// `yajna agent`: close a session, list the stale ones (ADR-0057).
@@ -446,8 +478,8 @@ fn agent(vault: &Vault, action: &crate::cli::AgentAction) -> Res<i32> {
                 &author,
             )
         }
-        AgentAction::Stale => {
-            crate::session::print_stale(vault, false);
+        AgentAction::Stale { json } => {
+            crate::session::list_stale(vault, *json);
             Ok(0)
         }
     }
@@ -468,7 +500,7 @@ fn adr(vault: &Vault, action: &crate::cli::AdrAction) -> Res<i32> {
                     serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
                 );
             } else if all.is_empty() {
-                println!("no proposed decisions");
+                eprintln!("no proposed decisions");
             } else {
                 for a in &all {
                     println!(

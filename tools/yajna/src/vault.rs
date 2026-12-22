@@ -168,6 +168,17 @@ pub fn new_types() -> Vec<&'static str> {
         .collect()
 }
 
+/// `1 page`, `2 pages`: a count as it is said. A word that is not made plural by an `s` is
+/// given with its plural, `copy|copies`.
+pub fn plural(n: usize, word: &str) -> String {
+    let (one, many) = word.split_once('|').unwrap_or((word, ""));
+    match (n, many) {
+        (1, _) => format!("1 {one}"),
+        (_, "") => format!("{n} {one}s"),
+        (_, many) => format!("{n} {many}"),
+    }
+}
+
 /// A page type with its article, for messages: "an experiment", "a run".
 pub fn a(etype: &str) -> String {
     let an = etype.starts_with(['a', 'e', 'i', 'o', 'u']);
@@ -608,6 +619,19 @@ impl Vault {
     pub fn repo_root(&self, ns: &str) -> Option<PathBuf> {
         let p = self.root.join(self.cfg.repos.get(ns)?.path()?);
         p.join(CONFIG_NAME).is_file().then_some(p)
+    }
+
+    /// The counter ID `allocate` would give next, without taking it.
+    pub fn next_counter(&self, prefix: &str) -> Res<String> {
+        let text = fs::read_to_string(&self.counters_file)
+            .map_err(|e| format!("{}: {e}", self.counters_file.display()))?;
+        let last = text
+            .lines()
+            .filter_map(|l| l.split_once(':'))
+            .find(|(k, _)| k.trim() == prefix)
+            .and_then(|(_, n)| n.trim().parse::<i64>().ok())
+            .unwrap_or(0);
+        Ok(format!("{prefix}-{:04}", last + 1))
     }
 
     /// The author new pages and log lines get: `--author`, else `$YAJNA_AUTHOR` (how an agent names

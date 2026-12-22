@@ -219,7 +219,7 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
         }
     };
     if head == old && new_base.is_none() {
-        println!("{id}: head is {} already", short(&head));
+        crate::out::note(format!("{id}: head is {} already", short(&head)));
         return Ok(0);
     }
     let (threads, _) = parse(&page.body);

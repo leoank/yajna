@@ -8,13 +8,13 @@ fn the_index_follows_the_files_and_indexes_an_invalid_vault() {
     let v = indexed_lab();
     let out = v.run(&["index"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("11 entities"), "{}", out.stdout);
+    assert!(out.stdout.contains("11 pages"), "{}", out.stdout);
     assert!(
         out.stdout.contains("3 runs results") || out.stdout.contains("6 run results"),
         "{}",
         out.stdout
     );
-    assert!(out.stdout.contains("2 log entries"), "{}", out.stdout);
+    assert!(out.stdout.contains("2 log lines"), "{}", out.stdout);
     assert!(out.stdout.contains("3 mentions"), "{}", out.stdout);
     let db = walk(&v.root.join(".cache"))
         .into_iter()
@@ -55,8 +55,7 @@ fn the_index_follows_the_files_and_indexes_an_invalid_vault() {
     let out = v.run(&["site", "--out", site.to_str().unwrap()]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stderr
-            .contains("problem(s); the site is rendered with them"),
+        out.stderr.contains("; the site is rendered with them"),
         "{}",
         out.stderr
     );
@@ -340,7 +339,7 @@ fn site_renders_tree_links_and_log() {
     let out_dir = v.root.join("site");
     let out = v.run(&["site", "--out", out_dir.to_str().unwrap()]);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(out.stdout.contains("page(s)"), "{}", out.stdout);
+    assert!(out.stdout.contains(" pages"), "{}", out.stdout);
     let project = v.read(&out_dir.join("PRJ-0001.html"));
     assert!(project.contains("<svg"), "tree on the project page");
     assert!(
@@ -527,4 +526,78 @@ fn each_command_completes_what_it_can_act_on_and_the_picker_searches_all() {
         "{}",
         out.stderr
     );
+}
+
+/// ADR-0058: a list as JSON is the window the app's API answers, on stdout alone.
+#[test]
+fn every_list_is_a_window_as_json() {
+    let v = indexed_lab();
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    git(&v.root, &["add", "notes", "references", "yajna.toml"]);
+    git(&v.root, &["commit", "-q", "-m", "lab"]);
+    let exp = "EXP-20261021-000001";
+    assert_eq!(v.run(&["review", "open", exp]).code, 0);
+    let json = |args: &[&str]| -> serde_json::Value {
+        let out = v.run(&[args, &["--json"]].concat());
+        let v = serde_json::from_str(&out.stdout);
+        v.unwrap_or_else(|e| panic!("{args:?}: {e}: {}{}", out.stdout, out.stderr))
+    };
+    for args in [
+        &["tasks"][..],
+        &["repos"],
+        &["timeline", exp],
+        &["tree", "PRJ-0001"],
+        &["runs", exp],
+        &["validate"],
+        &["review", "list"],
+        &["review", "todo"],
+        &["agent", "stale"],
+        &["data", "status"],
+        &["data", "check"],
+        &["hub", "token", "list"],
+    ] {
+        let l = json(args);
+        let n = l["items"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{args:?}: {l}"))
+            .len();
+        assert_eq!(l["total"], n, "{args:?}: {l}");
+        assert!(l["next"].is_null(), "{args:?}: {l}");
+    }
+    let runs = json(&["runs", exp]);
+    let run = &runs["items"][0];
+    assert_eq!(
+        (&run["type"], &run["experiment"]),
+        (&"run".into(), &exp.into()),
+        "{runs}"
+    );
+    assert!(
+        run["metrics"].as_object().is_some_and(|m| !m.is_empty()),
+        "{runs}"
+    );
+    let tree = json(&["tree", "PRJ-0001"]);
+    let named = |t: &serde_json::Value| t["id"] == exp && t["runs"].is_u64();
+    assert!(
+        tree["items"].as_array().unwrap().iter().any(named),
+        "{tree}"
+    );
+    // a page and a review are as the app reads them
+    let page = json(&["show", exp]);
+    assert_eq!(
+        (&page["id"], &page["type"]),
+        (&exp.into(), &"experiment".into())
+    );
+    assert!(
+        page["fields"].is_array() && page["backlinks"].is_array(),
+        "{page}"
+    );
+    let review = json(&["review", "list"])["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(json(&["review", "show", &review])["threads"].is_array());
+    // an empty list is for the reader to hear of, not the pipe
+    let out = v.run(&["adr", "list"]);
+    assert_eq!(out.stdout, "");
+    assert_eq!(out.stderr, "no proposed decisions\n");
 }

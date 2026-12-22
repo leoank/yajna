@@ -44,10 +44,14 @@ pub fn run(vault: &Vault, action: &DataAction) -> Res<i32> {
             from,
             only,
         } => get(vault, targets, from.as_deref(), only.as_deref()),
-        DataAction::Status { targets } => status(vault, targets),
-        DataAction::Drop { targets, from } => drop_cmd(vault, targets, from),
-        DataAction::Free { targets } => free(vault, targets),
-        DataAction::Check { staged } => check(vault, *staged),
+        DataAction::Status { targets, json } => status(vault, targets, *json),
+        DataAction::Drop {
+            targets,
+            from,
+            dry_run,
+        } => drop_cmd(vault, targets, from, *dry_run),
+        DataAction::Free { targets, dry_run } => free(vault, targets, *dry_run),
+        DataAction::Check { staged, json } => check(vault, *staged, *json),
     }
 }
 

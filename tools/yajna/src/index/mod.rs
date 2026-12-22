@@ -25,7 +25,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Bumped with the tables or the parser between releases, so a build of the same version
 /// does not read another build's rows.
-const SCHEMA: u32 = 7;
+const SCHEMA: u32 = 8;
 
 /// Rows keyed by `rid` are a pure function of a blob's bytes and its kind; `manifest` is
 /// the only thing an edit changes.

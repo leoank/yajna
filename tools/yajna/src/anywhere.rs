@@ -79,13 +79,18 @@ pub fn run(here: Option<&Path>, author: Option<&str>, cmd: &Cmd, p: &mut dyn Pro
             }
             todo(&t, text, *edit, due.as_deref(), *priority, p)
         }
-        Cmd::Tasks { done, target, all } => tasks(here, *done, target.as_deref(), *all, p),
-        Cmd::Repos { action } => repos(action.as_ref()),
+        Cmd::Tasks {
+            done,
+            target,
+            all,
+            json,
+        } => tasks(here, *done, target.as_deref(), *all, *json, p),
+        Cmd::Repos { action, json } => repos(action.as_ref(), *json),
         _ => unreachable!("not one of ours: {cmd:?}"),
     }
 }
 
-fn repos(action: Option<&ReposAction>) -> Res<i32> {
+fn repos(action: Option<&ReposAction>, json: bool) -> Res<i32> {
     match action {
         Some(ReposAction::Forget { name }) => {
             let mut state = load_state();
@@ -105,12 +110,7 @@ fn repos(action: Option<&ReposAction>) -> Res<i32> {
         None => {
             let cfg = user_config()?;
             let all = known(&cfg);
-            if all.is_empty() {
-                println!(
-                    "no notebooks known yet: run yajna in one, or list them under [repos] in {}",
-                    config_path().display()
-                );
-            }
+            let mut rows = Vec::new();
             for k in all {
                 let shape = Vault::open(k.path.clone())
                     .map(|v| v.shape().to_string())
@@ -120,14 +120,24 @@ fn repos(action: Option<&ReposAction>) -> Res<i32> {
                 } else {
                     ""
                 };
-                println!(
+                let line = format!(
                     "{:<16} {:<8} {}  ({}{default})",
                     k.name,
                     shape,
                     k.path.display(),
                     k.source
                 );
+                let row = serde_json::json!({
+                    "namespace": k.name, "path": k.path, "shape": shape,
+                    "source": k.source, "default": !default.is_empty(),
+                });
+                rows.push((row, line));
             }
+            let none = format!(
+                "no notebooks known yet: run yajna in one, or list them under [repos] in {}",
+                config_path().display()
+            );
+            crate::out::list(json, rows, &none);
             Ok(0)
         }
     }
@@ -299,7 +309,7 @@ fn in_project(mut t: Target, ident: &str, cfg: &UserConfig) -> Res<Target> {
         let path = lookup(ns, cfg).ok_or_else(|| {
             format!("{id} moved to {next}, and {ns} is not a notebook here (see yajna repos)")
         })?;
-        eprintln!("note: {id} moved; writing to {next}");
+        crate::out::note(format!("{id} moved; writing to {next}"));
         return away(&path, cfg);
     }
     t.label = format!("{}/{id}", t.label);
@@ -310,7 +320,7 @@ fn in_project(mut t: Target, ident: &str, cfg: &UserConfig) -> Res<Target> {
 /// Print a numbered list and ask for a number.
 fn choose(p: &mut dyn Prompter, what: &str, items: &[String]) -> Res<usize> {
     for (i, it) in items.iter().enumerate() {
-        println!("{:>3}  {it}", i + 1);
+        eprintln!("{:>3}  {it}", i + 1);
     }
     let n = items.len();
     let check: Check = Rc::new(move |s: &str| match s.parse::<usize>() {
@@ -431,7 +441,7 @@ fn log(
     let (lines, scratch) = entries(words, edit, "log", t, author, p)?;
     if lines.is_empty() {
         if edit {
-            println!("nothing added");
+            eprintln!("nothing added");
             return Ok(0);
         }
         return Err("nothing to log".to_string());
@@ -485,7 +495,7 @@ fn todo(
     let (items, scratch) = entries(words, edit, "todo", t, &t.author, p)?;
     if items.is_empty() {
         if edit {
-            println!("nothing added");
+            eprintln!("nothing added");
             return Ok(0);
         }
         return Err("nothing to add".to_string());
@@ -606,18 +616,20 @@ fn dirty(root: &Path, file: &Path) -> Option<bool> {
 fn commit(root: &Path, file: &Path, msg: &str, before: Option<bool>) {
     let f = rel(file, root).to_string();
     match before {
-        None => eprintln!(
-            "note: {} is not a git checkout; nothing committed",
+        None => crate::out::note(format!(
+            "{} is not a git checkout; nothing committed",
             root.display()
-        ),
-        Some(true) => eprintln!("note: {f} already had uncommitted changes; left uncommitted"),
+        )),
+        Some(true) => crate::out::note(format!(
+            "{f} already had uncommitted changes; left uncommitted"
+        )),
         Some(false) => {
             let done = git(root, &["add", "--", &f])
                 .and_then(|_| git(root, &["commit", "-q", "-m", msg, "--", &f]))
                 .and_then(|_| git(root, &["rev-parse", "--short", "HEAD"]));
             match done {
-                Ok(sha) => println!("committed {f} in {} ({sha})", root.display()),
-                Err(e) => eprintln!("note: written but not committed: {e}"),
+                Ok(sha) => crate::out::note(format!("committed {f} in {} ({sha})", root.display())),
+                Err(e) => crate::out::note(format!("written but not committed: {e}")),
             }
         }
     }
@@ -925,6 +937,7 @@ fn tasks(
     done: bool,
     spec: Option<&str>,
     all: bool,
+    json: bool,
     p: &mut dyn Prompter,
 ) -> Res<i32> {
     let mut items = Vec::new();
@@ -940,7 +953,7 @@ fn tasks(
                     t.label = k.name.clone();
                     target_items(&t, &mut items)?;
                 }
-                Err(e) => eprintln!("note: {}: {e}", k.name),
+                Err(e) => crate::out::note(format!("{}: {e}", k.name)),
             }
         }
     } else {
@@ -954,6 +967,7 @@ fn tasks(
     items.sort_by_key(|i| (!overdue(i), i.prio.unwrap_or(9), i.due.unwrap_or(Date::MAX)));
     let colour = std::io::stdout().is_terminal();
     let mut listed = Vec::new();
+    let mut rows = Vec::new();
     for (n, i) in items.iter().enumerate() {
         let file = rel(&i.file, &i.root);
         let where_ = if many {
@@ -973,11 +987,18 @@ fn tasks(
             i.label,
             i.text
         );
-        if colour && overdue(i) {
-            println!("\x1b[31m{line}\x1b[0m");
+        let line = if colour && overdue(i) {
+            format!("\x1b[31m{line}\x1b[0m")
         } else {
-            println!("{line}");
-        }
+            line
+        };
+        let section = Some(&i.section).filter(|s| !s.is_empty());
+        let row = serde_json::json!({
+            "number": n + 1, "namespace": i.ns, "path": file, "line": i.line, "section": section,
+            "done": i.done, "text": i.text, "due": i.due.map(|d| d.to_string()),
+            "priority": i.prio, "overdue": overdue(i),
+        });
+        rows.push((row, line));
         listed.push(Listed {
             root: i.root.clone(),
             file: i.file.clone(),
@@ -985,9 +1006,7 @@ fn tasks(
             raw: i.raw.clone(),
         });
     }
-    if items.is_empty() {
-        println!("{}", if done { "no tasks" } else { "no open tasks" });
-    }
+    crate::out::list(json, rows, if done { "no tasks" } else { "no open tasks" });
     if let Ok(json) = serde_json::to_string(&listed) {
         let _ = fs::create_dir_all(state_dir())
             .and_then(|_| fs::write(state_dir().join("tasks.json"), json));

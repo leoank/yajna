@@ -89,7 +89,10 @@ pub fn cmd_import_benchling(vault: &Vault, paths: &[PathBuf], opts: &Options) ->
             }
             _ => {
                 ignored += 1;
-                eprintln!("ignored {} (not .gb/.gbk/.genbank or .json)", f.display());
+                crate::out::note(format!(
+                    "ignored {} (not .gb/.gbk/.genbank or .json)",
+                    f.display()
+                ));
                 continue;
             }
         };
@@ -108,9 +111,12 @@ pub fn cmd_import_benchling(vault: &Vault, paths: &[PathBuf], opts: &Options) ->
     } else {
         "imported"
     };
-    println!("{verb} {made}, skipped {skipped} already imported, ignored {ignored} file(s)");
+    println!(
+        "{verb} {made}, skipped {skipped} already imported, ignored {}",
+        crate::vault::plural(ignored, "file")
+    );
     if made > 0 && !opts.dry_run {
-        println!("next: yajna validate, then review the pages (stock and outcome are not in Benchling's export)");
+        crate::out::next("yajna validate, then review the pages (stock and outcome are not in Benchling's export)");
     }
     Ok(0)
 }

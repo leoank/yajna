@@ -328,7 +328,7 @@ fn mirror_pages_pull_doc_edits_as_a_merge_and_publish_only_when_committed() {
 
     // a mirror page publishes only what is committed
     let out = sync(&[]);
-    assert!(out.stdout.contains("it is not committed"), "{}", out.stdout);
+    assert!(out.stderr.contains("it is not committed"), "{}", out.stderr);
     assert_eq!(
         drive.lock().unwrap().uploads,
         0,
@@ -359,7 +359,7 @@ fn mirror_pages_pull_doc_edits_as_a_merge_and_publish_only_when_committed() {
         .0
         .contains("edits and comments here come back"));
     commit("doc id");
-    assert!(sync(&["pull"]).stdout.contains("no edits in the doc"));
+    assert!(sync(&["pull"]).stderr.contains("no edits in the doc"));
 
     // someone edits the doc; the repo changes another line meanwhile
     let edit = |d: &mut Drive, from: &str, to: &str, who: &str| {
@@ -388,10 +388,10 @@ fn mirror_pages_pull_doc_edits_as_a_merge_and_publish_only_when_committed() {
     commit("ypd");
     let out = sync(&[]);
     assert!(
-        out.stdout
+        out.stderr
             .contains("the doc has edits that are not in the page"),
         "{}",
-        out.stdout
+        out.stderr
     );
     let uploads = drive.lock().unwrap().uploads;
 
@@ -401,7 +401,7 @@ fn mirror_pages_pull_doc_edits_as_a_merge_and_publish_only_when_committed() {
         out.stdout.contains("pulled notes/docs/")
             && out
                 .stdout
-                .contains("2 edited line(s) from the doc by Sam Lee"),
+                .contains("2 edited lines from the doc by Sam Lee"),
         "{}",
         out.stdout
     );
@@ -420,25 +420,25 @@ fn mirror_pages_pull_doc_edits_as_a_merge_and_publish_only_when_committed() {
     git(&v.root, &["checkout", "--", "."]);
     let out = sync(&[]);
     assert!(
-        out.stdout
+        out.stderr
             .contains("the doc has edits that are not in the page"),
         "{}",
-        out.stdout
+        out.stderr
     );
     let out = sync(&["pull"]);
     assert!(
         out.stdout
-            .contains("2 edited line(s) from the doc by Sam Lee"),
+            .contains("2 edited lines from the doc by Sam Lee"),
         "{}",
         out.stdout
     );
     assert_eq!(v.read(&page), pulled);
     let out = sync(&["pull"]);
     assert!(
-        out.stdout
+        out.stderr
             .contains("the doc's edits by Sam Lee are already in the page"),
         "{}",
-        out.stdout
+        out.stderr
     );
     assert_eq!(drive.lock().unwrap().uploads, uploads);
 
@@ -459,14 +459,14 @@ fn mirror_pages_pull_doc_edits_as_a_merge_and_publish_only_when_committed() {
     commit("growth rate");
     let out = sync(&[]);
     assert!(
-        out.stdout
+        out.stderr
             .contains("the doc has edits that are not in the page"),
         "a line changed on both sides is not resolved before a pull shows it: {}",
-        out.stdout
+        out.stderr
     );
     let out = sync(&["pull"]);
     assert!(
-        out.stdout.contains("1 conflict(s) left as markers"),
+        out.stdout.contains("1 conflict left as markers"),
         "{}",
         out.stdout
     );
@@ -476,7 +476,7 @@ fn mirror_pages_pull_doc_edits_as_a_merge_and_publish_only_when_committed() {
         "{conflicted}"
     );
     assert_eq!(v.run(&["validate"]).code, 1);
-    assert!(sync(&[]).stdout.contains("conflict markers"));
+    assert!(sync(&[]).stderr.contains("conflict markers"));
 
     // resolved and committed, the next sync publishes over the pulled edits
     let resolved = regex::Regex::new(r"(?s)<<<<<<< this page\n.*?>>>>>>> the doc\n")
@@ -610,7 +610,7 @@ fn sync_publishes_and_pulls_comments_back() {
     let out = sync(&[]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(
-        out.stdout.contains("2 page(s) synced: 2 published"),
+        out.stdout.contains("2 pages synced: 2 published"),
         "{}",
         out.stdout
     );
@@ -692,7 +692,7 @@ fn sync_publishes_and_pulls_comments_back() {
         "quotedFileContent": {"value": "Current belief"}, "createdTime": "2026-10-19T10:00:00Z", "resolved": false,
         "replies": [{"author": {"displayName": "Ank"}, "content": "yes", "createdTime": "2026-10-19T11:00:00Z"}]})]);
     let out = sync(&[]);
-    assert!(out.stdout.contains("1 new comment(s)"), "{}", out.stdout);
+    assert!(out.stdout.contains("1 new comment"), "{}", out.stdout);
     let prj_text = v.read(&prj);
     assert!(prj_text.contains("## Review\n") && prj_text.contains("- [ ] The PI, 2026-10-19 on \"Current belief\": Is this &#64; 37C? <!-- gdoc:c1 -->\n  - Ank, 2026-10-19: yes\n"), "{prj_text}");
     assert!(
@@ -714,7 +714,7 @@ fn sync_publishes_and_pulls_comments_back() {
     let out = sync(&["PRJ-0001"]);
     assert!(
         out.stdout
-            .contains("1 page(s) synced: 1 published, 0 new comment(s), 1 resolved"),
+            .contains("1 page synced: 1 published, 0 new comments, 1 resolved"),
         "{}",
         out.stdout
     );
@@ -725,7 +725,7 @@ fn sync_publishes_and_pulls_comments_back() {
     let out = sync(&[]);
     assert!(
         out.stdout
-            .contains("0 published, 0 new comment(s), 0 resolved"),
+            .contains("0 published, 0 new comments, 0 resolved"),
         "{}",
         out.stdout
     );
@@ -734,9 +734,9 @@ fn sync_publishes_and_pulls_comments_back() {
     fs::write(&exp, v.read(&exp).replace("mode: publish", "mode: import")).unwrap();
     let out = sync(&[]);
     assert!(
-        out.stdout.contains("mode import is not built yet"),
+        out.stderr.contains("mode import is not built yet"),
         "{}",
-        out.stdout
+        out.stderr
     );
     let out = v.run_with(
         &["sync"],
@@ -899,7 +899,7 @@ fn docs_go_where_asked_and_sync() {
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(
-        out.stdout.contains("5 page(s)"),
+        out.stdout.contains("5 pages"),
         "the pandoc chapter is not a page: {}",
         out.stdout
     );
@@ -1026,10 +1026,10 @@ fn citations_resolve_in_the_page_bibliography_and_render_through_pandoc() {
     let out = v.run_with(&["sync"], None, &[env[0], env[1], ("PATH", "/nonexistent")]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(
-        out.stdout
+        out.stderr
             .contains("rendering citations needs pandoc on PATH"),
         "{}",
-        out.stdout
+        out.stderr
     );
     // with pandoc: author-year citations and a reference list, task state as characters.
     // The release workflow's runners have no pandoc; nix flake check always does

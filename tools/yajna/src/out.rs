@@ -1,0 +1,44 @@
+//! What a command says and where it says it (ADR-0058): its result on stdout, with `println!`
+//! or as a list from here, and what it has to say about it on stderr, so that
+//! `f=$(yajna … | tail -1)` gets a path and nothing else.
+
+use std::fmt::Display;
+
+use serde_json::{json, Value};
+
+/// Something the reader may want to know.
+pub fn note(said: impl Display) {
+    eprintln!("note: {said}");
+}
+
+/// What to do now.
+pub fn next(said: impl Display) {
+    eprintln!("next: {said}");
+}
+
+/// Something wrong that did not stop the command.
+pub fn warn(said: impl Display) {
+    eprintln!("warning: {said}");
+}
+
+/// A command's result as JSON.
+pub fn json(value: &Value) {
+    println!("{value:#}");
+}
+
+/// A list: each row as JSON and as its line. As JSON it is the window the app's API answers
+/// for a list (ADR-0053), with all of it in one. An empty one says so to the reader, not to
+/// the pipe.
+pub fn list(as_json: bool, rows: Vec<(Value, String)>, none: &str) {
+    if as_json {
+        let total = rows.len();
+        let items: Vec<Value> = rows.into_iter().map(|(v, _)| v).collect();
+        json(&json!({ "items": items, "next": null, "total": total }));
+    } else if rows.is_empty() {
+        eprintln!("{none}");
+    } else {
+        for (_, line) in rows {
+            println!("{line}");
+        }
+    }
+}

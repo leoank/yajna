@@ -444,7 +444,7 @@ pub(crate) fn shell(
         .transpose()?;
     let tree = open_tree(vault, &page, working_tree, remote)?;
     for line in &tree.banner {
-        eprintln!("yajna: {line}");
+        crate::out::note(line);
     }
     // a command runs from the notebook's root, as run scripts expect; a shell starts in the
     // run's directory
@@ -474,6 +474,7 @@ pub(crate) fn clean(
     force: bool,
     on: Option<&str>,
     ssh: &[String],
+    dry_run: bool,
 ) -> Res<i32> {
     if let Some(on) = on {
         if on.is_empty() {
@@ -493,6 +494,7 @@ for wt in {trees}/{pattern}; do
   if [ -z {force} ] && [ -n "$(changes "$wt")" ]; then
     echo "yajna: kept $wt, with changes; --force removes it" >&2; kept=1; continue
   fi
+  if [ -n {dry} ]; then echo "would remove $wt on {host}"; continue; fi
   git worktree remove --force "$wt" && rm -f "$wt.overlay" && echo "removed $wt on {host}"
 done
 exit $kept
@@ -504,6 +506,7 @@ exit $kept
             ))?,
             trees = r.trees,
             force = if force { "yes" } else { "''" },
+            dry = if dry_run { "yes" } else { "''" },
             changes = CHANGES_SH,
             host = r.host,
         );
@@ -538,6 +541,10 @@ exit $kept
         let changed = changes(&wt, &overlay);
         if !changed.is_empty() && !force {
             kept.push(format!("{id} ({})", changed.join(", ")));
+            continue;
+        }
+        if dry_run {
+            println!("would remove {}", wt.display());
             continue;
         }
         git(

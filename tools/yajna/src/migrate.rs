@@ -106,7 +106,11 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
         println!("{}: {}", rel(path, &vault.root), said.join(", "));
     }
     for (path, _, n) in &parents {
-        println!("{}: {n} line(s) moved out", rel(path, &vault.root));
+        println!(
+            "{}: {} moved out",
+            rel(path, &vault.root),
+            crate::vault::plural(*n, "line")
+        );
     }
     if dry_run {
         return Ok(0);
@@ -140,9 +144,9 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
         fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     println!(
-        "{} line(s) moved into {} page(s)",
-        parents.iter().map(|p| p.2).sum::<usize>(),
-        fields.len()
+        "{} moved into {}",
+        crate::vault::plural(parents.iter().map(|p| p.2).sum::<usize>(), "line"),
+        crate::vault::plural(fields.len(), "page")
     );
     Ok(0)
 }

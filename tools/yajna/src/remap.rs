@@ -86,7 +86,7 @@ impl Mapper<'_> {
 /// tree is the code directory's tree at that commit (docs/reproduce.md section 8): a run's
 /// `commit`, keeping the lab's as `origin_commit: <lab>@<sha>`, a review's `base`, `head` and
 /// anchors, a phase's `since`, `until` and `commits`, and `(since …)` in Progress items. What does not map is reported and kept.
-pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path) -> Res<()> {
+pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path, dry_run: bool) -> Res<()> {
     let lab_ns = lab.namespace()?.to_string();
     let target = Vault::open(into.to_path_buf())?;
     let mut trees = HashMap::new();
@@ -183,23 +183,27 @@ pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path) -> Res<()> {
             }
         }
         out = replace(&SINCE_RE, &out);
-        if out != text {
+        if out != text && !dry_run {
             fs::write(&page.path, out).map_err(|e| e.to_string())?;
         }
     }
-    println!("commits: {mapped} mapped to {}", into.display());
+    println!(
+        "commits: {mapped} {} to {}",
+        if dry_run { "would be mapped" } else { "mapped" },
+        into.display()
+    );
     if !unmatched.is_empty() {
-        println!(
+        crate::out::note(format!(
             "no split commit has the code of: {}; a run keeps the lab's as origin_commit, \
              and needs `commit: unknown` with the reason under Notes",
             unmatched.join(", ")
-        );
+        ));
     }
     if !nowhere.is_empty() {
-        println!(
+        crate::out::note(format!(
             "in neither repository: {}; set `commit: unknown` with the reason under Notes",
             nowhere.join(", ")
-        );
+        ));
     }
     Ok(())
 }

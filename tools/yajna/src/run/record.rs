@@ -234,12 +234,12 @@ pub(crate) fn record(
         done.push(format!("outputs {}", outputs.len()));
     }
     if done.is_empty() {
-        println!("{id}: nothing to record");
+        eprintln!("{id}: nothing to record");
     } else {
         println!("{id}: {}", done.join(", "));
     }
     if commit.as_deref() == Some("unknown") {
-        println!("say why under Notes: validate asks for the reason");
+        crate::out::next("say why under Notes: validate asks for the reason");
     }
     Ok(0)
 }

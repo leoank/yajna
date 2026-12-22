@@ -11,7 +11,9 @@ use crate::review::page::{
     Anchor, Thread,
 };
 use crate::review::resolve::open_said;
-use crate::review::show::{fixes, own_path, parent_of, review_set, segments, subject_of, Segment};
+use crate::review::show::{
+    fixes, listed, own_path, parent_of, review_set, segments, subject_of, Segment,
+};
 use crate::review::update::{act, comment, Act};
 use crate::review::verdict::{sign_pages, verdict};
 use crate::vault::Vault;
@@ -212,23 +214,9 @@ impl yajna_serve::reviews::Reviews for Served {
 
     fn list(&self, w: &yajna_serve::pages::Window) -> Result<serde_json::Value, String> {
         let vault = Vault::open(self.root.clone())?;
-        let here = vault.root.canonicalize().ok();
         let mut out: Vec<serde_json::Value> = all_reviews(&vault)
-            .into_iter()
-            .map(|(root, page)| {
-                let (kind, reference) = target_of(&page);
-                let threads = parse(&page.body).0;
-                serde_json::json!({
-                    "id": page.id(),
-                    "title": page.field("title"),
-                    "status": page.field("status"),
-                    "kind": kind,
-                    "ref": reference,
-                    "open": threads.iter().filter(|t| matches!(t.state.as_str(), "open" | "addressed")).count(),
-                    "threads": threads.len(),
-                    "elsewhere": (root.canonicalize().ok() != here).then(|| root.display().to_string()),
-                })
-            })
+            .iter()
+            .map(|(root, page)| listed(&vault, root, page))
             .collect();
         // unfinished first, then the newest; a window of them (ADR-0053)
         let key = |r: &serde_json::Value| {

@@ -2,14 +2,18 @@
 
 use std::collections::BTreeMap;
 
+use serde_json::json;
+
 use crate::index::query::Entity;
 use crate::index::Index;
+use crate::out;
+use crate::site::FileLinks;
 use crate::vault::{Res, Vault};
 
 pub fn cmd_index(vault: &Vault) -> Res<i32> {
     let ix = Index::open(vault, true)?;
     println!(
-        "{}: {} entities, {} links, {} log entries, {} mentions, {} run results, {} tasks, {} citations",
+        "{}: {} pages, {} links, {} log lines, {} mentions, {} run results, {} tasks, {} citations",
         ix.path.display(),
         ix.count("entity"),
         ix.count("link"),
@@ -51,10 +55,19 @@ pub fn line(e: &Entity) -> String {
     format!("{:<18} {:<22}{title}", e.id, state)
 }
 
-pub fn cmd_show(vault: &Vault, id: &str) -> Res<i32> {
+pub fn cmd_show(vault: &Vault, id: &str, json: bool) -> Res<i32> {
     let ix = Index::open(vault, false)?;
     let id = &ix.canonical_id(id);
     let e = find(&ix, id)?;
+    if json {
+        out::json(&crate::pages_api::page_json(
+            vault,
+            &ix,
+            &e,
+            &FileLinks::default(),
+        ));
+        return Ok(0);
+    }
     println!("{}", line(&e));
     println!("{:<10} {}", "path", e.path);
     if let Some(obj) = e.meta.as_object() {
@@ -178,12 +191,18 @@ fn metrics_summary(ix: &Index, run: &Entity) -> String {
     format!("  {}", parts.join(" "))
 }
 
-pub fn cmd_timeline(vault: &Vault, id: &str) -> Res<i32> {
+pub fn cmd_timeline(vault: &Vault, id: &str, json: bool) -> Res<i32> {
     let ix = Index::open(vault, false)?;
     let id = &ix.canonical_id(id);
-    for ev in timeline(&ix, id)? {
-        println!("{:<10} {:<5} {}", ev.date, ev.time, ev.text);
-    }
+    let rows = timeline(&ix, id)?.into_iter().map(|ev| {
+        let line = format!("{:<10} {:<5} {}", ev.date, ev.time, ev.text);
+        let time = Some(&ev.time).filter(|t| !t.is_empty());
+        (
+            json!({ "date": ev.date, "time": time, "text": ev.text }),
+            line,
+        )
+    });
+    out::list(json, rows.collect(), "nothing happened to it yet");
     Ok(0)
 }
 
@@ -199,7 +218,7 @@ pub fn tree(ix: &Index, project: &str) -> BTreeMap<String, Vec<Entity>> {
     themes
 }
 
-pub fn cmd_tree(vault: &Vault, project: Option<&str>) -> Res<i32> {
+pub fn cmd_tree(vault: &Vault, project: Option<&str>, json: bool) -> Res<i32> {
     let ix = Index::open(vault, false)?;
     let project = match project {
         Some(p) => ix.canonical_id(p),
@@ -207,20 +226,23 @@ pub fn cmd_tree(vault: &Vault, project: Option<&str>) -> Res<i32> {
         None => return Err("a project is required: yajna tree PRJ-xxxx".to_string()),
     };
     let p = find(&ix, &project)?;
-    println!("{}  {}", p.id, p.title);
     let themes = tree(&ix, &project);
-    if themes.is_empty() {
-        println!("  no experiments");
+    if !json {
+        println!("{}  {}", p.id, p.title);
+        if themes.is_empty() {
+            eprintln!("no experiments");
+        }
     }
+    let mut rows = Vec::new();
     for (theme, exps) in themes {
-        println!(
-            "\n{}",
-            if theme.is_empty() {
-                "(no theme)".to_string()
+        if !json {
+            let named = if theme.is_empty() {
+                "(no theme)"
             } else {
-                theme
-            }
-        );
+                &theme
+            };
+            println!("\n{named}");
+        }
         for e in exps {
             let runs = ix.count_where("WHERE type = 'run' AND experiment = ?1", &[&e.id]);
             let influenced: Vec<String> = ix
@@ -229,6 +251,14 @@ pub fn cmd_tree(vault: &Vault, project: Option<&str>) -> Res<i32> {
                 .filter(|(_, _, c)| c == "influenced_by")
                 .map(|(d, _, _)| d)
                 .collect();
+            if json {
+                let mut v = crate::pages_api::summary(&e);
+                v["theme"] = theme.clone().into();
+                v["runs"] = runs.into();
+                v["influenced_by"] = influenced.into();
+                rows.push((v, String::new()));
+                continue;
+            }
             let arrow = if influenced.is_empty() {
                 String::new()
             } else {
@@ -242,10 +272,19 @@ pub fn cmd_tree(vault: &Vault, project: Option<&str>) -> Res<i32> {
             println!("  {}{runs}{arrow}", line(&e));
         }
     }
+    if json {
+        out::list(true, rows, "");
+    }
     Ok(0)
 }
 
-pub fn cmd_runs(vault: &Vault, experiment: &str, by: Option<&str>, desc: bool) -> Res<i32> {
+pub fn cmd_runs(
+    vault: &Vault,
+    experiment: &str,
+    by: Option<&str>,
+    desc: bool,
+    json: bool,
+) -> Res<i32> {
     let ix = Index::open(vault, false)?;
     let experiment = &ix.canonical_id(experiment);
     let e = find(&ix, experiment)?;
@@ -312,6 +351,23 @@ pub fn cmd_runs(vault: &Vault, experiment: &str, by: Option<&str>, desc: bool) -
     } else {
         rows.sort_by(|a, b| (&a.finished, &a.run).cmp(&(&b.finished, &b.run)));
     }
+    if json {
+        let items = rows.iter().map(|r| {
+            let page = pages.iter().find(|p| p.id == r.run);
+            let mut v = page.map_or(json!({ "id": r.run }), crate::pages_api::summary);
+            v["finished"] = Some(&r.finished).filter(|f| !f.is_empty()).cloned().into();
+            // a run without a row in results.tsv has a status and no metrics
+            let measured = r.metrics.iter().filter(|(k, _, _)| k != "status");
+            v["metrics"] = measured.map(|(k, m, _)| (k.clone(), json!(m))).collect();
+            (v, String::new())
+        });
+        out::list(true, items.collect(), "");
+        return Ok(0);
+    }
+    if rows.is_empty() {
+        eprintln!("no runs");
+        return Ok(0);
+    }
     let mut columns: Vec<String> = Vec::new();
     for r in &rows {
         for (k, _, _) in &r.metrics {
@@ -338,9 +394,6 @@ pub fn cmd_runs(vault: &Vault, experiment: &str, by: Option<&str>, desc: bool) -
             r.finished.chars().take(16).collect::<String>(),
             cells.join("\t")
         );
-    }
-    if rows.is_empty() {
-        println!("no runs");
     }
     Ok(0)
 }

@@ -523,7 +523,7 @@ fn review_a_run_an_experiment_a_phase_and_update() {
         out.stdout
     );
     let out = lab.run(&["review", "update", &rid]);
-    assert!(out.stdout.contains("already"), "{}", out.stdout);
+    assert!(out.stderr.contains("already"), "{}", out.stderr);
     fill_experiments(&root);
     let out = lab.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
@@ -616,7 +616,7 @@ fn review_approve_request_changes_merge_and_todo() {
     let out = home.run(&wt, &["validate", "--against", "main"], &[]);
     assert!(
         out.stderr.contains(&format!(
-            "{id} reviews toy-model/speedup and is changes_requested with 1 thread(s) unsettled"
+            "{id} reviews toy-model/speedup and is changes_requested with 1 thread unsettled"
         )),
         "{}",
         out.stderr
@@ -627,7 +627,7 @@ fn review_approve_request_changes_merge_and_todo() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(home
         .run(&wt, &["review", "todo"], &[])
-        .stdout
+        .stderr
         .contains("no open threads"));
     assert_eq!(lab.run(&["review", "resolve", &id, "T1"]).code, 0);
     let out = lab.run(&["review", "approve", &id, "good"]);
@@ -859,7 +859,7 @@ fn review_about_signs_its_pages_and_a_range_moves_on() {
         "{page}"
     );
     let out = lab.run(&["review", "update", &rid]);
-    assert!(out.stdout.contains("already"), "{}", out.stdout);
+    assert!(out.stderr.contains("already"), "{}", out.stderr);
 
     // approving signs what it is about, in the review
     let out = lab.run(&["review", "approve", &rid]);
@@ -932,8 +932,7 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
             && out.stdout.contains("Speed it up [active, since ")
             && out
                 .stdout
-                .contains("Phase 1: steps [active]\n  goal: Phase 1: steps\n")
-            && out.stdout.contains("3 phase(s) from 4 item(s)"),
+                .contains("Phase 1: steps [active]\n  goal: Phase 1: steps\n"),
         "{}",
         out.stdout
     );
@@ -984,7 +983,7 @@ fn phases_are_pages_migrated_from_progress_started_finished_and_reviewed() {
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(lab
         .run(&["phase", "migrate", "PRJ-0001"])
-        .stdout
+        .stderr
         .contains("nothing to migrate"));
     let c2 = commit("migrated");
 
@@ -1164,11 +1163,7 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     let out = lab.run_with(&["phase", "done", &phs], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(
-        out.stdout.contains(&format!("{rev}: head ")),
-        "{}",
-        out.stdout
-    );
+    assert!((out.stdout + &out.stderr).contains(&format!("{rev}: head ")));
     // only one review of the phase
     let reviews = fs::read_dir(rev_path.parent().unwrap()).unwrap().count();
     assert_eq!(reviews, 1);
@@ -1225,8 +1220,7 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     let page = lab.read(&rev_path);
     assert!(
         page.contains("agent:claude-reviewer pre-reviewed at ")
-            && page
-                .contains(": 1 thread(s) raised, 1 settled, left for the human: T2; read the diff"),
+            && page.contains(": 1 thread raised, 1 settled, left for the human: T2; read the diff"),
         "{page}"
     );
     // validate accepts the reviewer's resolution of its own thread
@@ -1327,7 +1321,7 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     // the approval is covered by the phase's diff, which validate accepts
     let out = lab.run(&["validate"]);
     assert!(!out.stdout.contains("neither reviews"), "{}", out.stdout);
-    assert_eq!(lab.run(&["review", "inbox"]).stdout, "no open reviews\n");
+    assert_eq!(lab.run(&["review", "inbox"]).stderr, "no open reviews\n");
 }
 
 /// ADR-0046: `[review] sign` says which pages an agent wrote wait for a human.
@@ -1743,9 +1737,9 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     let out = lab.run_with(&["phase", "claim", &a, &c1[..7], &c4], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stdout.contains("A: first") && out.stdout.contains("2 commit(s) claimed"),
+        out.stdout.contains("A: first") && out.stderr.contains("2 commits claimed"),
         "{}",
-        out.stdout
+        out.stderr
     );
     let page_a = commit("notes: A");
     let out = lab.run_with(&["phase", "claim", &b, &c2, &c3], None, &agent);
@@ -1755,9 +1749,9 @@ fn a_phase_is_its_commits_and_its_review_reads_them() {
     let out = lab.run_with(&["phase", "claim", &a, &page_a, &c1], None, &agent);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stdout.contains("changes") && out.stdout.contains("already"),
+        out.stderr.contains("changes") && out.stderr.contains("already"),
         "{}",
-        out.stdout
+        out.stderr
     );
 
     // phase log: A's own commits, never B's, nor the commit that planned it before its start

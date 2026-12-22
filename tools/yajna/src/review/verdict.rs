@@ -262,9 +262,9 @@ pub(crate) fn pre_review(vault: &Vault, id: &str, words: &[String]) -> Res<Strin
     let head = short(page.field("head").unwrap_or("")).to_string();
     let text = one_line(words);
     let mut line = format!(
-        "- {} {author} pre-reviewed at {head}: {} thread(s) raised, {settled} settled, {}",
+        "- {} {author} pre-reviewed at {head}: {} raised, {settled} settled, {}",
         stamp(vault),
-        mine.len(),
+        crate::vault::plural(mine.len(), "thread"),
         if left.is_empty() {
             "nothing left for the human".to_string()
         } else {
@@ -338,7 +338,7 @@ pub(crate) fn sign_pages(vault: &Vault, ids: &[String]) -> Res<Vec<String>> {
     Ok(out)
 }
 
-pub(crate) fn merge(vault: &Vault, id: &str, force: bool) -> Res<i32> {
+pub(crate) fn merge(vault: &Vault, id: &str, force: bool, dry_run: bool) -> Res<i32> {
     let author = author_of(vault)?;
     human(&author, "merges a review")?;
     let (home, page) = find(vault, id)?;
@@ -402,6 +402,10 @@ pub(crate) fn merge(vault: &Vault, id: &str, force: bool) -> Res<i32> {
         ));
     }
     let tip = rev(&home.root, &branch)?;
+    if dry_run {
+        println!("{id}: would merge {branch} into {into} at {}", short(&tip));
+        return Ok(0);
+    }
     if let Err(e) = git(
         &vault.root,
         &["merge", "--no-ff", "--no-commit", "-q", &branch],

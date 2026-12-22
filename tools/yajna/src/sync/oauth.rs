@@ -162,7 +162,7 @@ pub fn login(client: &Path) -> Res<i32> {
             ("state", &state),
         ])
     );
-    println!("Open this URL and allow access (a browser should open):\n{url}");
+    eprintln!("Open this URL and allow access (a browser should open):\n{url}");
     crate::serve::open_url(&url);
     let (mut stream, _) = listener.accept().map_err(|e| e.to_string())?;
     let mut line = String::new();

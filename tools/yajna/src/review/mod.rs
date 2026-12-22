@@ -53,14 +53,23 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
         )
         .map(|_| 0),
         ReviewAction::About { review, ids } => said(add_about(vault, review, ids)),
-        ReviewAction::List { open, target } => list(vault, *open, target.as_deref()),
+        ReviewAction::List { open, target, json } => list(vault, *open, target.as_deref(), *json),
         ReviewAction::Update { review, to } => update(vault, review, to.as_deref()),
+        ReviewAction::Show {
+            review, json: true, ..
+        } => {
+            use yajna_serve::reviews::Reviews;
+            let served = crate::review::served::Served::new(vault.root.clone());
+            crate::out::json(&served.get(review)?);
+            Ok(0)
+        }
         ReviewAction::Show {
             review,
             diff,
             round,
             fixes,
             files,
+            json: _,
         } if *files => show_files(vault, review),
         ReviewAction::Show {
             review,
@@ -137,8 +146,12 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
         ReviewAction::RequestChanges { review, text } => {
             said(verdict(vault, review, "changes_requested", text))
         }
-        ReviewAction::Merge { review, force } => merge(vault, review, *force),
-        ReviewAction::Todo => todo(vault),
+        ReviewAction::Merge {
+            review,
+            force,
+            dry_run,
+        } => merge(vault, review, *force, *dry_run),
+        ReviewAction::Todo { json } => todo(vault, *json),
     }
 }
 

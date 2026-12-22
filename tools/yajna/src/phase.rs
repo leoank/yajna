@@ -49,7 +49,7 @@ pub fn run(vault: &Vault, action: &PhaseAction, p: &mut dyn Prompter) -> Res<i32
             done(vault, &id, at.as_deref())
         }
         PhaseAction::Claim { phase, commits } => claim(vault, phase, commits),
-        PhaseAction::Log { phase } => log(vault, phase),
+        PhaseAction::Log { phase, json } => log(vault, phase, *json),
         PhaseAction::Migrate { project, dry_run } => {
             let project = match project {
                 Some(p) => vault.canonical_id(p),
@@ -104,8 +104,11 @@ fn start(vault: &Vault, page: &Page, at: Option<&str>) -> Res<i32> {
         println!("{id} ({status}) started at {}", short(&since));
     } else {
         write_fields(page, &[("status", "active"), ("since", &since)])?;
-        println!("{id} active since {}", short(&since));
-        follow_review(vault, &id);
+        crate::out::note(format!("{id} active since {}", short(&since)));
+        // the review it opens is the page it makes; without one, the page it changed
+        if !follow_review(vault, &id) {
+            println!("{}", rel(&page.path, &vault.root));
+        }
     }
     Ok(0)
 }
@@ -128,7 +131,10 @@ fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
         .filter(|i| !i.done)
         .count();
     if open > 0 {
-        println!("note: {open} item(s) on its Progress are still open");
+        crate::out::note(format!(
+            "{} on its Progress still open",
+            crate::vault::plural(open, "item")
+        ));
     }
     // tick its line on the project's Progress
     if let Some(project) = page.field("project") {
@@ -151,11 +157,11 @@ fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
             .collect();
         if ticked {
             fs::write(&prj.path, out.join("\n") + "\n").map_err(|e| e.to_string())?;
-            println!("ticked on {}", rel(&prj.path, &vault.root));
+            crate::out::note(format!("ticked on {}", rel(&prj.path, &vault.root)));
         } else if !text.contains(&link) {
-            println!(
-                "note: {project}'s Progress does not list {id}; add `- [x] [[{id}]] <what it was>`"
-            );
+            crate::out::note(format!(
+                "{project}'s Progress does not list {id}; add `- [x] [[{id}]] <what it was>`"
+            ));
         }
     }
     follow_review(vault, &id);
@@ -195,7 +201,11 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
             .iter()
             .any(|l| full.starts_with(l.as_str()) || l.starts_with(&full))
         {
-            println!("{} is {id}'s already: {}", short(&full), subject.trim());
+            crate::out::note(format!(
+                "{} is {id}'s already: {}",
+                short(&full),
+                subject.trim()
+            ));
             continue;
         }
         let changes_page = crate::git::git(
@@ -212,11 +222,11 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
         )
         .is_ok_and(|s| !s.trim().is_empty());
         if changes_page {
-            println!(
+            crate::out::note(format!(
                 "{} changes {id}'s page, so it is the phase's work already: {}",
                 short(&full),
                 subject.trim()
-            );
+            ));
             continue;
         }
         println!("{} {}", short(&full), subject.trim());
@@ -239,80 +249,71 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
             }
         });
         fs::write(&page.path, text).map_err(|e| e.to_string())?;
-        println!(
-            "{id}: {} commit(s) claimed; commit the page with the notes on them",
-            added.len()
-        );
+        crate::out::note(format!(
+            "{id}: {} claimed",
+            crate::vault::plural(added.len(), "commit")
+        ));
+        crate::out::next("commit the page, with the notes on them");
     }
     follow_review(vault, &id);
     Ok(0)
 }
 
 /// `phase log PHS-…`: the phase's commits, newest first, and why each is its.
-fn log(vault: &Vault, id: &str) -> Res<i32> {
+fn log(vault: &Vault, id: &str, json: bool) -> Res<i32> {
     let page = vault.find(&vault.canonical_id(id))?;
     let id = phase_page(&page)?;
     let root = &vault.root;
-    let Some(all) = crate::phase::phase_commits(root, &page) else {
+    // `<sha>\t<short>\t<date>\t<subject>` of each commit git names for these arguments
+    let commits = |args: &[&str]| -> Res<Vec<Vec<String>>> {
+        let form = ["log", "--format=%H%x09%h%x09%ad%x09%s", "--date=short"];
+        let said = git(root, &[&form[..], args].concat())?;
+        let fields = |l: &str| l.splitn(4, '\t').map(str::to_string).collect();
+        Ok(said.lines().map(fields).collect())
+    };
+    let row = |c: &[String], why: &str| {
+        let line = format!("{} {} {}  ({why})", c[1], c[2], c[3]);
+        let v = serde_json::json!({ "sha": c[0], "short": c[1], "date": c[2], "subject": c[3], "why": why });
+        (v, line)
+    };
+    let mut rows = Vec::new();
+    let Some(all) = phase_commits(root, &page) else {
         let since = page.field("since").ok_or_else(|| {
             format!("{id} has neither `commits:` nor `since`; yajna phase claim {id} <sha>… names its work")
         })?;
         let until = page.field("until").unwrap_or("HEAD");
-        println!(
+        crate::out::note(format!(
             "{id} has no `commits:`: its work is {}..{} (yajna phase claim names commits instead)",
             short(since),
             short(until)
-        );
-        print!(
-            "{}",
-            crate::git::git(
-                root,
-                &[
-                    "log",
-                    "--no-merges",
-                    "--format=%h %ad %s",
-                    "--date=short",
-                    &format!("{since}..{until}")
-                ]
-            )?
-        );
+        ));
+        for c in commits(&["--no-merges", &format!("{since}..{until}")])? {
+            rows.push(row(&c, "range"));
+        }
+        crate::out::list(json, rows, "no commits");
         return Ok(0);
     };
-    let claimed: Vec<String> = page
-        .meta
-        .as_ref()
-        .and_then(|m| m.get("commits"))
-        .and_then(|a| a.as_array())
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default();
-    if all.is_empty() {
-        println!("{id}: no commits yet; one that changes its page, or yajna phase claim {id} <sha>, is its work");
+    let claimed = crate::review::page::strings(&page, "commits");
+    for sha in &all {
+        let claimed = claimed.iter().any(|l| sha.starts_with(l.as_str()));
+        for c in commits(&["-1", sha])? {
+            rows.push(row(&c, if claimed { "claimed" } else { "page" }));
+        }
     }
-    for c in &all {
-        let line = crate::git::git(
-            root,
-            &["log", "-1", "--format=%h %ad %s", "--date=short", c],
-        )
-        .unwrap_or_default();
-        let why = if claimed.iter().any(|l| c.starts_with(l.as_str())) {
-            "claimed"
-        } else {
-            "page"
-        };
-        println!("{}  ({why})", line.trim());
-    }
+    let none = format!(
+        "{id}: no commits yet; one that changes its page, or yajna phase claim {id} <sha>, is its work"
+    );
+    crate::out::list(json, rows, &none);
     Ok(0)
 }
 
-/// The phase's review follows it; a failure is a note, the phase is recorded either way.
-fn follow_review(vault: &Vault, id: &str) {
-    if let Err(e) = crate::phase::follow_phase(vault, id) {
-        println!("note: the phase's review: {e}");
-    }
+/// The phase's review follows it; whether one was opened for it. A failure is a warning: the
+/// phase is recorded either way.
+fn follow_review(vault: &Vault, id: &str) -> bool {
+    follow_phase(vault, id).unwrap_or_else(|e| {
+        crate::out::warn(format!("the phase's review: {e}"));
+        false
+    })
 }
 
 /// A top-level Progress item: its line, the wrapped lines that continue its text, and the
@@ -428,7 +429,7 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
         .filter(|&k| !phs.is_match(&entries[k].text))
         .collect();
     if todo.is_empty() {
-        println!("{project}: nothing to migrate");
+        eprintln!("{project}: nothing to migrate");
         return Ok(0);
     }
 
@@ -559,11 +560,11 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
         println!("{} {} [{status}]", rel(&path, root), g.title);
     }
     if dry_run {
-        println!(
-            "{} phase(s) from {} item(s); run again without --dry-run to write them",
-            groups.len(),
-            todo.len()
-        );
+        crate::out::note(format!(
+            "{} from {}; run again without --dry-run to write them",
+            crate::vault::plural(groups.len(), "phase"),
+            crate::vault::plural(todo.len(), "item")
+        ));
         return Ok(0);
     }
 
@@ -587,9 +588,9 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
     out.extend(lines[end..].iter().map(|l| l.to_string()));
     fs::write(&prj.path, out.join("\n") + "\n").map_err(|e| e.to_string())?;
     println!(
-        "{}: Progress lists {} phase(s)",
+        "{}: Progress lists {}",
         rel(&prj.path, root),
-        made.len()
+        crate::vault::plural(made.len(), "phase")
     );
     Ok(0)
 }
@@ -714,18 +715,19 @@ pub(crate) fn start_item(vault: &Vault, project: &str, item: &[String]) -> Res<i
 
 /// After `phase start` or `phase done`: the phase's open review moves to where the phase
 /// is now; an agent with none opens it, so work in a phase goes under one review
-/// (ADR-0046). A human opens one with `review open PHS-…` when they want it.
-pub(crate) fn follow_phase(vault: &Vault, phase: &str) -> Res<()> {
+/// (ADR-0046). A human opens one with `review open PHS-…` when they want it. Whether one was
+/// opened.
+pub(crate) fn follow_phase(vault: &Vault, phase: &str) -> Res<bool> {
     let existing = all_reviews(vault).into_iter().find(|(_, p)| {
         target_of(p) == ("phase".to_string(), phase.to_string())
             && matches!(p.field("status"), Some("open" | "changes_requested"))
     });
     match existing {
-        Some((_, p)) => update(vault, p.id().unwrap_or(""), None).map(|_| ()),
+        Some((_, p)) => update(vault, p.id().unwrap_or(""), None).map(|_| false),
         None if vault.default_author().starts_with("agent:") => {
-            open(vault, phase, None, "main", &[], None, None, &[]).map(|_| ())
+            open(vault, phase, None, "main", &[], None, None, &[]).map(|_| true)
         }
-        None => Ok(()),
+        None => Ok(false),
     }
 }
 

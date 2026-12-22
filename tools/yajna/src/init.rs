@@ -99,7 +99,8 @@ fn init_lab(root: &Path, ns: &str, author: &str) -> Res<()> {
     put_if_absent(root, "references/library.bib", "")?;
     crate::commands::write_skill(root)?;
     println!("created .claude/skills/yajna/SKILL.md");
-    println!("lab {ns} ready; next: yajna new project \"<title>\"");
+    println!("lab {ns} ready");
+    crate::out::next("yajna new project \"<title>\"");
     Ok(())
 }
 
@@ -134,7 +135,8 @@ fn init_project(root: &Path, title: &str, ns: &str, author: &str) -> Res<()> {
         )?;
         put_if_absent(root, name, &text)?;
     }
-    println!("project {ns} ready; next: yajna new experiment \"<title>\"");
+    println!("project {ns} ready");
+    crate::out::next("yajna new experiment \"<title>\"");
     Ok(())
 }
 
@@ -317,9 +319,11 @@ pub fn import_project(
     let counters: Vec<(String, i64)> = vec![(String::from("PRJ"), 1)];
     put(root, "notes/counters.yaml", &counters_text(&counters))?;
     println!(
-        "imported {prj} from {} as {ns}/{SOLE_PROJECT}: {pages} page(s), {notes} reading note(s), {} citation(s)",
+        "imported {prj} from {} as {ns}/{SOLE_PROJECT}: {}, {}, {}",
         lab.root.display(),
-        cited.len()
+        crate::vault::plural(pages, "page"),
+        crate::vault::plural(notes, "reading note"),
+        crate::vault::plural(cited.len(), "citation")
     );
     Ok(())
 }
@@ -422,6 +426,7 @@ pub fn graduate_commits(
     prj: &str,
     into: Option<&Path>,
     ns: Option<&str>,
+    dry_run: bool,
 ) -> Res<i32> {
     let page = vault.find(prj)?;
     if page.field("status") != Some("moved") {
@@ -446,11 +451,14 @@ pub fn graduate_commits(
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
     let slug = name.splitn(3, '-').nth(2).unwrap_or(&name);
-    crate::remap::remap_commits(vault, &format!("code/{slug}"), &into)?;
-    println!(
-        "next: review the changes in {} and commit them there",
+    crate::remap::remap_commits(vault, &format!("code/{slug}"), &into, dry_run)?;
+    if dry_run {
+        return Ok(0);
+    }
+    crate::out::next(format!(
+        "review the changes in {} and commit them there",
         into.display()
-    );
+    ));
     Ok(0)
 }
 
@@ -462,6 +470,7 @@ pub fn graduate(
     to: &str,
     into: Option<&Path>,
     ns: Option<&str>,
+    dry_run: bool,
 ) -> Res<i32> {
     if vault.is_project() {
         return Err("graduate runs in a lab repo".to_string());
@@ -505,6 +514,19 @@ pub fn graduate(
         return Err(format!(
             "uncommitted changes under {code}; commit them first"
         ));
+    }
+
+    if dry_run {
+        println!(
+            "would make {code}, with its history, the root of {}",
+            into.display()
+        );
+        println!("would copy the project's pages there, as the notebook {ns}");
+        println!(
+            "would mark {} as moved to {to}",
+            rel(&page.path, &vault.root)
+        );
+        return Ok(0);
     }
 
     // 1. The code with its history becomes the new repo's root.
@@ -560,7 +582,7 @@ pub fn graduate(
     )?;
 
     // The lab commits its pages name become the new repo's.
-    crate::remap::remap_commits(vault, &code, &into)?;
+    crate::remap::remap_commits(vault, &code, &into, false)?;
 
     // 3. The lab page points onward and is frozen; its loose todos go along.
     let continued = format!("{ns}/{SOLE_PROJECT}");
@@ -592,15 +614,16 @@ pub fn graduate(
             .collect();
         if kept.len() < text.lines().count() {
             fs::write(&flake, kept.concat()).map_err(|e| e.to_string())?;
-            println!("removed input {slug} from flake.nix; next: nix flake lock");
+            println!("removed input {slug} from flake.nix");
+            crate::out::next("nix flake lock");
         }
     }
     let entry = repo_entry(Some(to), &relative(&vault.root, &into));
     add_repo(&vault.root.join(CONFIG_NAME), &ns, &entry)?;
-    println!(
-        "next: commit here and in {}; add the remote {to} there and push; record the move with yajna log",
+    crate::out::next(format!(
+        "commit here and in {}; add the remote {to} there and push; record the move with yajna log",
         into.display()
-    );
+    ));
     Ok(0)
 }
 

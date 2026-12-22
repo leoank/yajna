@@ -20,6 +20,7 @@ mod migrate;
 mod mirror;
 mod new;
 mod node;
+mod out;
 mod pages_api;
 mod parallel;
 mod phase;

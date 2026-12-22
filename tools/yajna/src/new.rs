@@ -259,7 +259,9 @@ fn stub_script(vault: &Vault, script: &str, id: &str, experiment: &str) -> Res<(
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o755));
     }
-    eprintln!("wrote {script}; fill it in so the run can be re-created");
+    crate::out::next(format!(
+        "fill in {script}, just written, so the run can be re-created"
+    ));
     Ok(())
 }
 
@@ -294,9 +296,9 @@ pub(crate) fn doc_dir(vault: &Vault, dir: &str) -> Res<PathBuf> {
             .map(|c| c.as_os_str().to_string_lossy().to_string())
             .ok_or("--dir: empty directory")?;
         register_docs_dir(&vault.root, &top)?;
-        eprintln!(
+        crate::out::note(format!(
             "registered {top}/ under [docs] in yajna.toml: its doc pages are part of the notebook"
-        );
+        ));
     }
     Ok(full)
 }
@@ -374,9 +376,8 @@ pub fn scaffold_code(vault: &Vault, slug: &str, id: &str, title: &str) -> Res<Pa
                 flake.replacen(PROJECTS_MARK, &format!("{PROJECTS_MARK}{line}"), 1),
             )
             .map_err(|e| e.to_string())?;
-            eprintln!(
-                "registered input {slug} in flake.nix; next: git add code/{slug} && nix flake lock"
-            );
+            crate::out::note(format!("registered input {slug} in flake.nix"));
+            crate::out::next(format!("git add code/{slug} && nix flake lock"));
         }
     }
     Ok(code_dir)

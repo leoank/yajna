@@ -628,7 +628,12 @@ pub(crate) fn open(
         project,
         about,
     )?;
-    println!("{said}");
+    // the page it made is the result; what it spans is said beside it
+    let (page, spans) = said.split_once('\n').unwrap_or((&said, ""));
+    for line in spans.lines() {
+        crate::out::note(line);
+    }
+    println!("{page}");
     Ok(id)
 }
 

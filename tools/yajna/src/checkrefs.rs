@@ -336,11 +336,15 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
         None => {
             let (keys, pages) = cited(vault, o.targets)?;
             if keys.is_empty() {
-                println!("no citations in {} page(s)", pages);
+                eprintln!("no citations in {}", crate::vault::plural(pages, "page"));
                 return Ok(0);
             }
             if !o.json {
-                println!("{} key(s) cited by {} page(s)\n", keys.len(), pages);
+                println!(
+                    "{} cited by {}\n",
+                    crate::vault::plural(keys.len(), "key"),
+                    crate::vault::plural(pages, "page")
+                );
             }
             todo.extend(keys);
         }
@@ -440,8 +444,8 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
         fs::write(bib, text).map_err(|e| format!("{}: {e}", bib.display()))?;
         if !o.json {
             println!(
-                "\nrewrote {n} entr{} of {} from their DOI, keys kept",
-                if n == 1 { "y" } else { "ies" },
+                "\nrewrote {} of {} from their DOI, keys kept",
+                crate::vault::plural(n, "entry|entries"),
                 bib.display()
             );
         }

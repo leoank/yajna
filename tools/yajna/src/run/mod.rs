@@ -51,7 +51,8 @@ pub fn run(vault: &Vault, action: &RunAction, p: &mut dyn crate::tui::Prompter) 
             force,
             on,
             ssh,
-        } => crate::run::shell::clean(vault, run.as_deref(), *force, on.as_deref(), ssh),
+            dry_run,
+        } => crate::run::shell::clean(vault, run.as_deref(), *force, on.as_deref(), ssh, *dry_run),
         RunAction::Diff { a, b } => {
             let a = pick(a, "first run")?;
             let b = pick(b, "second run")?;

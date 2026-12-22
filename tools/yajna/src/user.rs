@@ -180,12 +180,12 @@ pub fn remember(vault: &Vault) {
     match state.repos.get_mut(&ns) {
         Some(s) if known(s, &main) => return,
         Some(s) if is_notebook(Path::new(&s.path)) => {
-            eprintln!(
-                "note: {ns} is also at {}; yajna uses {} (pin one under [repos] in {})",
+            crate::out::note(format!(
+                "{ns} is also at {}; yajna uses {} (pin one under [repos] in {})",
                 main.display(),
                 s.path,
                 config_path().display()
-            );
+            ));
             s.others.push(main.to_string_lossy().into_owned());
         }
         _ => {
@@ -304,10 +304,10 @@ pub(crate) fn lookup(name: &str, cfg: &UserConfig) -> Option<PathBuf> {
     let mut state = load_state();
     let s = state.repos.get_mut(name)?;
     if !is_notebook(Path::new(&s.path)) {
-        eprintln!(
-            "note: forgot {name}: no {CONFIG_NAME} at {} any more",
+        crate::out::note(format!(
+            "forgot {name}: no {CONFIG_NAME} at {} any more",
             s.path
-        );
+        ));
         state.repos.remove(name);
         let _ = save_state(&state);
         return None;
@@ -315,11 +315,11 @@ pub(crate) fn lookup(name: &str, cfg: &UserConfig) -> Option<PathBuf> {
     let before = s.others.len();
     s.others.retain(|o| is_notebook(Path::new(o)));
     for o in &s.others {
-        eprintln!(
-            "note: {name} is also at {o}; using {} (pin one under [repos] in {})",
+        crate::out::note(format!(
+            "{name} is also at {o}; using {} (pin one under [repos] in {})",
             s.path,
             config_path().display()
-        );
+        ));
     }
     let path = PathBuf::from(&s.path);
     if s.others.len() != before {

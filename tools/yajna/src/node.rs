@@ -463,15 +463,17 @@ pub fn hub(action: &crate::cli::HubAction) -> Res<i32> {
             Ok(0)
         }
         HubAction::Token {
-            action: HubTokenAction::List { state },
+            action: HubTokenAction::List { state, json },
         } => {
+            let mut rows = Vec::new();
             for r in yajna_serve::hub::read_tokens(&hub_state(state))? {
                 let grants: Vec<String> = r
                     .grants
                     .iter()
                     .map(|g| format!("{}:{}:{}", g.node, g.notebook, g.access))
                     .collect();
-                println!(
+                let row = serde_json::json!({ "id": r.id, "kind": r.kind, "name": r.name, "grants": grants, "revoked": r.revoked });
+                let line = format!(
                     "{}  {:<6} {:<16} {}{}",
                     r.id,
                     r.kind,
@@ -479,7 +481,9 @@ pub fn hub(action: &crate::cli::HubAction) -> Res<i32> {
                     grants.join(" "),
                     if r.revoked { "  (revoked)" } else { "" }
                 );
+                rows.push((row, line));
             }
+            crate::out::list(*json, rows, "no tokens yet");
             Ok(0)
         }
         HubAction::Token {

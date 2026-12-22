@@ -263,8 +263,8 @@ pub(crate) fn fixes(root: &Path, threads: &[Thread]) -> Vec<Fix> {
 /// git's empty tree, the "parent" of a first commit.
 pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
-pub(crate) fn list(vault: &Vault, only_open: bool, target: Option<&str>) -> Res<i32> {
-    let mut n = 0;
+pub(crate) fn list(vault: &Vault, only_open: bool, target: Option<&str>, json: bool) -> Res<i32> {
+    let mut rows = Vec::new();
     for (root, page) in all_reviews(vault) {
         let status = page.field("status").unwrap_or("");
         if only_open && !["open", "changes_requested"].contains(&status) {
@@ -275,38 +275,46 @@ pub(crate) fn list(vault: &Vault, only_open: bool, target: Option<&str>) -> Res<
         if target.is_some_and(|t| t != reference && !about_of(&page).iter().any(|a| a == t)) {
             continue;
         }
-        let (threads, _) = parse(&page.body);
-        let open = threads
-            .iter()
-            .filter(|t| t.state == "open" || t.state == "addressed")
-            .count();
-        let elsewhere = if root.canonicalize().ok() == vault.root.canonicalize().ok() {
-            String::new()
-        } else {
-            format!("  (in {})", root.display())
+        let row = listed(vault, &root, &page);
+        let elsewhere = match row["elsewhere"].as_str() {
+            Some(root) => format!("  (in {root})"),
+            None => String::new(),
         };
-        println!(
-            "{:<22} {:<18} {} {}  {open}/{} open  {}{elsewhere}",
+        let line = format!(
+            "{:<22} {:<18} {kind} {reference}  {}/{} open  {}{elsewhere}",
             page.id().unwrap_or(""),
             status,
-            kind,
-            reference,
-            threads.len(),
+            row["open"],
+            row["threads"],
             page.field("title").unwrap_or("")
         );
-        n += 1;
+        rows.push((row, line));
     }
-    if n == 0 {
-        println!(
-            "{}",
-            if only_open {
-                "no open reviews"
-            } else {
-                "no reviews"
-            }
-        );
-    }
+    let none = if only_open {
+        "no open reviews"
+    } else {
+        "no reviews"
+    };
+    crate::out::list(json, rows, none);
     Ok(0)
+}
+
+/// A review's row in a list, here and in the app.
+pub(crate) fn listed(vault: &Vault, root: &Path, page: &Page) -> serde_json::Value {
+    let (kind, reference) = target_of(page);
+    let threads = parse(&page.body).0;
+    let unsettled = |t: &&Thread| matches!(t.state.as_str(), "open" | "addressed");
+    let elsewhere = root.canonicalize().ok() != vault.root.canonicalize().ok();
+    serde_json::json!({
+        "id": page.id(),
+        "title": page.field("title"),
+        "status": page.field("status"),
+        "kind": kind,
+        "ref": reference,
+        "open": threads.iter().filter(unsettled).count(),
+        "threads": threads.len(),
+        "elsewhere": elsewhere.then(|| root.display().to_string()),
+    })
 }
 
 /// `git diff from to -- paths`, printed as git prints it.
@@ -395,7 +403,7 @@ pub(crate) fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool
     if fixed {
         let all = fixes(&home.root, &parse(&page.body).0);
         if all.is_empty() {
-            println!("{id}: no thread is addressed in a commit yet");
+            eprintln!("{id}: no thread is addressed in a commit yet");
         }
         for f in &all {
             let threads: Vec<String> = f.threads.iter().map(|n| format!("T{n}")).collect();
@@ -466,8 +474,8 @@ pub(crate) fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool
     );
     if let Some(commits) = review_set(&home, &page, base, head) {
         println!(
-            "the phase's {} commit(s) in it, by its page (ADR-0047)",
-            commits.len()
+            "the phase's {} by its page",
+            crate::vault::plural(commits.len(), "commit")
         );
     }
     if !rounds.is_empty() {
@@ -489,7 +497,7 @@ pub(crate) fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool
         }
     }
     for p in problems {
-        eprintln!("note: {p}");
+        crate::out::note(p);
     }
     Ok(0)
 }

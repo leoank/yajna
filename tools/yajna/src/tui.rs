@@ -30,7 +30,7 @@ pub trait Prompter {
     /// One of `items`, searched as you type; its index. The default numbers them and asks.
     fn pick(&mut self, message: &str, items: &[String]) -> Result<usize, String> {
         for (i, it) in items.iter().enumerate() {
-            println!("{:>3}  {it}", i + 1);
+            eprintln!("{:>3}  {it}", i + 1);
         }
         let n = items.len();
         let check: Check = std::rc::Rc::new(move |s: &str| match s.parse::<usize>() {
@@ -499,7 +499,7 @@ pub fn menu(at: &Place, p: &mut dyn Prompter) -> Res<i32> {
             return Ok(0);
         }
         let Some(words) = shlex::split(&choice) else {
-            println!("unbalanced quotes");
+            eprintln!("unbalanced quotes");
             continue;
         };
         let cli = match crate::cli::read(

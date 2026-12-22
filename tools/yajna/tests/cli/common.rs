@@ -613,3 +613,16 @@ pub fn serve_writable(root: &Path) -> (std::process::Child, String, String) {
         .unwrap();
     (child, addr.to_string(), token.to_string())
 }
+
+/// Every file under `dir` but git's and the caches, with its bytes: two of these are equal when
+/// nothing was changed.
+pub fn snapshot(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    walk(dir)
+        .into_iter()
+        .filter(|p| {
+            !p.components()
+                .any(|c| [".git", ".cache"].contains(&c.as_os_str().to_str().unwrap_or("")))
+        })
+        .map(|p| (p.clone(), fs::read(&p).unwrap_or_default()))
+        .collect()
+}
