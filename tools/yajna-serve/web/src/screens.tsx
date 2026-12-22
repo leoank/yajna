@@ -303,9 +303,9 @@ function Sign({ page }: { page: Page }) {
   });
   if (!pending) return null;
   return (
-    <div className="banner">
+    <div className="banner with-command">
       <Info size={15} />
-      <span style={{ flex: 1, minWidth: 0 }}>
+      <span className="grow">
         {page.draft ? 'An agent concluded this; the conclusion is a draft until you approve it.' : 'This page waits for your signature.'}
         {sign.error && <span style={{ color: 'var(--bad)' }}> {(sign.error as Error).message}</span>}
       </span>
@@ -314,7 +314,7 @@ function Sign({ page }: { page: Page }) {
           <Check size={14} /> Approve
         </button>
       ) : (
-        <code style={{ fontSize: 12 }}>yajna approve {page.id}</code>
+        <code>yajna approve {page.id}</code>
       )}
     </div>
   );
@@ -667,7 +667,7 @@ export function Reviews() {
       {error && !data ? <Failed error={error} retry={refetch} /> : !data ? <SkRows /> : !all.length ? <Empty>No reviews yet.</Empty> : (
         <div className="card rows">
           {all.map((r) => (
-            <Link key={r.id} className="row" to={`reviews/${encodeURIComponent(r.id)}`}>
+            <Link key={r.id} className="row page-row" to={`reviews/${encodeURIComponent(r.id)}`}>
               <span className="id">{r.id}</span>
               <span className="grow">
                 <div className="t">{r.title || r.id}</div>
@@ -842,7 +842,7 @@ function Inbox({ everyone }: { everyone: boolean }) {
           </div>
           <div className="card rows">
             {needed.map((p) => (
-              <div className="row" key={p.id}>
+              <div className="row with-command" key={p.id}>
                 <span className="grow">
                   <PageLink id={p.id}>{p.id}</PageLink> <span className="muted">{p.title}</span>
                 </span>
@@ -851,7 +851,7 @@ function Inbox({ everyone }: { everyone: boolean }) {
                     <Check size={14} /> Approve
                   </button>
                 ) : (
-                  <code style={{ fontSize: 12 }}>yajna approve {p.id}</code>
+                  <code>yajna approve {p.id}</code>
                 )}
               </div>
             ))}
@@ -865,7 +865,7 @@ function Inbox({ everyone }: { everyone: boolean }) {
           </div>
           <div className="card rows">
             {decisions.map((d) => (
-              <div className="row" key={d.path} style={{ alignItems: 'flex-start' }}>
+              <div className="row with-command" key={d.path} style={{ alignItems: 'flex-start' }}>
                 <Link className="grow" to={`files/${d.path}`} style={{ color: 'inherit', textDecoration: 'none' }}>
                   <div className="t">
                     <span className="id" style={{ marginRight: 8 }}>{d.number}</span>
@@ -878,7 +878,7 @@ function Inbox({ everyone }: { everyone: boolean }) {
                     <Check size={14} /> Accept
                   </button>
                 ) : (
-                  <code style={{ fontSize: 12 }}>yajna adr accept {d.path}</code>
+                  <code>yajna adr accept {d.path}</code>
                 )}
               </div>
             ))}

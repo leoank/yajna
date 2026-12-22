@@ -198,7 +198,7 @@ function Results({ r, query }: { r: SearchResult; query: string }) {
       {r.pages.length ? (
         <div className="card rows">
           {r.pages.map((p) => (
-            <PageLink key={p.id} id={p.id} className="row hit">
+            <PageLink key={p.id} id={p.id} className="row hit with-command">
               <span className="grow">
                 <div className="t">
                   <span className="id">{p.id}</span> <Marked text={p.title} query={query} />

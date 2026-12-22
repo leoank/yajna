@@ -254,6 +254,18 @@ a.row:hover, .row.tap:hover { background: var(--hover); }
 .row:first-child { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
 .row:last-child { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
 
+/* a page's row on a phone: its ID and status on one line, its title under them */
+@media (max-width: 860px) {
+  .page-row { flex-wrap: wrap; row-gap: 4px; }
+  .page-row > .id { flex: 1; }
+  .page-row > .grow { order: 1; flex: 1 1 100%; }
+}
+
+/* text beside a command to copy: the command goes under the text where both do not fit */
+.with-command { flex-wrap: wrap; }
+.with-command > .grow { flex: 1 1 240px; min-width: 0; }
+.with-command > code { font-size: 12px; max-width: 100%; overflow-wrap: anywhere; }
+
 /* the timeline of log lines */
 .log { display: flex; flex-direction: column; }
 .log-day { margin: 18px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
@@ -261,6 +273,7 @@ a.row:hover, .row.tap:hover { background: var(--hover); }
 .log-line .time { font-family: var(--mono); font-size: 12px; color: var(--text-3); padding-top: 2px; }
 .log-line .who { font-size: 12px; color: var(--text-3); }
 .log-line .what { overflow-wrap: anywhere; }
+.log-line .what img, .log-line .what video { max-width: 100%; height: auto; }
 
 /* fields of a page */
 .fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 18px; font-size: 13.5px; }

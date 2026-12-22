@@ -284,7 +284,7 @@ export function Log({ lines, mark }: { lines: LogLine[]; mark?: string }) {
 /** A row of a list of pages: its ID, title and line, its status. */
 export function PageRow({ p }: { p: Summary }) {
   return (
-    <PageLink id={p.id} className="row">
+    <PageLink id={p.id} className="row page-row">
       <span className="id">{p.id}</span>
       <span className="grow">
         <div className="t">{p.title}</div>
