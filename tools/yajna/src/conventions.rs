@@ -399,7 +399,7 @@ impl Checks<'_> {
             return;
         };
         for name in env.keys() {
-            if crate::reproduce::credential_like(name) {
+            if crate::run::record::credential_like(name) {
                 self.add(
                     &page.path,
                     format!("env {name}: looks like a credential, which never goes in a page"),

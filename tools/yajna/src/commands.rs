@@ -100,7 +100,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             env,
             outputs,
         ),
-        Cmd::Run { action } => crate::reproduce::run(vault, action, prompter),
+        Cmd::Run { action } => crate::run::run(vault, action, prompter),
         Cmd::Ref { key, note } => cmd_ref(vault, key, *note),
         Cmd::Checkrefs {
             targets,

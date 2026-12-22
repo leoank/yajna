@@ -401,7 +401,7 @@ pub(crate) fn agent_harness() -> (String, String, String) {
     });
     let id = var("YAJNA_SESSION_ID").or(claude);
     let host = if id.is_some() {
-        crate::reproduce::host()
+        crate::run::record::host()
     } else {
         None
     };

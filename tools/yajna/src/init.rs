@@ -446,7 +446,7 @@ pub fn graduate_commits(
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
     let slug = name.splitn(3, '-').nth(2).unwrap_or(&name);
-    crate::reproduce::remap_commits(vault, &format!("code/{slug}"), &into)?;
+    crate::remap::remap_commits(vault, &format!("code/{slug}"), &into)?;
     println!(
         "next: review the changes in {} and commit them there",
         into.display()
@@ -560,7 +560,7 @@ pub fn graduate(
     )?;
 
     // The lab commits its pages name become the new repo's.
-    crate::reproduce::remap_commits(vault, &code, &into)?;
+    crate::remap::remap_commits(vault, &code, &into)?;
 
     // 3. The lab page points onward and is frozen; its loose todos go along.
     let continued = format!("{ns}/{SOLE_PROJECT}");

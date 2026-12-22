@@ -20,8 +20,8 @@ use sha2::{Digest, Sha256};
 use crate::frontmatter::{edit_frontmatter, set_field};
 use crate::git::git;
 use crate::git::rev;
-use crate::reproduce::{host, put_fields};
 use crate::result::RESULT_MARK;
+use crate::run::record::{host, put_fields};
 use crate::vault::{iso_minutes, rel, Page, Res, Vault};
 
 /// Another machine to run on (section 9, as amended by ADR-0033): reached over ssh, with a

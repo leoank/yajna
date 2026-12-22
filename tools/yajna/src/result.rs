@@ -26,9 +26,9 @@ pub(crate) fn cmd_result(
     outputs: &[PathBuf],
 ) -> Res<i32> {
     // what the page will record is checked before the run's ID is allocated
-    let env = crate::reproduce::env_of(env)?;
+    let env = crate::run::record::env_of(env)?;
     let outputs_given = outputs;
-    let outputs = crate::reproduce::outputs_of(vault, outputs, &env)?;
+    let outputs = crate::run::record::outputs_of(vault, outputs, &env)?;
     let source = match file {
         Some(f) => fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?,
         None => {
@@ -77,10 +77,10 @@ pub(crate) fn cmd_result(
                 .into(),
         ),
     ];
-    if let Some(commit) = crate::reproduce::head(&vault.root) {
+    if let Some(commit) = crate::run::record::head(&vault.root) {
         meta.push(("commit", Value::String(commit)));
     }
-    if let Some(host) = crate::reproduce::host() {
+    if let Some(host) = crate::run::record::host() {
         meta.push(("host", Value::String(host)));
     }
     if let Some(script) = script {
@@ -126,10 +126,10 @@ pub(crate) fn cmd_result(
         .join(format!("{ident}.md"));
     vault.write_page(&path, &meta, &body)?;
     if !env.is_empty() || !outputs.is_empty() {
-        let xet = crate::reproduce::store(vault, outputs_given, &outputs)?;
+        let xet = crate::run::record::store(vault, outputs_given, &outputs)?;
         let text = crate::vault::read_text(&path).map_err(|e| e.to_string())?;
         let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
-            crate::reproduce::put_fields(fm, None, &env, &outputs, &xet)
+            crate::run::record::put_fields(fm, None, &env, &outputs, &xet)
         });
         fs::write(&path, text).map_err(|e| e.to_string())?;
     }
