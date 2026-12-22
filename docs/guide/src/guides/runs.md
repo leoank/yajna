@@ -98,7 +98,7 @@ did interactively may say `script: null` and explain why under *Notes*.
 ## Metric runs and `yajna result`
 
 When an experiment produces comparable numbers across many runs (a sweep, a benchmark, a
-growth curve per condition), have the script print exactly one line:
+growth curve per condition), have the script print exactly one such line (two are an error):
 
 ```text
 ===RESULT=== {"loss": 0.42, "steps": 3000, "tag": "baseline"}
@@ -112,7 +112,8 @@ yajna result --experiment EXP-20261022-cwr123 run.log --script code/toy/train.sh
 ```
 
 `yajna result` writes the run page with status `done`, the time, the commit, the host and a
-table of the values (`--env` and `--outputs` as for `run record`), and appends a row to `experiments/EXP-20261022-cwr123/results.tsv`, adding
+table of the values (`--env` and `--outputs` as for `run record`), and the sections of the run
+template under it, yours when the notebook has its own. It appends a row to `experiments/EXP-20261022-cwr123/results.tsv`, adding
 columns as new keys appear. The TSV is tracked in git. `--note "..."` adds text to the run
 page; with no file, it reads standard input.
 

@@ -14,8 +14,6 @@ use rust_embed::Embed;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::yamlfmt;
-
 pub const CONFIG_NAME: &str = "yajna.toml";
 
 pub type Res<T> = Result<T, String>;
@@ -797,23 +795,6 @@ impl Vault {
         ))
     }
 
-    /// Write a page from a mapping of scalar fields, as PyYAML's `safe_dump` would.
-    pub fn write_page(&self, path: &Path, meta: &[(&str, Value)], body: &str) -> Res<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).at(&parent)?;
-        }
-        let mut fm = String::new();
-        for (k, v) in meta {
-            fm.push_str(k);
-            fm.push_str(": ");
-            fm.push_str(&dump_value(v));
-            fm.push('\n');
-        }
-        let fm = fm.trim_end_matches('\n');
-        fs::write(path, format!("---\n{fm}\n---\n{body}"))
-            .map_err(|e| format!("{}: {e}", path.display()))
-    }
-
     // --- ids -------------------------------------------------------------------------
     /// The counters, read under a shared lock so a write in progress is never seen.
     pub fn read_counters(&self) -> Res<Vec<(String, i64)>> {
@@ -1000,16 +981,6 @@ pub fn clock() -> jiff::Timestamp {
 
 pub fn iso_minutes(z: &Zoned) -> String {
     z.strftime("%Y-%m-%dT%H:%M%:z").to_string()
-}
-
-pub fn dump_value(v: &Value) -> String {
-    match v {
-        Value::Null => "null".to_string(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => yamlfmt::dump_scalar(s),
-        other => other.to_string(),
-    }
 }
 
 fn collect_md(dir: &Path, out: &mut Vec<PathBuf>) -> Res<()> {

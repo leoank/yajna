@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::vault::{date_of, iso_minutes, rel, At, Res, Vault};
+use crate::frontmatter::{insert_after, set_field};
+use crate::vault::{iso_minutes, rel, At, Res, Vault};
+use crate::yamlfmt::dump_scalar;
 
 pub const RESULT_MARK: &str = "===RESULT===";
 
@@ -37,49 +39,44 @@ pub(crate) fn cmd_result(
         }
     };
     crate::vault::check_enum("run", "kind", kind, "--kind")?;
-    let Some(line) = source.lines().rfind(|l| l.starts_with(RESULT_MARK)) else {
-        return Err(format!("no line starting with {RESULT_MARK} in input"));
+    let mut lines = source.lines().filter(|l| l.starts_with(RESULT_MARK));
+    let Some(line) = lines.next() else {
+        return Err(format!("no line starting with {RESULT_MARK} in the output"));
     };
+    if lines.next().is_some() {
+        return Err(format!(
+            "more than one {RESULT_MARK} line in the output; a run has one result"
+        ));
+    }
     let result: Value = serde_json::from_str(line[RESULT_MARK.len()..].trim())
         .map_err(|e| format!("bad JSON after {RESULT_MARK}: {e}"))?;
     let Value::Object(result) = result else {
         return Err("the result line must be a JSON object".to_string());
     };
 
-    let experiment_id = vault.canonical_id(experiment);
-    let experiment = experiment_id.as_str();
-    let exp = vault.find_a("experiment", experiment)?;
-    let project = exp.field("project").map(str::to_string);
-    let ident = vault.allocate("RUN")?;
-    let now = vault.now();
-    let finished = iso_minutes(&now);
-    let mut meta: Vec<(&str, Value)> = vec![
-        ("id", Value::String(ident.clone())),
-        ("type", "run".into()),
-        ("schema_version", 1.into()),
-        ("kind", kind.into()),
-        (
-            "project",
-            project.clone().map(Value::String).unwrap_or(Value::Null),
-        ),
-        ("experiment", experiment.into()),
-        ("status", "done".into()),
-        ("created", Value::String(date_of(&now))),
-        ("finished", Value::String(finished.clone())),
-        ("author", vault.default_author().into()),
-    ];
-    if let Some(commit) = crate::run::record::head(&vault.root) {
-        meta.push(("commit", Value::String(commit)));
-    }
-    if let Some(host) = crate::run::record::host() {
-        meta.push(("host", Value::String(host)));
-    }
     if let Some(script) = script {
         if !vault.root.join(script).is_file() {
             return Err(format!("script {script} does not exist"));
         }
-        meta.push(("script", Value::String(script.to_string())));
     }
+
+    let exp = vault.find_a("experiment", experiment)?;
+    let experiment = exp.id().unwrap_or(experiment).to_string();
+    let exp_id = Some(experiment.as_str());
+    let path = crate::new::create(
+        vault,
+        "run",
+        None,
+        None,
+        exp_id,
+        Some(kind),
+        false,
+        script,
+        None,
+    )?;
+    let ident = path.file_stem().unwrap_or_default().to_string_lossy();
+    let ident = ident.into_owned();
+    let finished = iso_minutes(&vault.now());
     // what it showed, its line in the experiment's runs (ADR-0056)
     let shown: Vec<String> = result
         .iter()
@@ -88,48 +85,33 @@ pub(crate) fn cmd_result(
             other => format!("{k} {other}"),
         })
         .collect();
-    meta.push(("found", Value::String(shown.join(", "))));
-    let rows: Vec<String> = result
-        .iter()
-        .map(|(k, v)| {
-            format!(
-                "| {k} | {} |",
-                match v {
-                    Value::String(s) => s.clone(),
-                    other => py_json(other),
-                }
-            )
-        })
-        .collect();
-    let mut body = format!(
-        "\n## Result\n\n| Key | Value |\n|-----|-------|\n{}\n",
-        rows.join("\n")
-    );
-    if let Some(note) = note {
-        body.push_str(&format!("\n## Notes\n\n{note}\n"));
-    }
-    let Some(project) = project else {
-        return Err(format!("{experiment}: no project in frontmatter"));
+    let xet = if outputs.is_empty() {
+        Default::default()
+    } else {
+        crate::run::record::store(vault, outputs_given, &outputs)?
     };
-    let path = vault
-        .project_dir(&project)?
-        .join("runs")
-        .join(format!("{ident}.md"));
-    vault.write_page(&path, &meta, &body)?;
-    if !env.is_empty() || !outputs.is_empty() {
-        let xet = crate::run::record::store(vault, outputs_given, &outputs)?;
-        let text = crate::vault::read_text(&path).at(&path)?;
-        let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
-            crate::run::record::put_fields(fm, None, &env, &outputs, &xet)
-        });
-        fs::write(&path, text).at(&path)?;
-    }
+    let text = crate::vault::read_text(&path).at(&path)?;
+    let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
+        set_field(fm, "status", "done");
+        insert_after(
+            fm,
+            "created",
+            &format!("finished: {}", dump_scalar(&finished)),
+        );
+        set_field(fm, "found", &shown.join(", "));
+        if let Some(commit) = crate::run::record::head(&vault.root) {
+            set_field(fm, "commit", &commit);
+        }
+        let host = crate::run::record::host();
+        crate::run::record::put_fields(fm, host.as_deref(), &env, &outputs, &xet);
+    });
+    fs::write(&path, with_result(&text, &result, note)).at(&path)?;
 
     let tsv = exp
         .path
         .parent()
         .unwrap()
-        .join(experiment)
+        .join(&experiment)
         .join("results.tsv");
     let mut row: Vec<(String, Value)> = vec![
         ("run".into(), Value::String(ident)),
@@ -145,6 +127,26 @@ pub(crate) fn cmd_result(
     crate::out::note(format!("a row in {}", rel(&tsv, &vault.root)));
     println!("{}", rel(&path, &vault.root));
     Ok(0)
+}
+
+/// The page with the numbers as a table before its *Notes*, and the note under that heading.
+fn with_result(text: &str, result: &serde_json::Map<String, Value>, note: Option<&str>) -> String {
+    let mut table = "## Result\n\n| Key | Value |\n|-----|-------|\n".to_string();
+    for (k, v) in result {
+        let v = match v {
+            Value::String(s) => s.clone(),
+            other => py_json(other),
+        };
+        table.push_str(&format!("| {k} | {v} |\n"));
+    }
+    let notes = "\n## Notes\n";
+    let said = note.map(|n| format!("{n}\n")).unwrap_or_default();
+    match text.split_once(notes) {
+        Some((head, rest)) => format!("{head}\n{table}{notes}{said}{rest}"),
+        // a template of the notebook's own may have no such section
+        None if said.is_empty() => format!("{}\n\n{table}", text.trim_end()),
+        None => format!("{}\n\n{table}{notes}{said}", text.trim_end()),
+    }
 }
 
 /// Append a row, adding columns as new keys appear, the way Python's csv module writes it.

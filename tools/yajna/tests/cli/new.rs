@@ -533,7 +533,7 @@ fn agents_author_their_pages_and_runs_carry_a_script() {
     let page = v.read(&v.path(&out));
     assert!(
         page.contains("author: agent:claude\n")
-            && page.contains("script: notes/projects/PRJ-0001-p/runs/run.sh\n"),
+            && page.contains("script: notes/projects/PRJ-0001-p/runs/run.sh "),
         "{page}"
     );
     let out = v.run_with(
@@ -1366,4 +1366,71 @@ fn validate_says_where_each_problem_is() {
     // a page from before the rule keeps its malformed link
     fs::write(&page, dated("2026-12-21")).unwrap();
     assert!(!v.run(&["validate"]).stdout.contains("malformed"));
+}
+
+/// A page `yajna result` makes is what `yajna new run` makes, filled in: the template's
+/// sections, or those of the notebook's own template (cleanup 2.12).
+#[test]
+fn a_result_fills_the_run_template() {
+    let v = vault();
+    v.run(&["new", "project", "P"]);
+    v.run(&["new", "experiment", "E", "--project", "PRJ-0001"]);
+    let result = |text: &str| {
+        let args = ["result", "--experiment", "exp-20261021-000001", "--note"];
+        v.run_with(&[&args[..], &["three plates"]].concat(), Some(text), &[])
+    };
+    let one = "===RESULT=== {\"loss\": 0.5}\n";
+    let out = result(&format!("{one}{one}"));
+    assert_eq!(out.code, 1);
+    assert!(
+        out.stderr.contains("a run has one result"),
+        "{}",
+        out.stderr
+    );
+    let page = v.read(&v.path(&result(one)));
+    for want in [
+        "\nexperiment: EXP-20261021-000001\n",
+        "\nasks: null ",
+        "\nfound: loss 0.5\n",
+        "\nstatus: done\n",
+        "\n## Result\n\n| Key | Value |\n|-----|-------|\n| loss | 0.5 |\n\n## Notes\nthree plates\n",
+        "\n## Reproduce\n",
+    ] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
+    let own = v.root.join(".yajna/templates");
+    fs::create_dir_all(&own).unwrap();
+    let text = fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../templates/run.md"
+    ));
+    let text = text.unwrap();
+    let (head, _) = text.split_once("\n## Notes").unwrap();
+    fs::write(own.join("run.md"), format!("{head}\n## Ours\n")).unwrap();
+    let page = v.read(&v.path(&result(one)));
+    assert!(page.contains("\n## Ours\n\n## Result\n"), "{page}");
+    assert!(page.ends_with("\n## Notes\nthree plates\n"), "{page}");
+}
+
+#[test]
+fn a_title_already_taken_and_a_session_of_a_human_are_said_at_once() {
+    let v = vault();
+    v.run(&["new", "project", "Toy model"]);
+    let out = v.run(&["new", "project", "toy model"]);
+    assert_eq!(out.code, 0);
+    assert!(
+        out.stderr.contains("warning: PRJ-0001 has this title too"),
+        "{}",
+        out.stderr
+    );
+    // another type, or another project's, is no duplicate
+    let out = v.run(&["new", "material", "Toy model"]);
+    assert_eq!(out.stderr, "");
+    let out = v.run(&["new", "agent", "A task"]);
+    assert_eq!(out.code, 2);
+    assert!(
+        out.stderr.contains("a session page is an agent's"),
+        "{}",
+        out.stderr
+    );
 }
