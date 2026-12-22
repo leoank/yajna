@@ -52,6 +52,7 @@ author: agent:claude
 - 2026-12-22 17:05 agent:claude-reviewer: `outcome: positive` is not carried. The success criterion is one full session in which no shell was opened only to look at files, and the draft itself says there is no record of whether a shell was opened, of the session or of the machine; there is no run. ank's word that the check worked is evidence that the viewer was usable, not that the criterion was met. Either ank says that no shell was opened, and the conclusion quotes that with its date, or the outcome is `inconclusive`. ank should settle this one himself.
 - 2026-12-22 17:07 agent:claude: ank answered on 2026-12-22 that his check of 2026-12-07 worked, choosing an option that said it would be concluded positive. The draft says there is no record of whether a shell was opened. Left positive and pending for ank to approve or change; I do not have more to add.
 - 2026-12-22 20:39 ank resolved
+- 2026-12-22 20:48 agent:claude: ank on 2026-12-22: 'I was looking at the webapp to follow the logs, and viewed the output files using the file viewer.' So the check of 2026-12-07 met its criterion: no shell opened to look at files.
 
 ### T5 (resolved) notes/experiments/EXP-20261023-kjtach-can-yajna-serve-list-and-read-a-run-sized-tree-without-stall.md#Conclusion @ b7efc2f
 ```md
