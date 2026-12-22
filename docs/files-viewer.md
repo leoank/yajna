@@ -152,7 +152,8 @@ The dependency stays one way: the CLI knows the notebook, the server knows HTTP 
 | `POST /api/git/commit` `{path, message, tree}` | commit what is staged when its tree is still the `tree` the status gave (409 otherwise), as git is configured on the machine, hooks run (422 with their words when one refuses); `{commit, status}` |
 
 What goes wrong under `/api/` is `{"error": "<what>"}` with its status: 400 a bad request, 403 a
-write refused, 404 nothing there, 409 changed meanwhile, 422 the write itself is wrong, 500 the
+write refused, 404 nothing there, 409 changed meanwhile, 422 the write itself is wrong (a review
+that does not exist included), 500 the
 notebook could not be read. Any other address that names nothing answers 404 with the web app,
 which shows its not-found.
 

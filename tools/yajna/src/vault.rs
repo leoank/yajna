@@ -996,7 +996,7 @@ pub fn iso_minutes(z: &Zoned) -> String {
     z.strftime("%Y-%m-%dT%H:%M%:z").to_string()
 }
 
-fn collect_md(dir: &Path, out: &mut Vec<PathBuf>) -> Res<()> {
+pub(crate) fn collect_md(dir: &Path, out: &mut Vec<PathBuf>) -> Res<()> {
     let Ok(rd) = fs::read_dir(dir) else {
         return Ok(());
     };

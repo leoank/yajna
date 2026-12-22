@@ -14,7 +14,7 @@ use crate::review::resolve::open_said;
 use crate::review::show::{fixes, listed, own_path, parent_of, review_set, segments, Segment};
 use crate::review::update::{act, comment, Act};
 use crate::review::verdict::{sign_pages, verdict};
-use crate::vault::{At, Vault};
+use crate::vault::{collect_md, rel, At, Page, Vault};
 
 // --- the viewer (serve --review) -------------------------------------------------------
 
@@ -47,6 +47,34 @@ impl Served {
             root,
             lock: std::sync::Mutex::new(()),
         }
+    }
+}
+
+/// The review `id` and the notebook it is in; None when none has that ID. One that is there and cannot
+/// be read is an error: the reader is told so, not that it does not exist.
+fn found(vault: &Vault, id: &str) -> Result<Option<(Vault, Page)>, String> {
+    if let Ok(review) = find(vault, id) {
+        return Ok(Some(review));
+    }
+    let named = |p: &PathBuf| {
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        name.strip_prefix(id)
+            .is_some_and(|rest| rest.starts_with(['-', '.']))
+    };
+    let page = worktree_roots(vault).iter().find_map(|root| {
+        let mut files = Vec::new();
+        collect_md(&root.join("notes"), &mut files).ok()?;
+        files.into_iter().find(named)
+    });
+    match page {
+        Some(page) if id.starts_with("REV-") => Err(match vault.read(&page) {
+            Err(why) => why,
+            Ok(_) => format!(
+                "{}: its frontmatter cannot be read",
+                rel(&page, &vault.root)
+            ),
+        }),
+        _ => Ok(None),
     }
 }
 
@@ -227,7 +255,7 @@ impl yajna_serve::reviews::Reviews for Served {
         let slug = project
             .and_then(|p| crate::pages_api::project_slug(&vault, p))
             .map(|slug| format!("{slug}/"));
-        let of = |page: &crate::vault::Page| match (project, &slug) {
+        let of = |page: &Page| match (project, &slug) {
             (Some(p), Some(slug)) => {
                 page.field("project") == Some(p) || target_of(page).1.starts_with(slug)
             }
@@ -274,7 +302,7 @@ impl yajna_serve::reviews::Reviews for Served {
 
     fn get(&self, id: &str) -> Result<Option<serde_json::Value>, String> {
         let vault = Vault::open(self.root.clone())?;
-        let Ok((home, page)) = find(&vault, id) else {
+        let Some((home, page)) = found(&vault, id)? else {
             return Ok(None);
         };
         let text = crate::vault::read_text(&page.path).at(&page.path)?;
@@ -450,7 +478,7 @@ impl yajna_serve::reviews::Reviews for Served {
     ) -> Result<Option<serde_json::Value>, String> {
         const MAX: usize = 4 << 20;
         let vault = Vault::open(self.root.clone())?;
-        let Ok((home, page)) = find(&vault, id) else {
+        let Some((home, page)) = found(&vault, id)? else {
             return Ok(None);
         };
         let readable = |t: String| Some(t).filter(|t| t.len() <= MAX && !t.contains('\0'));

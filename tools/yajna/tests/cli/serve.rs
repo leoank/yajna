@@ -2210,6 +2210,36 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
 
 /// The reviews of a project: those on its pages and those of its branches, asked of the server so
 /// that a window of them is whole (ADR-0053).
+/// A review that is there and cannot be read is not one that does not exist.
+#[test]
+fn an_unreadable_review_is_an_error_not_a_404() {
+    let lab = git_lab();
+    let out = lab.run(&["review", "open", "HEAD..HEAD", "--title", "Broken"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = walk(&lab.root.join("notes"))
+        .into_iter()
+        .find(|p| p.to_string_lossy().contains("REV-"))
+        .unwrap();
+    let id = page.file_name().unwrap().to_string_lossy()[..19].to_string();
+    let (mut child, addr) = spawn_server(&lab, &["serve"]);
+    let at = format!("/api/reviews/{id}");
+    assert!(api_json(&addr, &at).0.contains("200"));
+    fs::write(
+        &page,
+        lab.read(&page).replace("title: Broken", "title: [Broken"),
+    )
+    .unwrap();
+    for path in [at.clone(), format!("{at}/file?path=a.py")] {
+        let (status, v) = api_json(&addr, &path);
+        assert!(status.contains("500"), "{path}: {status} {v}");
+        assert!(v["error"].as_str().unwrap().contains(&id), "{v}");
+    }
+    let (status, _) = api_json(&addr, "/api/reviews/REV-20200101-nopage");
+    assert!(status.contains("404"), "{status}");
+    child.kill().unwrap();
+    let _ = child.wait();
+}
+
 #[test]
 fn reviews_are_listed_for_a_project() {
     let lab = git_lab();
