@@ -5,13 +5,14 @@ use axum::extract::{Path, State};
 use axum::http::{header, HeaderValue};
 use axum::response::Response;
 
-use crate::assets::content_type;
-use crate::{not_found, App};
+use crate::files::mime;
+use crate::response::{not_found, nothing_at};
+use crate::App;
 
 pub(crate) async fn page(State(app): State<App>, Path(name): Path<String>) -> Response {
     // only files directly under the site directory
     if name.contains(['/', '\\']) || name.contains("..") {
-        return not_found(&name);
+        return nothing_at("/", not_found(format!("nothing at /{name}")));
     }
     let site_page = app.site_page.clone();
     let asked = name.clone();
@@ -36,11 +37,11 @@ pub(crate) async fn page(State(app): State<App>, Path(name): Path<String>) -> Re
             let h = res.headers_mut();
             h.insert(
                 header::CONTENT_TYPE,
-                HeaderValue::from_static(content_type(&name)),
+                HeaderValue::from_static(mime(&name).unwrap_or("application/octet-stream")),
             );
             h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             res
         }
-        Err(_) => not_found(&name),
+        Err(_) => nothing_at("/", not_found(format!("nothing at /{name}"))),
     }
 }

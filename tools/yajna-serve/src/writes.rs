@@ -20,12 +20,13 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::State;
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::http::HeaderValue;
+use axum::response::IntoResponse;
 use axum::Json;
 use serde_json::Value;
 
-use crate::auth::may_write;
+use crate::auth::Owner;
+use crate::response::{bad_request, blocking, not_found, Answer};
 use crate::reviews::WriteError;
 use crate::App;
 
@@ -123,78 +124,53 @@ pub(crate) fn once(
     Ok((result, false))
 }
 
-fn error(status: StatusCode, msg: impl Into<String>) -> Response {
-    (status, Json(serde_json::json!({ "error": msg.into() }))).into_response()
-}
-
-async fn handle(app: App, headers: HeaderMap, what: &'static str, body: Value) -> Response {
-    // on the owner's socket the socket's permissions decide (ADR-0036)
-    if !app.local {
-        if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
-            return error(status, msg);
-        }
-    }
-    let Some(w) = app.writes.clone() else {
-        return error(
-            StatusCode::NOT_FOUND,
-            "this server does not write to a notebook",
-        );
-    };
-    let Some(id) = body["id"]
-        .as_str()
-        .filter(|i| valid_id(i))
-        .map(str::to_string)
-    else {
-        return error(
-            StatusCode::BAD_REQUEST,
-            "a write needs an id of its own: 1 to 128 letters, digits and ._:-",
-        );
-    };
-    let done = tokio::task::spawn_blocking(move || {
-        let mut fields = body.clone();
+async fn handle(app: App, what: &'static str, body: Value) -> Answer {
+    let w = app
+        .writes
+        .clone()
+        .ok_or_else(|| not_found("this server does not write to a notebook"))?;
+    let id = body["id"].as_str().filter(|i| valid_id(i));
+    let id = id.map(str::to_string).ok_or_else(|| {
+        bad_request("a write needs an id of its own: 1 to 128 letters, digits and ._:-")
+    })?;
+    let done = blocking(move || {
+        let mut fields = body;
         if let Some(m) = fields.as_object_mut() {
             m.remove("id");
         }
         once(&w.ledger(), what, &id, &fields, || w.write(what, &fields))
-    })
-    .await;
-    match done {
-        Ok(Ok((v, replayed))) => {
-            let mut res = Json(v).into_response();
-            if replayed {
-                res.headers_mut()
-                    .insert("x-yajna-replayed", HeaderValue::from_static("true"));
-            }
-            res
-        }
-        Ok(Err(WriteError::Conflict(m))) => error(StatusCode::CONFLICT, m),
-        Ok(Err(WriteError::Refused(m))) => error(StatusCode::UNPROCESSABLE_ENTITY, m),
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    });
+    let (v, replayed) = done.await?;
+    let mut res = Json(v).into_response();
+    if replayed {
+        res.headers_mut()
+            .insert("x-yajna-replayed", HeaderValue::from_static("true"));
     }
+    Ok(res)
 }
 
 pub(crate) async fn log_handler(
     State(app): State<App>,
-    headers: HeaderMap,
+    _: Owner,
     Json(body): Json<Value>,
-) -> Response {
-    handle(app, headers, "log", body).await
+) -> Answer {
+    handle(app, "log", body).await
 }
 
 pub(crate) async fn todo_handler(
     State(app): State<App>,
-    headers: HeaderMap,
+    _: Owner,
     Json(body): Json<Value>,
-) -> Response {
-    handle(app, headers, "todo", body).await
+) -> Answer {
+    handle(app, "todo", body).await
 }
 
 pub(crate) async fn page_handler(
     State(app): State<App>,
-    headers: HeaderMap,
+    _: Owner,
     Json(body): Json<Value>,
-) -> Response {
-    handle(app, headers, "page", body).await
+) -> Answer {
+    handle(app, "page", body).await
 }
 
 #[cfg(test)]

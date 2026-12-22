@@ -1,6 +1,7 @@
 //! A node (ADR-0049) and a server on a unix socket (ADR-0036): several notebooks, each under
 //! `/n/<namespace>/`, the node's home page across them, and the token its loopback port asks for.
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,8 +15,12 @@ use axum::routing::get;
 use axum::Router;
 
 use crate::assets::{web_asset, web_index};
-use crate::auth::{host_allowed, same};
-use crate::{hub, not_found, router, App, Config};
+use crate::auth::{
+    cookie, from_here, host_allowed, reads, same, set_cookie, token_header, token_in,
+};
+use crate::response::{errors_as_json, json, not_found, nothing_at, nowhere, ApiError};
+use crate::worktrees::forward;
+use crate::{hub, router, App, Config};
 
 /// What the node's home page shows across its notebooks (ADR-0049), from a blocking thread:
 /// `""` the projects, recent activity and agents at work, quickly; `"waiting"` what waits
@@ -58,11 +63,7 @@ pub fn run_socket(
     notebooks: Vec<Notebook>,
     ready: impl FnOnce(),
 ) -> Result<(), String> {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .enable_io()
-        .enable_time()
-        .build()
-        .map_err(|e| format!("runtime: {e}"))?;
+    let rt = crate::runtime()?;
     rt.block_on(async {
         let listener = bind_socket(socket).await?;
         ready();
@@ -111,11 +112,7 @@ pub fn run_node(
     notebooks: Vec<Notebook>,
     ready: impl FnOnce(Option<SocketAddr>),
 ) -> Result<(), String> {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .enable_io()
-        .enable_time()
-        .build()
-        .map_err(|e| format!("runtime: {e}"))?;
+    let rt = crate::runtime()?;
     rt.block_on(async {
         let router = many(notebooks, Some(node.home), node.version);
         if let Some((hub, token)) = node.hub {
@@ -161,79 +158,23 @@ pub(crate) const NODE_COOKIE: &str = "yajna_node";
 /// an HttpOnly, SameSite=Strict cookie; a write must also name this host as its `Origin`.
 pub(crate) async fn front_door(State(f): State<Arc<Front>>, req: Request, next: Next) -> Response {
     if !host_allowed(req.headers(), &[]) {
-        return (
-            StatusCode::FORBIDDEN,
-            "the node's port answers to localhost only\n",
-        )
-            .into_response();
+        let why = "the node's port answers to localhost only";
+        return ApiError(StatusCode::FORBIDDEN, why.to_string()).into_response();
     }
-    let header = req
-        .headers()
-        .get("x-yajna-token")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    let cookie = req
-        .headers()
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .find_map(|c| {
-            c.trim()
-                .strip_prefix(NODE_COOKIE)
-                .and_then(|r| r.strip_prefix('='))
-        })
-        .unwrap_or("")
-        .to_string();
-    let query = req
-        .uri()
-        .query()
-        .into_iter()
-        .flat_map(|q| q.split('&'))
-        .find_map(|kv| kv.strip_prefix("token="))
-        .unwrap_or("")
-        .to_string();
-    let reading = matches!(
-        *req.method(),
-        axum::http::Method::GET | axum::http::Method::HEAD
-    );
-    let by_link = reading && same(&query, &f.token);
-    if !(same(header, &f.token) || same(&cookie, &f.token) || by_link) {
-        let msg = "this node needs its token: open the address yajna node url prints";
-        return (
-            StatusCode::UNAUTHORIZED,
-            axum::Json(serde_json::json!({ "error": msg })),
-        )
-            .into_response();
+    let reading = reads(req.method());
+    let known = same(cookie(req.headers(), NODE_COOKIE), &f.token);
+    let by_link = reading && same(token_in(req.uri().query()), &f.token);
+    if !(known || by_link || same(token_header(req.headers()), &f.token)) {
+        let why = "this node needs its token: open the address yajna node url prints";
+        return ApiError(StatusCode::UNAUTHORIZED, why.to_string()).into_response();
     }
-    if !reading {
-        let host = req
-            .headers()
-            .get(header::HOST)
-            .and_then(|h| h.to_str().ok());
-        let origin = req
-            .headers()
-            .get(header::ORIGIN)
-            .and_then(|h| h.to_str().ok());
-        let ours = matches!((host, origin), (Some(h), Some(o)) if o == format!("http://{h}"));
-        if !ours {
-            let msg = "a write must come from the app this node serves";
-            return (
-                StatusCode::FORBIDDEN,
-                axum::Json(serde_json::json!({ "error": msg })),
-            )
-                .into_response();
-        }
+    if !reading && !from_here(req.headers()) {
+        let why = "a write must come from the app this node serves";
+        return ApiError(StatusCode::FORBIDDEN, why.to_string()).into_response();
     }
     let mut res = next.run(req).await;
-    if by_link && !same(&cookie, &f.token) {
-        let set = format!(
-            "{NODE_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict",
-            f.token
-        );
-        if let Ok(v) = HeaderValue::from_str(&set) {
-            res.headers_mut().append(header::SET_COOKIE, v);
-        }
+    if by_link && !known {
+        set_cookie(&mut res, NODE_COOKIE, &f.token);
     }
     res
 }
@@ -242,7 +183,7 @@ pub(crate) async fn front_door(State(f): State<Arc<Front>>, req: Request, next: 
 #[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) fn many(notebooks: Vec<Notebook>, home: Option<Home>, version: String) -> Router {
     let mut list = Vec::new();
-    let mut by_name = std::collections::HashMap::new();
+    let mut by_name = HashMap::new();
     for n in notebooks {
         let app = App::new(n.config, true);
         list.push((
@@ -262,6 +203,7 @@ pub(crate) fn many(notebooks: Vec<Notebook>, home: Option<Home>, version: String
     // a node's home page (ADR-0049): the app at the root, across every notebook
     if let Some(home) = home {
         let count = by_name.len();
+        let part = |name, home: Home| get(move || json(move || home(name)));
         top = top
             .route("/", get(web_index))
             .route("/assets/{*asset}", get(web_asset))
@@ -282,36 +224,32 @@ pub(crate) fn many(notebooks: Vec<Notebook>, home: Option<Home>, version: String
             // hub (EXP-20261214-g3c206)
             .route("/api/hub/tick", get(tick))
             .route("/api/hub/bytes", get(bytes))
-            .route("/api/home", get(home_part(home.clone(), "")))
-            .route("/api/home/waiting", get(home_part(home, "waiting")));
+            .route("/api/home", part("", home.clone()))
+            .route("/api/home/waiting", part("waiting", home));
     }
     top.route(
         "/api/notebooks",
         get(move || {
             let list = list.clone();
-            async move {
-                // each notebook's worktrees, with what is uncommitted in each (ADR-0039)
-                let all = tokio::task::spawn_blocking(move || {
-                    list.iter()
-                        .map(|(n, wt)| {
-                            let mut n = n.clone();
-                            if let Some(Ok(w)) = wt.as_ref().map(|w| w.with_counts()) {
-                                n["worktrees"] = w.into();
-                            }
-                            n
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .await
-                .unwrap_or_default();
-                axum::Json(serde_json::json!({ "notebooks": all })).into_response()
-            }
+            // each notebook's worktrees, with what is uncommitted in each (ADR-0039)
+            json(move || {
+                let all = list.iter().map(|(n, wt)| {
+                    let mut n = n.clone();
+                    if let Some(Ok(w)) = wt.as_ref().map(|w| w.with_counts()) {
+                        n["worktrees"] = w.into();
+                    }
+                    n
+                });
+                let all = all.collect::<Vec<_>>();
+                Ok::<_, ApiError>(serde_json::json!({ "notebooks": all }))
+            })
         }),
     )
     .fallback(move |req: Request| {
         let by_name = by_name.clone();
         async move { dispatch(&by_name, req).await }
     })
+    .layer(middleware::from_fn(errors_as_json))
 }
 
 #[derive(serde::Deserialize)]
@@ -369,62 +307,20 @@ pub(crate) async fn bytes(axum::extract::Query(b): axum::extract::Query<Bytes_>)
     res
 }
 
-/// A handler answering one part of the node's home page.
-#[cfg_attr(not(unix), allow(dead_code))]
-pub(crate) fn home_part(
-    home: Home,
-    part: &'static str,
-) -> impl Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>>
-       + Clone
-       + Send
-       + 'static {
-    move || {
-        let home = home.clone();
-        Box::pin(async move {
-            match tokio::task::spawn_blocking(move || home(part)).await {
-                Ok(Ok(v)) => axum::Json(v).into_response(),
-                Ok(Err(e)) => (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    axum::Json(serde_json::json!({ "error": e })),
-                )
-                    .into_response(),
-                Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-            }
-        })
-    }
-}
-
 /// `/n/<namespace>/<rest>` to that notebook's router as `/<rest>`; `/n/<namespace>` is
 /// redirected to the slash form, which relative links in its pages need.
 #[cfg_attr(not(unix), allow(dead_code))]
-pub(crate) async fn dispatch(
-    by_name: &std::collections::HashMap<String, Router>,
-    mut req: Request,
-) -> Response {
-    use tower::ServiceExt;
+pub(crate) async fn dispatch(by_name: &HashMap<String, Router>, req: Request) -> Response {
     let path = req.uri().path().to_string();
     let Some(rest) = path.strip_prefix("/n/") else {
-        return not_found(path.trim_start_matches('/'));
+        return nowhere(req).await;
     };
-    let (name, inner) = match rest.find('/') {
-        Some(i) => (&rest[..i], &rest[i..]),
-        None => {
-            return axum::response::Redirect::permanent(&format!("{path}/")).into_response();
-        }
+    let Some(i) = rest.find('/') else {
+        return axum::response::Redirect::permanent(&format!("{path}/")).into_response();
     };
-    let Some(router) = by_name.get(name) else {
-        return (StatusCode::NOT_FOUND, format!("no notebook named {name}\n")).into_response();
-    };
-    let inner = match req.uri().query() {
-        Some(q) => format!("{inner}?{q}"),
-        None => inner.to_string(),
-    };
-    match inner.parse() {
-        Ok(uri) => *req.uri_mut() = uri,
-        Err(_) => return (StatusCode::BAD_REQUEST, "a bad path\n").into_response(),
-    }
-    match router.clone().oneshot(req).await {
-        Ok(r) => r,
-        Err(never) => match never {},
+    let (name, inner) = rest.split_at(i);
+    match by_name.get(name) {
+        Some(router) => forward(router.clone(), req, inner.to_string()).await,
+        None => nothing_at(&path, not_found(format!("no notebook named {name}"))),
     }
 }

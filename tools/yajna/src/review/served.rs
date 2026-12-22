@@ -37,6 +37,13 @@ impl Served {
         Ok(vault)
     }
 
+    /// The review as it is after a write to it.
+    fn now(&self, id: &str) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+        use yajna_serve::reviews::{Reviews, WriteError::Refused};
+        let review = self.get(id).map_err(Refused)?;
+        review.ok_or_else(|| Refused(format!("no review {id}")))
+    }
+
     pub fn new(root: PathBuf) -> Served {
         Served {
             root,
@@ -252,9 +259,11 @@ impl yajna_serve::reviews::Reviews for Served {
         Ok(serde_json::json!({ "items": items, "next": next, "total": total }))
     }
 
-    fn get(&self, id: &str) -> Result<serde_json::Value, String> {
+    fn get(&self, id: &str) -> Result<Option<serde_json::Value>, String> {
         let vault = Vault::open(self.root.clone())?;
-        let (home, page) = find(&vault, id)?;
+        let Ok((home, page)) = find(&vault, id) else {
+            return Ok(None);
+        };
         let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let (kind, reference) = target_of(&page);
         let base = page.field("base").unwrap_or("").to_string();
@@ -395,7 +404,7 @@ impl yajna_serve::reviews::Reviews for Served {
                     .to_string()
             })
             .unwrap_or_default();
-        Ok(serde_json::json!({
+        Ok(Some(serde_json::json!({
             "id": id,
             "title": page.field("title"),
             "status": page.field("status"),
@@ -418,7 +427,7 @@ impl yajna_serve::reviews::Reviews for Served {
             "threads": threads.iter().map(|t| thread_json(&lines, t)).collect::<Vec<_>>(),
             "problems": problems,
             "version": version(&text),
-        }))
+        })))
     }
 
     fn file(
@@ -428,10 +437,12 @@ impl yajna_serve::reviews::Reviews for Served {
         old: Option<&str>,
         work: bool,
         between: Option<(&str, &str)>,
-    ) -> Result<serde_json::Value, String> {
+    ) -> Result<Option<serde_json::Value>, String> {
         const MAX: usize = 4 << 20;
         let vault = Vault::open(self.root.clone())?;
-        let (home, page) = find(&vault, id)?;
+        let Ok((home, page)) = find(&vault, id) else {
+            return Ok(None);
+        };
         let readable = |t: String| Some(t).filter(|t| t.len() <= MAX && !t.contains('\0'));
         // as stored, with its last newline: what is on disk is compared with it
         let at = |commit: &str, p: &str| {
@@ -453,7 +464,7 @@ impl yajna_serve::reviews::Reviews for Served {
                 .components()
                 .all(|c| matches!(c, std::path::Component::Normal(_)));
             if !inside {
-                return Err(format!("{path}: not a path in the checkout"));
+                return Ok(None);
             }
             let disk = fs::read(home.root.join(path))
                 .ok()
@@ -465,7 +476,9 @@ impl yajna_serve::reviews::Reviews for Served {
             } else {
                 head
             };
-            return Ok(serde_json::json!({ "path": path, "base": at(side, path), "head": disk }));
+            return Ok(Some(
+                serde_json::json!({ "path": path, "base": at(side, path), "head": disk }),
+            ));
         }
         let (from, to) = match between {
             // a round or a fix: only commits the review names, not any in the repository
@@ -486,17 +499,17 @@ impl yajna_serve::reviews::Reviews for Served {
                     }
                 }
                 if !named.iter().any(|c| c == from) || !named.iter().any(|c| c == to) {
-                    return Err(format!("{from}..{to}: not a round or a fix of {id}"));
+                    return Ok(None);
                 }
                 (from, to)
             }
             None => (base, head),
         };
-        Ok(serde_json::json!({
+        Ok(Some(serde_json::json!({
             "path": path,
             "base": at(from, old.unwrap_or(path)),
             "head": at(to, path),
-        }))
+        })))
     }
 
     fn write(
@@ -535,7 +548,7 @@ impl yajna_serve::reviews::Reviews for Served {
             other => Err(format!("{other}: not something a review does")),
         };
         done.map_err(Refused)?;
-        self.get(id).map_err(Refused)
+        self.now(id)
     }
 
     fn open(
@@ -548,7 +561,7 @@ impl yajna_serve::reviews::Reviews for Served {
         let vault = self.written()?;
         let (id, _) =
             open_said(&vault, target, None, "main", &[], title, None, &[]).map_err(Refused)?;
-        self.get(&id).map_err(Refused)
+        self.now(&id)
     }
 
     fn approve_pages(
@@ -610,6 +623,6 @@ impl yajna_serve::reviews::Reviews for Served {
                     .ok_or_else(|| Refused(format!("{branch}: opened, but not found after")))?
             }
         };
-        self.get(&id).map_err(Refused)
+        self.now(&id)
     }
 }

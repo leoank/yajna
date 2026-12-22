@@ -26,6 +26,7 @@ pub mod live;
 pub(crate) mod node;
 pub mod pages;
 pub(crate) mod projects;
+pub(crate) mod response;
 pub mod reviews;
 pub mod worktrees;
 pub mod writes;
@@ -35,18 +36,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::http::StatusCode;
 use axum::middleware::{self};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::Router;
 
-use assets::{web_asset, web_index};
+use assets::{shell, web_asset, web_index};
 use auth::check_host;
 use classic::page;
 #[cfg(unix)]
 pub use node::{run_node, run_socket};
 pub use node::{Home, NodeConfig, Notebook};
+use response::{errors_as_json, not_found, nothing_at, nowhere};
 
 /// The classic site's page of this name (`index.html`, `EXP-….html`), rendered when it is
 /// asked for and kept while nothing it could show changed; `None` for a name that is no
@@ -128,7 +129,6 @@ impl axum::extract::FromRef<App> for git::Writes {
         git::Writes {
             token: app.token.clone(),
             local: app.local,
-            on: true,
         }
     }
 }
@@ -157,14 +157,19 @@ impl App {
     }
 }
 
-/// Serve until the process is killed. `ready` gets the bound address once the server
-/// accepts connections.
-pub fn run(cfg: Config, ready: impl FnOnce(SocketAddr)) -> Result<(), String> {
-    let rt = tokio::runtime::Builder::new_multi_thread()
+/// What every server here runs on.
+pub(crate) fn runtime() -> Result<tokio::runtime::Runtime, String> {
+    tokio::runtime::Builder::new_multi_thread()
         .enable_io()
         .enable_time()
         .build()
-        .map_err(|e| format!("runtime: {e}"))?;
+        .map_err(|e| format!("runtime: {e}"))
+}
+
+/// Serve until the process is killed. `ready` gets the bound address once the server
+/// accepts connections.
+pub fn run(cfg: Config, ready: impl FnOnce(SocketAddr)) -> Result<(), String> {
+    let rt = runtime()?;
     rt.block_on(async {
         let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, cfg.port))
             .await
@@ -205,21 +210,20 @@ pub fn dir_router(roots: Vec<files::Root>, render: Render, version: &str) -> Rou
     ))
 }
 
+/// The first word of each of the web app's routes; `web/src/router.tsx` reads the rest.
+const SCREENS: &[&str] = &[
+    "p", "c", "log", "tasks", "search", "reviews", "changes", "files",
+];
+
 fn router(app: App) -> Router {
-    Router::new()
-        // the web app at its root and its own routes; it works out its base itself
-        .route("/", get(web_root))
-        .route("/p/{*rest}", get(web_index))
-        .route("/c/{*rest}", get(web_index))
-        .route("/log", get(web_index))
-        .route("/tasks", get(web_index))
-        .route("/search", get(web_index))
-        .route("/reviews", get(web_index))
-        .route("/reviews/{*rest}", get(web_index))
-        .route("/changes", get(web_index))
-        .route("/files", get(web_index))
-        .route("/files/", get(web_index))
-        .route("/files/{*rest}", get(web_index))
+    let mut screens = Router::new().route("/", get(web_root));
+    for name in SCREENS {
+        screens = screens
+            .route(&format!("/{name}"), get(web_index))
+            .route(&format!("/{name}/"), get(web_index))
+            .route(&format!("/{name}/{{*rest}}"), get(web_index));
+    }
+    screens
         .route("/assets/{*asset}", get(web_asset))
         // the static site's pages, for links made before the app (`yajna site` writes them)
         .route("/{name}", get(page))
@@ -260,6 +264,8 @@ fn router(app: App) -> Router {
         .route("/api/reviews/{id}/file", get(reviews::file_handler))
         .route("/api/reviews/{id}/{action}", post(reviews::write_handler))
         .merge(git::routes())
+        .fallback(nowhere)
+        .layer(middleware::from_fn(errors_as_json))
         .with_state(app)
 }
 
@@ -279,13 +285,9 @@ async fn info(State(app): State<App>) -> Response {
 /// (`dir_router`) has its files and changes routes and nothing at its root.
 async fn web_root(State(app): State<App>) -> Response {
     if app.pages.is_none() {
-        return not_found("");
+        return nothing_at("/", not_found("there is no notebook here"));
     }
-    web_index().await
-}
-
-fn not_found(name: &str) -> Response {
-    (StatusCode::NOT_FOUND, format!("no such page: /{name}\n")).into_response()
+    shell("/")
 }
 
 #[cfg(test)]
@@ -295,7 +297,7 @@ mod tests {
     use crate::node::many;
     use axum::body::Body;
     use axum::extract::Request;
-    use axum::http::{header, HeaderMap, HeaderValue};
+    use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
     use tower::ServiceExt;
 
     fn config(name: &str) -> Config {
@@ -639,5 +641,49 @@ mod tests {
             );
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The routes the server answers with the app are those the app knows.
+    #[test]
+    fn the_server_and_the_app_have_the_same_routes() {
+        let app = include_str!("../web/src/router.tsx");
+        let known: std::collections::BTreeSet<&str> = app
+            .split("case '")
+            .skip(1)
+            .filter_map(|c| c.split('\'').next())
+            .filter(|c| !c.is_empty())
+            .collect();
+        assert_eq!(known, SCREENS.iter().copied().collect());
+    }
+
+    /// The page is told which part of its address is the app's, so a notebook may have the name of
+    /// a route, and an address nobody knows shows the app's own not-found.
+    #[tokio::test]
+    async fn the_app_knows_its_base_under_any_name() {
+        let named = |name: &str| Notebook {
+            namespace: name.to_string(),
+            path: PathBuf::from(name),
+            shape: "lab".to_string(),
+            config: config(name),
+        };
+        let r = many(vec![named("files"), named("p")], None, String::new());
+        for (path, status, below) in [
+            ("/n/files/log", 200, "/log"),
+            ("/n/p/p/EXP-1", 200, "/p/EXP-1"),
+            ("/n/files/files/code/a%20b.py", 200, "/files/code/a%20b.py"),
+            ("/n/files/nowhere/at/all", 404, "/nowhere/at/all"),
+            ("/n/nobody/log", 404, "/n/nobody/log"),
+        ] {
+            let (s, _, body) = get_path(r.clone(), path).await;
+            assert_eq!(s.as_u16(), status, "{path}");
+            assert!(
+                body.contains(&format!("data-below=\"{below}\"")),
+                "{path}: {body}"
+            );
+        }
+        let (s, h, body) = get_path(r, "/n/nobody/api/info").await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        assert_eq!(h[header::CONTENT_TYPE], "application/json");
+        assert_eq!(body, r#"{"error":"no notebook named nobody"}"#);
     }
 }

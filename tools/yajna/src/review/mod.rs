@@ -60,7 +60,10 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
         } => {
             use yajna_serve::reviews::Reviews;
             let served = crate::review::served::Served::new(vault.root.clone());
-            crate::out::json(&served.get(review)?);
+            match served.get(review)? {
+                Some(v) => crate::out::json(&v),
+                None => find(vault, review).map(|_| ())?,
+            }
             Ok(0)
         }
         ReviewAction::Show {

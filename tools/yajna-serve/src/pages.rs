@@ -6,12 +6,10 @@
 //! the notebook's index, and this module does HTTP. Everything here is read-only.
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::response::{json, not_found, Answer};
 use crate::App;
 
 /// A project's own worktree, read by the views of *All projects* so they show its current
@@ -81,26 +79,18 @@ pub trait Pages: Send + Sync {
     fn projects(&self) -> Result<Value, String>;
 }
 
-fn error(status: StatusCode, msg: impl Into<String>) -> Response {
-    (status, Json(serde_json::json!({ "error": msg.into() }))).into_response()
-}
-
 async fn answer(
     app: App,
     f: impl FnOnce(&dyn Pages) -> Result<Option<Value>, String> + Send + 'static,
-) -> Response {
-    let Some(p) = app.pages.clone() else {
-        return error(StatusCode::NOT_FOUND, "this server has no notebook pages");
-    };
-    match tokio::task::spawn_blocking(move || f(p.as_ref())).await {
-        Ok(Ok(Some(v))) => Json(v).into_response(),
-        Ok(Ok(None)) => error(StatusCode::NOT_FOUND, "no such page"),
-        Ok(Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    }
+) -> Answer {
+    let p = app
+        .pages
+        .clone()
+        .ok_or_else(|| not_found("this server has no notebook pages"))?;
+    json(move || f(p.as_ref())?.ok_or_else(|| not_found("no such page"))).await
 }
 
-pub(crate) async fn overview_handler(State(app): State<App>) -> Response {
+pub(crate) async fn overview_handler(State(app): State<App>) -> Answer {
     let wt = app.worktrees.clone();
     answer(app, move |p| {
         let elsewhere = wt.map(|w| w.elsewhere(p)).unwrap_or_default();
@@ -119,7 +109,7 @@ pub(crate) struct ListQuery {
     cursor: Option<String>,
 }
 
-pub(crate) async fn list_handler(State(app): State<App>, Query(q): Query<ListQuery>) -> Response {
+pub(crate) async fn list_handler(State(app): State<App>, Query(q): Query<ListQuery>) -> Answer {
     let w = Window::new(q.limit, q.cursor.clone());
     answer(app, move |p| {
         p.list(
@@ -133,7 +123,7 @@ pub(crate) async fn list_handler(State(app): State<App>, Query(q): Query<ListQue
     .await
 }
 
-pub(crate) async fn page_handler(State(app): State<App>, Path(id): Path<String>) -> Response {
+pub(crate) async fn page_handler(State(app): State<App>, Path(id): Path<String>) -> Answer {
     answer(app, move |p| p.page(&id)).await
 }
 
@@ -143,7 +133,7 @@ pub(crate) struct LogQuery {
     cursor: Option<String>,
 }
 
-pub(crate) async fn log_handler(State(app): State<App>, Query(q): Query<LogQuery>) -> Response {
+pub(crate) async fn log_handler(State(app): State<App>, Query(q): Query<LogQuery>) -> Answer {
     let w = Window::new(q.limit, q.cursor);
     let wt = app.worktrees.clone();
     answer(app, move |p| {
@@ -172,10 +162,7 @@ pub(crate) struct SearchQuery {
     within: Option<String>,
 }
 
-pub(crate) async fn search_handler(
-    State(app): State<App>,
-    Query(q): Query<SearchQuery>,
-) -> Response {
+pub(crate) async fn search_handler(State(app): State<App>, Query(q): Query<SearchQuery>) -> Answer {
     let text = q.q.unwrap_or_default();
     let w = Window::new(q.limit, q.cursor);
     let (log, rank) = (
@@ -185,7 +172,7 @@ pub(crate) async fn search_handler(
     answer(app, move |p| p.search(&text, log, rank, &w).map(Some)).await
 }
 
-pub(crate) async fn tasks_handler(State(app): State<App>, Query(q): Query<TasksQuery>) -> Response {
+pub(crate) async fn tasks_handler(State(app): State<App>, Query(q): Query<TasksQuery>) -> Answer {
     let w = Window::new(q.limit, q.cursor);
     answer(app, move |p| p.tasks(q.done.unwrap_or(false), &w).map(Some)).await
 }

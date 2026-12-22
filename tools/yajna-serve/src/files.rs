@@ -23,6 +23,8 @@ use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
+use crate::response::{bad_request, blocking, json, not_found, Answer, ApiError};
+
 /// Entries per page of a listing.
 pub const PAGE: usize = 500;
 /// How much of a file is read to decide whether it is text.
@@ -132,23 +134,6 @@ impl Exclude {
     fn excludes(&self, rel: &str, name: &str) -> bool {
         self.names.is_match(name) || self.paths.is_match(rel)
     }
-}
-
-#[derive(Debug)]
-pub(crate) struct ApiError(pub(crate) StatusCode, pub(crate) String);
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
-    }
-}
-
-fn not_found(msg: impl Into<String>) -> ApiError {
-    ApiError(StatusCode::NOT_FOUND, msg.into())
-}
-
-fn bad_request(msg: impl Into<String>) -> ApiError {
-    ApiError(StatusCode::BAD_REQUEST, msg.into())
 }
 
 /// A request path resolved on disk.
@@ -400,7 +385,7 @@ fn sniff(path: &Path) -> bool {
     }
 }
 
-fn mime(name: &str) -> Option<&'static str> {
+pub(crate) fn mime(name: &str) -> Option<&'static str> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     Some(match ext.as_str() {
         "html" | "htm" => "text/html; charset=utf-8",
@@ -509,19 +494,14 @@ pub(crate) fn parse_range(header: Option<&str>, size: u64) -> Option<Result<(u64
     Some(Ok(range))
 }
 
-async fn raw(
-    roots: Arc<Vec<Root>>,
-    path: String,
-    headers: HeaderMap,
-) -> Result<Response, ApiError> {
+async fn raw(roots: Arc<Vec<Root>>, path: String, headers: HeaderMap) -> Answer {
     let p = path.clone();
-    let (abs, meta, name) = tokio::task::spawn_blocking(move || {
+    let (abs, meta, name) = blocking(move || {
         let t = resolve(&roots, &p)?;
         let name = t.rel.rsplit('/').next().unwrap_or("").to_string();
         Ok::<_, ApiError>((t.abs, t.meta, name))
     })
-    .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    .await?;
     if !meta.is_file() {
         return Err(bad_request(format!("{path}: not a file")));
     }
@@ -645,37 +625,25 @@ pub(crate) async fn roots_handler(State(app): State<crate::App>) -> Response {
     Json(roots).into_response()
 }
 
-async fn blocking<T: Send + 'static>(
-    f: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
-) -> Result<T, ApiError> {
-    tokio::task::spawn_blocking(f)
-        .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-}
-
 pub(crate) async fn list_handler(
     State(app): State<crate::App>,
     Query(q): Query<PathQuery>,
-) -> Result<Response, ApiError> {
-    blocking(move || list(&app.roots, &app.cache, &q.path, q.cursor))
-        .await
-        .map(|l| Json(l).into_response())
+) -> Answer {
+    json(move || list(&app.roots, &app.cache, &q.path, q.cursor)).await
 }
 
 pub(crate) async fn stat_handler(
     State(app): State<crate::App>,
     Query(q): Query<PathQuery>,
-) -> Result<Response, ApiError> {
-    blocking(move || stat(&app.roots, &q.path))
-        .await
-        .map(|s| Json(s).into_response())
+) -> Answer {
+    json(move || stat(&app.roots, &q.path)).await
 }
 
 pub(crate) async fn render_handler(
     State(app): State<crate::App>,
     Query(q): Query<PathQuery>,
-) -> Result<Response, ApiError> {
-    blocking(move || {
+) -> Answer {
+    json(move || {
         let t = resolve(&app.roots, &q.path)?;
         if !t.meta.is_file() {
             return Err(bad_request(format!("{}: not a file", q.path)));
@@ -690,14 +658,13 @@ pub(crate) async fn render_handler(
         (app.render)(&t.abs).map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e))
     })
     .await
-    .map(|r| Json(r).into_response())
 }
 
 pub(crate) async fn raw_handler(
     State(app): State<crate::App>,
     Query(q): Query<PathQuery>,
     headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Answer {
     raw(app.roots.clone(), q.path, headers).await
 }
 

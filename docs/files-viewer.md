@@ -147,7 +147,7 @@ binary.
 | `GET /api/events?threads=1` | SSE, alone or with `watch`: first `threads {threads: [{review, n, state, replies}]}`, every thread of every review as it is; then a `thread` event for each new thread, new reply or new state, wherever it was written: `{review, title, n, state, replies, path, last: {when, author, action, text}, change}`, `change` one of `new`, `reply`, `state`, `replies` counting the opening comment. The reviews are read every two seconds (`docs/review.md` 7.5) |
 | `GET /api/reviews`, `GET /api/reviews/<ID>`, `GET /api/reviews/<ID>/file?path=&old=` | reviews, one review with its threads, changed files, `sessions` (the agent sessions whose `AGS` pages its changes touch: `{id, title, author, harness, session_id, host, path}`, where saarthi sends the review back) and `version`, a changed file at base and head (`docs/review.md` 7.2) |
 | `POST /api/reviews/<ID>/<action>` | with `yajna serve --review` only: a token, a matching `Origin` and the page's `version` |
-| `GET /`, `/p/<ID>`, `/c/<type>`, `/log`, `/tasks`, `/search?q=`, `/reviews`, `/changes`, `/files/…`; `/assets/*` | the web app (ADR-0041) and its files; it works out its base from its own address. Without notebook pages (`dir_router`) `/` is not served. The static site's pages stay at `/<ID>.html`, the classic viewer at `/classic/` |
+| `GET /`, `/p/<ID>`, `/c/<type>`, `/log`, `/tasks`, `/search?q=`, `/reviews`, `/changes`, `/files/…`; `/assets/*` | the web app (ADR-0041) and its files; the server tells the page which address below the notebook it answers, and its base is what comes before that. Without notebook pages (`dir_router`) `/` is not served. The static site's pages stay at `/<ID>.html`, the classic viewer at `/classic/` |
 | `GET /api/notebook` | the overview: `{namespace, shape, projects: [summary + experiments, runs, phases: {done, total, active}, needs, worktree?], collections: [{type, label, count}], recent, tasks_open}`; a project worked on in a worktree of its own is counted there (`worktree`), and its lines are merged into `recent` (ADR-0043) |
 | `GET /api/pages?type=&project=`, `GET /api/pages/<ID>` | pages newest first, each a summary (`id, type, title, status, outcome, kind, project, experiment, created, author, tags`, and `note`, the line its parent gives it); one page with `path`, `html` (yajna's renderer, raw HTML as text), `fields` (`{key, value, ids, file}`), a project's `phases`, `experiments` and `tree`, an experiment's `runs: {columns, rows}`, `backlinks` and `log` |
 | `GET /api/log?skip=&limit=`, `GET /api/tasks?done=` | `{total, entries}` newest first, with each project's lines from its own worktree merged in, those marked `scope` and `worktree` (ADR-0043); the checkboxes with their page |
@@ -163,6 +163,11 @@ binary.
 | `GET /api/git/file?path=&at=` | the file as it was at `at` (default `HEAD`) |
 | `POST /api/git/stage`, `POST /api/git/unstage` `{path, old?, hunk?}` | ADR-0040: stage or unstage a file, or one hunk by the `id` the diff's `hunks` gave it (409 when that hunk changed or went); an untracked file is staged whole; the worktree's status after |
 | `POST /api/git/commit` `{path, message, tree}` | commit what is staged when its tree is still the `tree` the status gave (409 otherwise), as git is configured on the machine, hooks run (422 with their words when one refuses); `{commit, status}` |
+
+What goes wrong under `/api/` is `{"error": "<what>"}` with its status: 400 a bad request, 403 a
+write refused, 404 nothing there, 409 changed meanwhile, 422 the write itself is wrong, 500 the
+notebook could not be read. Any other address that names nothing answers 404 with the web app,
+which shows its not-found.
 
 Everything is `GET` except the review writes, the three git writes and the three notebook
 writes, which exist only behind `--review` or on the owner's socket. The git routes run the `git` CLI with optional locks off; the three git writes pass the review

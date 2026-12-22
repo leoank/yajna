@@ -20,13 +20,16 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{FromRef, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
-use crate::files::{self, ApiError, Root};
+use crate::auth::Owner;
+pub use crate::auth::Writes;
+use crate::files::{self, Root};
+use crate::response::{blocking, json, Answer, ApiError};
 
 /// A diff or a file bigger than this is cut off and said to be.
 const CAP: usize = 4 << 20;
@@ -36,17 +39,6 @@ const LOG_PAGE: usize = 30;
 /// The roots the git API resolves paths under.
 #[derive(Clone)]
 pub struct Roots(pub Arc<Vec<Root>>);
-
-/// Whether and by whom the writes may be used (ADR-0040).
-#[derive(Clone)]
-pub struct Writes {
-    /// what a write over TCP must carry, `yajna serve --review`'s token
-    pub(crate) token: Arc<Option<String>>,
-    /// served on the owner's unix socket: no token needed (ADR-0036)
-    pub(crate) local: bool,
-    /// false: every write is refused
-    pub(crate) on: bool,
-}
 
 /// The state of a server of the git routes alone: read-only.
 #[derive(Clone)]
@@ -63,7 +55,6 @@ impl FromRef<Alone> for Writes {
         Writes {
             token: Arc::new(None),
             local: false,
-            on: false,
         }
     }
 }
@@ -348,8 +339,8 @@ fn status(roots: &[Root], path: &str) -> Result<Status, ApiError> {
     Ok(s)
 }
 
-async fn status_handler(State(Roots(roots)): State<Roots>, Query(q): Query<PathQuery>) -> Response {
-    blocking(move || status(&roots, &q.path).map(|s| Json(s).into_response())).await
+async fn status_handler(State(Roots(roots)): State<Roots>, Query(q): Query<PathQuery>) -> Answer {
+    json(move || status(&roots, &q.path)).await
 }
 
 // --- log -------------------------------------------------------------------------------
@@ -506,11 +497,8 @@ fn log(
     })
 }
 
-async fn log_handler(State(Roots(roots)): State<Roots>, Query(q): Query<LogQuery>) -> Response {
-    blocking(move || {
-        log(&roots, &q.path, q.before.as_deref(), q.limit).map(|l| Json(l).into_response())
-    })
-    .await
+async fn log_handler(State(Roots(roots)): State<Roots>, Query(q): Query<LogQuery>) -> Answer {
+    json(move || log(&roots, &q.path, q.before.as_deref(), q.limit)).await
 }
 
 // --- diff ------------------------------------------------------------------------------
@@ -670,11 +658,11 @@ fn diff(
     })
 }
 
-async fn diff_handler(State(Roots(roots)): State<Roots>, Query(q): Query<DiffQuery>) -> Response {
-    blocking(move || {
+async fn diff_handler(State(Roots(roots)): State<Roots>, Query(q): Query<DiffQuery>) -> Answer {
+    json(move || {
         let from = q.from.as_deref().unwrap_or("HEAD");
         let to = q.to.as_deref().unwrap_or("WORK");
-        diff(&roots, &q.path, q.old.as_deref(), from, to).map(|d| Json(d).into_response())
+        diff(&roots, &q.path, q.old.as_deref(), from, to)
     })
     .await
 }
@@ -705,7 +693,7 @@ fn file_at(roots: &[Root], path: &str, at: &str) -> Result<Vec<u8>, ApiError> {
     .map_err(|e| ApiError(StatusCode::NOT_FOUND, e.1))
 }
 
-async fn file_handler(State(Roots(roots)): State<Roots>, Query(q): Query<FileQuery>) -> Response {
+async fn file_handler(State(Roots(roots)): State<Roots>, Query(q): Query<FileQuery>) -> Answer {
     blocking(move || {
         let bytes = file_at(&roots, &q.path, q.at.as_deref().unwrap_or("HEAD"))?;
         let text = files::is_text(&bytes[..bytes.len().min(8192)]);
@@ -720,7 +708,7 @@ async fn file_handler(State(Roots(roots)): State<Roots>, Query(q): Query<FileQue
             }),
         );
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        Ok(res)
+        Ok::<_, ApiError>(res)
     })
     .await
 }
@@ -740,16 +728,6 @@ fn has_head(top: &Path) -> bool {
         .args(["rev-parse", "-q", "--verify", "HEAD"])
         .output()
         .is_ok_and(|o| o.status.success())
-}
-
-fn check_write(w: &Writes, headers: &HeaderMap) -> Result<(), ApiError> {
-    if !w.on {
-        return Err(err(StatusCode::FORBIDDEN, "this server is read-only"));
-    }
-    if w.local {
-        return Ok(());
-    }
-    crate::auth::may_write(w.token.as_deref(), headers).map_err(|(s, m)| err(s, m))
 }
 
 #[derive(Deserialize)]
@@ -912,46 +890,26 @@ fn commit(roots: &[Root], b: &CommitBody) -> Result<Committed, ApiError> {
 
 async fn stage_handler(
     State(Roots(roots)): State<Roots>,
-    State(w): State<Writes>,
-    headers: HeaderMap,
+    _: Owner,
     Json(b): Json<StageBody>,
-) -> Response {
-    if let Err(e) = check_write(&w, &headers) {
-        return e.into_response();
-    }
-    blocking(move || stage(&roots, &b, false).map(|s| Json(s).into_response())).await
+) -> Answer {
+    json(move || stage(&roots, &b, false)).await
 }
 
 async fn unstage_handler(
     State(Roots(roots)): State<Roots>,
-    State(w): State<Writes>,
-    headers: HeaderMap,
+    _: Owner,
     Json(b): Json<StageBody>,
-) -> Response {
-    if let Err(e) = check_write(&w, &headers) {
-        return e.into_response();
-    }
-    blocking(move || stage(&roots, &b, true).map(|s| Json(s).into_response())).await
+) -> Answer {
+    json(move || stage(&roots, &b, true)).await
 }
 
 async fn commit_handler(
     State(Roots(roots)): State<Roots>,
-    State(w): State<Writes>,
-    headers: HeaderMap,
+    _: Owner,
     Json(b): Json<CommitBody>,
-) -> Response {
-    if let Err(e) = check_write(&w, &headers) {
-        return e.into_response();
-    }
-    blocking(move || commit(&roots, &b).map(|c| Json(c).into_response())).await
-}
-
-async fn blocking(f: impl FnOnce() -> Result<Response, ApiError> + Send + 'static) -> Response {
-    match tokio::task::spawn_blocking(f).await {
-        Ok(Ok(r)) => r,
-        Ok(Err(e)) => e.into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-    }
+) -> Answer {
+    json(move || commit(&roots, &b)).await
 }
 
 #[cfg(test)]
@@ -1276,7 +1234,6 @@ mod tests {
         let w = Writes {
             token: Arc::new(token.map(str::to_string)),
             local: token.is_none(),
-            on: true,
         };
         routes().with_state(Open(Roots(Arc::new(roots)), w))
     }

@@ -35,6 +35,10 @@ use http_body_util::BodyExt;
 use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::assets::{shell, web_asset};
+use crate::auth::{cookie, from_here, header_of, reads, same, set_cookie, token_header, token_in};
+use crate::response::{errors_as_json, nowhere, ApiError};
+
 /// Where the hub listens and keeps its tokens.
 pub struct HubConfig {
     pub listen: SocketAddr,
@@ -266,24 +270,13 @@ struct Hub {
     next: Arc<AtomicU64>,
 }
 
-fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-            == 0
-}
-
 fn bearer(headers: &HeaderMap) -> &str {
-    headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .unwrap_or("")
+    let given = header_of(headers, header::AUTHORIZATION);
+    given.strip_prefix("Bearer ").unwrap_or("")
 }
 
-fn json_error(status: StatusCode, msg: &str) -> Response {
-    (status, axum::Json(serde_json::json!({ "error": msg }))).into_response()
+fn refuse(status: StatusCode, why: impl Into<String>) -> Response {
+    ApiError(status, why.into()).into_response()
 }
 
 /// Headers that belong to one hop, never passed on.
@@ -302,11 +295,7 @@ const HOP: &[&str] = &[
 /// Run the hub until the process is killed. HTTP/1.1 and HTTP/2 on one port; an answer's
 /// stream from a node gets `ANSWER_WINDOW`.
 pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), String> {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .enable_io()
-        .enable_time()
-        .build()
-        .map_err(|e| format!("runtime: {e}"))?;
+    let rt = crate::runtime()?;
     rt.block_on(async {
         let listener = tokio::net::TcpListener::bind(cfg.listen)
             .await
@@ -324,7 +313,7 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
         };
         let app = Router::new()
             .route("/", get(root))
-            .route("/assets/{*asset}", get(crate::assets::web_asset))
+            .route("/assets/{*asset}", get(web_asset))
             .route("/api/info", get(info))
             .route("/node/link", get(link))
             .route("/node/answer/{id}", post(answer))
@@ -332,6 +321,8 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
             .route("/m/{node}", any(relay_root))
             .route("/m/{node}/", any(relay_root))
             .route("/m/{node}/{*rest}", any(relay))
+            .fallback(nowhere)
+            .layer(axum::middleware::from_fn(errors_as_json))
             .with_state(hub);
         let mut builder =
             hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new());
@@ -366,21 +357,10 @@ pub fn run_hub(cfg: HubConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), Str
 /// `GET /`: the app; `?token=` with a client's token sets the hub's cookie, as `yajna node
 /// url`'s address does on a node's port.
 async fn root(State(hub): State<Hub>, req: Request) -> Response {
-    let token = req
-        .uri()
-        .query()
-        .unwrap_or("")
-        .split('&')
-        .find_map(|kv| kv.strip_prefix("token="))
-        .unwrap_or("")
-        .to_string();
-    let mut res = crate::assets::web_index().await;
-    if hub.tokens.find(&token, "client").is_some() {
-        if let Ok(v) = HeaderValue::from_str(&format!(
-            "{HUB_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict"
-        )) {
-            res.headers_mut().append(header::SET_COOKIE, v);
-        }
+    let mut res = shell("/");
+    let token = token_in(req.uri().query());
+    if hub.tokens.find(token, "client").is_some() {
+        set_cookie(&mut res, HUB_COOKIE, token);
     }
     res
 }
@@ -408,7 +388,7 @@ fn node_of(hub: &Hub, headers: &HeaderMap) -> Option<String> {
 async fn link(State(hub): State<Hub>, headers: HeaderMap) -> Response {
     let token = bearer(&headers).to_string();
     let Some(name) = node_of(&hub, &headers) else {
-        return json_error(StatusCode::UNAUTHORIZED, "not a node of this hub");
+        return refuse(StatusCode::UNAUTHORIZED, "not a node of this hub");
     };
     let (tx, rx) = mpsc::channel::<Bytes>(256);
     // a node that dials again replaces its old link
@@ -484,10 +464,10 @@ impl Drop for Watched {
 /// `x-yajna-status` and `x-yajna-headers`, its body the request's.
 async fn answer(State(hub): State<Hub>, Path(id): Path<u64>, req: Request) -> Response {
     if node_of(&hub, req.headers()).is_none() {
-        return json_error(StatusCode::UNAUTHORIZED, "not a node of this hub");
+        return refuse(StatusCode::UNAUTHORIZED, "not a node of this hub");
     }
     let Some(waiter) = hub.waiting.lock().unwrap().remove(&id) else {
-        return json_error(StatusCode::GONE, "nobody waits for this answer any more");
+        return refuse(StatusCode::GONE, "nobody waits for this answer any more");
     };
     let status = req
         .headers()
@@ -514,7 +494,7 @@ async fn answer(State(hub): State<Hub>, Path(id): Path<u64>, req: Request) -> Re
         })
         .is_err()
     {
-        return json_error(StatusCode::GONE, "the client went away");
+        return refuse(StatusCode::GONE, "the client went away");
     }
     let _ = done_rx.await;
     StatusCode::NO_CONTENT.into_response()
@@ -523,7 +503,7 @@ async fn answer(State(hub): State<Hub>, Path(id): Path<u64>, req: Request) -> Re
 /// `GET /api/hub/nodes`: the linked nodes this client has a grant on, and its grants.
 async fn nodes(State(hub): State<Hub>, headers: HeaderMap) -> Response {
     let Some(client) = client_of(&hub, &headers, "") else {
-        return json_error(StatusCode::UNAUTHORIZED, "this hub needs a client token");
+        return refuse(StatusCode::UNAUTHORIZED, "this hub needs a client token");
     };
     let mut names: Vec<String> = hub
         .links
@@ -544,25 +524,15 @@ const HUB_COOKIE: &str = "yajna_hub";
 
 /// The client a request comes from: its bearer token, the hub's cookie, or `?token=`.
 fn client_of(hub: &Hub, headers: &HeaderMap, query_token: &str) -> Option<TokenRecord> {
-    let cookie = headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .find_map(|c| {
-            c.trim()
-                .strip_prefix(HUB_COOKIE)
-                .and_then(|r| r.strip_prefix('='))
-        })
-        .unwrap_or("");
     // the app sends the token it was opened with as `x-yajna-token`
-    let app = headers
-        .get("x-yajna-token")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    [bearer(headers), cookie, query_token, app]
-        .into_iter()
-        .find_map(|t| hub.tokens.find(t, "client"))
+    [
+        bearer(headers),
+        cookie(headers, HUB_COOKIE),
+        query_token,
+        token_header(headers),
+    ]
+    .into_iter()
+    .find_map(|t| hub.tokens.find(t, "client"))
 }
 
 /// What a client may do with a request under a node.
@@ -578,7 +548,7 @@ enum Decision {
 const SPANNING: &[&str] = &["api/home", "api/home/waiting", "api/notebooks"];
 
 fn decide(client: &TokenRecord, node: &str, rest: &str, method: &Method) -> Decision {
-    let write = !matches!(*method, Method::GET | Method::HEAD);
+    let write = !reads(method);
     let grants = &client.grants;
     // a notebook's own pages and API: `n/<namespace>/…`
     if let Some(after) = rest.strip_prefix("n/") {
@@ -665,43 +635,29 @@ async fn relay(
 /// link, the answer back as it streams (filtered, for an answer spanning notebooks).
 async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response {
     let query = req.uri().query().unwrap_or("").to_string();
-    let query_token = query
-        .split('&')
-        .find_map(|kv| kv.strip_prefix("token="))
-        .unwrap_or("")
-        .to_string();
+    let query_token = token_in(Some(&query)).to_string();
     let Some(client) = client_of(&hub, req.headers(), &query_token) else {
-        return json_error(StatusCode::UNAUTHORIZED, "this hub needs a client token");
+        return refuse(StatusCode::UNAUTHORIZED, "this hub needs a client token");
     };
     let decision = decide(&client, &node, &rest, req.method());
     if decision == Decision::Deny {
-        return json_error(
+        return refuse(
             StatusCode::FORBIDDEN,
-            &format!("{} has no grant for this on {node}", client.name),
+            format!("{} has no grant for this on {node}", client.name),
         );
     }
     // a write must come from the app the hub serves, as on a node's port
-    if !matches!(*req.method(), Method::GET | Method::HEAD) {
-        let host = req
-            .headers()
-            .get(header::HOST)
-            .and_then(|h| h.to_str().ok());
-        let origin = req
-            .headers()
-            .get(header::ORIGIN)
-            .and_then(|h| h.to_str().ok());
-        let from_app = matches!((host, origin), (Some(h), Some(o)) if o == format!("http://{h}") || o == format!("https://{h}"));
-        if !from_app && bearer(req.headers()).is_empty() {
-            return json_error(
-                StatusCode::FORBIDDEN,
-                "a write must come from the app this hub serves",
-            );
-        }
+    let ours = from_here(req.headers()) || !bearer(req.headers()).is_empty();
+    if !reads(req.method()) && !ours {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "a write must come from the app this hub serves",
+        );
     }
     let Some(tx) = hub.links.lock().unwrap().get(&node).cloned() else {
-        return json_error(
+        return refuse(
             StatusCode::BAD_GATEWAY,
-            &format!("{node} is not linked to this hub"),
+            format!("{node} is not linked to this hub"),
         );
     };
     let id = hub.next.fetch_add(1, Ordering::Relaxed);
@@ -727,7 +683,7 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
         .collect();
     let bytes = match req.into_body().collect().await {
         Ok(b) => b.to_bytes(),
-        Err(e) => return json_error(StatusCode::BAD_REQUEST, &e.to_string()),
+        Err(e) => return refuse(StatusCode::BAD_REQUEST, e.to_string()),
     };
     let body = if bytes.is_empty() {
         None
@@ -735,7 +691,7 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
         match String::from_utf8(bytes.to_vec()) {
             Ok(s) => Some(s),
             Err(_) => {
-                return json_error(
+                return refuse(
                     StatusCode::BAD_REQUEST,
                     "the hub relays text bodies only, so far",
                 )
@@ -755,24 +711,24 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
     line.push(b'\n');
     if tx.send(Bytes::from(line)).await.is_err() {
         hub.waiting.lock().unwrap().remove(&id);
-        return json_error(StatusCode::BAD_GATEWAY, &format!("{node}'s link is gone"));
+        return refuse(StatusCode::BAD_GATEWAY, format!("{node}'s link is gone"));
     }
     let answer = match tokio::time::timeout(Duration::from_secs(30), arx).await {
         Ok(Ok(a)) => a,
         _ => {
             hub.waiting.lock().unwrap().remove(&id);
-            return json_error(
+            return refuse(
                 StatusCode::GATEWAY_TIMEOUT,
-                &format!("{node} did not answer"),
+                format!("{node} did not answer"),
             );
         }
     };
     let body = match decision {
         Decision::Filter(keep) => {
             let Ok(all) = answer.body.collect().await.map(|b| b.to_bytes()) else {
-                return json_error(
+                return refuse(
                     StatusCode::BAD_GATEWAY,
-                    &format!("{node}'s answer broke off"),
+                    format!("{node}'s answer broke off"),
                 );
             };
             match serde_json::from_slice::<serde_json::Value>(&all) {
@@ -795,11 +751,7 @@ async fn forward(hub: Hub, node: String, rest: String, req: Request) -> Response
         }
     }
     if !query_token.is_empty() {
-        if let Ok(v) = HeaderValue::from_str(&format!(
-            "{HUB_COOKIE}={query_token}; Path=/; HttpOnly; SameSite=Strict"
-        )) {
-            res.headers_mut().append(header::SET_COOKIE, v);
-        }
+        set_cookie(&mut res, HUB_COOKIE, &query_token);
     }
     res
 }

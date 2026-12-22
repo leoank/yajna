@@ -15,11 +15,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::{Json, Router};
+use axum::Router;
 use serde::Serialize;
 
+use crate::response::{bad_request, blocking, json, not_found, nothing_at, Answer, ApiError};
 use crate::{App, Config};
 
 /// Makes the configuration of the notebook at a worktree's notebook root, scoped to a
@@ -252,62 +252,43 @@ impl Worktrees {
     }
 }
 
-pub(crate) async fn list_handler(State(app): State<App>) -> Response {
-    let Some(wt) = app.worktrees.clone() else {
-        return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "this server serves its own checkout only ([serve] worktrees = \"this\")" })))
-            .into_response();
-    };
-    match tokio::task::spawn_blocking(move || wt.with_counts()).await {
-        Ok(Ok(list)) => Json(serde_json::json!({ "worktrees": list })).into_response(),
-        Ok(Err(e)) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": e })),
-        )
-            .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-    }
+fn alone() -> ApiError {
+    not_found("this server serves its own checkout only ([serve] worktrees = \"this\")")
+}
+
+pub(crate) async fn list_handler(State(app): State<App>) -> Answer {
+    let wt = app.worktrees.clone().ok_or_else(alone)?;
+    json(move || {
+        wt.with_counts()
+            .map(|l| serde_json::json!({ "worktrees": l }))
+    })
+    .await
 }
 
 /// `/w/<branch>/<rest>` to that worktree's router as `/<rest>`; `/w/<branch>` is
 /// redirected to the slash form, which relative links in its pages need.
 pub(crate) async fn dispatch(State(app): State<App>, req: Request) -> Response {
-    let Some(wt) = app.worktrees.clone() else {
-        return (
-            StatusCode::NOT_FOUND,
-            "this server serves its own checkout only\n",
-        )
-            .into_response();
-    };
     // the raw path: a branch's `/` arrives as %2F and must not split it
     let path = req.uri().path().to_string();
-    let Some(rest) = path.strip_prefix("/w/") else {
-        return (StatusCode::NOT_FOUND, "no such page\n").into_response();
+    let rest = path.strip_prefix("/w/").unwrap_or("");
+    let Some(i) = rest.find('/') else {
+        // relative to where it was asked for, so a /n/<namespace>/ prefix survives
+        return Redirect::permanent(&format!("{rest}/")).into_response();
     };
-    let (seg, inner) = match rest.find('/') {
-        Some(i) => (&rest[..i], rest[i..].to_string()),
-        None => {
-            // relative to where it was asked for, so a /n/<namespace>/ prefix survives
-            return Redirect::permanent(&format!("{seg}/", seg = rest)).into_response();
-        }
+    let (seg, inner) = rest.split_at(i);
+    let found = async {
+        let wt = app.worktrees.clone().ok_or_else(alone)?;
+        let name = decode(seg).ok_or_else(|| bad_request("a bad worktree name"))?;
+        blocking(move || {
+            let router = wt.router(&name).map_err(|e| format!("{name}: {e}"))?;
+            router.ok_or_else(|| not_found(format!("no worktree named {name}")))
+        })
+        .await
     };
-    let Some(name) = decode(seg) else {
-        return (StatusCode::BAD_REQUEST, "a bad worktree name\n").into_response();
-    };
-    let found = {
-        let name = name.clone();
-        tokio::task::spawn_blocking(move || wt.router(&name)).await
-    };
-    let router = match found {
-        Ok(Ok(Some(r))) => r,
-        Ok(Ok(None)) => {
-            return (StatusCode::NOT_FOUND, format!("no worktree named {name}\n")).into_response()
-        }
-        Ok(Err(e)) => {
-            return (StatusCode::INTERNAL_SERVER_ERROR, format!("{name}: {e}\n")).into_response()
-        }
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-    };
-    forward(router, req, inner).await
+    match found.await {
+        Ok(router) => forward(router, req, inner.to_string()).await,
+        Err(e) => nothing_at(&path, e),
+    }
 }
 
 /// How many files are changed, staged, untracked and conflicted in the worktree at `path`,
@@ -339,7 +320,7 @@ pub(crate) async fn forward(router: Router, req: Request, inner: String) -> Resp
     };
     let uri: axum::http::Uri = match inner.parse() {
         Ok(uri) => uri,
-        Err(_) => return (StatusCode::BAD_REQUEST, "a bad path\n").into_response(),
+        Err(_) => return bad_request("a bad path").into_response(),
     };
     // a new request, not this one: its extensions hold the `/w/{*rest}` match, which the
     // worktree's own routes would take as one path parameter too many

@@ -3,18 +3,18 @@
 //! server a token.
 //!
 //! The crate does not know what a review is: the CLI hands it a [`Reviews`] that reads and
-//! writes the pages, and this module does HTTP and the checks on who may write. A write
-//! must carry the token in `X-Yajna-Token` and an `Origin` naming the host it was sent to,
-//! so neither another page in the browser nor a request without the printed URL can
-//! write; the rest of the server stays read-only (ADR-0028).
+//! writes the pages, and this module does HTTP. Who may write is `auth`'s: a write carries the
+//! token in `X-Yajna-Token` and an `Origin` naming the host it was sent to, so neither another
+//! page in the browser nor a request without the printed address can write.
+
+use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::Value;
 
-use crate::auth::may_write;
+use crate::auth::Owner;
+use crate::response::{bad_request, json, not_found, Answer, ApiError};
 use crate::App;
 
 /// What a write can fail with.
@@ -32,11 +32,12 @@ pub trait Reviews: Send + Sync {
     /// the reviews of every worktree, unfinished first, then the newest: a window of them,
     /// `{items, next, total}` (ADR-0053)
     fn list(&self, w: &crate::pages::Window) -> Result<Value, String>;
-    /// one review with its threads, changed files and `version`
-    fn get(&self, id: &str) -> Result<Value, String>;
+    /// one review with its threads, changed files and `version`; `None` when no review has
+    /// that ID
+    fn get(&self, id: &str) -> Result<Option<Value>, String>;
     /// a changed file at the review's base (`old`, when renamed) and head, or `between` two
     /// commits the review names (a round, a fix); with `work`, a file not in the review
-    /// yet, at the head and as it is in the working tree
+    /// yet, at the head and as it is in the working tree; `None` when it is no file of a review
     fn file(
         &self,
         id: &str,
@@ -44,7 +45,7 @@ pub trait Reviews: Send + Sync {
         old: Option<&str>,
         work: bool,
         between: Option<(&str, &str)>,
-    ) -> Result<Value, String>;
+    ) -> Result<Option<Value>, String>;
     /// `action` (comment, reply, address, resolve, reopen, approve, request-changes) with
     /// its fields in `body`, refused unless `body.version` is the page's current version;
     /// the review as it is afterwards
@@ -91,21 +92,9 @@ pub trait Reviews: Send + Sync {
     }
 }
 
-fn error(status: StatusCode, msg: impl Into<String>) -> Response {
-    (status, Json(serde_json::json!({ "error": msg.into() }))).into_response()
-}
-
-fn no_reviews() -> Response {
-    error(StatusCode::NOT_FOUND, "reviews are not served here")
-}
-
-/// Run `f` on a blocking thread and answer with its JSON.
-async fn blocking(f: impl FnOnce() -> Result<Value, String> + Send + 'static) -> Response {
-    match tokio::task::spawn_blocking(f).await {
-        Ok(Ok(v)) => Json(v).into_response(),
-        Ok(Err(e)) => error(StatusCode::NOT_FOUND, e),
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    }
+fn reviews(app: &App) -> Result<Arc<dyn Reviews>, ApiError> {
+    let served = app.reviews.clone();
+    served.ok_or_else(|| not_found("reviews are not served here"))
 }
 
 #[derive(serde::Deserialize)]
@@ -114,26 +103,24 @@ pub(crate) struct ListQuery {
     cursor: Option<String>,
 }
 
-pub(crate) async fn list_handler(State(app): State<App>, Query(q): Query<ListQuery>) -> Response {
-    let Some(r) = app.reviews.clone() else {
-        return no_reviews();
-    };
+pub(crate) async fn list_handler(State(app): State<App>, Query(q): Query<ListQuery>) -> Answer {
+    let r = reviews(&app)?;
     let w = crate::pages::Window::new(q.limit, q.cursor);
-    blocking(move || r.list(&w)).await
+    json(move || r.list(&w)).await
 }
 
-pub(crate) async fn inbox_handler(State(app): State<App>) -> Response {
-    let Some(r) = app.reviews.clone() else {
-        return no_reviews();
-    };
-    blocking(move || r.inbox()).await
+pub(crate) async fn inbox_handler(State(app): State<App>) -> Answer {
+    let r = reviews(&app)?;
+    json(move || r.inbox()).await
 }
 
-pub(crate) async fn get_handler(State(app): State<App>, Path(id): Path<String>) -> Response {
-    let Some(r) = app.reviews.clone() else {
-        return no_reviews();
-    };
-    blocking(move || r.get(&id)).await
+pub(crate) async fn get_handler(State(app): State<App>, Path(id): Path<String>) -> Answer {
+    let r = reviews(&app)?;
+    json(move || {
+        r.get(&id)?
+            .ok_or_else(|| not_found(format!("no review {id}")))
+    })
+    .await
 }
 
 #[derive(serde::Deserialize)]
@@ -150,42 +137,24 @@ pub(crate) async fn file_handler(
     State(app): State<App>,
     Path(id): Path<String>,
     Query(q): Query<FileQuery>,
-) -> Response {
-    let Some(r) = app.reviews.clone() else {
-        return no_reviews();
-    };
-    blocking(move || {
+) -> Answer {
+    let r = reviews(&app)?;
+    json(move || {
         let between = q.from.as_deref().zip(q.to.as_deref());
-        r.file(&id, &q.path, q.old.as_deref(), q.work, between)
+        r.file(&id, &q.path, q.old.as_deref(), q.work, between)?
+            .ok_or_else(|| not_found(format!("{} is no file of {id}", q.path)))
     })
     .await
-}
-
-/// A write's answer: its JSON, or the refusal with its status.
-async fn written(f: impl FnOnce() -> Result<Value, WriteError> + Send + 'static) -> Response {
-    match tokio::task::spawn_blocking(f).await {
-        Ok(Ok(v)) => Json(v).into_response(),
-        Ok(Err(WriteError::Conflict(m))) => error(StatusCode::CONFLICT, m),
-        Ok(Err(WriteError::Refused(m))) => error(StatusCode::UNPROCESSABLE_ENTITY, m),
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    }
 }
 
 /// `POST /api/reviews` `{branch}`: open a review of a branch, the one already open if there
 /// is one (ADR-0040); `{target, title?}`: open a review of anything `review open` takes.
 pub(crate) async fn open_handler(
     State(app): State<App>,
-    headers: HeaderMap,
+    _: Owner,
     Json(body): Json<Value>,
-) -> Response {
-    if !app.local {
-        if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
-            return error(status, msg);
-        }
-    }
-    let Some(r) = app.reviews.clone() else {
-        return no_reviews();
-    };
+) -> Answer {
+    let r = reviews(&app)?;
     let field = |k: &str| {
         body[k]
             .as_str()
@@ -194,100 +163,64 @@ pub(crate) async fn open_handler(
             .map(str::to_string)
     };
     if let Some(branch) = field("branch") {
-        return written(move || r.open_branch(&branch)).await;
+        return json(move || r.open_branch(&branch)).await;
     }
-    let Some(target) = field("target") else {
-        return error(
-            StatusCode::BAD_REQUEST,
-            "what is reviewed? a phase, a page, A..B or a branch",
-        );
-    };
+    let target = field("target")
+        .ok_or_else(|| bad_request("what is reviewed? a phase, a page, A..B or a branch"))?;
     let title = field("title");
-    written(move || r.open(&target, title.as_deref())).await
+    json(move || r.open(&target, title.as_deref())).await
 }
 
-/// The strings of `body[key]`, an array.
-fn strings(body: &Value, key: &str) -> Vec<String> {
-    body[key]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
+/// The strings of `body[key]`, an array; without any, the question in `none`.
+fn strings(body: &Value, key: &str, none: &str) -> Result<Vec<String>, ApiError> {
+    let given = body[key].as_array().into_iter().flatten();
+    let given: Vec<String> = given
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
+    if given.is_empty() {
+        return Err(bad_request(none));
+    }
+    Ok(given)
 }
 
 /// `POST /api/approve` `{ids}`: sign pages waiting for review.
 pub(crate) async fn approve_handler(
     State(app): State<App>,
-    headers: HeaderMap,
+    _: Owner,
     Json(body): Json<Value>,
-) -> Response {
-    if !app.local {
-        if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
-            return error(status, msg);
-        }
-    }
-    let Some(r) = app.reviews.clone() else {
-        return no_reviews();
-    };
-    let ids = strings(&body, "ids");
-    if ids.is_empty() {
-        return error(StatusCode::BAD_REQUEST, "which pages?");
-    }
-    written(move || r.approve_pages(&ids)).await
+) -> Answer {
+    let r = reviews(&app)?;
+    let ids = strings(&body, "ids", "which pages?")?;
+    json(move || r.approve_pages(&ids)).await
 }
 
 /// `POST /api/decisions/accept` `{paths}`: accept proposed decision records.
 pub(crate) async fn accept_handler(
     State(app): State<App>,
-    headers: HeaderMap,
+    _: Owner,
     Json(body): Json<Value>,
-) -> Response {
-    if !app.local {
-        if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
-            return error(status, msg);
-        }
-    }
-    let Some(r) = app.reviews.clone() else {
-        return no_reviews();
-    };
-    let paths = strings(&body, "paths");
-    if paths.is_empty() {
-        return error(StatusCode::BAD_REQUEST, "which decisions?");
-    }
-    written(move || r.accept_decisions(&paths)).await
+) -> Answer {
+    let r = reviews(&app)?;
+    let paths = strings(&body, "paths", "which decisions?")?;
+    json(move || r.accept_decisions(&paths)).await
 }
 
 pub(crate) async fn write_handler(
     State(app): State<App>,
     Path((id, action)): Path<(String, String)>,
-    headers: HeaderMap,
+    _: Owner,
     Json(body): Json<Value>,
-) -> Response {
-    // on the owner's socket the socket's permissions decide (ADR-0036)
-    if !app.local {
-        if let Err((status, msg)) = may_write(app.token.as_deref(), &headers) {
-            return error(status, msg);
-        }
-    }
-    let Some(r) = app.reviews.clone() else {
-        return no_reviews();
-    };
-    match tokio::task::spawn_blocking(move || r.write(&id, &action, &body)).await {
-        Ok(Ok(v)) => Json(v).into_response(),
-        Ok(Err(WriteError::Conflict(m))) => error(StatusCode::CONFLICT, m),
-        Ok(Err(WriteError::Refused(m))) => error(StatusCode::UNPROCESSABLE_ENTITY, m),
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    }
+) -> Answer {
+    let r = reviews(&app)?;
+    json(move || r.write(&id, &action, &body)).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{header, HeaderValue};
-    use std::sync::Arc;
+    use axum::body::Body;
+    use axum::http::{header, HeaderMap, HeaderValue, Request, StatusCode};
+    use tower::ServiceExt;
 
     /// A review store whose page is at version `v1`.
     struct Fake;
@@ -296,8 +229,12 @@ mod tests {
         fn list(&self, _: &crate::pages::Window) -> Result<Value, String> {
             Ok(serde_json::json!([]))
         }
-        fn get(&self, id: &str) -> Result<Value, String> {
-            Ok(serde_json::json!({ "id": id, "version": "v1" }))
+        fn get(&self, id: &str) -> Result<Option<Value>, String> {
+            match id {
+                "REV-9" => Err("the notebook could not be read".to_string()),
+                "REV-0" => Ok(None),
+                _ => Ok(Some(serde_json::json!({ "id": id, "version": "v1" }))),
+            }
         }
         fn file(
             &self,
@@ -306,8 +243,8 @@ mod tests {
             _: Option<&str>,
             _: bool,
             _: Option<(&str, &str)>,
-        ) -> Result<Value, String> {
-            Ok(Value::Null)
+        ) -> Result<Option<Value>, String> {
+            Ok(None)
         }
         fn write(&self, id: &str, _: &str, body: &Value) -> Result<Value, WriteError> {
             if body["version"] != "v1" {
@@ -348,15 +285,62 @@ mod tests {
         h
     }
 
-    async fn post(app: App, h: HeaderMap, version: &str) -> StatusCode {
-        write_handler(
-            State(app),
-            Path(("REV-1".to_string(), "reply".to_string())),
-            h,
-            Json(serde_json::json!({ "version": version, "thread": "T1", "text": "x" })),
+    async fn answer(app: App, req: Request<Body>) -> (StatusCode, Value) {
+        let res = crate::router(app).oneshot(req).await.unwrap();
+        let status = res.status();
+        let body = axum::body::to_bytes(res.into_body(), 1 << 20).await;
+        (
+            status,
+            serde_json::from_slice(&body.unwrap()).unwrap_or_default(),
         )
-        .await
-        .status()
+    }
+
+    async fn post(app: App, h: HeaderMap, version: &str) -> StatusCode {
+        let body = serde_json::json!({ "version": version, "thread": "T1", "text": "x" });
+        let mut req = Request::post("/api/reviews/REV-1/reply").body(Body::from(body.to_string()));
+        *req.as_mut().unwrap().headers_mut() = h;
+        let headers = req.as_mut().unwrap().headers_mut();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        answer(app, req.unwrap()).await.0
+    }
+
+    /// Every failure under `/api/` is `{"error"}` with the status that says whose it is.
+    #[tokio::test]
+    async fn a_failure_says_what_and_whose_in_one_shape() {
+        for (path, status, said) in [
+            ("/api/reviews/REV-1", StatusCode::OK, ""),
+            (
+                "/api/reviews/REV-0",
+                StatusCode::NOT_FOUND,
+                "no review REV-0",
+            ),
+            (
+                "/api/reviews/REV-9",
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "the notebook could not be read",
+            ),
+            (
+                "/api/reviews/REV-1/file?path=a.md",
+                StatusCode::NOT_FOUND,
+                "a.md is no file of REV-1",
+            ),
+            // what axum refuses itself, in the same shape
+            ("/api/reviews/REV-1/file", StatusCode::BAD_REQUEST, "path"),
+            ("/api/approve", StatusCode::METHOD_NOT_ALLOWED, "Method"),
+            ("/api/nosuch", StatusCode::NOT_FOUND, "nothing at"),
+        ] {
+            let req = Request::get(path).body(Body::empty()).unwrap();
+            let (s, v) = answer(app(None), req).await;
+            assert_eq!(s, status, "{path}: {v}");
+            let error = v["error"].as_str().unwrap_or("");
+            assert!(
+                error.contains(said) && error.is_empty() == s.is_success(),
+                "{path}: {v}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -409,8 +393,9 @@ mod tests {
             StatusCode::OK
         );
         // reading needs nothing
-        let res = get_handler(State(app(None)), Path("REV-1".to_string())).await;
-        assert_eq!(res.status(), StatusCode::OK);
+        let req = Request::get("/api/reviews/REV-1").body(Body::empty());
+        let (status, _) = answer(app(None), req.unwrap()).await;
+        assert_eq!(status, StatusCode::OK);
     }
 
     #[tokio::test]

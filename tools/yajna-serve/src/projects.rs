@@ -13,12 +13,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::{Json, Router};
+use axum::Router;
 use serde::Deserialize;
 
 use crate::pages::{Elsewhere, Pages};
+use crate::response::{bad_request, blocking, json, not_found, nothing_at, Answer, ApiError};
 use crate::worktrees::{add_counts, decode, encode, forward, real, Worktree, Worktrees};
 use crate::App;
 
@@ -220,75 +220,56 @@ impl Worktrees {
     }
 }
 
-fn not_served() -> Response {
-    (
-        StatusCode::NOT_FOUND,
-        Json(serde_json::json!({ "error": "project scopes need every worktree served ([serve] worktrees = \"all\") and a lab notebook" })),
-    )
-        .into_response()
+fn not_served() -> ApiError {
+    not_found("project scopes need every worktree served ([serve] worktrees = \"all\") and a lab notebook")
 }
 
-pub(crate) async fn list_handler(State(app): State<App>) -> Response {
-    let (Some(wt), Some(pages)) = (app.worktrees.clone(), app.pages.clone()) else {
-        return not_served();
-    };
-    match tokio::task::spawn_blocking(move || wt.listing(pages.as_ref())).await {
-        Ok(Ok(v)) => Json(v).into_response(),
-        Ok(Err(e)) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": e })),
-        )
-            .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-    }
+/// The worktrees and the pages a project's scope needs.
+fn parts_of(app: &App) -> Result<(Arc<Worktrees>, Arc<dyn Pages>), ApiError> {
+    let parts = app.worktrees.clone().zip(app.pages.clone());
+    parts.ok_or_else(not_served)
+}
+
+pub(crate) async fn list_handler(State(app): State<App>) -> Answer {
+    let (wt, pages) = parts_of(&app)?;
+    json(move || wt.listing(pages.as_ref())).await
 }
 
 /// `/project/<slug>/<rest>` and `/project/<slug>/w/<branch>/<rest>` to the project's
 /// scoped router as `/<rest>`; the forms without the last slash are redirected to it.
 pub(crate) async fn dispatch(State(app): State<App>, req: Request) -> Response {
-    let (Some(wt), Some(pages)) = (app.worktrees.clone(), app.pages.clone()) else {
-        return not_served();
-    };
     let path = req.uri().path().to_string();
-    let Some(rest) = path.strip_prefix("/project/") else {
-        return (StatusCode::NOT_FOUND, "no such page\n").into_response();
-    };
+    let rest = path.strip_prefix("/project/").unwrap_or("");
     let Some(i) = rest.find('/') else {
         return Redirect::permanent(&format!("{rest}/")).into_response();
     };
-    let (seg, mut inner) = (&rest[..i], rest[i..].to_string());
-    let Some(slug) = decode(seg) else {
-        return (StatusCode::BAD_REQUEST, "a bad project name\n").into_response();
-    };
+    let (seg, mut inner) = rest.split_at(i);
     let mut branch = None;
     if let Some(w) = inner.strip_prefix("/w/") {
         let Some(j) = w.find('/') else {
             return Redirect::permanent(&format!("{w}/")).into_response();
         };
-        let Some(b) = decode(&w[..j]) else {
-            return (StatusCode::BAD_REQUEST, "a bad worktree name\n").into_response();
-        };
-        branch = Some(b);
-        inner = w[j..].to_string();
+        branch = Some(&w[..j]);
+        inner = &w[j..];
     }
-    let found = {
-        let (slug, branch) = (slug.clone(), branch.clone());
-        tokio::task::spawn_blocking(move || {
-            wt.scoped_router(pages.as_ref(), &slug, branch.as_deref())
+    let found = async {
+        let (wt, pages) = parts_of(&app)?;
+        let slug = decode(seg).ok_or_else(|| bad_request("a bad project name"))?;
+        let branch = match branch {
+            Some(b) => Some(decode(b).ok_or_else(|| bad_request("a bad worktree name"))?),
+            None => None,
+        };
+        blocking(move || {
+            let router = wt.scoped_router(pages.as_ref(), &slug, branch.as_deref());
+            let there = branch.map(|b| format!(" in {b}")).unwrap_or_default();
+            router
+                .map_err(|e| format!("{slug}: {e}"))?
+                .ok_or_else(|| not_found(format!("no project {slug}{there}")))
         })
         .await
     };
-    match found {
-        Ok(Ok(Some(r))) => forward(r, req, inner).await,
-        Ok(Ok(None)) => (
-            StatusCode::NOT_FOUND,
-            format!(
-                "no project {slug}{}\n",
-                branch.map(|b| format!(" in {b}")).unwrap_or_default()
-            ),
-        )
-            .into_response(),
-        Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, format!("{slug}: {e}\n")).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    match found.await {
+        Ok(router) => forward(router, req, inner.to_string()).await,
+        Err(e) => nothing_at(&path, e),
     }
 }

@@ -111,9 +111,10 @@ def screens(nb: Notebook) -> list[tuple[str, str, str, str]]:
         ("node-notebook", "node", "n/mylab/", "Yeast heat shock"),
         ("hub", "hub", "", "bench1"),
         ("hub-notebook", "hub", "m/bench1/n/mylab/", "Yeast heat shock"),
-        ("missing-path", "write", "nowhere/at/all", ""),
-        ("missing-page", "write", "p/EXP-20200101-nopage", ""),
-        ("missing-review", "write", "reviews/REV-20200101-nopage", ""),
+        ("missing-path", "write", "nowhere/at/all", "Nothing at"),
+        ("missing-page", "write", "p/EXP-20200101-nopage", "nothing here"),
+        ("missing-notebook", "node", "n/nobody/", "Nothing at"),
+        ("missing-review", "write", "reviews/REV-20200101-nopage", "nothing here"),
     ]
 
 

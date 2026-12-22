@@ -17,9 +17,8 @@ use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use axum::extract::{RawQuery, State};
-use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::response::{IntoResponse, Response};
+use axum::response::IntoResponse;
 use notify::{RecursiveMode, Watcher};
 use serde::Serialize;
 use tokio::sync::mpsc;
@@ -27,6 +26,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 use tokio_stream::StreamExt;
 
 use crate::files::{resolve, Root, Watch};
+use crate::response::{bad_request, not_found, Answer};
 
 /// The most paths one stream may watch.
 const MAX_WATCH: usize = 1024;
@@ -182,26 +182,19 @@ impl Item {
 pub(crate) async fn events_handler(
     State(app): State<crate::App>,
     RawQuery(query): RawQuery,
-) -> Response {
+) -> Answer {
     let query = query.unwrap_or_default();
     let paths: BTreeSet<String> = form_urlencoded::parse(query.as_bytes())
         .filter(|(k, _)| k == "watch")
         .map(|(_, v)| v.into_owned())
         .collect();
     let threads = form_urlencoded::parse(query.as_bytes()).any(|(k, v)| k == "threads" && v != "0");
-    let reviews = match (threads, app.reviews.clone()) {
-        (false, _) => None,
-        (true, Some(r)) => Some(r),
-        (true, None) => {
-            return (StatusCode::NOT_FOUND, "reviews are not served here\n").into_response()
-        }
-    };
+    let reviews = app.reviews.clone().filter(|_| threads);
+    if threads && reviews.is_none() {
+        return Err(not_found("reviews are not served here"));
+    }
     if paths.len() > MAX_WATCH {
-        return (
-            StatusCode::BAD_REQUEST,
-            format!("watch at most {MAX_WATCH} paths\n"),
-        )
-            .into_response();
+        return Err(bad_request(format!("watch at most {MAX_WATCH} paths")));
     }
     let (tx, rx) = mpsc::unbounded_channel::<Event>();
     if let Some(r) = reviews {
@@ -209,9 +202,9 @@ pub(crate) async fn events_handler(
     }
     tokio::spawn(watch(app.roots.clone(), paths, tx));
     let stream = UnboundedReceiverStream::new(rx).map(Ok::<_, Infallible>);
-    Sse::new(stream)
+    Ok(Sse::new(stream)
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
-        .into_response()
+        .into_response())
 }
 
 /// Look at every item that can change and send what did. False when the stream is gone.
