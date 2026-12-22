@@ -248,7 +248,7 @@ pub fn run(vault: &Vault, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             into.as_deref(),
             namespace.as_deref(),
         ),
-        Cmd::Init { .. } => unreachable!("init runs before a vault is opened"),
+        Cmd::Init { .. } | Cmd::CommandTree => unreachable!("runs before a vault is opened"),
     }
 }
 

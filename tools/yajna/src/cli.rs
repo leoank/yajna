@@ -23,6 +23,9 @@ pub struct Cli {
 #[derive(Subcommand, Debug, Clone)]
 #[allow(clippy::enum_variant_names)] // `ResultCmd`: `Result` would shadow the std type
 pub enum Cmd {
+    /// the command tree and the page types as JSON, for this repo's own checks
+    #[command(name = "__tree", hide = true)]
+    CommandTree,
     /// create a repo of either shape: a lab, or one project inside a code repo
     Init {
         #[command(subcommand)]

@@ -28,6 +28,7 @@ mod serve;
 mod session;
 mod site;
 mod sync;
+mod tree;
 mod tui;
 mod validate;
 mod vault;
@@ -41,6 +42,10 @@ use crate::vault::{find_root, Vault};
 
 fn run() -> Result<i32, String> {
     let args = Cli::parse();
+    if let Some(Cmd::CommandTree) = &args.cmd {
+        tree::print();
+        return Ok(0);
+    }
     if let Some(Cmd::Init { shape }) = &args.cmd {
         // No vault yet: the root is --root or the current directory.
         let here = match &args.root {
