@@ -74,11 +74,30 @@ fails there. **By hand** marks what a change here must do and no check will miss
   sequence (`EXP-20261021-000001`); leave it unset everywhere else.
 - `tools/zotero/` and `tools/corpus/` are run from a lab root, never from here, as the flake's apps
   `zotero-export`, `zotero-organize` and `corpus`: `checks.lab-tools` builds them and starts each.
-- Releases for machines without Nix: tag `vX.Y.Z`, the version in `tools/Cargo.toml`, and
-  `.github/workflows/release.yml` checks the tag against it and attaches the six binaries to
-  the GitHub release.
 - A commit that only moves or reformats lines goes in `.git-blame-ignore-revs` (**by hand**).
 - Never install tools ad hoc; add them to `flake.nix`.
+
+## Releasing
+
+A machine without Nix has only what was released, so release often: **every round that bumped the version and changed what
+a user runs ends in a release**. When a round is done, say it is ready to release; push and tag only when ank says so.
+
+1. **The version is new**: the three files of *Everything here has one version* agree, and no tag `v<version>` exists.
+2. **The checks pass** on the commit to be tagged: `nix flake check`, and `nix build .#checks.x86_64-linux.yajna` where a Linux
+   builder is configured.
+3. **Push `main` and wait for CI**: `git push origin main`, then `gh run watch --exit-status <id>` for `ci` (`gh run list --commit
+   $(git rev-parse HEAD)`). It builds what nothing here can: Windows. Never tag a commit whose `ci` is not green.
+4. **Tag that commit**: `git tag -a v<version> -m "yajna <version>"`, `git push origin v<version>`. `release.yml` checks the tag
+   against the version, runs the tests on Linux and macOS, makes a draft, builds the six binaries into it and publishes it
+   when all are there.
+5. **Watch it to the end**, the same way. A job that failed by chance is run again (`gh run rerun --failed <id>`); the release
+   stays a draft until then, and the latest release stays what it was. When the code is at fault, delete the draft, fix
+   it, bump the patch version and start again: a pushed tag is never moved.
+6. **Say what is new**: `gh release edit v<version> --notes-file <file>`, a few lines for someone who uses yajna, what changes for them
+   first. Not a list of commits.
+7. **Try it as a user would**: the commands of the guide's *Install* page, without Nix, up to `yajna --version`.
+8. **Log it**, and write a handoff in `docs/reports/` when a route, a response's shape or the crate's surface changed since the
+   release saarthi is on.
 
 ## Trying changes against a real notebook
 
@@ -114,5 +133,5 @@ work is recorded the way it records everyone else's; load the `yajna` skill.
 - Commit only when asked, with conventional-commit subjects (`feat(yajna): ...`,
   `docs(architecture): ...`); stage by path, never `git add -A`. One concern per commit.
 - `flake.lock` changes only through `nix flake update` or `nix flake lock`.
-- Do not push, force-push or touch branches on GitHub unasked. The `v1` branch holds the
+- Do not push, tag, force-push or touch branches on GitHub unasked. The `v1` branch holds the
   repo's earlier contents and stays as it is.
