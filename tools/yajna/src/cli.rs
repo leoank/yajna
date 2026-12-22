@@ -1549,13 +1549,14 @@ pub enum ReviewAction {
     },
     /// merge an approved branch into the one checked out here
     ///
-    /// With a merge commit, once the branch passes `yajna validate --against` it. A human only.
+    /// With a merge commit, once the branch passes `yajna validate --against` it, and nothing changed on
+    /// it since it was approved. A human only.
     #[command(after_help = "Examples:\n  yajna review merge REV-20261022-cx1a2b")]
     Merge {
         /// the review, REV-…
         #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
-        /// although it is not approved or threads are open; the page says so
+        /// although it is not approved, changed since, or threads are open; the page says so
         #[arg(long)]
         force: bool,
         /// say what would change, and change nothing

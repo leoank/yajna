@@ -94,7 +94,8 @@ approval: {by: ada, on: 2026-10-27, in: REV-20261027-k3m8vd}
 `merge` is for a branch review, run from the checkout of the branch it goes into. It
 refuses while the review is not approved or a thread is unsettled (`--force` merges anyway
 and writes why into the page), while the branch's worktree has uncommitted changes or the
-review page is not committed there, and when the branch does not validate against the
+review page is not committed there, when files changed on the branch after it was approved
+(`yajna review update`, then approve what came since), and when the branch does not validate against the
 branch it goes into. Then it merges with `--no-ff`, and the merge commit carries the page
 with `status: merged`, `merge: <the tip merged>` and a line in the summary.
 

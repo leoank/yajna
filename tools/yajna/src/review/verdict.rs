@@ -346,6 +346,59 @@ pub(crate) fn sign_pages(vault: &Vault, ids: &[String]) -> Res<Vec<String>> {
     Ok(out)
 }
 
+/// The commit the last approval of a review was given at, as its line in the Summary names it; None
+/// for one written before approvals named theirs.
+fn approved_at(page: &Page) -> Option<&str> {
+    let last = page.body.lines().rfind(|l| VERDICT_RE.is_match(l))?;
+    let (_, after) = last.split_once(" approved at ")?;
+    after.split([':', ' ']).next()
+}
+
+/// The files `branch` changed after `at`, the commit its review was approved at, and that nobody has
+/// approved: not the review's own page, nor a page the approval signed and nothing else changed.
+/// What came with a merge of `into` is not the branch's.
+fn since_approval(
+    home: &Vault,
+    page: &Page,
+    (at, branch, into): (&str, &str, &str),
+) -> Res<Vec<String>> {
+    let range = format!("{at}..{branch}");
+    let files = git(
+        &home.root,
+        &[
+            "log",
+            "--cc",
+            "--format=",
+            "--name-only",
+            "--relative",
+            &range,
+            &format!("^{into}"),
+        ],
+    )?;
+    let own = rel(&page.path, &home.root).to_string();
+    let review = format!("in: {}", page.id().unwrap_or(""));
+    let text = |commit: &str, file: &str| {
+        let text = git(&home.root, &["show", &format!("{commit}:./{file}")]).unwrap_or_default();
+        let signature = |l: &&str| l.starts_with("review:") || l.starts_with("approval:");
+        let signed = text
+            .lines()
+            .any(|l| l.starts_with("approval:") && l.contains(&review));
+        let rest: Vec<String> = text
+            .lines()
+            .filter(|l| !signature(l))
+            .map(str::to_string)
+            .collect();
+        (signed, rest)
+    };
+    let only_signed = |file: &str| {
+        let ((_, before), (signed, after)) = (text(at, file), text(branch, file));
+        signed && before == after
+    };
+    let files: std::collections::BTreeSet<&str> = files.lines().filter(|f| !f.is_empty()).collect();
+    let unseen = files.into_iter().filter(|f| *f != own && !only_signed(f));
+    Ok(unseen.map(str::to_string).collect())
+}
+
 pub(crate) fn merge(vault: &Vault, id: &str, force: bool, dry_run: bool) -> Res<i32> {
     let author = author_of(vault)?;
     human(&author, "merges a review")?;
@@ -370,15 +423,36 @@ pub(crate) fn merge(vault: &Vault, id: &str, force: bool, dry_run: bool) -> Res<
     }
     let unsettled = unsettled(&page);
     let mut held = Vec::new();
+    let mut again = ";".to_string();
     if status != "approved" {
         held.push(format!("the review is {status}, not approved"));
     }
     if !unsettled.is_empty() {
         held.push(format!("threads {} are not resolved", unsettled.join(", ")));
     }
+    if status == "approved" {
+        match approved_at(&page) {
+            Some(at) => {
+                let new = since_approval(&home, &page, (at, &branch, &into))?;
+                if let Some(first) = new.first() {
+                    let more = match new.len() {
+                        1 => String::new(),
+                        n => format!(" and {} more", crate::vault::plural(n - 1, "file")),
+                    };
+                    held.push(format!(
+                        "{first}{more} changed after it was approved at {at}"
+                    ));
+                    again = format!("; `yajna review update {id}` and approve what came since, or");
+                }
+            }
+            None => crate::out::note(format!(
+                "{id}'s approval does not name the commit it was given at, so what came after it is not known"
+            )),
+        }
+    }
     if !held.is_empty() && !force {
         return Err(format!(
-            "{id}: {}; --force merges anyway and says so in the page",
+            "{id}: {}{again} --force merges anyway and says so in the page",
             held.join(" and ")
         ));
     }

@@ -29,7 +29,7 @@ experiment, a phase of a project.
 | Comments | Threads in the page body: a heading with the thread's number, state and anchor, the quoted lines, and replies as dated list items |
 | Anchors | Commit, path and line range, plus the quoted lines; re-anchored on the quoted lines when the head moves, `outdated` when they are gone |
 | Who resolves | Anyone opens, comments and replies; an agent marks a thread `addressed` with the commit that fixes it; a human marks it `resolved`, or the agent that started it |
-| Merging | `yajna review merge` does the `--no-ff` merge of a branch target and refuses while threads are open or the review is not approved; `validate --against` warns about open reviews |
+| Merging | `yajna review merge` does the `--no-ff` merge of a branch target and refuses while threads are open, the review is not approved or the branch changed since it was (ADR-0061); `validate --against` warns about open reviews |
 | Run, experiment, phase | A run: from the previous run of its experiment to its `commit`. An experiment: from the commit that created its page to its last run. A phase: its own commits, those that changed its page and those it claims (ADR-0047) |
 | Interfaces | The CLI (`yajna review …`), the web app, Neovim, and the page edited by hand. All write the same format |
 | Writing from the app | The owner's socket, or a token from `--review`, a node or a hub, with an Origin check; writes to the working tree that nobody commits for you |
@@ -245,7 +245,8 @@ and each fix and its parent).
   (`- <date> <time> ada approved at <head>: <text>`), so the verdicts read in order.
 - **Merging:** `yajna review merge REV-…`, run in the checkout of the branch it goes into
   (usually main), by a human. It refuses while a thread is `open` or `addressed` or the
-  review is not `approved` (`--force` overrides and says so in the page); while the
+  review is not `approved`, or files changed on the branch after the commit the approval names (ADR-0061; `--force`
+  overrides these and says so in the page); while the
   branch's worktree has uncommitted changes or the review page is not committed there,
   since only what is committed is merged; and when the branch does not validate, or does
   not validate against the branch it goes into (`--force` does not override these). It
