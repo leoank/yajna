@@ -1,5 +1,5 @@
-# Every push and pull request: the flake's checks (the CLI's tests in the sandbox, the
-# Neovim plugin's headless tests) and the package build, through Nix; and a Windows build.
+# Every push and pull request: the flake's checks, through Nix, which build the package too (the
+# notebook's own check runs it); and a Windows build.
 name: ci
 on:
   push:
@@ -20,7 +20,6 @@ jobs:
           # GitHub's Actions cache only; FlakeHub needs an account this repo does not have
           use-flakehub: false
       - run: nix flake check -L
-      - run: nix build -L .#yajna
   # the release's Windows binaries: the tests are Unix-only (symlinks, permissions), so each
   # is built here and makes a notebook that it must validate, before a tag needs it
   windows:

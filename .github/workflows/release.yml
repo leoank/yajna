@@ -8,8 +8,25 @@ on:
 permissions:
   contents: write
 jobs:
+  # the flake's tests, with the git, pandoc and netcat they need, on the two platforms whose
+  # binaries are most used; no release is made when one fails
+  tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          extra-conf: fallback = true
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+      - run: nix build -L --no-link ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).yajna"
   # upload-rust-binary-action attaches to an existing release; make it first
   create-release:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -43,8 +60,6 @@ jobs:
         if: runner.os == 'Linux'
         with:
           target: ${{ matrix.target }}
-      - run: cargo test --workspace --manifest-path tools/Cargo.toml
-        if: matrix.target == 'x86_64-unknown-linux-musl' || matrix.target == 'aarch64-apple-darwin'
       - uses: taiki-e/upload-rust-binary-action@v1
         with:
           bin: yajna
