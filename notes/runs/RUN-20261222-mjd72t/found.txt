@@ -1,0 +1,11 @@
+notebook and servers up in 1 s
+review, phone, light: scrolls 3 px sideways: <span class="chip">range 60c283af54de2a011fb4ce65fd56a23cb23feace..HEAD</span>
+review-threads, phone, light: scrolls 3 px sideways: <span class="chip">range 60c283af54de2a011fb4ce65fd56a23cb23feace..HEAD</span>
+review-files, phone, light: scrolls 3 px sideways: <span class="chip">range 60c283af54de2a011fb4ce65fd56a23cb23feace..HEAD</span>
+review-file, phone, light: scrolls 3 px sideways: <span class="chip">range 60c283af54de2a011fb4ce65fd56a23cb23feace..HEAD</span>
+review, phone, dark: scrolls 3 px sideways: <span class="chip">range 60c283af54de2a011fb4ce65fd56a23cb23feace..HEAD</span>
+review-threads, phone, dark: scrolls 3 px sideways: <span class="chip">range 60c283af54de2a011fb4ce65fd56a23cb23feace..HEAD</span>
+review-files, phone, dark: scrolls 3 px sideways: <span class="chip">range 60c283af54de2a011fb4ce65fd56a23cb23feace..HEAD</span>
+review-file, phone, dark: scrolls 3 px sideways: <span class="chip">range 60c283af54de2a011fb4ce65fd56a23cb23feace..HEAD</span>
+keyboard: no way to 'fit.py' by Tab
+132 screens opened, 9 wrong, 10 s

@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: 2ab5d52051edd8fd4aa045ef8fa90c71a6fdc6c2
 until: null               # the commit it finished at: yajna phase done
-commits: []               # its work besides commits that change this page: yajna phase claim
+commits: [faa87abfc0097051748374db2b7925c7aa15517a]
 created: 2026-12-22
 author: agent:claude
 tags: []
@@ -21,7 +21,7 @@ one address per server. Phase 4 of `docs/cleanup-plan.md`.
 One item per piece of work, ticked when it lands; add items as the plan grows and keep the
 done ones. The project page's *Progress* lists this phase on one line.
 - [ ] 4.0 The browser check (D14) over the listed screens, in `nix flake check`
-- [ ] X5: pictures of every screen before the refactor
+- [x] X5: pictures of every screen before the refactor ([[EXP-20261222-mhw4m8]])
 - [ ] 4.1 One response and one auth layer in `yajna-serve`; the handoff note for saarthi
 - [ ] X4: the cost of a first load through the hub, before and after cached assets
 - [ ] 4.2 One API surface: windows, commits, assets, routes listed once
