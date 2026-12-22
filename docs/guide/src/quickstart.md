@@ -147,7 +147,6 @@ RUN-20261022-cwx0rf 2026-10-22T12:44 2.4	42
 
 $ yajna timeline EXP-20261022-cwr123
 2026-10-22       created experiment EXP-20261022-cwr123 by ada
-2026-10-22       project PRJ-0001 (body)  Yeast heat shock
 2026-10-22 12:44 run RUN-20261022-cwx0rf compute done  doubling_h=2.4 temp_c=42
 ```
 

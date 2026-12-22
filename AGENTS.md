@@ -40,6 +40,7 @@ fails there. **By hand** marks what a change here must do and no check will miss
 - The prose, the guide and the help name only commands, flags, decision records and
   variables that exist: `checks.prose-current` (`docs/guide/prose.py`, over `yajna __tree`).
   The guide builds and its links reach a page and a heading: `checks.docs`.
+  The quickstart's commands are `docs/guide/quickstart.sh`, which runs: `checks.quickstart`.
 - The web app is `tools/yajna-serve/web/src`, bundled into the committed `web/dist`, which
   the crate embeds. A change to it rebuilds the bundle in the same commit, `nix run .#web`:
   `checks.web-bundle`.

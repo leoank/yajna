@@ -201,6 +201,22 @@
           python3 ${self}/docs/guide/prose.py ${self}
           touch $out
         '';
+        # the quickstart works, and its page shows the commands that were run
+        quickstart = pkgs.runCommand "yajna-quickstart" {
+          nativeBuildInputs = [ self.packages.${pkgs.system}.yajna pkgs.git ];
+          GIT_AUTHOR_NAME = "ada"; GIT_AUTHOR_EMAIL = "ada@example.org";
+          GIT_COMMITTER_NAME = "ada"; GIT_COMMITTER_EMAIL = "ada@example.org";
+        } ''
+          export HOME=$TMPDIR; sed "s|/usr/bin/env bash|$SHELL|" ${./docs/guide/quickstart.sh} > run.sh
+          bash run.sh
+          sed -E 's/^[A-Z]+=\$\((.*) \| id\)$/\1/; s/\$(PRJ|EXP|RUN)/\1/g' run.sh > commands
+          sed -n '/^```console/,/^```$/s/^\$ //p' ${./docs/guide/src/quickstart.md} | grep -v 'yajna serve' \
+            | sed -E 's/(PRJ|EXP|RUN)-[0-9a-z-]+/\1/g' > shown
+          if grep -vxFf commands shown; then
+            echo "quickstart.md shows a command that docs/guide/quickstart.sh does not run" >&2; exit 1
+          fi
+          touch $out
+        '';
         # the guide builds and every relative link in it resolves
         docs = self.packages.${pkgs.system}.docs;
         # the protocol framework's tests, including the IR against its JSON schema
