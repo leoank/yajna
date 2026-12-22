@@ -1,0 +1,242 @@
+"""Every screen of the app, opened in a browser at a phone's and a desktop's width, light and
+dark (`checks.screens`, `nix run .#screens`).
+
+    screens.py [--shots <dir>] [--only <text>]
+
+`yajna` from PATH makes a notebook (`notebook.py`) and serves it: writable, read-only, on a node
+and through a hub. A screen fails when it scrolls sideways, when text is squeezed into a column
+narrower than 120 px, when it still shows its skeletons, when something on it throws, or when it
+does not show the words it is there for. With --shots, a picture of each is kept.
+"""
+
+import argparse
+import asyncio
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+from notebook import Notebook
+
+SIZES = {"phone": (390, 844), "desktop": (1280, 900)}
+# what is wrong with how a page is laid out, measured in it
+MEASURE = """() => {
+  const wrong = [];
+  const wide = document.documentElement.scrollWidth - innerWidth;
+  if (wide > 0) {
+    const out = [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1);
+    wrong.push(`scrolls ${wide} px sideways: ${out.slice(-1).map((e) => e.outerHTML.slice(0, 120))}`);
+  }
+  // text that wraps three times or more in a column this narrow is squeezed, not short
+  for (const e of document.querySelectorAll('#root *')) {
+    const text = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim()).join('');
+    if (text.length < 12 || !e.checkVisibility({ visibilityProperty: true })) continue;
+    const lines = new Set([...e.getClientRects()].map((r) => Math.round(r.top))).size;
+    const box = e.getBoundingClientRect();
+    const tall = box.height / parseFloat(getComputedStyle(e).lineHeight || 20);
+    let b = e;
+    while (getComputedStyle(b).display === 'inline') b = b.parentElement;
+    if (Math.max(lines, tall) >= 3 && b.clientWidth < 120 && !e.closest('table, svg')) wrong.push(`text in ${b.clientWidth} px: ${text.slice(0, 60)}`);
+  }
+  return wrong;
+}"""
+
+
+class Server:
+    """A `yajna` that serves, and the address it printed."""
+
+    def __init__(self, nb: Notebook, prefix: str, *args: str):
+        self.process = subprocess.Popen(["yajna", *args], cwd=nb.root, env=nb.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        for line in self.process.stdout:
+            if line.startswith(prefix + "http"):
+                self.url = line[len(prefix):].split()[0].rstrip("/")
+                return
+        raise SystemExit(f"yajna {' '.join(args)} said no address")
+
+    def stop(self):
+        self.process.terminate()
+        self.process.wait()
+
+
+def serve(nb: Notebook) -> tuple[list[Server], dict[str, str]]:
+    """Every server the app is reached through: its processes, and each one's address and token."""
+    site = str(nb.tmp / "site")
+    writable = Server(nb, "reviews, writable: ", "serve", "--review", "--port", "0", "--out", site)
+    read = Server(nb, "serving ", "serve", "--port", "0", "--out", site + "-read")
+    hub = Server(nb, "hub on ", "hub", "run", "--listen", "127.0.0.1:0", "--state", str(nb.tmp / "hub"))
+    token = lambda *a: nb.run("hub", "token", "new", *a, "--state", str(nb.tmp / "hub")).strip().splitlines()[-1]
+    (nb.tmp / "node-token").write_text(token("node", "bench1"))
+    phone = token("client", "phone", "--grant", "bench1:*:write")
+    node = Server(nb, "node on ", "node", "run", "--port", "0", "--socket", str(nb.tmp / "n.sock"), "--hub", hub.url, "--hub-token-file", str(nb.tmp / "node-token"))
+    at, _, writes = writable.url.partition("/?token=")
+    key = (nb.tmp / "state/yajna/node.token").read_text().strip()
+    return [writable, read, node, hub], {"write": f"{at}/?token={writes}", "read": f"{read.url}/", "node": f"{node.url}/?token={key}", "hub": f"{hub.url}/?token={phone}"}
+
+
+def screens(nb: Notebook) -> list[tuple[str, str, str, str]]:
+    """Each screen: its name, the server it is opened on, its path and words it must show."""
+    diff = "changes?wt=main&file=code/fit.py&rel=code/fit.py&from=INDEX&to=WORK&what=changed"
+    return [
+        ("overview", "write", "", "Yeast heat shock"),
+        ("project-home", "write", "project/yeast-heat-shock/", "Phase 1: a curve"),
+        ("project", "write", f"p/{nb.project}", "Introduction"),
+        ("experiment", "write", f"p/{nb.experiment}", "pulse of thirty minutes"),
+        ("experiment-draft", "write", f"p/{nb.draft}", "draft until you approve"),
+        ("experiment-draft-read-only", "read", f"p/{nb.draft}", "yajna approve"),
+        ("run", "write", f"p/{nb.bench}", "Read at 600 nm"),
+        ("phase", "write", f"p/{nb.phase}", "three plates at 42C"),
+        ("protocol", "write", f"p/{nb.protocol}", "Growth curve"),
+        ("experiments", "write", "c/experiment", "Hsp104"),
+        ("runs", "write", "c/run", "RUN-"),
+        ("log", "write", "log", "The reader drifts"),
+        ("tasks", "write", "tasks", "order more YPD"),
+        ("search", "write", "search?q=pulse", "pulse"),
+        ("search-nothing", "write", "search?q=zebrafish", "zebrafish"),
+        ("reviews", "write", "reviews", "Waiting for you"),
+        ("reviews-read-only", "read", "reviews", "yajna adr accept"),
+        ("review", "write", f"reviews/{nb.review}", "says nothing about the lag"),
+        ("review-threads", "write", f"reviews/{nb.review}?tab=threads", "steepest slope"),
+        ("review-files", "write", f"reviews/{nb.review}?tab=files", "fit.py"),
+        ("review-file", "write", f"reviews/{nb.review}?tab=files&file=code/fit.py", "Why these two"),
+        ("changes", "write", "changes?wt=main", "plates.csv"),
+        ("changes-file", "write", diff, "step_3"),
+        ("files", "write", "files", "notes"),
+        ("folder", "write", "files/code", "fit.py"),
+        ("file", "write", "files/code/fit.py", "doubling"),
+        ("node", "node", "", "mylab"),
+        ("node-notebook", "node", "n/mylab/", "Yeast heat shock"),
+        ("hub", "hub", "", "bench1"),
+        ("hub-notebook", "hub", "m/bench1/n/mylab/", "Yeast heat shock"),
+        ("missing-path", "write", "nowhere/at/all", ""),
+        ("missing-page", "write", "p/EXP-20200101-nopage", ""),
+        ("missing-review", "write", "reviews/REV-20200101-nopage", ""),
+    ]
+
+
+async def look(context, name: str, url: str, words: str, shot: Path | None) -> list[str]:
+    page = await context.new_page()
+    wrong: list[str] = []
+    page.on("pageerror", lambda e: wrong.append(f"throws: {e}"))
+    expected = name.startswith("missing")
+    page.on("response", lambda r: r.status >= 400 and not expected and wrong.append(f"{r.status} from {r.url.partition('?')[0]}"))
+    await page.goto(url, wait_until="load")
+    if words:
+        try:
+            await page.get_by_text(re.compile(re.escape(words))).first.wait_for(state="attached", timeout=10_000)
+        except Exception:
+            wrong.append(f"does not show {words!r}")
+    try:
+        await page.wait_for_function("!document.querySelector('.sk, .boot, .progress-bar')", timeout=10_000)
+    except Exception:
+        wrong.append("still loading after 10 s")
+    if await page.locator("#root").count():
+        wrong += await page.evaluate(MEASURE)
+    if shot:
+        await page.screenshot(path=shot, full_page=True, animations="disabled")
+    await page.close()
+    return wrong
+
+
+async def comment_by_keyboard(context, nb: Notebook, at: str) -> list[str]:
+    """Open the review, a file in it and a line, and comment on it, with the keyboard alone."""
+    page = await context.new_page()
+    await page.goto(f"{at}reviews")
+
+    async def reach(what: str) -> bool:
+        """Tab until what has the focus shows or is named `what`."""
+        for _ in range(150):
+            await page.keyboard.press("Tab")
+            has = await page.evaluate("() => { const e = document.activeElement; return `${e.getAttribute('aria-label') ?? ''} ${e.placeholder ?? ''} ${e.textContent}` }")
+            if what in has:
+                return True
+        return False
+
+    await page.get_by_text("The fit of the growth curves").first.wait_for()
+    steps = [("The fit of the growth", "Threads"), ("Files", "Changes"), ("fit.py", "⋯"), ("return max(steps)", "Comment on")]
+    for what, then in steps:
+        if not await reach(what):
+            return [f"no way to {what!r} by Tab"]
+        await page.keyboard.press("Enter")
+        try:
+            await page.get_by_text(then).first.wait_for(timeout=5000)
+        except Exception:
+            return [f"Enter on {what!r} does not show {then!r}"]
+    await reach("What should change")
+    await page.keyboard.type("Said with the keyboard alone.")
+    await page.keyboard.press("Tab")
+    if not await reach("Comment"):
+        return ["no way to the button that sends a comment"]
+    await page.keyboard.press("Enter")
+    try:
+        await page.get_by_text("Said with the keyboard alone.").first.wait_for(timeout=5000)
+    except Exception:
+        return ["the comment did not arrive"]
+    return []
+
+
+async def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--shots", type=Path)
+    ap.add_argument("--only", default="")
+    args = ap.parse_args()
+    began = time.time()
+    if args.shots:
+        args.shots.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="yajna-screens-") as tmp:
+        nb = Notebook(Path(tmp).resolve()).build()
+        servers, urls = serve(nb)
+        print(f"notebook and servers up in {time.time() - began:.0f} s", flush=True)
+        failed = 0
+        try:
+            async with async_playwright() as p:
+                browser = await p.chromium.launch()
+                looks = [s for s in screens(nb) if args.only in s[0]]
+
+                async def one(size: str, theme: str) -> list[tuple[str, list[str]]]:
+                    (w, h), found = SIZES[size], []
+                    context = await browser.new_context(viewport={"width": w, "height": h}, color_scheme=theme, reduced_motion="reduce", has_touch=size == "phone")
+                    # each server's token: the node and the hub keep a cookie, `serve` the tab
+                    tokens = {}
+                    for server, url in urls.items():
+                        page = await context.new_page()
+                        await page.goto(url)
+                        tokens[server] = await page.evaluate("() => Object.entries(sessionStorage)")
+                        await page.close()
+                    held = {k: v for t in tokens.values() for k, v in t}
+                    at = urls["write"].partition("?")[0]
+                    script = f"if (location.href.startsWith({at!r})) for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)"
+                    await context.add_init_script(script)
+                    for name, server, path, words in looks:
+                        shot = args.shots / f"{name}-{size}-{theme}.png" if args.shots else None
+                        found.append((f"{name}, {size}, {theme}", await look(context, name, urls[server].partition("?")[0] + path, words, shot)))
+                    await context.close()
+                    return found
+
+                for result in await asyncio.gather(*[one(s, t) for s in SIZES for t in ("light", "dark")]):
+                    for name, wrong in result:
+                        failed += bool(wrong)
+                        for w in dict.fromkeys(wrong):
+                            print(f"{name}: {w}")
+                if not args.only or args.only in "keyboard":
+                    context = await browser.new_context(viewport={"width": 1280, "height": 900})
+                    page = await context.new_page()
+                    await page.goto(urls["write"])
+                    held = dict(await page.evaluate("() => Object.entries(sessionStorage)"))
+                    await context.add_init_script(f"for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)")
+                    for w in await comment_by_keyboard(context, nb, urls["write"].partition("?")[0]):
+                        failed += 1
+                        print(f"keyboard: {w}")
+                await browser.close()
+        finally:
+            for s in servers:
+                s.stop()
+    n = len(looks) * 4
+    print(f"{n} screens opened, {failed} wrong, {time.time() - began:.0f} s")
+    return 1 if failed else 0
+
+
+sys.exit(asyncio.run(main()))

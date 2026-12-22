@@ -100,6 +100,19 @@
           buildPhase = "sh build.sh";
           installPhase = "cp -r dist $out";
         };
+        # The app's screens opened in a browser (tools/yajna-serve/web/check/screens.py): `nix run
+        # .#screens -- --shots <dir>` with the `yajna` on PATH, `checks.screens` with this one.
+        screens = pkgs.writeShellApplication {
+          name = "yajna-screens";
+          runtimeInputs = [ pkgs.git (pkgs.python3.withPackages (ps: [ ps.playwright ])) ];
+          text = ''
+            export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1 PYTHONDONTWRITEBYTECODE=1
+            export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.selectBrowsers {
+              withChromiumHeadlessShell = true; withChromium = false; withFirefox = false; withWebkit = false; withFfmpeg = false;
+            }}
+            exec python3 ${./tools/yajna-serve/web/check}/screens.py "$@"
+          '';
+        };
         # Neovim plugin (phase 0c): follow [[ID]] links and @citekeys, find entities, backlinks.
         yajna-nvim = pkgs.vimUtils.buildVimPlugin {
           pname = "yajna.nvim";
