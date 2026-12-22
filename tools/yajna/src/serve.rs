@@ -12,9 +12,9 @@ use crate::vault::{Res, Vault, CONFIG_NAME};
 /// `~` at the start and `$VAR` or `${VAR}` anywhere, from the environment. An unset
 /// variable stays as written, so the root shows as missing rather than pointing elsewhere.
 pub(crate) fn expand(path: &str) -> String {
-    let path = match (path.strip_prefix('~'), std::env::var("HOME")) {
-        (Some(rest), Ok(home)) if rest.is_empty() || rest.starts_with('/') => {
-            format!("{home}{rest}")
+    let path = match path.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            format!("{}{rest}", crate::user::home().display())
         }
         _ => path.to_string(),
     };
@@ -112,14 +112,6 @@ pub(crate) fn open_url(url: &str) {
     };
 }
 
-/// `n` bytes from the system's random source (getrandom on Linux, the platform's secure
-/// source on macOS and Windows), in hex: a token for writing to reviews, a login's secrets.
-pub(crate) fn random_hex(n: usize) -> Res<String> {
-    let mut bytes = vec![0u8; n];
-    getrandom::fill(&mut bytes).map_err(|e| format!("no random source: {e}"))?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
-}
-
 /// What the server needs for one notebook: its pages, scoped to `project` when one is given
 /// (ADR-0043), its reviews, the folders shown under Files and how markdown is rendered there.
 fn notebook_config(vault: &Vault, project: Option<&str>) -> Res<yajna_serve::Config> {
@@ -203,7 +195,7 @@ pub fn cmd_serve(
     }
     cfg.port = port;
     cfg.hosts = hosts.to_vec();
-    cfg.token = review.then(|| random_hex(16)).transpose()?;
+    cfg.token = review.then(|| yajna_serve::random_hex(16)).transpose()?;
     let written = cfg.token.clone();
     yajna_serve::run(cfg, |addr| {
         let url = format!("http://{addr}/");

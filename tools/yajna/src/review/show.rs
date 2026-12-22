@@ -280,14 +280,13 @@ pub(crate) fn list(vault: &Vault, only_open: bool, target: Option<&str>, json: b
             Some(root) => format!("  (in {root})"),
             None => String::new(),
         };
-        let line = format!(
-            "{:<22} {:<18} {kind} {reference}  {}/{} open  {}{elsewhere}",
-            page.id().unwrap_or(""),
-            status,
-            row["open"],
-            row["threads"],
-            page.field("title").unwrap_or("")
-        );
+        let line = vec![
+            page.id().unwrap_or("").to_string(),
+            status.to_string(),
+            format!("{kind} {reference}"),
+            format!("{}/{} open", row["open"], row["threads"]),
+            format!("{}{elsewhere}", page.field("title").unwrap_or("")),
+        ];
         rows.push((row, line));
     }
     let none = if only_open {
@@ -295,7 +294,7 @@ pub(crate) fn list(vault: &Vault, only_open: bool, target: Option<&str>, json: b
     } else {
         "no reviews"
     };
-    crate::out::list(json, rows, none);
+    crate::out::list_columns(json, rows, none);
     Ok(0)
 }
 

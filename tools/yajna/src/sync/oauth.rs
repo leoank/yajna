@@ -39,10 +39,7 @@ fn credentials_path() -> PathBuf {
     if let Ok(p) = std::env::var("YAJNA_GDOC_CREDENTIALS") {
         return PathBuf::from(p);
     }
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| crate::user::home().join(".config"));
-    base.join("yajna").join("gdoc.json")
+    crate::user::config_dir().join("gdoc.json")
 }
 
 /// A fresh access token from the stored refresh token.
@@ -116,7 +113,7 @@ pub(crate) fn base64(bytes: &[u8], alphabet: &[u8], pad: bool) -> String {
 
 /// A login's PKCE verifier and state: secrets, from the system's random source, in hex.
 fn login_secrets() -> Res<(String, String)> {
-    Ok((crate::serve::random_hex(32)?, crate::serve::random_hex(16)?))
+    Ok((yajna_serve::random_hex(32)?, yajna_serve::random_hex(16)?))
 }
 
 /// `yajna sync login`: the desktop OAuth flow with a loopback redirect and PKCE, for the

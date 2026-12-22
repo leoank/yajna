@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use sha2::{Digest, Sha256};
 use yajna_xet::file::reconstruct;
 use yajna_xet::Hash;
 
@@ -255,7 +254,7 @@ pub(crate) fn expand(all: &[Store], pages: &mut [Stored], staging: &Path) -> Res
             &mut bytes,
         )
         .map_err(|e| format!("{}: manifest: {e}", p.id))?;
-        if format!("{:x}", Sha256::digest(&bytes)) != *sha256 {
+        if crate::hash::sha256(&bytes) != *sha256 {
             return Err(format!(
                 "{}: the manifest in store local does not match the page's sha256",
                 p.id
@@ -311,11 +310,4 @@ pub(crate) fn expand_all(all: &[Store], pages: &mut [Stored], staging: &Path) ->
 pub(crate) fn unique_hashes(pages: &[Stored]) -> Vec<Hash> {
     let set: BTreeSet<Hash> = pages.iter().flat_map(|p| p.hashes()).collect();
     set.into_iter().collect()
-}
-
-pub(crate) fn sha256_of(path: &Path) -> Option<String> {
-    let mut f = fs::File::open(path).ok()?;
-    let mut h = Sha256::new();
-    std::io::copy(&mut f, &mut h).ok()?;
-    Some(format!("{:x}", h.finalize()))
 }

@@ -8,8 +8,9 @@ use yajna_xet::shard::Shard;
 use yajna_xet::Hash;
 
 use crate::data::human;
-use crate::data::pages::{expand, expand_all, sha256_of, targets, unique_hashes, Kind, Stored};
+use crate::data::pages::{expand, expand_all, targets, unique_hashes, Kind, Stored};
 use crate::data::store::{named, stores, Holding, Staging, Store};
+use crate::hash::sha256_file;
 use crate::out::{note, warn};
 use crate::vault::{plural, Res, Vault};
 
@@ -237,7 +238,7 @@ pub(crate) fn free(vault: &Vault, targets_: &[String], dry_run: bool) -> Res<i32
                 }
                 continue;
             }
-            if sha256_of(&dest).as_deref() != Some(m.sha256.as_str()) {
+            if sha256_file(&dest).ok().as_deref() != Some(m.sha256.as_str()) {
                 warn(format!(
                     "{}: {} differs from what the page names; kept",
                     p.id, m.path

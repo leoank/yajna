@@ -2542,7 +2542,6 @@ dependencies = [
  "clap_complete",
  "csv",
  "fastrand",
- "getrandom 0.3.4",
  "globset",
  "inquire",
  "jiff",
@@ -2572,6 +2571,7 @@ version = "0.69.0"
 dependencies = [
  "axum",
  "form_urlencoded",
+ "getrandom 0.3.4",
  "globset",
  "http-body",
  "http-body-util",

@@ -9,12 +9,11 @@ use yajna_xet::file::reconstruct;
 use yajna_xet::shard::FileInfo;
 use yajna_xet::Hash;
 
-use crate::data::pages::{
-    expand, expand_all, sha256_of, targets, unique_hashes, Kind, Member, Stored,
-};
+use crate::data::pages::{expand, expand_all, targets, unique_hashes, Kind, Member, Stored};
 use crate::data::progress::{Counted, Progress};
 use crate::data::store::{copy, fanned, named, stores, Holding, Holdings, Staging, Store};
 use crate::data::{err, human, xet_err};
+use crate::hash::sha256_file;
 use crate::vault::{plural, Res, Vault};
 
 // --- push, pull, get, status -----------------------------------------------------------
@@ -196,7 +195,7 @@ pub(crate) fn get(
         let mut here = 0;
         for m in picked {
             let dest = vault.root.join(&m.path);
-            if dest.is_file() && sha256_of(&dest).as_deref() == Some(m.sha256.as_str()) {
+            if dest.is_file() && sha256_file(&dest).ok().as_deref() == Some(m.sha256.as_str()) {
                 here += 1;
                 if p.kind == Kind::File {
                     crate::out::note(format!("{}: {} is here already", p.id, p.path));
@@ -278,7 +277,7 @@ pub(crate) fn get(
             let _ = fs::remove_file(&tmp);
             return Err(format!("{}: {}: {e}", p.id, m.path));
         }
-        if sha256_of(&tmp).as_deref() != Some(m.sha256.as_str()) {
+        if sha256_file(&tmp).ok().as_deref() != Some(m.sha256.as_str()) {
             let _ = fs::remove_file(&tmp);
             return Err(format!(
                 "{}: {} rebuilt from store {} does not match its sha256",

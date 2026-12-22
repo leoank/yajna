@@ -64,13 +64,26 @@ pub fn list(as_json: bool, rows: Vec<(Value, String)>, none: &str) {
     }
 }
 
-/// Rows in columns as wide as their widest cell, two spaces apart.
-pub fn table(rows: &[Vec<&str>]) {
-    let width = |c: usize| rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0);
-    let widths: Vec<usize> = (0..rows[0].len()).map(width).collect();
-    for row in rows {
-        let cells = row.iter().zip(&widths);
-        let line: String = cells.map(|(cell, w)| format!("{cell:<w$}  ")).collect();
-        println!("{}", line.trim_end());
-    }
+/// Each row as a line of columns as wide as their widest cell, two spaces apart.
+pub fn columns(rows: &[Vec<String>]) -> Vec<String> {
+    let wide = |c: usize| {
+        rows.iter()
+            .filter_map(|r| Some(r.get(c)?.chars().count()))
+            .max()
+    };
+    let line = |row: &Vec<String>| {
+        let cells = row.iter().enumerate();
+        let line: String = cells
+            .map(|(c, cell)| format!("{cell:<w$}  ", w = wide(c).unwrap_or(0)))
+            .collect();
+        line.trim_end().to_string()
+    };
+    rows.iter().map(line).collect()
+}
+
+/// `list`, a row's line given as its columns.
+pub fn list_columns(as_json: bool, rows: Vec<(Value, Vec<String>)>, none: &str) {
+    let (values, cells): (Vec<Value>, Vec<Vec<String>>) = rows.into_iter().unzip();
+    let lines = columns(&cells);
+    list(as_json, values.into_iter().zip(lines).collect(), none);
 }

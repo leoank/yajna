@@ -884,7 +884,7 @@ impl Vault {
                     + 1;
                 return Ok(date_id(prefix, &fixed.to_zoned(TimeZone::UTC), n));
             }
-            let now = Zoned::now().with_time_zone(TimeZone::UTC);
+            let now = clock().to_zoned(TimeZone::UTC);
             return Ok(date_id(prefix, &now, fastrand::u32(..1024)));
         }
         let n = self.update_counters(|counters| {
@@ -981,6 +981,26 @@ pub static AUTHOR_RE: LazyLock<Regex> =
 
 pub fn date_of(z: &Zoned) -> String {
     z.strftime("%Y-%m-%d").to_string()
+}
+
+/// A line that is a checkbox: whether it is ticked, and what it says.
+pub(crate) fn checkbox(line: &str) -> Option<(bool, &str)> {
+    static BOX_RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\s*- \[([ xX])\] (.*?)\s*$").unwrap());
+    let m = BOX_RE.captures(line)?;
+    Some((&m[1] != " ", m.get(2)?.as_str()))
+}
+
+/// A checkbox that says something: a task. An empty one waits to be filled in.
+pub(crate) fn task(line: &str) -> Option<(bool, &str)> {
+    checkbox(line).filter(|(_, text)| !text.is_empty())
+}
+
+/// Text with each `[[ID]]` as the ID and each `[[ID|label]]` as its label.
+pub(crate) fn links_as_text(text: &str) -> String {
+    static SHOWN_RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]").unwrap());
+    SHOWN_RE.replace_all(text, "$1").into_owned()
 }
 
 /// Now, or `$YAJNA_NOW` when it is set (tests and examples that need a day long after

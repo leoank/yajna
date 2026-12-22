@@ -41,6 +41,7 @@ use axum::Router;
 use assets::{shell, unless_kept, web_asset, web_index};
 use auth::check_host;
 #[cfg(unix)]
+pub use auth::random_hex;
 pub use node::{run_node, run_socket};
 pub use node::{Home, NodeConfig, Notebook};
 use response::{errors_as_json, not_found, nothing_at, nowhere};

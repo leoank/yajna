@@ -12,13 +12,14 @@ use yajna_xet::shard::{FileInfo, Shard, XorbInfo};
 use yajna_xet::xorb::{Compression, Xorb};
 use yajna_xet::Hash;
 
-use crate::data::pages::{sha256_of, MANIFEST_HEADER};
+use crate::data::pages::MANIFEST_HEADER;
 use crate::data::progress::{Counted, Progress};
 use crate::data::store::{
     copy, fanned, named, shard_of, shard_ops, stores, write_atomic, Staging, Store,
 };
 use crate::data::{err, human, size_setting, xet_err};
 use crate::frontmatter::{edit_page, insert_after, line_of, set_field};
+use crate::hash::sha256_file;
 use crate::vault::{rel, Res, Vault};
 
 // --- add -------------------------------------------------------------------------------
@@ -435,7 +436,7 @@ fn convert(vault: &Vault, art: &str, paths: &[PathBuf], to: Option<&str>) -> Res
     if src.members.is_none() {
         // a file's recorded sha256 is checked before anything is stored
         if let Some(h) = old.as_deref().and_then(|h| h.strip_prefix("sha256:")) {
-            if sha256_of(&src.path).as_deref() != Some(h) {
+            if sha256_file(&src.path).ok().as_deref() != Some(h) {
                 return Err(format!(
                     "{id}: {} does not match the page's hash; nothing stored",
                     src.path.display()

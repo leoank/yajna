@@ -1,15 +1,14 @@
 //! A worktree at a run's commit with the run's directory copied in, here or on another machine:
 //! `yajna run shell` opens the project's dev shell in it, `yajna run clean` removes it.
 
-use std::collections::hash_map::DefaultHasher;
 use std::fs;
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
 use crate::git::{git, git_bytes, head, rev, show_prefix};
+use crate::hash::name_of;
 use crate::run::record::host;
 use crate::run::remote::{clone_sh, host_of, q, q_home, remote_of, remote_sh, Remote};
 use crate::vault::{At, Page, Res, Vault};
@@ -578,11 +577,9 @@ pub(crate) fn repo_of(vault: &Vault) -> Res<(PathBuf, String)> {
 
 /// `<cache>/runs/<repo hash>/`, where this notebook's run worktrees live.
 pub(crate) fn trees_dir(vault: &Vault) -> PathBuf {
-    let mut h = DefaultHasher::new();
-    vault.root.hash(&mut h);
     crate::index::cache_dir()
         .join("runs")
-        .join(format!("{:016x}", h.finish()))
+        .join(format!("{:016x}", name_of(&vault.root)))
 }
 
 pub(crate) fn run_page(vault: &Vault, id: &str) -> Res<Page> {

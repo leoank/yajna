@@ -97,10 +97,12 @@ fn native(p: &Path) -> PathBuf {
     p.components().collect()
 }
 
+pub(crate) fn config_dir() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config").join("yajna")
+}
+
 pub fn config_path() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config")
-        .join("yajna")
-        .join("config.toml")
+    config_dir().join("config.toml")
 }
 
 pub(crate) fn state_dir() -> PathBuf {
@@ -194,7 +196,7 @@ pub fn remember(vault: &Vault) {
                 Seen {
                     path: main.to_string_lossy().into_owned(),
                     shape: vault.shape().to_string(),
-                    seen: jiff::Timestamp::now().to_string(),
+                    seen: crate::vault::clock().to_string(),
                     others: Vec::new(),
                 },
             );

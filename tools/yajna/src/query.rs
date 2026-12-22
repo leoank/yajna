@@ -379,6 +379,11 @@ pub fn cmd_runs(
         }));
         table.push(row);
     }
-    out::table(&table);
+    let table: Vec<Vec<String>> = (table.iter())
+        .map(|row| row.iter().map(|cell| cell.to_string()).collect())
+        .collect();
+    for line in out::columns(&table) {
+        println!("{line}");
+    }
     Ok(0)
 }

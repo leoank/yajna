@@ -9,7 +9,7 @@ use crate::index::query::{Entity, LogEntry, LogKey};
 use crate::index::Index;
 use crate::scope::Membership;
 use crate::site::{markdown_for_app, shown_outcome, tree_svg, Folders, For};
-use crate::vault::{Vault, NS_ID_RE};
+use crate::vault::{links_as_text, Vault, NS_ID_RE};
 use yajna_serve::pages::Elsewhere;
 use yajna_serve::pages::Window;
 
@@ -195,14 +195,10 @@ fn search(ix: &Index, q: &str, log: bool, rank: bool, w: &Window, scope: Option<
 /// characters, cut at spaces, as plain text: `[[ID|label]]` as its label, headings,
 /// emphasis and code marks dropped; None when nothing in it matches.
 fn passage(text: &str, re: &regex::Regex) -> Option<String> {
-    static MARKS: std::sync::LazyLock<[regex::Regex; 2]> = std::sync::LazyLock::new(|| {
-        [
-            regex::Regex::new(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]").unwrap(),
-            regex::Regex::new(r"(?m)^#{1,6}\s+|\*\*|__|`").unwrap(),
-        ]
-    });
-    let plain = MARKS[0].replace_all(text, "$1");
-    let plain = MARKS[1].replace_all(&plain, "");
+    static MARKS: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"(?m)^#{1,6}\s+|\*\*|__|`").unwrap());
+    let plain = links_as_text(text);
+    let plain = MARKS.replace_all(&plain, "");
     let flat = plain.split_whitespace().collect::<Vec<_>>().join(" ");
     let m = re.find(&flat)?;
     let mut from = m.start().saturating_sub(60);

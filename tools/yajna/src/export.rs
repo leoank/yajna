@@ -11,9 +11,9 @@ use std::process::Command;
 
 use pulldown_cmark::{html, Options, Parser};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use crate::git::{git, head};
+use crate::hash::sha256;
 use crate::site::{esc, CSS, TOKENS};
 use crate::validate;
 use crate::vault::{
@@ -112,10 +112,6 @@ fn markdown(md: &str) -> String {
     let mut out = String::new();
     html::push_html(&mut out, Parser::new_ext(md, opts));
     out
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
 }
 
 fn html_page(title: &str, stamp: &str, body: &str) -> String {

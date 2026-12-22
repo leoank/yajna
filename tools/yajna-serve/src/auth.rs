@@ -28,6 +28,13 @@ pub(crate) fn header_of(headers: &HeaderMap, name: impl header::AsHeaderName) ->
         .unwrap_or("")
 }
 
+/// `n` bytes from the system's random source, in hex: a token, a login's secrets.
+pub fn random_hex(n: usize) -> Result<String, String> {
+    let mut bytes = vec![0u8; n];
+    getrandom::fill(&mut bytes).map_err(|e| format!("no random source: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 /// The token the app sends with each request.
 pub(crate) fn token_header(headers: &HeaderMap) -> &str {
     header_of(headers, "x-yajna-token")

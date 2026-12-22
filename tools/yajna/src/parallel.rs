@@ -413,7 +413,7 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
                 page.field("created")
                     .and_then(|d| d.parse::<jiff::civil::Date>().ok())
                     .and_then(|d| d.at(12, 0, 0, 0).to_zoned(utc.clone()).ok())
-                    .unwrap_or_else(|| jiff::Zoned::now().with_time_zone(utc.clone()))
+                    .unwrap_or_else(|| crate::vault::clock().to_zoned(utc.clone()))
             });
             (c[1].to_string(), when, n % 1024)
         } else if let Some(c) = SHORT_DATE_ID.captures(&id) {

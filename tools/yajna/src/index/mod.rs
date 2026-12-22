@@ -10,12 +10,12 @@ pub(crate) mod query;
 pub(crate) mod update;
 
 use std::fs;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use rusqlite::Connection;
 
+use crate::hash::name_of;
 use crate::index::update::{forget_lost_worktrees, update, Scope};
 use crate::vault::{Res, Vault};
 
@@ -117,12 +117,8 @@ pub fn cache_dir() -> PathBuf {
     if let Ok(p) = std::env::var("YAJNA_CACHE") {
         candidates.push(PathBuf::from(p));
     }
-    if let Ok(p) = std::env::var("XDG_CACHE_HOME") {
-        candidates.push(PathBuf::from(p).join("yajna"));
-    }
-    if let Ok(p) = std::env::var("HOME") {
-        candidates.push(PathBuf::from(p).join(".cache").join("yajna"));
-    }
+    candidates.push(crate::user::xdg("XDG_CACHE_HOME", ".cache").join("yajna"));
+    candidates.push(crate::user::home().join(".cache").join("yajna"));
     candidates.push(std::env::temp_dir().join("yajna"));
     for c in candidates {
         if fs::create_dir_all(&c).is_ok() {
@@ -135,9 +131,7 @@ pub fn cache_dir() -> PathBuf {
 /// A name for this checkout alone, from a hash of its root: what the rendered site is kept
 /// under.
 pub fn checkout_path(vault: &Vault) -> PathBuf {
-    let mut h = DefaultHasher::new();
-    vault.root.hash(&mut h);
-    cache_dir().join(format!("{:016x}.sqlite", h.finish()))
+    cache_dir().join(format!("{:016x}.sqlite", name_of(&vault.root)))
 }
 
 /// The index file of the notebook `vault` is a checkout of: named after its repository and
@@ -152,13 +146,8 @@ pub fn index_path(vault: &Vault) -> PathBuf {
 
 fn notebook_key(vault: &Vault) -> u64 {
     crate::history::repo_key(&vault.root).unwrap_or_else(|| {
-        let mut h = DefaultHasher::new();
-        vault
-            .root
-            .canonicalize()
-            .unwrap_or_else(|_| vault.root.clone())
-            .hash(&mut h);
-        h.finish()
+        let root = vault.root.canonicalize();
+        name_of(root.unwrap_or_else(|_| vault.root.clone()))
     })
 }
 

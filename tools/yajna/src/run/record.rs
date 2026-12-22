@@ -2,13 +2,11 @@
 //! as fields of its page.
 
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
-
-use sha2::{Digest, Sha256};
 
 use crate::frontmatter::{edit_page, replace_block, set_field};
 use crate::git::{head, rev};
+use crate::hash::sha256_file;
 use crate::vault::{At, Res, Vault};
 use crate::yamlfmt::dump_scalar;
 
@@ -96,10 +94,8 @@ pub(crate) fn outputs_of(
                     "--outputs {shown}: outside the repo and under no variable given to --env"
                 ));
             };
-            let mut f = fs::File::open(&abs).map_err(|e| format!("--outputs {shown}: {e}"))?;
-            let mut sha = Sha256::new();
-            std::io::copy(&mut f, &mut sha).map_err(|e| format!("--outputs {shown}: {e}"))?;
-            Ok((name, format!("{:x}", sha.finalize())))
+            let sha = sha256_file(&abs).map_err(|e| format!("--outputs {shown}: {e}"))?;
+            Ok((name, sha))
         })
         .collect()
 }

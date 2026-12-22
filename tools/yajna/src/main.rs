@@ -10,6 +10,7 @@ mod data;
 mod export;
 mod frontmatter;
 mod git;
+mod hash;
 mod history;
 mod import;
 mod index;

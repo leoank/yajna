@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::git::{commit_of, git, git_bytes};
+use crate::hash::name_of;
 use crate::phase::set_phase;
 use crate::review::inbox::inbox_data;
 use crate::review::page::{
@@ -109,10 +110,7 @@ pub(crate) fn changed(
 
 /// What a page's text is now, to refuse a write over a change the viewer has not seen.
 pub(crate) fn version(text: &str) -> String {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut h);
-    format!("{:016x}", h.finish())
+    format!("{:016x}", name_of(text))
 }
 
 fn thread_json(lines: &[&str], t: &Thread) -> serde_json::Value {

@@ -1,13 +1,12 @@
 //! Another machine to run on (`--on <host>`, ADR-0033): reached over ssh, with a checkout of this
 //! repository and git, tar and Nix, driven from here.
 
-use std::collections::hash_map::DefaultHasher;
 use std::fs;
-use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::git::git;
+use crate::hash::name_of;
 use crate::vault::{rel, Page, Res, Vault};
 
 /// Another machine to run on (section 9, as amended by ADR-0033): reached over ssh, with a
@@ -131,9 +130,10 @@ pub(crate) fn remote_of(vault: &Vault, host: &str, ssh: &[String]) -> Res<Remote
             )
         })?
         .to_string();
-    let mut h = DefaultHasher::new();
-    (&host, &root).hash(&mut h);
-    let trees = format!("\"$HOME\"/.cache/yajna/runs/{:016x}", h.finish());
+    let trees = format!(
+        "\"$HOME\"/.cache/yajna/runs/{:016x}",
+        name_of((&host, &root))
+    );
     let mut options: Vec<String> = Vec::new();
     let given = hosts
         .get(&host)

@@ -3,12 +3,12 @@
 //! and never invalidated (ADR-0051). Deleting the file changes no answer, only the time.
 
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection};
 
 use crate::git::{git, git_with_input};
+use crate::hash::name_of;
 
 const DDL: &str = "
 PRAGMA journal_mode=WAL;
@@ -71,15 +71,9 @@ fn checkout(root: &Path) -> Option<(PathBuf, PathBuf)> {
 /// directory and `root`'s path inside its checkout. `None` outside git.
 pub(crate) fn repo_key(root: &Path) -> Option<u64> {
     let (common, top) = checkout(root)?;
-    let mut h = DefaultHasher::new();
-    common.hash(&mut h);
-    root.canonicalize()
-        .ok()?
-        .strip_prefix(&top)
-        .ok()
-        .map(Path::to_path_buf)
-        .hash(&mut h);
-    Some(h.finish())
+    let root = root.canonicalize().ok()?;
+    let within = root.strip_prefix(&top).ok().map(Path::to_path_buf);
+    Some(name_of((common, within)))
 }
 
 impl History {

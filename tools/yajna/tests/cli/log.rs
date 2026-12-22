@@ -607,3 +607,28 @@ fn a_temporary_notebook_says_why_it_is_not_listed() {
         );
     }
 }
+
+/// A todo is overdue by the notebook's calendar, as its due date is, not by the machine's.
+#[test]
+fn overdue_is_by_the_notebooks_own_day() {
+    let v = vault();
+    let cfg = v.root.join("yajna.toml");
+    let zone = regex::Regex::new(r#"(?m)^timezone = .*$"#).unwrap();
+    let text = v.read(&cfg);
+    // noon in London is the next day on Kiritimati, fourteen hours ahead
+    let text = zone.replace(&text, "timezone = \"Pacific/Kiritimati\"");
+    assert!(text.contains("Kiritimati"), "{text}");
+    fs::write(&cfg, text.as_ref()).unwrap();
+    let now = [
+        ("YAJNA_NOW", "2026-12-22T12:00:00Z"),
+        ("YAJNA_FIXED_TIME", ""),
+    ];
+    let out = v.run_with(
+        &["todo", "water the plates", "--due", "2026-12-22"],
+        None,
+        &now,
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = v.run_with(&["tasks"], None, &now);
+    assert!(out.stdout.contains("1! "), "{}", out.stdout);
+}

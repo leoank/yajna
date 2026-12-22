@@ -9,8 +9,8 @@ use std::sync::LazyLock;
 
 use pulldown_cmark::{html, Options, Parser};
 use regex::Regex;
-use sha2::{Digest, Sha256};
 
+use crate::hash::sha256;
 use crate::refs;
 use crate::sections::section_bytes;
 use crate::site::esc;
@@ -397,7 +397,7 @@ fn percent_decode(s: &str) -> String {
 }
 
 pub(crate) fn hash(html: &str) -> String {
-    format!("{:x}", Sha256::digest(html.as_bytes()))[..16].to_string()
+    sha256(html.as_bytes())[..16].to_string()
 }
 
 #[cfg(test)]

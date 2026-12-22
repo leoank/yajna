@@ -36,6 +36,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::assets::{shell, unless_kept, web_asset};
+use crate::auth::random_hex;
 use crate::auth::{cookie, from_here, header_of, reads, same, set_cookie, token_header, token_in};
 use crate::response::{errors_as_json, nowhere, ApiError};
 
@@ -173,14 +174,7 @@ pub fn issue_token(
     {
         return Err(format!("{name} has a node token already; revoke it first"));
     }
-    let mut bytes = [0u8; 32];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes))
-        .map_err(|e| format!("/dev/urandom: {e}"))?;
-    let token = format!(
-        "{prefix}{}",
-        bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
-    );
+    let token = format!("{prefix}{}", random_hex(32)?);
     let sha256 = sha256_hex(&token);
     let record = TokenRecord {
         id: sha256[..8].to_string(),

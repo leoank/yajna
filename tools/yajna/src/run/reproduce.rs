@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::frontmatter::{edit_frontmatter, edit_page, set_field, split};
+use crate::hash::sha256_file;
 use crate::result::RESULT_MARK;
 use crate::run::diff::{metrics, results_tsv};
 use crate::run::record::{host, put_fields};
@@ -19,12 +19,6 @@ use crate::run::shell::{files_under, open_tree, outputs_of_page, run_page};
 use crate::vault::{iso_minutes, rel, At, Res, Vault};
 
 // --- run reproduce -----------------------------------------------------------------------
-
-fn sha_of(path: &Path) -> Option<String> {
-    fs::read(path)
-        .ok()
-        .map(|b| format!("{:x}", Sha256::digest(&b)))
-}
 
 /// Run `cmd`, writing its stdout and stderr to files and echoing both to stderr; the
 /// stdout as text, and whether it exited zero.
@@ -312,7 +306,7 @@ pub(crate) fn reproduce(
                 }
             }
             for (_, at) in &elsewhere {
-                if let Some(s) = sha_of(Path::new(at)) {
+                if let Ok(s) = sha256_file(Path::new(at)) {
                     far.insert(at.clone(), s);
                 }
             }
@@ -376,7 +370,7 @@ pub(crate) fn reproduce(
         .collect();
     for (p, _, into) in &gathered {
         let f = new_dir.join(into);
-        let now = sha_of(&f);
+        let now = sha256_file(&f).ok();
         matched.insert(f);
         if let Some(s) = &now {
             own.push((format!("{new_rel}/{into}"), s.clone()));

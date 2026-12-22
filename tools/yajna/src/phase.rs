@@ -21,7 +21,7 @@ use crate::review::resolve::open;
 use crate::review::update::{one_line, update};
 use crate::sections::section;
 use crate::tui::Prompter;
-use crate::vault::{rel, At, Page, Res, Vault};
+use crate::vault::{checkbox, links_as_text, rel, At, Page, Res, Vault};
 
 /// `Phase 1e designed: …` -> `Phase 1e designed`: a short label before the first colon.
 static LABEL_RE: LazyLock<Regex> =
@@ -322,7 +322,7 @@ impl Entry {
             || self
                 .nested
                 .iter()
-                .any(|l| ITEM_RE.captures(l).is_some_and(|m| &m[1] != " "))
+                .any(|l| checkbox(l).is_some_and(|(done, _)| done))
     }
 }
 
@@ -340,10 +340,7 @@ fn label(text: &str) -> Option<String> {
 /// word near 60 characters.
 fn title_of(text: &str) -> String {
     let t = SINCE_RE.replace_all(text, "");
-    let t = Regex::new(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]")
-        .unwrap()
-        .replace_all(&t, "$1")
-        .replace('`', "");
+    let t = links_as_text(&t).replace('`', "");
     let t = t.trim();
     if t.chars().count() <= 60 {
         return t.to_string();
@@ -360,12 +357,12 @@ fn entries_of(lines: &[&str], start: usize, end: usize) -> Vec<Entry> {
         let top = !line.starts_with(char::is_whitespace);
         if top {
             indent = None;
-            if let Some(m) = ITEM_RE.captures(line) {
+            if let Some((done, text)) = checkbox(line) {
                 entries.push(Entry {
                     first: i,
                     last: i,
-                    done: &m[1] != " ",
-                    text: m[2].trim().to_string(),
+                    done,
+                    text: text.to_string(),
                     nested: Vec::new(),
                 });
             }
@@ -379,7 +376,7 @@ fn entries_of(lines: &[&str], start: usize, end: usize) -> Vec<Entry> {
         }
         e.last = i;
         let lead = line.len() - line.trim_start().len();
-        if indent.is_none() && ITEM_RE.is_match(line) {
+        if indent.is_none() && checkbox(line).is_some() {
             indent = Some(lead);
         }
         match indent {
@@ -579,9 +576,6 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
     Ok(0)
 }
 
-pub(crate) static ITEM_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*- \[([ xX])\] (.*)$").unwrap());
-
 pub(crate) static PHS_LINK_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\[\[((?:[a-z][a-z0-9_-]*/)?PHS-[0-9a-z-]+)(?:\|[^\]]*)?\]\]").unwrap()
 });
@@ -606,12 +600,9 @@ pub(crate) fn progress(text: &str) -> Vec<Item> {
     };
     (start + 1..end)
         .filter_map(|i| {
-            let m = ITEM_RE.captures(lines[i])?;
-            Some(Item {
-                line: i,
-                done: &m[1] != " ",
-                text: m[2].to_string(),
-            })
+            let (done, text) = checkbox(lines[i])?;
+            let (line, text) = (i, text.to_string());
+            Some(Item { line, done, text })
         })
         .collect()
 }

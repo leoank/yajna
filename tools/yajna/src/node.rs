@@ -31,9 +31,7 @@ fn token() -> Res<String> {
             return Ok(t);
         }
     }
-    let mut bytes = [0u8; 16];
-    getrandom(&mut bytes)?;
-    let t: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let t = yajna_serve::random_hex(16)?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -44,13 +42,6 @@ fn token() -> Res<String> {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).at(&path)?;
     }
     Ok(t)
-}
-
-fn getrandom(buf: &mut [u8]) -> Res<()> {
-    use std::io::Read;
-    fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(buf))
-        .map_err(|e| format!("/dev/urandom: {e}"))
 }
 
 pub fn run(action: &crate::cli::NodeAction) -> Res<i32> {
@@ -448,7 +439,8 @@ pub fn hub(action: &crate::cli::HubAction) -> Res<i32> {
             if kind == "node" && !grants.is_empty() {
                 return Err("a node takes no grants: it answers what the hub sends it".to_string());
             }
-            let now = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
+            let now = crate::vault::clock().to_zoned(jiff::tz::TimeZone::system());
+            let now = now.strftime("%Y-%m-%d").to_string();
             let (token, r) =
                 yajna_serve::hub::issue_token(&hub_state(state), kind, name, grants, &now)?;
             println!("{token}");
@@ -469,17 +461,11 @@ pub fn hub(action: &crate::cli::HubAction) -> Res<i32> {
                     .map(|g| format!("{}:{}:{}", g.node, g.notebook, g.access))
                     .collect();
                 let row = serde_json::json!({ "id": r.id, "kind": r.kind, "name": r.name, "grants": grants, "revoked": r.revoked });
-                let line = format!(
-                    "{}  {:<6} {:<16} {}{}",
-                    r.id,
-                    r.kind,
-                    r.name,
-                    grants.join(" "),
-                    if r.revoked { "  (revoked)" } else { "" }
-                );
+                let revoked = if r.revoked { "(revoked)" } else { "" };
+                let line = vec![r.id, r.kind, r.name, grants.join(" "), revoked.to_string()];
                 rows.push((row, line));
             }
-            crate::out::list(*json, rows, "no tokens yet");
+            crate::out::list_columns(*json, rows, "no tokens yet");
             Ok(0)
         }
         HubAction::Token {

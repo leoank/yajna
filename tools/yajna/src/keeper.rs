@@ -13,7 +13,6 @@
 //! [`COOKIE_WAIT`]: the request walks.
 
 use std::collections::{BTreeSet, HashMap};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
@@ -22,6 +21,7 @@ use std::time::{Duration, Instant};
 use notify::event::{MetadataKind, ModifyKind};
 use notify::{Event, EventKind, RecursiveMode, Watcher};
 
+use crate::hash::name_of;
 use crate::vault::Vault;
 
 /// How often a kept notebook is walked anyway: what a watcher can miss (FSEvents holds back
@@ -88,11 +88,9 @@ pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
         return Ok(());
     }
     let cookies = {
-        let mut h = DefaultHasher::new();
-        root.hash(&mut h);
         crate::index::cache_dir().join("cookies").join(format!(
             "{:016x}-{}",
-            h.finish(),
+            name_of(&root),
             std::process::id()
         ))
     };

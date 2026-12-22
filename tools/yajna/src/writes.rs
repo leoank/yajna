@@ -4,14 +4,13 @@
 //! yajna.toml, else the user's config), not `$YAJNA_AUTHOR` or `.yajna/author`, which name
 //! an agent; a client may name another author.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
 use yajna_serve::reviews::WriteError;
 
 use crate::anywhere::{add_todos, append_log, parse_due, with_tokens};
+use crate::hash::name_of;
 use crate::user::{state_dir, user_config};
 use crate::vault::{date_of, rel, Vault, AUTHOR_RE};
 
@@ -87,11 +86,9 @@ impl Served {
 
 impl yajna_serve::writes::Writes for Served {
     fn ledger(&self) -> PathBuf {
-        let mut h = DefaultHasher::new();
-        self.root.hash(&mut h);
         state_dir()
             .join("writes")
-            .join(format!("{:016x}.jsonl", h.finish()))
+            .join(format!("{:016x}.jsonl", name_of(&self.root)))
     }
 
     fn write(&self, what: &str, body: &Value) -> Result<Value, WriteError> {

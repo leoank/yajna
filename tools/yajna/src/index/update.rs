@@ -14,7 +14,7 @@ use sha1::{Digest, Sha1};
 
 use crate::refs;
 use crate::validate::{self, ids_in, parse_steps};
-use crate::vault::{is_path_field, rel, split_frontmatter, Res, Vault, LINK_RE, NS_ID_RE};
+use crate::vault::{is_path_field, rel, split_frontmatter, task, Res, Vault, LINK_RE, NS_ID_RE};
 
 /// An entry whose `stat` was taken less than this after its mtime may change again without
 /// its size or mtime changing (git's racy-clean problem); it is hashed again on the next
@@ -29,9 +29,6 @@ static LOG_LINE_RE: LazyLock<Regex> =
 static LISTED_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^\s*[-*]\s+\[\[([^\]|]+)(?:\|[^\]]*)?\]\]\s*(.*?)\s*$").unwrap()
 });
-
-static TASK_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*- \[( |x|X)\] (.+?)\s*$").unwrap());
 
 /// Git's blob ID of these bytes: what `git hash-object` prints, computed here.
 pub fn blob_id(bytes: &[u8]) -> String {
@@ -884,15 +881,15 @@ fn parse_tasks(out: &mut Parsed, id: Option<&str>, text: &str) {
             section = Some(line.trim_start_matches('#').trim().to_string());
             continue;
         }
-        let Some(m) = TASK_RE.captures(line) else {
+        let Some((done, text)) = task(line) else {
             continue;
         };
         out.tasks.push((
             (i + 1) as i64,
             id.map(str::to_string),
             section.clone(),
-            m[1].eq_ignore_ascii_case("x"),
-            m[2].to_string(),
+            done,
+            text.to_string(),
         ));
     }
 }

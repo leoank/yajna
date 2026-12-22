@@ -22,10 +22,7 @@ use crate::user::{
     config_path, is_notebook, known, load_state, lookup, main_checkout, save_state, state_dir,
     user_config, Known, UserConfig,
 };
-use crate::vault::{date_of, rel, At, Res, Vault, AUTHOR_RE};
-
-static TASK_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*- \[( |x|X)\] (.+?)\s*$").unwrap());
+use crate::vault::{date_of, rel, task, At, Res, Vault, AUTHOR_RE};
 
 static DUE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|\s)due:(\S+)").unwrap());
 
@@ -130,13 +127,13 @@ fn repos(action: Option<&ReposAction>, json: bool) -> Res<i32> {
                 } else {
                     ""
                 };
-                let line = format!(
-                    "{:<16} {:<8} {}  ({}{default})",
-                    k.name,
-                    shape,
-                    k.path.display(),
-                    k.source
-                );
+                let source = format!("({}{default})", k.source);
+                let line = vec![
+                    k.name.clone(),
+                    shape.clone(),
+                    k.path.display().to_string(),
+                    source,
+                ];
                 let row = serde_json::json!({
                     "namespace": k.name, "path": k.path, "shape": shape,
                     "source": k.source, "default": !default.is_empty(),
@@ -147,7 +144,7 @@ fn repos(action: Option<&ReposAction>, json: bool) -> Res<i32> {
                 "no notebooks known yet: run yajna in one, or list them under [repos] in {}",
                 config_path().display()
             );
-            crate::out::list(json, rows, &none);
+            crate::out::list_columns(json, rows, &none);
             Ok(0)
         }
     }
@@ -356,10 +353,8 @@ fn pick_target(cfg: &UserConfig, p: &mut dyn Prompter) -> Res<Target> {
             config_path().display()
         ));
     }
-    let names: Vec<String> = all
-        .iter()
-        .map(|k| format!("{:<16} {}", k.name, k.path.display()))
-        .collect();
+    let shown = |k: &Known| vec![k.name.clone(), k.path.display().to_string()];
+    let names = crate::out::columns(&all.iter().map(shown).collect::<Vec<_>>());
     let k = &all[choose(p, "Which notebook?", &names)?];
     let t = away(&k.path, cfg)?;
     if t.vault.is_project() {
@@ -850,6 +845,8 @@ struct Item {
     section: String,
     project: Option<String>,
     due: Option<Date>,
+    /// before today, where its notebook is
+    overdue: bool,
     prio: Option<u8>,
 }
 
@@ -872,8 +869,8 @@ pub(crate) fn listed_open() -> Vec<(usize, String)> {
         .iter()
         .enumerate()
         .filter_map(|(i, l)| {
-            let m = TASK_RE.captures(&l.raw)?;
-            m[1].trim().is_empty().then(|| (i + 1, m[2].to_string()))
+            let (done, text) = task(&l.raw)?;
+            (!done).then(|| (i + 1, text.to_string()))
         })
         .collect()
 }
@@ -881,6 +878,7 @@ pub(crate) fn listed_open() -> Vec<(usize, String)> {
 /// Every checkbox in a notebook's pages, its log and tasks.md, with the project it belongs
 /// to: a page's `project` (or its own ID), or the `## PRJ-…` heading it sits under.
 fn collect(vault: &Vault, ns: &str, out: &mut Vec<Item>) -> Res<()> {
+    let today = vault.now().date();
     for page in vault.pages()? {
         let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let page_project = page
@@ -901,21 +899,22 @@ fn collect(vault: &Vault, ns: &str, out: &mut Vec<Item>) -> Res<()> {
                 }
                 continue;
             }
-            let Some(m) = TASK_RE.captures(line) else {
+            let Some((done, text)) = task(line) else {
                 continue;
             };
-            let (due, prio) = tokens(&m[2]).unwrap_or((None, None));
+            let (due, prio) = tokens(text).unwrap_or((None, None));
             out.push(Item {
                 ns: ns.to_string(),
                 root: vault.root.clone(),
                 file: page.path.clone(),
                 line: i + 1,
                 raw: line.to_string(),
-                done: m[1].eq_ignore_ascii_case("x"),
-                text: m[2].to_string(),
+                done,
+                text: text.to_string(),
                 label: page.id().map(|id| format!("[{id}] ")).unwrap_or_default(),
                 section: section.clone(),
                 project: page_project.clone().or_else(|| heading_project.clone()),
+                overdue: !done && due.is_some_and(|d| d < today),
                 due,
                 prio,
             });
@@ -963,8 +962,7 @@ fn tasks(
         target_items(&t, &mut items)?;
     }
     items.retain(|i| done || !i.done);
-    let today = jiff::Zoned::now().date();
-    let overdue = |i: &Item| !i.done && i.due.is_some_and(|d| d < today);
+    let overdue = |i: &Item| i.overdue;
     // stable: items without tokens keep their file order
     items.sort_by_key(|i| (!overdue(i), i.prio.unwrap_or(9), i.due.unwrap_or(Date::MAX)));
     let colour = std::io::stdout().is_terminal();
@@ -1140,8 +1138,8 @@ pub fn tasks_problems(vault: &Vault) -> Vec<String> {
                 out.push(format!("{f}:{}: {} is not a project here", i + 1, &m[1]));
             }
         }
-        if let Some(m) = TASK_RE.captures(line) {
-            if let Err(e) = tokens(&m[2]) {
+        if let Some((_, text)) = task(line) {
+            if let Err(e) = tokens(text) {
                 out.push(format!("{f}:{}: {e}", i + 1));
             }
         }
@@ -1162,7 +1160,7 @@ pub fn move_todos(lab: &Vault, prj: &str, into: &Path, continued: &str) -> Res<(
     };
     let items: Vec<&str> = lines[h + 1..end]
         .iter()
-        .filter(|l| TASK_RE.is_match(l))
+        .filter(|l| task(l).is_some())
         .map(|l| l.trim())
         .collect();
     if items.is_empty() {
