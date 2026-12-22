@@ -1,6 +1,6 @@
 # ADR-0054: `serve` and the node render a classic page when it is asked for
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-12-17
 Amends: ADR-0027 (`yajna serve`), ADR-0039 (every worktree served), ADR-0049 (the node)
 Builds on: ADR-0052 (the index by content)

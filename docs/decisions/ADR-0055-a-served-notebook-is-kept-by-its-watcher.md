@@ -1,6 +1,6 @@
 # ADR-0055: A served notebook's index is kept by its watcher; the node's home is read from memory
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-12-17
 Builds on: ADR-0052 (the index by content), ADR-0049 (the node)
 Rests on: EXP-20261216-g2cy0z (RUN-20261216-g2cy6d, RUN-20261216-hf3jzc)

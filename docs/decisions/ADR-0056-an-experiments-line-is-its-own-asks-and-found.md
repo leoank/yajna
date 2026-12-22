@@ -1,6 +1,6 @@
 # ADR-0056: An experiment's line is its own `asks:` and `found:`; lists of experiments and runs are derived
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-12-17
 Amends: the listing convention of `docs/conventions.md` (a project page lists its
 experiments, an experiment page its runs, each with one line)

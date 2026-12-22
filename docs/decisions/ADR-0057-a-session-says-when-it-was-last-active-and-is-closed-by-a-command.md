@@ -1,6 +1,6 @@
 # ADR-0057: A session says when it was last active, is closed by a command, and is stale after three quiet days
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-12-21
 Amends: the session page (`schema/agent_session.json`, `templates/agent_session.md`), the
 log-day check of `conventions.rs` (every day an agent logged has a session running)

@@ -1,6 +1,6 @@
 # ADR-0050: The hub relays each machine's node over sandhi, one round trip per request, with per-notebook grants
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-12-14
 Builds on: ADR-0049 (the node, and a hub later)
 Rests on: EXP-20261214-g3c206 (RUN-20261214-jtkv87, -mq4q3h, -mqpdce, -mzdjpc)

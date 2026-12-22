@@ -1,6 +1,6 @@
 # ADR-0051: Git is asked in batches, bounded by what the caller knows, and remembered by object ID
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-12-16
 Builds on: ADR-0047 (a phase is its commits)
 Rests on: EXP-20261216-fmvhvw (RUN-20261216-fmvh9s), EXP-20261216-c00qxp (RUN-20261216-c0e34y)

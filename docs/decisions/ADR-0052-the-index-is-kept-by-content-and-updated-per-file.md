@@ -1,6 +1,6 @@
 # ADR-0052: The index is kept by content, updated per file, and indexes invalid pages
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-12-16
 Supersedes: ADR-0019 in part (the index rebuilt when stale; an invalid vault has no index)
 Amends: ADR-0043 (each project worktree's index opened per request)

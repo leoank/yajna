@@ -1,6 +1,6 @@
 # ADR-0053: Every list is a query with a limit and a cursor, answered as `{items, next}`
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-12-16
 Amends: ADR-0041 (the pages API), ADR-0043 (a project's scope)
 Builds on: ADR-0052 (the index by content)

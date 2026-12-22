@@ -1,6 +1,6 @@
 # ADR-0035: Large data lives in Xet-format stores of chunked, deduplicated objects, not git-annex
 
-Status: proposed
+Status: accepted (ank, 2026-12-22)
 Date: 2026-11-06
 Phase: 2
 Source: `docs/data.md`. Supersedes ADR-0013.
