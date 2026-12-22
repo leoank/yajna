@@ -279,10 +279,9 @@ pub fn checks(meta: &Map<String, Value>, body: &str, total: usize) -> Checks {
     c
 }
 
-/// How long an active experiment goes without a run before `validate` asks about it.
-const QUIET_DAYS: i64 = 30;
-
 /// What waits to be closed: nothing is wrong with these pages, so they never fail a check.
+/// Not an experiment long without a run: that fired 11 times in one notebook
+/// (EXP-20261222-jthe4q).
 pub fn unclosed(vault: &Vault) -> Res<Vec<String>> {
     let ix = crate::index::Index::open(vault, false)?;
     let mut out = Vec::new();
@@ -309,23 +308,6 @@ pub fn unclosed(vault: &Vault) -> Res<Vec<String>> {
             out.push(format!(
                 "{}: {phase} is done and its review is open; a human approves it: yajna review approve {}",
                 r.path, r.id
-            ));
-        }
-    }
-    let today = vault.now().date();
-    for e in ix.entities("WHERE type = 'experiment' AND status = 'active'", &[]) {
-        let runs = ix.entities("WHERE type = 'run' AND experiment = ?1", &[&e.id]);
-        let last = runs
-            .iter()
-            .filter_map(|r| r.meta["finished"].as_str().or(r.created.as_deref()))
-            .filter_map(|d| d.get(..10)?.parse::<jiff::civil::Date>().ok())
-            .max();
-        let Some(last) = last else { continue };
-        let days = (today - last).get_days() as i64;
-        if days > QUIET_DAYS {
-            out.push(format!(
-                "{}: active, and its last run was {days} days ago; conclude it, or pause it",
-                e.path
             ));
         }
     }

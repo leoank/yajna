@@ -11846,20 +11846,6 @@ fn validate_notes_what_waits_to_be_closed_and_passes() {
         "{}",
         out.stderr
     );
-
-    // an active experiment, and its last run a month and more ago
-    let exp = v.path(&v.run(&["new", "experiment", "Q", "--project", "PRJ-0001"]));
-    let id = exp.file_name().unwrap().to_string_lossy()[..19].to_string();
-    set(&exp, "status: planned", "status: active");
-    assert_eq!(v.run(&["new", "run", "--experiment", &id]).code, 0);
-    let at = |now: &str| {
-        v.run_with(&["validate"], None, &[("YAJNA_NOW", now)])
-            .stderr
-    };
-    let run = "its last run was";
-    // `created` is the day the page was made, on the clock `new` read
-    assert!(!at("2026-01-01T12:00:00Z").contains(run));
-    assert!(at("2099-01-01T12:00:00Z").contains(run));
 }
 
 #[test]
