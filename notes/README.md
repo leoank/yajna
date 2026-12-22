@@ -51,7 +51,7 @@ items with the rest.
 - [x] [[PHS-20261216-dh6v39]] Fix architectural issues: cost follows the change, not the notebook
 - [x] [[PHS-20261222-hnkpg8]] Cleanup 0: the record says what is true
 - [x] [[PHS-20261222-hnkq83]] Cleanup 1: checks where there was prose
-- [ ] [[PHS-20261222-hnkqrr]] Cleanup 2: one voice on the command line
+- [x] [[PHS-20261222-hnkqrr]] Cleanup 2: one voice on the command line
 - [ ] [[PHS-20261222-hnkq8v]] Cleanup 3: the CLI crate along its seams
 - [ ] [[PHS-20261222-hnkqpc]] Cleanup 4: one app
 - [ ] [[PHS-20261222-hnkrj6]] Cleanup 5: the prose says what is

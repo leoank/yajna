@@ -4,7 +4,7 @@ type: experiment
 schema_version: 1
 title: How many new failures and notes do the tightened validate rules give on this machine's notebooks?
 asks: how many new failures and notes do the tightened `validate` rules give on this machine's notebooks
-found: no new failure from any rule on eight notebooks, so they apply from the start; the note on quiet experiments fired 11 times in one and is dropped
+found: no new failure on eight notebooks, so the rules apply from the start, but for malformed links, which begin on 2026-12-22; the note on quiet experiments fired 11 times in one and is dropped
 project: PRJ-0001
 status: concluded         # planned | active | paused | concluded | abandoned
 outcome: positive         # null | positive | negative | inconclusive | infra
@@ -65,3 +65,8 @@ on one machine were tried.
 The prediction for the notes fails in one of three. The note on an active experiment with no run for 30 days
 fired 11 times in manthan, against five allowed, and is dropped. The other two fire at most four times and
 stay.
+
+Two rules came later, with step 2.6 ([[RUN-20261222-ky621k]]). A file without frontmatter among the pages is
+found nowhere and fails from the start. A malformed link would fail two notebooks, on seven older links, some of
+them in a log that is not rewritten; so that rule begins on 2026-12-22, as the Hypothesis says such a rule
+should, and with its day it fails none.
