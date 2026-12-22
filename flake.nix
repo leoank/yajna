@@ -10,7 +10,7 @@
     let
       # the one version of everything here (tools/Cargo.toml's workspace)
       version = (builtins.fromTOML (builtins.readFile ./tools/Cargo.toml)).workspace.package.version;
-      systems = [ "aarch64-darwin" "x86_64-darwin" "x86_64-linux" "aarch64-linux" ];
+      systems = [ "aarch64-darwin" "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       # The yajna CLI's build with crane: what the dependencies and the CLI share, the
       # dependencies alone, and the tests over the workspace.
@@ -251,8 +251,9 @@
           nativeBuildInputs = builtins.attrValues (labTools pkgs);
         } ''
           corpus --help | grep -q search
-          # it starts by reading a plan and a key: that it parses is what is asked here
-          ${pkgs.python3}/bin/python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' ${./tools/zotero/organize.py}
+          # without a key it says which, and touches nothing
+          if zotero-organize 2>&1 | tee said; test "''${PIPESTATUS[0]}" = 0; then exit 1; fi
+          grep -q ZOTERO_API_KEY said
           if zotero-export 2> said; then exit 1; fi
           grep -q "run from a lab root" said
           touch $out

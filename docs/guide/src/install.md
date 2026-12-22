@@ -34,8 +34,8 @@ flake or a NixOS, nix-darwin or home-manager configuration:
 }
 ```
 
-The flake builds for `x86_64-linux`, `aarch64-linux`, `x86_64-darwin` and
-`aarch64-darwin`. It also provides `packages.yajna-nvim`, the [Neovim plugin](guides/neovim.md).
+The flake builds for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`; nixpkgs no longer has
+Intel macOS, which takes a binary from a release. It also provides `packages.yajna-nvim`, the [Neovim plugin](guides/neovim.md).
 
 A notebook repository usually pins yajna in its own `flake.nix`, so `nix develop` in the
 notebook gives everyone the same version. Update it with `nix flake update yajna`.
