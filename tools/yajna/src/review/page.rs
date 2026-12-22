@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::git::git;
+use crate::git::{git, show_prefix, worktrees};
 use crate::history::History;
 use crate::vault::{rel, At, Page, Res, Vault, AUTHOR_RE};
 
@@ -362,15 +362,12 @@ pub(crate) fn history_available(root: &Path) -> bool {
 /// The roots of this notebook in every worktree of its repository, this one first.
 pub(crate) fn worktree_roots(vault: &Vault) -> Vec<PathBuf> {
     let mut out = vec![vault.root.clone()];
-    let (Ok(prefix), Ok(list)) = (
-        git(&vault.root, &["rev-parse", "--show-prefix"]),
-        git(&vault.root, &["worktree", "list", "--porcelain"]),
-    ) else {
+    let (Ok(prefix), Ok(listed)) = (show_prefix(&vault.root), worktrees(&vault.root)) else {
         return out;
     };
     let here = vault.root.canonicalize().unwrap_or(vault.root.clone());
-    for wt in list.lines().filter_map(|l| l.strip_prefix("worktree ")) {
-        let root = Path::new(wt).join(prefix.trim_end_matches('/'));
+    for wt in listed {
+        let root = wt.path.join(prefix.trim_end_matches('/'));
         let root = root.canonicalize().unwrap_or(root);
         if root != here && root.join(crate::vault::CONFIG_NAME).is_file() {
             out.push(root);

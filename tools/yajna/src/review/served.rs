@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::git::{commit_of, git};
+use crate::git::{commit_of, git, git_bytes};
 use crate::phase::set_phase;
 use crate::review::inbox::inbox_data;
 use crate::review::page::{
@@ -484,15 +484,8 @@ impl yajna_serve::reviews::Reviews for Served {
         let readable = |t: String| Some(t).filter(|t| t.len() <= MAX && !t.contains('\0'));
         // as stored, with its last newline: what is on disk is compared with it
         let at = |commit: &str, p: &str| {
-            std::process::Command::new("git")
-                .arg("-C")
-                .arg(&home.root)
-                .args(["show", &format!("{commit}:./{p}")])
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .and_then(|o| String::from_utf8(o.stdout).ok())
-                .and_then(readable)
+            let bytes = git_bytes(&home.root, &["show", &format!("{commit}:./{p}")]).ok()?;
+            readable(String::from_utf8(bytes).ok()?)
         };
         let base = page.field("base").unwrap_or("");
         let head = page.field("head").unwrap_or("");

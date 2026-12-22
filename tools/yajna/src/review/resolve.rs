@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::git::{git, is_ancestor, rev, short};
+use crate::git::{git, is_ancestor, rev, short, show_prefix, worktrees};
 use crate::history::History;
 use crate::phase::{
     find_item, full_id, phase_commits, phase_name, progress, tick_commit, PHS_LINK_RE, SINCE_RE,
@@ -34,18 +34,12 @@ pub(crate) struct Resolved {
 
 /// The worktree that has `branch` checked out, at the notebook's root inside it.
 fn branch_worktree(vault: &Vault, branch: &str) -> Option<PathBuf> {
-    let prefix = git(&vault.root, &["rev-parse", "--show-prefix"]).ok()?;
-    let list = git(&vault.root, &["worktree", "list", "--porcelain"]).ok()?;
-    list.split("\n\n").find_map(|block| {
-        let on = block
-            .lines()
-            .find_map(|l| l.strip_prefix("branch refs/heads/"));
-        if on != Some(branch) {
-            return None;
-        }
-        let wt = block.lines().find_map(|l| l.strip_prefix("worktree "))?;
-        Some(Path::new(wt).join(prefix.trim_end_matches('/')))
-    })
+    let prefix = show_prefix(&vault.root).ok()?;
+    let listed = worktrees(&vault.root).ok()?;
+    let on = listed
+        .into_iter()
+        .find(|w| w.branch.as_deref() == Some(branch))?;
+    Some(on.path.join(prefix.trim_end_matches('/')))
 }
 
 /// A project whose directory slug is `slug`, for a branch `<slug>/<topic>`.

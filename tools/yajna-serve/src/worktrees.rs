@@ -98,36 +98,43 @@ pub(crate) fn decode(seg: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// `git worktree list --porcelain` into worktrees whose notebook root, `prefix` within
-/// them, has a `yajna.toml`; bare, prunable and missing ones are left out.
+/// One entry of `git worktree list --porcelain`.
+pub struct Listed {
+    pub path: PathBuf,
+    pub head: Option<String>,
+    /// without its `refs/heads/`; None when no branch is checked out
+    pub branch: Option<String>,
+    /// a bare repository, or a directory that is gone: no files to show
+    pub empty: bool,
+}
+
+/// What `git worktree list --porcelain` prints, read.
+pub fn listed(raw: &str) -> Vec<Listed> {
+    let entry = |block: &str| {
+        let field = |key: &str| {
+            block
+                .lines()
+                .find_map(|l| l.strip_prefix(key)?.strip_prefix(' '))
+        };
+        let flag = |key: &str| block.lines().any(|l| l.split(' ').next() == Some(key));
+        Some(Listed {
+            path: PathBuf::from(field("worktree")?),
+            head: field("HEAD").map(str::to_string),
+            branch: field("branch").map(|b| b.strip_prefix("refs/heads/").unwrap_or(b).to_string()),
+            empty: flag("bare") || flag("prunable"),
+        })
+    };
+    raw.split("\n\n").filter_map(entry).collect()
+}
+
+/// The worktrees git lists whose notebook root, `prefix` within them, has a `yajna.toml`.
 pub(crate) fn parse_list(raw: &str, prefix: &str, served: &Path) -> Vec<Worktree> {
     let served = real(served);
     let mut out = Vec::new();
-    for block in raw.split("\n\n") {
-        let mut path = None;
-        let mut head = None;
-        let mut branch = None;
-        let mut skip = false;
-        for line in block.lines() {
-            let (key, value) = line.split_once(' ').unwrap_or((line, ""));
-            match key {
-                "worktree" => path = Some(PathBuf::from(value)),
-                "HEAD" => head = Some(value.to_string()),
-                "branch" => {
-                    branch = Some(
-                        value
-                            .strip_prefix("refs/heads/")
-                            .unwrap_or(value)
-                            .to_string(),
-                    )
-                }
-                "bare" | "prunable" => skip = true,
-                _ => {}
-            }
-        }
-        let Some(path) = path.filter(|_| !skip) else {
-            continue;
-        };
+    for Listed {
+        path, head, branch, ..
+    } in listed(raw).into_iter().filter(|w| !w.empty)
+    {
         let root = path.join(prefix.trim_end_matches('/'));
         if !root.join("yajna.toml").is_file() {
             continue;

@@ -4,12 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 use jiff::tz::TimeZone;
 
 use crate::cli::InitShape;
 use crate::frontmatter::{edit_frontmatter, insert_after, set_field, split_raw};
+use crate::git::git;
 use crate::refs;
 use crate::tui::Prompter;
 use crate::vault::{
@@ -569,18 +569,7 @@ pub fn graduate(
     let fetched = git(&into, &["fetch", &lab_root, &branch]);
     let _ = git(&vault.root, &["branch", "-D", &branch]);
     fetched?;
-    let has_head = Command::new("git")
-        .args([
-            "-C",
-            &into.to_string_lossy(),
-            "rev-parse",
-            "--verify",
-            "-q",
-            "HEAD",
-        ])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
+    let has_head = git(&into, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok();
     if has_head {
         git(
             &into,
@@ -745,24 +734,6 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Res<()> {
         }
     }
     Ok(())
-}
-
-fn git(dir: &Path, args: &[&str]) -> Res<String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "git {} failed in {}: {}",
-            args.join(" "),
-            dir.display(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// `origin` of a checkout as a flake-style location: `github:owner/repo` for GitHub, the

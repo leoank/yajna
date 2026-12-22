@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::git::git;
+use crate::git::{git, worktrees};
 use crate::vault::{At, Res, Vault};
 
 /// The port a node listens on unless told otherwise.
@@ -381,19 +381,11 @@ pub(crate) fn waiting(served: &[(String, PathBuf)]) -> Res<Value> {
 
 /// Worktrees of the checkout with uncommitted changes: what agents are working on now.
 fn dirty_worktrees(root: &Path, ns: &str) -> Vec<Value> {
-    let Ok(list) = git(root, &["worktree", "list", "--porcelain"]) else {
-        return Vec::new();
-    };
     let mut out = Vec::new();
-    for block in list.split("\n\n") {
-        let Some(path) = block.lines().find_map(|l| l.strip_prefix("worktree ")) else {
-            continue;
-        };
-        let branch = block
-            .lines()
-            .find_map(|l| l.strip_prefix("branch refs/heads/"))
-            .unwrap_or("(detached)");
-        let changed = git(Path::new(path), &["status", "--porcelain"])
+    for w in worktrees(root).unwrap_or_default() {
+        let branch = w.branch.as_deref().unwrap_or("(detached)");
+        let path = w.path.to_string_lossy();
+        let changed = git(&w.path, &["status", "--porcelain"])
             .map(|s| s.lines().count())
             .unwrap_or(0);
         if changed > 0 {

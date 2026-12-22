@@ -9,6 +9,7 @@ use std::str::FromStr;
 use jiff::{Timestamp, ToSpan};
 use serde_json::Value;
 
+use crate::git::git;
 use crate::vault::{iso_minutes, At, Page, Res, Vault};
 
 /// Days without activity after which a `pending` session is stale (EXP-20261221-dxqex6).
@@ -158,14 +159,8 @@ pub fn touch(vault: &Vault, author: &str, at: &str) {
 
 /// The time of the last commit that touched `path`, if it is in a git repository.
 fn last_commit(root: &Path, path: &Path) -> Option<Timestamp> {
-    let out = std::process::Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["log", "-1", "--format=%cI", "--"])
-        .arg(path)
-        .output()
-        .ok()?;
-    instant(String::from_utf8_lossy(&out.stdout).trim())
+    let path = path.to_string_lossy();
+    instant(&git(root, &["log", "-1", "--format=%cI", "--", &path]).ok()?)
 }
 
 /// `yajna agent finish`: close a session.

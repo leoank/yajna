@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::git::git;
+use crate::git::{git, show_prefix};
 use crate::out;
 use crate::vault::{
     is_dated, lives, plural, prefix_to_type, prefixes, rel, slugify, At, Home, Ids, Res, Vault,
@@ -553,7 +553,7 @@ pub fn worktree(
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?);
     let toplevel = PathBuf::from(git(&vault.root, &["rev-parse", "--show-toplevel"])?);
-    let prefix = git(&vault.root, &["rev-parse", "--show-prefix"])?;
+    let prefix = show_prefix(&vault.root)?;
     // a project repo, or its container, is the project already: its worktrees are named by
     // the topic alone (neusis/<topic>, not neusis/neusis/<topic>); a lab's by the branch
     let name = if vault.is_project() {

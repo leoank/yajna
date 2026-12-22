@@ -2,9 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-use crate::git::{git, rev};
+use crate::git::{git, no_index_diff, rev};
 use crate::run::shell::{env_of_page, outputs_of_page, repo_of, run_page};
 use crate::vault::{rel, Page, Res, Vault};
 
@@ -172,16 +171,8 @@ pub(crate) fn diff(vault: &Vault, a: &str, b: &str) -> Res<i32> {
 }
 
 fn print_no_index(root: &Path, what: &str, a: &Path, b: &Path) {
-    let out = Command::new("git")
-        .current_dir(root)
-        .args(["diff", "--no-index", "--no-color", "--"])
-        .arg(a.strip_prefix(root).unwrap_or(a))
-        .arg(b.strip_prefix(root).unwrap_or(b))
-        .output();
-    if let Ok(out) = out {
-        let text = String::from_utf8_lossy(&out.stdout);
-        if !text.trim().is_empty() {
-            println!("\n{what}:\n{}", text.trim_end());
-        }
+    let text = no_index_diff(root, &rel(a, root), &rel(b, root));
+    if !text.trim().is_empty() {
+        println!("\n{what}:\n{}", text.trim_end());
     }
 }

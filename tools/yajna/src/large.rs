@@ -1,11 +1,10 @@
 //! Large files in git: what `yajna data check` lists and `yajna validate` warns of.
 
 use std::collections::HashSet;
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
-use crate::data::{err, human, q, size_setting};
+use crate::data::{human, q, size_setting};
+use crate::git::{git_bytes, git_with_input};
 use crate::vault::{plural, Res, Vault};
 
 // --- large files in git ----------------------------------------------------------------
@@ -13,31 +12,18 @@ use crate::vault::{plural, Res, Vault};
 /// Files git holds (in the index; with `staged`, only those staged against HEAD) larger
 /// than `max`: path and size.
 fn large_in_git(root: &Path, staged: bool, max: u64) -> Res<Vec<(String, u64)>> {
-    let git = |args: &[&str]| -> Res<Vec<u8>> {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(root)
-            .args(args)
-            .output()
-            .map_err(|e| format!("git: {e}"))?;
-        if !out.status.success() {
-            return Err(format!(
-                "git {}: {}",
-                args.join(" "),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
-        Ok(out.stdout)
-    };
     let only: Option<HashSet<String>> = if staged {
-        let out = git(&[
-            "diff",
-            "--cached",
-            "--name-only",
-            "-z",
-            "--diff-filter=ACMR",
-            "--no-renames",
-        ])?;
+        let out = git_bytes(
+            root,
+            &[
+                "diff",
+                "--cached",
+                "--name-only",
+                "-z",
+                "--diff-filter=ACMR",
+                "--no-renames",
+            ],
+        )?;
         Some(
             out.split(|b| *b == 0)
                 .filter(|s| !s.is_empty())
@@ -48,7 +34,7 @@ fn large_in_git(root: &Path, staged: bool, max: u64) -> Res<Vec<(String, u64)>> 
         None
     };
     // `<mode> <object> <stage>\t<path>`, gitlinks left out
-    let index = git(&["ls-files", "-s", "-z"])?;
+    let index = git_bytes(root, &["ls-files", "-s", "-z"])?;
     let entries: Vec<(String, String)> = index
         .split(|b| *b == 0)
         .filter_map(|e| {
@@ -63,20 +49,9 @@ fn large_in_git(root: &Path, staged: bool, max: u64) -> Res<Vec<(String, u64)>> 
     if entries.is_empty() {
         return Ok(Vec::new());
     }
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["cat-file", "--batch-check=%(objectsize)"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("git: {e}"))?;
     let list: String = entries.iter().map(|(_, o)| format!("{o}\n")).collect();
-    let mut stdin = child.stdin.take().unwrap();
-    let writer = std::thread::spawn(move || stdin.write_all(list.as_bytes()));
-    let out = child.wait_with_output().map_err(err)?;
-    let _ = writer.join();
-    let sizes: Vec<u64> = String::from_utf8_lossy(&out.stdout)
+    let said = git_with_input(root, &["cat-file", "--batch-check=%(objectsize)"], &list)?;
+    let sizes: Vec<u64> = said
         .lines()
         .map(|l| l.trim().parse().unwrap_or(0))
         .collect();

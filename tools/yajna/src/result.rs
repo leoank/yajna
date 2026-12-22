@@ -99,7 +99,7 @@ pub(crate) fn cmd_result(
             &format!("finished: {}", dump_scalar(&finished)),
         );
         set_field(fm, "found", &shown.join(", "));
-        if let Some(commit) = crate::run::record::head(&vault.root) {
+        if let Ok(commit) = crate::git::head(&vault.root) {
             set_field(fm, "commit", &commit);
         }
         let host = crate::run::record::host();

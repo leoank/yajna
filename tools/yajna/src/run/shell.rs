@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
-use crate::git::{git, rev};
+use crate::git::{git, git_bytes, head, rev, show_prefix};
 use crate::run::record::host;
 use crate::run::remote::{clone_sh, host_of, q, q_home, remote_of, remote_sh, Remote};
 use crate::vault::{At, Page, Res, Vault};
@@ -202,7 +202,7 @@ pub(crate) fn open_tree(
             let Some((meta, path)) = line.split_once('\t') else {
                 continue;
             };
-            let bytes = blob(&top, &format!("HEAD:{path}"))?;
+            let bytes = git_bytes(&top, &["cat-file", "blob", &format!("HEAD:{path}")])?;
             overlay.push((path.to_string(), bytes, meta.starts_with("100755")));
         }
         if overlay.is_empty() {
@@ -250,7 +250,7 @@ pub(crate) fn open_tree(
         None => {
             let wt = trees_dir(vault).join(&id);
             if wt.join(".git").exists() {
-                let at = git(&wt, &["rev-parse", "HEAD"]).unwrap_or_default();
+                let at = head(&wt).unwrap_or_default();
                 let changed = changes(&wt, &overlay_paths);
                 if at != commit {
                     if !changed.is_empty() {
@@ -572,7 +572,7 @@ exit $kept
 pub(crate) fn repo_of(vault: &Vault) -> Res<(PathBuf, String)> {
     let top = git(&vault.root, &["rev-parse", "--show-toplevel"])
         .map_err(|_| "not a git checkout: a run is opened at a commit".to_string())?;
-    let prefix = git(&vault.root, &["rev-parse", "--show-prefix"])?;
+    let prefix = show_prefix(&vault.root)?;
     Ok((PathBuf::from(top), prefix))
 }
 
@@ -643,20 +643,6 @@ fn changes(tree: &Path, overlay: &[String]) -> Vec<String> {
         .filter(|p| !overlay.iter().any(|o| p == o || p.starts_with(o.as_str())))
         .map(str::to_string)
         .collect()
-}
-
-/// Bytes of a file at a revision.
-fn blob(top: &Path, rev_path: &str) -> Res<Vec<u8>> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(top)
-        .args(["cat-file", "blob", rev_path])
-        .output()
-        .at("git")?;
-    if !out.status.success() {
-        return Err(format!("git cat-file {rev_path} failed"));
-    }
-    Ok(out.stdout)
 }
 
 fn exists_at(top: &Path, commit: &str, path: &str) -> bool {

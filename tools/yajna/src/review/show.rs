@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::git::{git, short};
+use crate::git::{git, git_prints, short};
 use crate::history::{Change, History, NO_BLOB};
 use crate::phase::{full_id, phase_commits, set_phase};
 use crate::review::page::{
@@ -321,13 +321,7 @@ pub(crate) fn listed(vault: &Vault, root: &Path, page: &Page) -> serde_json::Val
 fn print_diff(root: &Path, from: &str, to: &str, paths: &[String]) -> Res<bool> {
     let mut args = vec!["diff", from, to, "--"];
     args.extend(paths.iter().map(String::as_str));
-    let status = std::process::Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(&args)
-        .status()
-        .map_err(|e| format!("git: {e}"))?;
-    Ok(status.success())
+    git_prints(root, &args)
 }
 
 /// `review show --files`: what the viewers list, for Neovim.
@@ -450,14 +444,8 @@ pub(crate) fn show(vault: &Vault, id: &str, diff: bool, round: bool, fixed: bool
                             prev.id().unwrap_or(""),
                             reference
                         );
-                        std::process::Command::new("git")
-                            .arg("-C")
-                            .arg(&home.root)
-                            .args(["diff", "--no-index", "--"])
-                            .arg(rel(&a, &home.root).as_ref() as &str)
-                            .arg(rel(&b, &home.root).as_ref() as &str)
-                            .status()
-                            .map_err(|e| format!("git: {e}"))?;
+                        let (a, b) = (rel(&a, &home.root), rel(&b, &home.root));
+                        git_prints(&home.root, &["diff", "--no-index", "--", &a, &b])?;
                     }
                 }
             }

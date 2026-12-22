@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::git::git;
+use crate::git::{git, show_prefix, worktrees};
 use crate::vault::{At, Res, Vault, CONFIG_NAME};
 
 // --- the registry ----------------------------------------------------------------------
@@ -206,25 +206,20 @@ pub fn remember(vault: &Vault) {
 /// The checkout of the repo's default branch that holds this notebook: entries from
 /// elsewhere land there, never on a branch that might not merge. Outside git, the root.
 pub fn main_checkout(root: &Path) -> Res<PathBuf> {
-    let Ok(prefix) = git(root, &["rev-parse", "--show-prefix"]) else {
+    let Ok(prefix) = show_prefix(root) else {
         return Ok(root.to_path_buf());
     };
     let branch = default_branch(root);
-    let list = git(root, &["worktree", "list", "--porcelain"])?;
-    let checkout = list.split("\n\n").find_map(|block| {
-        let on = block
-            .lines()
-            .find_map(|l| l.strip_prefix("branch refs/heads/"));
-        (on == Some(branch.as_str()))
-            .then(|| block.lines().find_map(|l| l.strip_prefix("worktree ")))
-            .flatten()
-    });
-    let checkout = native(Path::new(checkout.ok_or_else(|| {
+    let checkout = worktrees(root)?
+        .into_iter()
+        .find(|w| w.branch.as_ref() == Some(&branch));
+    let checkout = checkout.ok_or_else(|| {
         format!(
             "{}: no checkout of {branch} on disk; add one with git worktree add",
             root.display()
         )
-    })?));
+    })?;
+    let checkout = native(&checkout.path);
     let prefix = prefix.trim_end_matches('/');
     Ok(if prefix.is_empty() {
         checkout

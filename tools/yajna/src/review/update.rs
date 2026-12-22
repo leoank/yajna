@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::git::{git, rev, short};
+use crate::git::{git, is_ancestor, rev, short};
 use crate::phase::set_phase;
 use crate::review::page::{
     body_offset, find, parse, rounds_of, section_end, shown, target_of, Anchor, Thread,
@@ -177,13 +177,7 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
     let head = match kind.as_str() {
         "range" if to.is_some() => {
             let head = rev(&home.root, to.unwrap_or_default())?;
-            let after = std::process::Command::new("git")
-                .arg("-C")
-                .arg(&home.root)
-                .args(["merge-base", "--is-ancestor", &old, &head])
-                .status()
-                .at("git")?;
-            if !after.success() {
+            if !is_ancestor(&home.root, &old, &head) {
                 return Err(format!(
                     "{} does not come after {id}'s head {}; --to moves a range forward",
                     short(&head),

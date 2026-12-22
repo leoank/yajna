@@ -13,28 +13,12 @@ use pulldown_cmark::{html, Options, Parser};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::git::{git, head};
 use crate::site::{esc, CSS, TOKENS};
 use crate::validate;
 use crate::vault::{
     iso_minutes, map_outside_code, rel, At, Page, Res, Vault, ID_FULL_RE, LINK_RE, NS_ID_RE,
 };
-
-fn git(root: &Path, args: &[&str]) -> Res<String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(args)
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
-}
 
 fn exports_file(vault: &Vault) -> PathBuf {
     vault.notes.join("exports.tsv")
@@ -159,7 +143,7 @@ pub fn cmd_export(
             crate::vault::plural(problems.len(), "problem")
         ));
     }
-    let commit = git(&vault.root, &["rev-parse", "HEAD"])
+    let commit = head(&vault.root)
         .map_err(|_| "export needs a git repo with at least one commit".to_string())?;
     let vault_rel = rel(&vault.notes, &vault.root).to_string();
     let dirty = git(&vault.root, &["status", "--porcelain", "--", &vault_rel])?;

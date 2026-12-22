@@ -27,14 +27,13 @@ pub(crate) mod render;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::process::Command;
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{json, Value};
 
 use crate::frontmatter::edit_frontmatter;
-use crate::git::git;
+use crate::git::{git, git_bytes, head};
 use crate::sync::drive::{drive_path, shown, Api, Folders, DOC_MIME};
 use crate::sync::oauth::urlencode;
 use crate::sync::render::{cites, find_section, hash, render, without_review};
@@ -242,7 +241,7 @@ pub fn has_markers(body: &str) -> bool {
 /// (title, status, body without the review section) is committed there.
 fn committed(vault: &Vault, page: &Page) -> Res<String> {
     let r = rel(&page.path, &vault.root).to_string();
-    let head = git(&vault.root, &["rev-parse", "HEAD"]).map_err(|_| {
+    let head = head(&vault.root).map_err(|_| {
         "mirror pages publish only committed text, and this is not a git repository with commits"
             .to_string()
     })?;
@@ -556,16 +555,8 @@ pub fn cmd_sync(
 
 /// A file at a commit, exactly as it is there (`git` trims its output).
 fn show(vault: &Vault, commit: &str, path: &str) -> Res<String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(&vault.root)
-        .args(["show", &format!("{commit}:./{path}")])
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    let bytes = git_bytes(&vault.root, &["show", &format!("{commit}:./{path}")])?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// A mirror page's text at the commit it was published at: at its path now, or, if it has

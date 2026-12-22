@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use crate::frontmatter::{edit_frontmatter, set_field};
-use crate::git::{git, rev};
+use crate::git::{head, rev};
 use crate::vault::{At, Res, Vault};
 use crate::yamlfmt::dump_scalar;
 
@@ -36,11 +36,6 @@ pub(crate) fn host() -> Option<String> {
     let name = std::env::var("COMPUTERNAME").ok()?;
     let name = name.split('.').next().unwrap_or("").to_string();
     (!name.is_empty()).then_some(name)
-}
-
-/// The full SHA of HEAD.
-pub(crate) fn head(root: &Path) -> Option<String> {
-    git(root, &["rev-parse", "HEAD"]).ok()
 }
 
 /// The named variables with their values here, or as given (`NAME=VALUE`, for a run on
@@ -193,7 +188,8 @@ pub(crate) fn record(
         Some("unknown") => Some("unknown".to_string()),
         Some(r) => Some(rev(&vault.root, r)?),
         None if page.field("commit").is_none() => Some(
-            head(&vault.root).ok_or("no commit to record: not a git checkout; pass --commit")?,
+            head(&vault.root)
+                .map_err(|_| "no commit to record: not a git checkout; pass --commit")?,
         ),
         None => None,
     };
