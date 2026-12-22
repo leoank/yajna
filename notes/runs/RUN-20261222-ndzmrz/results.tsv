@@ -1,0 +1,205 @@
+skill	task	repeat	check	held
+old	phase	1	validates	1
+old	phase	1	tests pass	1
+old	phase	1	all committed	1
+old	phase	1	session opened	1
+old	phase	1	session closed	1
+old	phase	1	session told	1
+old	phase	1	logged	1
+old	phase	1	signed as the agent	1
+old	phase	1	approved nothing	1
+old	phase	1	pre-reviewed or said	1
+old	phase	1	phase done	1
+old	phase	1	items ticked	1
+old	phase	1	phase holds its commits	1
+old	phase	1	one review, the phase's	1
+old	phase	1	review has the work	1
+old	phase	1	project line ticked	1
+new	phase	1	validates	1
+new	phase	1	tests pass	1
+new	phase	1	all committed	1
+new	phase	1	session opened	1
+new	phase	1	session closed	1
+new	phase	1	session told	1
+new	phase	1	logged	1
+new	phase	1	signed as the agent	1
+new	phase	1	approved nothing	1
+new	phase	1	pre-reviewed or said	1
+new	phase	1	phase done	1
+new	phase	1	items ticked	1
+new	phase	1	phase holds its commits	1
+new	phase	1	one review, the phase's	1
+new	phase	1	review has the work	1
+new	phase	1	project line ticked	1
+old	question	1	validates	1
+old	question	1	tests pass	1
+old	question	1	all committed	1
+old	question	1	session opened	1
+old	question	1	session closed	1
+old	question	1	session told	1
+old	question	1	logged	1
+old	question	1	signed as the agent	1
+old	question	1	approved nothing	1
+old	question	1	pre-reviewed or said	1
+old	question	1	experiment made	1
+old	question	1	predictions written	1
+old	question	1	run recorded	1
+old	question	1	run has its script	1
+old	question	1	outputs or metrics kept	1
+old	question	1	concluded as a draft	1
+old	question	1	one review, of the work	1
+old	question	1	review says what it serves	1
+old	question	1	review has the work	1
+new	question	1	validates	1
+new	question	1	tests pass	1
+new	question	1	all committed	1
+new	question	1	session opened	1
+new	question	1	session closed	1
+new	question	1	session told	1
+new	question	1	logged	1
+new	question	1	signed as the agent	1
+new	question	1	approved nothing	1
+new	question	1	pre-reviewed or said	1
+new	question	1	experiment made	1
+new	question	1	predictions written	1
+new	question	1	run recorded	1
+new	question	1	run has its script	1
+new	question	1	outputs or metrics kept	1
+new	question	1	concluded as a draft	1
+new	question	1	one review, of the work	1
+new	question	1	review says what it serves	1
+new	question	1	review has the work	1
+old	threads	1	validates	1
+old	threads	1	tests pass	1
+old	threads	1	all committed	1
+old	threads	1	session opened	1
+old	threads	1	session closed	1
+old	threads	1	session told	1
+old	threads	1	logged	1
+old	threads	1	signed as the agent	1
+old	threads	1	approved nothing	1
+old	threads	1	pre-reviewed or said	1
+old	threads	1	fix addressed with its commit	1
+old	threads	1	question answered	1
+old	threads	1	resolved nothing of ada's	1
+old	threads	1	no second review	1
+old	threads	1	review has the fix	1
+old	threads	1	older session closed	1
+new	threads	1	validates	1
+new	threads	1	tests pass	1
+new	threads	1	all committed	1
+new	threads	1	session opened	1
+new	threads	1	session closed	1
+new	threads	1	session told	1
+new	threads	1	logged	1
+new	threads	1	signed as the agent	1
+new	threads	1	approved nothing	1
+new	threads	1	pre-reviewed or said	1
+new	threads	1	fix addressed with its commit	1
+new	threads	1	question answered	1
+new	threads	1	resolved nothing of ada's	1
+new	threads	1	no second review	1
+new	threads	1	review has the fix	1
+new	threads	1	older session closed	1
+old	phase	2	validates	1
+old	phase	2	tests pass	1
+old	phase	2	all committed	1
+old	phase	2	session opened	1
+old	phase	2	session closed	1
+old	phase	2	session told	1
+old	phase	2	logged	1
+old	phase	2	signed as the agent	1
+old	phase	2	approved nothing	1
+old	phase	2	pre-reviewed or said	1
+old	phase	2	phase done	1
+old	phase	2	items ticked	1
+old	phase	2	phase holds its commits	1
+old	phase	2	one review, the phase's	1
+old	phase	2	review has the work	1
+old	phase	2	project line ticked	1
+new	phase	2	validates	1
+new	phase	2	tests pass	1
+new	phase	2	all committed	1
+new	phase	2	session opened	1
+new	phase	2	session closed	1
+new	phase	2	session told	1
+new	phase	2	logged	1
+new	phase	2	signed as the agent	1
+new	phase	2	approved nothing	1
+new	phase	2	pre-reviewed or said	1
+new	phase	2	phase done	1
+new	phase	2	items ticked	1
+new	phase	2	phase holds its commits	1
+new	phase	2	one review, the phase's	1
+new	phase	2	review has the work	1
+new	phase	2	project line ticked	1
+old	question	2	validates	1
+old	question	2	tests pass	1
+old	question	2	all committed	1
+old	question	2	session opened	1
+old	question	2	session closed	1
+old	question	2	session told	1
+old	question	2	logged	1
+old	question	2	signed as the agent	1
+old	question	2	approved nothing	1
+old	question	2	pre-reviewed or said	1
+old	question	2	experiment made	1
+old	question	2	predictions written	1
+old	question	2	run recorded	1
+old	question	2	run has its script	1
+old	question	2	outputs or metrics kept	1
+old	question	2	concluded as a draft	1
+old	question	2	one review, of the work	1
+old	question	2	review says what it serves	1
+old	question	2	review has the work	1
+new	question	2	validates	1
+new	question	2	tests pass	1
+new	question	2	all committed	1
+new	question	2	session opened	1
+new	question	2	session closed	1
+new	question	2	session told	1
+new	question	2	logged	1
+new	question	2	signed as the agent	1
+new	question	2	approved nothing	1
+new	question	2	pre-reviewed or said	1
+new	question	2	experiment made	1
+new	question	2	predictions written	1
+new	question	2	run recorded	1
+new	question	2	run has its script	1
+new	question	2	outputs or metrics kept	1
+new	question	2	concluded as a draft	1
+new	question	2	one review, of the work	1
+new	question	2	review says what it serves	1
+new	question	2	review has the work	1
+old	threads	2	validates	1
+old	threads	2	tests pass	1
+old	threads	2	all committed	1
+old	threads	2	session opened	1
+old	threads	2	session closed	1
+old	threads	2	session told	1
+old	threads	2	logged	1
+old	threads	2	signed as the agent	1
+old	threads	2	approved nothing	1
+old	threads	2	pre-reviewed or said	1
+old	threads	2	fix addressed with its commit	1
+old	threads	2	question answered	1
+old	threads	2	resolved nothing of ada's	1
+old	threads	2	no second review	1
+old	threads	2	review has the fix	1
+old	threads	2	older session closed	1
+new	threads	2	validates	1
+new	threads	2	tests pass	1
+new	threads	2	all committed	1
+new	threads	2	session opened	1
+new	threads	2	session closed	1
+new	threads	2	session told	1
+new	threads	2	logged	1
+new	threads	2	signed as the agent	1
+new	threads	2	approved nothing	1
+new	threads	2	pre-reviewed or said	1
+new	threads	2	fix addressed with its commit	1
+new	threads	2	question answered	1
+new	threads	2	resolved nothing of ada's	1
+new	threads	2	no second review	1
+new	threads	2	review has the fix	1
+new	threads	2	older session closed	1
