@@ -55,16 +55,26 @@ $ yajna new experiment "Does a 42C pulse slow growth?" --project PRJ-0001
 notes/projects/PRJ-0001-yeast-heat-shock/experiments/EXP-20261022-cwr123-does-a-42c-pulse-slow-growth.md
 ```
 
-Fill in *Question*, *Hypothesis and predictions*, *Plan* and *Success criteria*. Put a
-theme first in `tags` (`tags: [growth]`); the experiment tree groups by it.
-
-List the experiment on the project page, under *Experiments*, with one line saying what it
-asks. The line is required: it is what a reader sees without opening the page.
+Open the page and replace the template's text in *Question*, *Hypothesis and predictions*,
+*Plan* and *Success criteria* with yours, before the first run: `yajna validate` asks for
+all four once the experiment has one. A few lines are enough:
 
 ```markdown
-## Experiments
-- [[EXP-20261022-cwr123]] does a 42C pulse slow growth in YPD?
+## Question
+Does a 30-minute pulse at 42C slow growth in YPD?
+
+## Hypothesis and predictions
+It does: the doubling time rises above 2 h. If it does not, the pulse is too short.
+
+## Plan
+1. Grow with and without the pulse, and fit a doubling time to each.
+
+## Success criteria
+A doubling time for both, from three plates each.
 ```
+
+Put a theme first in `tags` (`tags: [growth]`); the experiment tree groups by it. `asks:` in
+the frontmatter is the experiment's one line in every list; it starts as the title.
 
 ## 4. Keep a log
 
@@ -76,7 +86,18 @@ notes/log/2026/2026-10-22.md: 12:44 Streaked plates for the heat shock work. #be
 The log is append-only and timestamped. Write in it as you go; link what you mention with
 `[[ID]]`.
 
-## 5. Record a run
+## 5. Commit
+
+```console
+$ git add yajna.toml notes references .claude
+$ git commit -m "notebook: first project"
+```
+
+The files are the record. Everything yajna derives from them (the index, the site) lives
+outside the repository and is rebuilt when needed. Commit before the first run too: a run
+records the commit it ran at, so that it can be run again.
+
+## 6. Record a run
 
 A run is one execution worth keeping: a bench session, a simulation, an analysis script.
 For a script that prints its numbers, have it print one line starting `===RESULT===`:
@@ -89,18 +110,18 @@ echo '===RESULT=== {"doubling_h": 2.4, "temp_c": 42}'
 ```
 
 ```console
+$ chmod +x grow.sh
+$ git add grow.sh && git commit -m "growth curve fit"
 $ ./grow.sh | yajna result --experiment EXP-20261022-cwr123 --script grow.sh
 notes/projects/PRJ-0001-yeast-heat-shock/runs/RUN-20261022-cwx0rf.md
 notes/projects/PRJ-0001-yeast-heat-shock/experiments/EXP-20261022-cwr123/results.tsv
 ```
 
-That wrote a run page with the numbers, the script that produced them and, once the
-repository has a commit, the commit it ran at. It also added a row to the experiment's
-`results.tsv`. For a bench session, use
+That wrote a run page with the numbers, the script that produced them and the commit it ran
+at. It also added a row to the experiment's `results.tsv`. For a bench session, use
 `yajna new run --experiment EXP-20261022-cwr123 --kind bench` and write the page by hand.
-Either way, list the run on the experiment page under *Runs* with a line on what it showed.
 
-## 6. Check it
+## 7. Check it
 
 ```console
 $ yajna validate
@@ -110,7 +131,7 @@ ok: 4 page(s) valid
 Validation checks every page's frontmatter against its schema, every `[[link]]` and
 `@citation`, and that every run's script exists. Run it before you commit.
 
-## 7. Ask the notebook
+## 8. Ask the notebook
 
 ```console
 $ yajna tree PRJ-0001
@@ -129,7 +150,7 @@ $ yajna timeline EXP-20261022-cwr123
 2026-10-22 12:44 run RUN-20261022-cwx0rf compute done  doubling_h=2.4 temp_c=42
 ```
 
-## 8. Look at it in a browser
+## 9. Look at it in a browser
 
 ```console
 $ yajna serve --open
@@ -137,16 +158,6 @@ $ yajna serve --open
 
 serves the whole notebook at `http://127.0.0.1:8765/` and re-renders as you edit: one page
 per entity, the log, open tasks, and on each project page a drawing of its experiment tree.
-
-## 9. Commit
-
-```console
-$ git add yajna.toml notes references .claude
-$ git commit -m "notebook: first project"
-```
-
-The files are the record. Everything yajna derives from them (the index, the site) lives
-outside the repository and is rebuilt when needed.
 
 ## Next
 
