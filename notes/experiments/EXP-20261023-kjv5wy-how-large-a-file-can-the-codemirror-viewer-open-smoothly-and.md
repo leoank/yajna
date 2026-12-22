@@ -4,7 +4,7 @@ type: experiment
 schema_version: 1
 title: How large a file can the CodeMirror viewer open smoothly, and what does the UI cost the binary?
 project: PRJ-0001
-status: planned           # planned | active | paused | concluded | abandoned
+status: abandoned         # planned | active | paused | concluded | abandoned
 outcome: null             # null | positive | negative | inconclusive | infra
 influenced_by: []
 created: 2026-10-23
@@ -12,9 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [serve]
-review: pending
 asks: how large a file the CodeMirror viewer handles, the bundle size and the binary growth
-found: 'planned; first numbers from step 3: 230 KB gzipped on first load, the binary 11.5 to 13.6 MB, large files still to test'
+found: 'abandoned: the CodeMirror workbench it asks about was removed (ADR-0041); step 3 measured 230 KB gzipped on first load and a binary of 13.6 MB, up from 11.5'
 ---
 
 ## Question
@@ -53,4 +52,4 @@ One line per run after its link, what was tried and what it showed; `yajna valid
 rejects a bare link here. Metric runs also land in results.tsv.
 
 ## Conclusion
-Written once, by a human, when status becomes `concluded`.
+Abandoned on 2026-12-22: ADR-0041 replaced the workbench this asks about before the large files were tried.

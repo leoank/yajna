@@ -12,7 +12,6 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [sync]
-review: pending
 asks: does `mirror` sync bring a person's edits in a real doc back into the page
 found: the scripted cycle passed, the hand edit is ank's to do
 ---

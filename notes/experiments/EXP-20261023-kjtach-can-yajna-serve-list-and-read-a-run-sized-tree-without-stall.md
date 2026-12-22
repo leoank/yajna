@@ -4,8 +4,8 @@ type: experiment
 schema_version: 1
 title: Can yajna serve list and read a run-sized tree without stalling?
 project: PRJ-0001
-status: active            # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded         # planned | active | paused | concluded | abandoned
+outcome: positive         # null | positive | negative | inconclusive | infra
 influenced_by: []
 created: 2026-10-23
 author: agent:claude
@@ -14,7 +14,7 @@ materials: []
 tags: [serve]
 review: pending
 asks: can `yajna serve` list a million-entry directory and read ranges of a 10 GB file fast enough
-found: on the laptop, after a fix it found, 0.3 s at 100 000 entries and 4 s at a million (the disk's own floor), ranges 0.2 ms; rogue and the cluster to run
+found: on the laptop, after a fix it found, 0.3 s at 100 000 entries and 4 s at a million (3.5 s of it the disk), ranges 0.2 ms anywhere in 10 GB; network storage not measured
 ---
 
 ## Question
@@ -59,4 +59,16 @@ results.tsv.
   Rogue and the cluster's storage are still to run.
 
 ## Conclusion
-Written once, by a human, when status becomes `concluded`.
+Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
+
+Draft (agent:claude, 2026-12-22): on the laptop, yes, after a fix this experiment
+found. As built, the first page took 1.3 s at 100 000 entries and 14.7 s at a million, four to five times
+over the predictions, from a `stat` per entry and a sort that allocated ([[RUN-20261023-pjazct]]). With
+both fixed it takes 0.33 s and 4.0 s ([[RUN-20261023-pn80r2]]). That is still slightly over the predicted
+0.3 s and 3 s, but reading the million-entry directory alone takes the disk 3.5 s. Ranges anywhere in a
+10 GB file take 0.2 ms, and memory stayed at 192 MB. The listing design of `docs/files-viewer.md` 5.4
+is kept.
+
+No other machine and no network storage was measured, so the 2 s prediction for network storage is
+untested. How the server grows with a notebook, not a directory, was later measured
+at 100 k pages in [[EXP-20261216-c00qxp]].

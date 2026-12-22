@@ -4,8 +4,8 @@ type: experiment
 schema_version: 1
 title: Does file watching see what runs write, on the storage they write to?
 project: PRJ-0001
-status: active            # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded         # planned | active | paused | concluded | abandoned
+outcome: inconclusive     # null | positive | negative | inconclusive | infra
 influenced_by: []
 created: 2026-10-23
 author: agent:claude
@@ -14,7 +14,7 @@ materials: []
 tags: [serve]
 review: pending
 asks: does filesystem watching see what runs write, per filesystem and host
-found: on the laptop events take 0.27 s and polling 0.5 s once open files are looked at every second, since macOS holds back writes to an open file; the cluster's storage still to run
+found: on the laptop events take 0.27 s and polling 0.5 s with nothing missed, once open files are looked at every second; network storage, the half that decides `auto`, not measured
 ---
 
 ## Question
@@ -59,4 +59,14 @@ results.tsv.
   login node and from a compute node, is still to run.
 
 ## Conclusion
-Written once, by a human, when status becomes `concluded`.
+Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
+
+Draft (agent:claude, 2026-12-22): half answered. On APFS every append that opened and closed
+its file arrived in 0.27 s through events and 0.5 s polled, none missed. macOS reported a log written
+through one open handle only when it was opened and closed ([[RUN-20261024-p44p6z]]), so open files are
+now looked at every second ([[RUN-20261024-p68f0e]]). [[EXP-20261216-g2cy0z]] later found the same at
+100 000 files, on FSEvents and on inotify: nothing missed, and the same gap for open handles on macOS.
+
+What the question was mainly about is not answered: whether events from another host arrive on NFS,
+Lustre or GPFS, and so whether `watch = "auto"` polls in the right places. No network filesystem was
+measured. A run that needs it starts a new experiment on that storage.

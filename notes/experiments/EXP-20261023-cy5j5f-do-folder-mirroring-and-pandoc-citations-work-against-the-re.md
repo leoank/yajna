@@ -4,8 +4,8 @@ type: experiment
 schema_version: 1
 title: Do folder mirroring and pandoc citations work against the real Google Drive?
 project: PRJ-0001
-status: active            # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded         # planned | active | paused | concluded | abandoned
+outcome: positive         # null | positive | negative | inconclusive | infra
 influenced_by: [EXP-20261021-as4202]
 created: 2026-10-23
 author: agent:claude
@@ -14,7 +14,7 @@ materials: []
 tags: [sync]
 review: pending
 asks: do folder mirroring and pandoc citations work against the real Drive
-found: every check passed in one run, conclusion pending
+found: yes, one root and seven folders found again from a second clone, a moved doc kept its ID and comment, citations and references readable
 ---
 
 ## Question
@@ -62,4 +62,11 @@ results.tsv.
   Zotero's italics become case-protected LaTeX; reads cleanly, no hanging indent.
 
 ## Conclusion
-Written once, by a human, when status becomes `concluded`.
+Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
+
+Draft (agent:claude, 2026-12-22): yes. In [[RUN-20261023-d7vw53]], against the real
+Drive, all three assumptions held on the first try. The root and its seven folders were found again by
+`appProperties` from a second clone, which created and published nothing. A `git mv` moved the doc
+with the same ID, and the comment left before the move survived and came back into the page. pandoc's
+citations and the reference list imported readably. ADR-0024 stands as built and no mismatch had to go
+into `sync.rs`. It rests on one run with four pages in one account.
