@@ -19,7 +19,6 @@ pub(crate) fn cmd_result(
     experiment: &str,
     file: Option<&Path>,
     kind: &str,
-    author: Option<&str>,
     note: Option<&str>,
     script: Option<&str>,
     env: &[String],
@@ -69,13 +68,7 @@ pub(crate) fn cmd_result(
         ("status", "done".into()),
         ("created", Value::String(date_of(&now))),
         ("finished", Value::String(finished.clone())),
-        (
-            "author",
-            author
-                .map(str::to_string)
-                .unwrap_or_else(|| vault.default_author())
-                .into(),
-        ),
+        ("author", vault.default_author().into()),
     ];
     if let Some(commit) = crate::run::record::head(&vault.root) {
         meta.push(("commit", Value::String(commit)));

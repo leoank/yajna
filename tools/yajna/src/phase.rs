@@ -528,7 +528,6 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
             false,
             None,
             None,
-            None,
         )?;
         let page = vault.read(&path)?;
         let id = page.id().unwrap_or("").to_string();
@@ -724,7 +723,7 @@ pub(crate) fn follow_phase(vault: &Vault, phase: &str) -> Res<()> {
     match existing {
         Some((_, p)) => update(vault, p.id().unwrap_or(""), None).map(|_| ()),
         None if vault.default_author().starts_with("agent:") => {
-            open(vault, phase, None, "main", &[], None, None, &[], None).map(|_| ())
+            open(vault, phase, None, "main", &[], None, None, &[]).map(|_| ())
         }
         None => Ok(()),
     }

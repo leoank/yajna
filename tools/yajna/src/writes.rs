@@ -98,8 +98,9 @@ impl yajna_serve::writes::Writes for Served {
     }
 
     fn write(&self, what: &str, body: &Value) -> Result<Value, WriteError> {
-        let vault = Vault::open(self.root.clone()).map_err(refused)?;
+        let mut vault = Vault::open(self.root.clone()).map_err(refused)?;
         let author = self.author(&vault, body)?;
+        vault.given_author = Some(author.clone());
         match what {
             "log" => {
                 let ls = lines(body)?;
@@ -169,7 +170,6 @@ impl yajna_serve::writes::Writes for Served {
                     experiment,
                     text(body, "kind"),
                     false,
-                    Some(&author),
                     None,
                     None,
                 )

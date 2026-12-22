@@ -27,6 +27,14 @@ pub struct Served {
 }
 
 impl Served {
+    /// The notebook, to write in as the person at the browser.
+    fn written(&self) -> Result<Vault, yajna_serve::reviews::WriteError> {
+        let mut vault =
+            Vault::open(self.root.clone()).map_err(yajna_serve::reviews::WriteError::Refused)?;
+        vault.given_author = Some(viewer(&vault));
+        Ok(vault)
+    }
+
     pub fn new(root: PathBuf) -> Served {
         Served {
             root,
@@ -121,18 +129,6 @@ fn thread_json(lines: &[&str], t: &Thread) -> serde_json::Value {
     serde_json::json!({ "n": t.n, "state": t.state, "anchor": anchor, "quote": quote, "replies": replies })
 }
 
-/// Who writes from the files viewer: a person at a browser, so the checkout's author unless
-/// that is an agent's (`YAJNA_AUTHOR` or `.yajna/author` in an agent's worktree), then the
-/// notebook's own.
-fn viewer(vault: &Vault) -> String {
-    let a = vault.default_author();
-    if a.starts_with("agent:") {
-        vault.author.clone()
-    } else {
-        a
-    }
-}
-
 /// The REV files of one checkout: `reviews/` under the notes and under each project's
 /// directory, without reading any other page.
 fn review_files(vault: &Vault) -> Vec<PathBuf> {
@@ -150,6 +146,17 @@ fn review_files(vault: &Vault) -> Vec<PathBuf> {
         .collect();
     out.sort();
     out
+}
+
+/// Who is at the browser: the checkout's author unless that is an agent's (`YAJNA_AUTHOR`, or
+/// `.yajna/author` in an agent's worktree), then the notebook's own.
+fn viewer(vault: &Vault) -> String {
+    let a = vault.default_author();
+    if a.starts_with("agent:") {
+        vault.author.clone()
+    } else {
+        a
+    }
 }
 
 impl yajna_serve::reviews::Reviews for Served {
@@ -512,7 +519,7 @@ impl yajna_serve::reviews::Reviews for Served {
     ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::{Conflict, Refused};
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
-        let vault = Vault::open(self.root.clone()).map_err(Refused)?;
+        let vault = self.written()?;
         let (_, page) = find(&vault, id).map_err(Refused)?;
         let text = crate::vault::read_text(&page.path).map_err(|e| Refused(e.to_string()))?;
         if body["version"].as_str() != Some(version(&text).as_str()) {
@@ -523,23 +530,20 @@ impl yajna_serve::reviews::Reviews for Served {
         let field = |k: &str| body[k].as_str().filter(|s| !s.is_empty());
         let words: Vec<String> = field("text").map(str::to_string).into_iter().collect();
         let thread = field("thread").unwrap_or("");
-        let by = viewer(&vault);
-        let by = Some(by.as_str());
         let done = match action {
-            "comment" => comment(&vault, id, field("at"), field("commit"), &words, by),
-            "reply" => act(&vault, id, thread, Act::Reply, &words, by),
+            "comment" => comment(&vault, id, field("at"), field("commit"), &words),
+            "reply" => act(&vault, id, thread, Act::Reply, &words),
             "address" => act(
                 &vault,
                 id,
                 thread,
                 Act::Address(field("commit").map(str::to_string)),
                 &words,
-                by,
             ),
-            "resolve" => act(&vault, id, thread, Act::Resolve, &words, by),
-            "reopen" => act(&vault, id, thread, Act::Reopen, &words, by),
-            "approve" => verdict(&vault, id, "approved", &words, by),
-            "request-changes" => verdict(&vault, id, "changes_requested", &words, by),
+            "resolve" => act(&vault, id, thread, Act::Resolve, &words),
+            "reopen" => act(&vault, id, thread, Act::Reopen, &words),
+            "approve" => verdict(&vault, id, "approved", &words),
+            "request-changes" => verdict(&vault, id, "changes_requested", &words),
             other => Err(format!("{other}: not something a review does")),
         };
         done.map_err(Refused)?;
@@ -553,20 +557,9 @@ impl yajna_serve::reviews::Reviews for Served {
     ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
-        let vault = Vault::open(self.root.clone()).map_err(Refused)?;
-        let by = viewer(&vault);
-        let (id, _) = open_said(
-            &vault,
-            target,
-            None,
-            "main",
-            &[],
-            title,
-            None,
-            &[],
-            Some(&by),
-        )
-        .map_err(Refused)?;
+        let vault = self.written()?;
+        let (id, _) =
+            open_said(&vault, target, None, "main", &[], title, None, &[]).map_err(Refused)?;
         self.get(&id).map_err(Refused)
     }
 
@@ -576,9 +569,8 @@ impl yajna_serve::reviews::Reviews for Served {
     ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
-        let vault = Vault::open(self.root.clone()).map_err(Refused)?;
-        let by = viewer(&vault);
-        sign_pages(&vault, ids, Some(&by)).map_err(Refused)?;
+        let vault = self.written()?;
+        sign_pages(&vault, ids).map_err(Refused)?;
         inbox_data(&vault).map_err(Refused)
     }
 
@@ -588,8 +580,7 @@ impl yajna_serve::reviews::Reviews for Served {
     ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
-        let vault = Vault::open(self.root.clone()).map_err(Refused)?;
-        let by = viewer(&vault);
+        let vault = self.written()?;
         // every one checked before any is accepted
         let proposed: Vec<String> = crate::adr::proposed(&vault)
             .into_iter()
@@ -601,7 +592,7 @@ impl yajna_serve::reviews::Reviews for Served {
             )));
         }
         for p in paths {
-            crate::adr::accept(&vault, p, &by).map_err(Refused)?;
+            crate::adr::accept(&vault, p, &vault.default_author()).map_err(Refused)?;
         }
         inbox_data(&vault).map_err(Refused)
     }
@@ -612,7 +603,7 @@ impl yajna_serve::reviews::Reviews for Served {
     ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
         use yajna_serve::reviews::WriteError::Refused;
         let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
-        let vault = Vault::open(self.root.clone()).map_err(Refused)?;
+        let vault = self.written()?;
         let unfinished = |vault: &Vault| {
             all_reviews(vault).into_iter().find_map(|(_, page)| {
                 let (kind, reference) = target_of(&page);
@@ -625,20 +616,8 @@ impl yajna_serve::reviews::Reviews for Served {
         let id = match unfinished(&vault) {
             Some(id) => id,
             None => {
-                let by = viewer(&vault);
-                open_said(
-                    &vault,
-                    branch,
-                    None,
-                    "main",
-                    &[],
-                    None,
-                    None,
-                    &[],
-                    Some(&by),
-                )
-                .map_err(Refused)?;
-                let vault = Vault::open(self.root.clone()).map_err(Refused)?;
+                open_said(&vault, branch, None, "main", &[], None, None, &[]).map_err(Refused)?;
+                let vault = self.written()?;
                 unfinished(&vault)
                     .ok_or_else(|| Refused(format!("{branch}: opened, but not found after")))?
             }

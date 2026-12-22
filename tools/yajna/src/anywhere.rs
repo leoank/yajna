@@ -38,19 +38,18 @@ static COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?--
 
 /// Run `log`, `todo`, `tasks` or `repos`, with or without a notebook around the current
 /// directory. `here` is the notebook the command was started in (or `--root`), if any.
-pub fn run(here: Option<&Path>, cmd: &Cmd, p: &mut dyn Prompter) -> Res<i32> {
+pub fn run(here: Option<&Path>, author: Option<&str>, cmd: &Cmd, p: &mut dyn Prompter) -> Res<i32> {
     match cmd {
         Cmd::Log {
             text,
             date,
             time,
-            author,
             target,
             pick,
             edit,
         } => {
             let t = resolve(here, target.as_deref(), *pick, p)?;
-            let author = author.clone().unwrap_or_else(|| t.author.clone());
+            let author = author.unwrap_or(&t.author).to_string();
             log(
                 &t,
                 text,
@@ -74,7 +73,10 @@ pub fn run(here: Option<&Path>, cmd: &Cmd, p: &mut dyn Prompter) -> Res<i32> {
             due,
             priority,
         } => {
-            let t = resolve(here, target.as_deref(), *pick, p)?;
+            let mut t = resolve(here, target.as_deref(), *pick, p)?;
+            if let Some(a) = author {
+                t.author = a.to_string();
+            }
             todo(&t, text, *edit, due.as_deref(), *priority, p)
         }
         Cmd::Tasks { done, target, all } => tasks(here, *done, target.as_deref(), *all, p),
@@ -407,6 +409,7 @@ fn log(
     p: &mut dyn Prompter,
 ) -> Res<i32> {
     let vault = &t.vault;
+    // one from the environment or the config; --author was checked when it was read
     if !AUTHOR_RE.is_match(author) {
         return Err(format!("{author:?}: not an author handle"));
     }

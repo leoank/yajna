@@ -307,10 +307,8 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
 
 // --- writing ---------------------------------------------------------------------------
 
-pub(crate) fn author_of(vault: &Vault, author: Option<&str>) -> Res<String> {
-    let a = author
-        .map(str::to_string)
-        .unwrap_or_else(|| vault.default_author());
+pub(crate) fn author_of(vault: &Vault) -> Res<String> {
+    let a = vault.default_author();
     if !AUTHOR_RE.is_match(&a) {
         return Err(format!("{a}: not an author handle"));
     }
@@ -360,13 +358,12 @@ pub(crate) fn comment(
     at: Option<&str>,
     commit: Option<&str>,
     words: &[String],
-    author: Option<&str>,
 ) -> Res<String> {
     let text = one_line(words);
     if text.is_empty() {
         return Err("nothing to say".to_string());
     }
-    let author = author_of(vault, author)?;
+    let author = author_of(vault)?;
     let (home, page) = find(vault, id)?;
     // lines are quoted at the review's head, at a commit read on its own (a fix's), or as
     // they are on disk, not committed yet (`work`, ADR-0040)
@@ -517,9 +514,8 @@ pub(crate) fn act(
     thread: &str,
     what: Act,
     words: &[String],
-    author: Option<&str>,
 ) -> Res<String> {
-    let author = author_of(vault, author)?;
+    let author = author_of(vault)?;
     let (home, page) = find(vault, id)?;
     let (threads, _) = parse(&page.body);
     let t = thread_of(&threads, id, thread)?.clone();

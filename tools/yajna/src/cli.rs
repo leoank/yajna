@@ -2,9 +2,10 @@
 //! in the top level's list and its examples follow `docs/style.md`, and the tests at the end
 //! hold them to it. The menu reads what is typed through the same tree.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use clap_complete::ArgValueCandidates;
 
 /// The top level's commands by what they are for, in the order `yajna --help` lists them.
@@ -53,8 +54,51 @@ pub struct Cli {
     /// the notebook's directory (default: the nearest one with a yajna.toml, from here up)
     #[arg(long, global = true, value_name = "PATH")]
     pub root: Option<PathBuf>,
+    /// who writes: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else .yajna/author, else
+    /// yajna.toml)
+    #[arg(long, global = true, value_name = "HANDLE", value_parser = handle)]
+    pub author: Option<String>,
     #[command(subcommand)]
     pub cmd: Option<Cmd>,
+}
+
+/// The command line read, from the program's name on.
+pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Cli, clap::Error> {
+    let words = global_first(words.into_iter().collect());
+    Cli::from_arg_matches(&command().try_get_matches_from(words)?)
+}
+
+/// `todo` and `sync` take either words or a subcommand, and clap looks for no subcommand once
+/// it has met an option: the global ones between the two (`todo --author ada done 3`) go to
+/// the front, where they mean the same.
+fn global_first(words: Vec<OsString>) -> Vec<OsString> {
+    let (mut front, mut rest) = (Vec::new(), Vec::new());
+    let mut words = words.into_iter();
+    front.extend(words.next());
+    while let Some(w) = words.next() {
+        let s = w.to_str().unwrap_or("");
+        if s == "--author" || s == "--root" {
+            front.push(w);
+            front.extend(words.next());
+        } else if s.starts_with("--author=") || s.starts_with("--root=") {
+            front.push(w);
+        } else {
+            let on = matches!(s, "todo" | "sync") && rest.is_empty();
+            rest.push(w);
+            if !on {
+                break;
+            }
+        }
+    }
+    front.into_iter().chain(rest).chain(words).collect()
+}
+
+/// An author handle, as the schemas take it.
+fn handle(s: &str) -> Result<String, String> {
+    if crate::vault::AUTHOR_RE.is_match(s) {
+        return Ok(s.to_string());
+    }
+    Err("a handle is lowercase letters, digits, _ and -, with agent: before an agent's".to_string())
 }
 
 /// The parser, with the top level's commands listed by group: clap has one heading for all
@@ -131,10 +175,6 @@ pub enum Cmd {
         /// A directory outside the notebook's own is added to [docs] in yajna.toml.
         #[arg(long)]
         dir: Option<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
         /// for a run: the script that makes it again, from the notebook's root; a stub is
         /// written when there is none
         #[arg(long)]
@@ -167,10 +207,6 @@ pub enum Cmd {
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
         experiment: Option<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
         /// say what would change, and change nothing
         #[arg(long)]
         dry_run: bool,
@@ -201,10 +237,6 @@ pub enum Cmd {
         /// the time it happened, HH:MM (default: now)
         #[arg(long)]
         time: Option<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// record a run from the ===RESULT=== line of its output
     ///
@@ -224,10 +256,6 @@ pub enum Cmd {
         /// the run's kind
         #[arg(long, default_value = "compute")]
         kind: String,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
         /// text for the run's page
         #[arg(long)]
         note: Option<String>,
@@ -505,10 +533,6 @@ pub enum Cmd {
         #[arg(required = true)]
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         ids: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// serve every notebook on this machine, always on
     ///
@@ -785,10 +809,6 @@ pub enum DataAction {
         /// the page's title, for one file (default: the file's name)
         #[arg(long)]
         title: Option<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
         /// also push them to this store
         #[arg(long)]
         to: Option<String>,
@@ -896,10 +916,6 @@ pub enum AgentAction {
         at: Option<String>,
         /// the closing line; none is logged when left out
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// list sessions left open with nothing for 3 days
     Stale,
@@ -1091,10 +1107,6 @@ pub enum AdrAction {
         /// the records' paths, from the notebook's root
         #[arg(required = true)]
         paths: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
 }
 
@@ -1252,10 +1264,6 @@ pub enum ReviewAction {
         #[arg(long, num_args = 1..)]
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         about: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// name the pages a review is about
     #[command(
@@ -1331,10 +1339,6 @@ pub enum ReviewAction {
         commit: Option<String>,
         /// what you say
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// answer in a thread
     #[command(
@@ -1348,10 +1352,6 @@ pub enum ReviewAction {
         thread: String,
         /// what you say
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// mark a thread as addressed by a commit
     ///
@@ -1370,10 +1370,6 @@ pub enum ReviewAction {
         commit: Option<String>,
         /// what changed
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// resolve threads
     ///
@@ -1390,10 +1386,6 @@ pub enum ReviewAction {
         thread: String,
         /// more threads, then what you say (in quotes when it begins with a T<n>)
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// reopen an addressed or resolved thread
     #[command(
@@ -1407,10 +1399,6 @@ pub enum ReviewAction {
         thread: String,
         /// what you say
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// approve reviews whose threads are settled
     ///
@@ -1424,10 +1412,6 @@ pub enum ReviewAction {
         review: String,
         /// more reviews, then what you say
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// ask for changes before a review can be approved
     #[command(
@@ -1439,10 +1423,6 @@ pub enum ReviewAction {
         review: String,
         /// what should change
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// merge an approved branch into the one checked out here
     ///
@@ -1455,10 +1435,6 @@ pub enum ReviewAction {
         /// although it is not approved or threads are open; the page says so
         #[arg(long)]
         force: bool,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// list the threads you owe an answer, oldest first
     ///
@@ -1477,10 +1453,6 @@ pub enum ReviewAction {
         review: String,
         /// what it read, and what it thinks of the work
         text: Vec<String>,
-        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
-        /// .yajna/author, else yajna.toml)
-        #[arg(long)]
-        author: Option<String>,
     },
     /// list what waits for the human
     ///
@@ -1643,6 +1615,31 @@ mod tests {
         real.sort_unstable();
         grouped.sort_unstable();
         assert_eq!(grouped, real);
+    }
+
+    #[test]
+    fn global_options_before_a_subcommand_of_todo_go_first() {
+        let read = |l: &str| {
+            let words = shlex::split(l).unwrap().into_iter().map(OsString::from);
+            let read = global_first(words.collect());
+            read.join(std::ffi::OsStr::new(" ")).into_string().unwrap()
+        };
+        assert_eq!(
+            read("yajna todo --author ada done 3"),
+            "yajna --author ada todo done 3"
+        );
+        assert_eq!(
+            read("yajna sync --root=/x login"),
+            "yajna --root=/x sync login"
+        );
+        // what comes after the words is left where it is, as is another command's
+        for same in [
+            "yajna todo buy --author ada",
+            "yajna init lab --author ada",
+            "yajna",
+        ] {
+            assert_eq!(read(same), same);
+        }
     }
 
     /// An example is a command line that parses.

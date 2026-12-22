@@ -14,18 +14,19 @@ use crate::vault::{canonical_type, find_root, rel, Res, Vault};
 
 pub const PROJECTS_MARK: &str = "# projects: registered by yajna new project --code\n";
 
-/// Where a command was started: the directory `--root` gave, and the notebook around it, which
-/// some commands do without (`init` makes one, `log --in` names one, a node serves them all).
+/// Where a command was started and by whom: the directory `--root` gave, the notebook around it
+/// and the handle `--author` gave. Some commands do without a notebook (`init` makes one, `log --in` names one, a node serves them all).
 pub struct Place {
     given: Option<PathBuf>,
     root: Option<PathBuf>,
     vault: Option<Vault>,
+    author: Option<String>,
 }
 
 impl Place {
     /// The notebook at `given`, else the one around the current directory. One found is
     /// remembered in the user's registry.
-    pub fn find(given: Option<PathBuf>) -> Res<Place> {
+    pub fn find(given: Option<PathBuf>, author: Option<String>) -> Res<Place> {
         let root = match &given {
             Some(r) => Some(
                 r.canonicalize()
@@ -33,11 +34,17 @@ impl Place {
             ),
             None => find_root().ok(),
         };
-        let vault = root.clone().and_then(|r| Vault::open(r).ok());
-        if let Some(v) = &vault {
+        let mut vault = root.clone().and_then(|r| Vault::open(r).ok());
+        if let Some(v) = &mut vault {
             crate::user::remember(v);
+            v.given_author = author.clone();
         }
-        Ok(Place { given, root, vault })
+        Ok(Place {
+            given,
+            root,
+            vault,
+            author,
+        })
     }
 
     /// Where `init` runs: nothing is looked for around it.
@@ -46,7 +53,13 @@ impl Place {
             given,
             root: None,
             vault: None,
+            author: None,
         }
+    }
+
+    /// The same place for a line of the menu, which may name its own author.
+    pub fn by(&self, author: Option<String>) -> Res<Place> {
+        Place::find(self.root.clone(), author.or_else(|| self.author.clone()))
     }
 
     /// The notebook, for a command that needs one; else why there is none.
@@ -74,7 +87,6 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             experiment,
             kind,
             code,
-            author,
             script,
             dir,
         } => {
@@ -84,7 +96,7 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                 (_, d) => d.clone(),
             };
             let path = match etype {
-                None => tui::new(vault()?, prompter, author.as_deref())?,
+                None => tui::new(vault()?, prompter)?,
                 Some(t) => create(
                     vault()?,
                     t,
@@ -93,7 +105,6 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                     experiment.as_deref(),
                     kind.as_deref(),
                     *code,
-                    author.as_deref(),
                     script.as_deref(),
                     doc_dir.as_deref(),
                 )?,
@@ -112,7 +123,6 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             kind,
             project,
             experiment,
-            author,
             dry_run,
         } => crate::adopt::cmd_adopt(
             vault()?,
@@ -123,19 +133,17 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                 kind: kind.as_deref(),
                 project: project.as_deref(),
                 experiment: experiment.as_deref(),
-                author: author.as_deref(),
                 dry_run: *dry_run,
             },
         ),
         // in any notebook, from anywhere (ADR-0032)
         Cmd::Log { .. } | Cmd::Todo { .. } | Cmd::Tasks { .. } | Cmd::Repos { .. } => {
-            crate::anywhere::run(at.root.as_deref(), cmd, prompter)
+            crate::anywhere::run(at.root.as_deref(), at.author.as_deref(), cmd, prompter)
         }
         Cmd::ResultCmd {
             experiment,
             file,
             kind,
-            author,
             note,
             script,
             env,
@@ -145,7 +153,6 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             experiment,
             file.as_deref(),
             kind,
-            author.as_deref(),
             note.as_deref(),
             script.as_deref(),
             env,
@@ -172,9 +179,7 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
         Cmd::Validate { against, since } => {
             cmd_validate(vault()?, against.as_deref(), since.as_deref())
         }
-        Cmd::Approve { ids, author } => {
-            crate::review::verdict::approve_pages(vault()?, ids, author.as_deref())
-        }
+        Cmd::Approve { ids } => crate::review::verdict::approve_pages(vault()?, ids),
         Cmd::Adr { action } => adr(vault()?, action),
         Cmd::Agent { action } => agent(vault()?, action),
         Cmd::Node { action } => crate::node::run(action),
@@ -430,9 +435,8 @@ fn agent(vault: &Vault, action: &crate::cli::AgentAction) -> Res<i32> {
             outcome,
             at,
             text,
-            author,
         } => {
-            let author = author.clone().unwrap_or_else(|| vault.default_author());
+            let author = vault.default_author();
             crate::session::finish(
                 vault,
                 session.as_deref(),
@@ -477,8 +481,8 @@ fn adr(vault: &Vault, action: &crate::cli::AdrAction) -> Res<i32> {
             }
             Ok(0)
         }
-        AdrAction::Accept { paths, author } => {
-            let who = author.clone().unwrap_or_else(|| vault.default_author());
+        AdrAction::Accept { paths } => {
+            let who = vault.default_author();
             for p in paths {
                 println!("{}", crate::adr::accept(vault, p, &who)?);
             }

@@ -473,8 +473,6 @@ fn log_refuses_a_date_a_time_and_an_author_that_cannot_be() {
         (["--date", "20261021"], "not a YYYY-MM-DD date"),
         (["--time", "25:99"], "not an HH:MM time"),
         (["--time", "9:05"], "not an HH:MM time"),
-        (["--author", ""], "not an author handle"),
-        (["--author", "Agent Smith"], "not an author handle"),
     ] {
         let out = v.run(&[&["log", "x"][..], &args[..]].concat());
         assert_eq!(out.code, 1, "{args:?}");
@@ -496,4 +494,61 @@ fn log_refuses_a_date_a_time_and_an_author_that_cannot_be() {
         .root
         .join("notes/log/2026/2026-10-20.agent-a-b.md")
         .is_file());
+}
+
+/// `--author` is one option of `yajna`, wherever it stands and whatever the command writes.
+#[test]
+fn author_is_one_option_of_every_command() {
+    let v = vault();
+    let by = |args: &[&str]| {
+        let out = v.run(args);
+        assert_eq!(out.code, 0, "{args:?}: {}", out.stderr);
+        out
+    };
+    let page = v.path(&by(&["--author", "ada", "new", "project", "Toy"]));
+    assert!(v.read(&page).contains("author: ada\n"));
+    let page = v.path(&by(&[
+        "new",
+        "phase",
+        "Setup",
+        "--project",
+        "PRJ-0001",
+        "--author",
+        "agent:x",
+    ]));
+    assert!(v.read(&page).contains("author: agent:x\n"));
+    by(&["log", "one", "--author", "agent:x"]);
+    by(&["--author", "agent:x", "log", "two"]);
+    let log = v.root.join("notes/log/2026/2026-10-21.agent-x.md");
+    let log = if log.is_file() {
+        log
+    } else {
+        first_md(&v.root.join("notes/log"))
+    };
+    let text = v.read(&log);
+    assert!(text.contains(" one\n") && text.contains(" two\n"), "{text}");
+    // a subcommand after the option is still the subcommand
+    by(&["todo", "water the plates"]);
+    by(&["todo", "--author", "ada", "done", "water"]);
+    assert!(v
+        .read(&v.root.join("notes/tasks.md"))
+        .contains("- [x] water the plates"));
+    // the review a phase opens is its starter's
+    git(&v.root, &["init", "-q", "-b", "main"]);
+    git(&v.root, &["add", "notes", "yajna.toml"]);
+    git(&v.root, &["commit", "-q", "-m", "lab"]);
+    let id = page.file_name().unwrap().to_string_lossy()[..19].to_string();
+    by(&["phase", "start", &id, "--author", "agent:x"]);
+    let reviews = page.parent().unwrap().with_file_name("reviews");
+    assert!(v.read(&first_md(&reviews)).contains("author: agent:x\n"));
+    // what is no handle is a mistake on the command line
+    for bad in ["", "Agent Smith", "agent:"] {
+        let out = v.run(&["log", "x", "--author", bad]);
+        assert_eq!(out.code, 2, "{bad:?}");
+        assert!(
+            out.stderr.contains("a handle is lowercase letters"),
+            "{}",
+            out.stderr
+        );
+    }
 }

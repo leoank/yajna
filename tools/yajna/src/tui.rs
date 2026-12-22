@@ -7,12 +7,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use clap::FromArgMatches;
 use inquire::autocompletion::{Autocomplete, Replacement};
 use inquire::validator::Validation;
 use inquire::{CustomUserError, InquireError, Text};
 
-use crate::cli::{Cli, Cmd};
+use crate::cli::Cmd;
 use crate::commands::{self, Place};
 use crate::vault::{canonical_type, enum_values, is_type, lives, new_types, Home, Res, Vault};
 
@@ -291,7 +290,7 @@ fn exists(ids: BTreeSet<String>, required: bool) -> Check {
 
 // --- flows -----------------------------------------------------------------------------
 
-pub fn new(vault: &Vault, p: &mut dyn Prompter, author: Option<&str>) -> Res<PathBuf> {
+pub fn new(vault: &Vault, p: &mut dyn Prompter) -> Res<PathBuf> {
     let types: Vec<String> = new_types()
         .into_iter()
         .filter(|t| !vault.is_project() || lives(t, Home::Project) || ["agent", "doc"].contains(t))
@@ -392,7 +391,6 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter, author: Option<&str>) -> Res<Pat
         experiment.as_deref(),
         kind.as_deref(),
         code,
-        author,
         None,
         dir.as_deref(),
     )?;
@@ -504,7 +502,9 @@ pub fn menu(at: &Place, p: &mut dyn Prompter) -> Res<i32> {
             println!("unbalanced quotes");
             continue;
         };
-        let cli = match read(words) {
+        let cli = match crate::cli::read(
+            std::iter::once("yajna".into()).chain(words.into_iter().map(Into::into)),
+        ) {
             Ok(cli) => cli,
             Err(e) => {
                 println!("{e}");
@@ -512,6 +512,7 @@ pub fn menu(at: &Place, p: &mut dyn Prompter) -> Res<i32> {
             }
         };
         let Some(mut cmd) = cli.cmd else { continue };
+        let at = &at.by(cli.author)?;
         if let Cmd::Log { text, .. } = &mut cmd {
             if text.is_empty() {
                 match log_entry(vault, p) {
@@ -527,12 +528,6 @@ pub fn menu(at: &Place, p: &mut dyn Prompter) -> Res<i32> {
             println!("{e}");
         }
     }
-}
-
-/// What was typed at the menu, read as the command line would be.
-fn read(words: Vec<String>) -> Result<Cli, clap::Error> {
-    let words = std::iter::once("yajna".to_string()).chain(words);
-    Cli::from_arg_matches(&crate::cli::command().try_get_matches_from(words)?)
 }
 
 fn offer_editor(path: &Path, p: &mut dyn Prompter) -> Res<()> {

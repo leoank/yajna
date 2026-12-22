@@ -20,7 +20,6 @@ pub struct Options<'a> {
     pub kind: Option<&'a str>,
     pub project: Option<&'a str>,
     pub experiment: Option<&'a str>,
-    pub author: Option<&'a str>,
     pub dry_run: bool,
 }
 
@@ -173,7 +172,6 @@ pub fn cmd_adopt(vault: &Vault, file: &Path, o: &Options) -> Res<i32> {
         o.experiment,
         o.kind,
         false,
-        o.author,
         None,
         doc_dir.as_deref(),
     )?;

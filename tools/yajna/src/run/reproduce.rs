@@ -191,7 +191,6 @@ pub(crate) fn reproduce(
         false,
         None,
         None,
-        None,
     )?;
     let new_id = path
         .file_stem()

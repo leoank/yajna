@@ -41,7 +41,6 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             title,
             project,
             about,
-            author,
         } => open(
             vault,
             target,
@@ -51,7 +50,6 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             title.as_deref(),
             project.as_deref(),
             about,
-            author.as_deref(),
         )
         .map(|_| 0),
         ReviewAction::About { review, ids } => said(add_about(vault, review, ids)),
@@ -76,47 +74,34 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             at,
             commit,
             text,
-            author,
         } => said(comment(
             vault,
             review,
             at.as_deref(),
             commit.as_deref(),
             text,
-            author.as_deref(),
         )),
         ReviewAction::Reply {
             review,
             thread,
             text,
-            author,
-        } => said(act(
-            vault,
-            review,
-            thread,
-            Act::Reply,
-            text,
-            author.as_deref(),
-        )),
+        } => said(act(vault, review, thread, Act::Reply, text)),
         ReviewAction::Address {
             review,
             thread,
             commit,
             text,
-            author,
         } => said(act(
             vault,
             review,
             thread,
             Act::Address(commit.clone()),
             text,
-            author.as_deref(),
         )),
         ReviewAction::Resolve {
             review,
             thread,
             text,
-            author,
         } => {
             // leading threads after the first are resolved with it, as `approve` takes reviews
             let more = text.iter().take_while(|w| THREAD_ID_RE.is_match(w)).count();
@@ -124,21 +109,14 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             let mut seen = BTreeSet::new();
             threads.retain(|t| seen.insert(t.to_uppercase()));
             // all of them, or none when one cannot be resolved
-            let who = author_of(vault, author.as_deref())?;
+            let who = author_of(vault)?;
             let (_, page) = find(vault, review)?;
             let (all, _) = parse(&page.body);
             for t in &threads {
                 resolvable(thread_of(&all, review, t)?, &who)?;
             }
             for t in threads {
-                said(act(
-                    vault,
-                    review,
-                    t,
-                    Act::Resolve,
-                    &text[more..],
-                    author.as_deref(),
-                ))?;
+                said(act(vault, review, t, Act::Resolve, &text[more..]))?;
             }
             Ok(0)
         }
@@ -146,48 +124,20 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             review,
             thread,
             text,
-            author,
-        } => said(act(
-            vault,
-            review,
-            thread,
-            Act::Reopen,
-            text,
-            author.as_deref(),
-        )),
-        ReviewAction::Approve {
-            review,
-            text,
-            author,
-        } => {
+        } => said(act(vault, review, thread, Act::Reopen, text)),
+        ReviewAction::Approve { review, text } => {
             // leading review IDs after the first approve them together
             let more = text.iter().take_while(|w| REV_ID_RE.is_match(w)).count();
             let mut ids = vec![review.clone()];
             ids.extend(text[..more].iter().cloned());
-            said(approve_many(vault, &ids, &text[more..], author.as_deref()))
+            said(approve_many(vault, &ids, &text[more..]))
         }
-        ReviewAction::PreReview {
-            review,
-            text,
-            author,
-        } => said(pre_review(vault, review, text, author.as_deref())),
+        ReviewAction::PreReview { review, text } => said(pre_review(vault, review, text)),
         ReviewAction::Inbox { json } => inbox(vault, *json),
-        ReviewAction::RequestChanges {
-            review,
-            text,
-            author,
-        } => said(verdict(
-            vault,
-            review,
-            "changes_requested",
-            text,
-            author.as_deref(),
-        )),
-        ReviewAction::Merge {
-            review,
-            force,
-            author,
-        } => merge(vault, review, *force, author.as_deref()),
+        ReviewAction::RequestChanges { review, text } => {
+            said(verdict(vault, review, "changes_requested", text))
+        }
+        ReviewAction::Merge { review, force } => merge(vault, review, *force),
         ReviewAction::Todo => todo(vault),
     }
 }

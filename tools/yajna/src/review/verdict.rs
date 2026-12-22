@@ -53,14 +53,8 @@ fn with_verdict(text: &str, status: &str, line: &str, extra: Option<(&str, &str)
     Ok(lines.join("\n") + "\n")
 }
 
-pub(crate) fn verdict(
-    vault: &Vault,
-    id: &str,
-    status: &str,
-    words: &[String],
-    author: Option<&str>,
-) -> Res<String> {
-    let author = author_of(vault, author)?;
+pub(crate) fn verdict(vault: &Vault, id: &str, status: &str, words: &[String]) -> Res<String> {
+    let author = author_of(vault)?;
     let (home, page) = find(vault, id)?;
     if matches!(page.field("status"), Some("merged" | "closed")) {
         return Err(format!(
@@ -204,14 +198,9 @@ pub(crate) fn changed_pages(home: &Vault, page: &Page) -> Vec<String> {
 }
 
 /// `yajna review approve REV-a REV-b …`: every review is checked before any is approved.
-pub(crate) fn approve_many(
-    vault: &Vault,
-    ids: &[String],
-    words: &[String],
-    author: Option<&str>,
-) -> Res<String> {
+pub(crate) fn approve_many(vault: &Vault, ids: &[String], words: &[String]) -> Res<String> {
     if ids.len() > 1 {
-        let who = author_of(vault, author)?;
+        let who = author_of(vault)?;
         human(&who, "approves a review")?;
         for id in ids {
             let (_, page) = find(vault, id)?;
@@ -232,7 +221,7 @@ pub(crate) fn approve_many(
     }
     let mut out = Vec::new();
     for id in ids {
-        out.push(verdict(vault, id, "approved", words, author)?);
+        out.push(verdict(vault, id, "approved", words)?);
     }
     Ok(out.join("\n"))
 }
@@ -240,13 +229,8 @@ pub(crate) fn approve_many(
 /// `yajna review pre-review`: an agent other than the review's author has read the
 /// changes, left its threads, and settled those that were fixed or answered; what it left
 /// open is for the human (ADR-0046).
-pub(crate) fn pre_review(
-    vault: &Vault,
-    id: &str,
-    words: &[String],
-    author: Option<&str>,
-) -> Res<String> {
-    let author = author_of(vault, author)?;
+pub(crate) fn pre_review(vault: &Vault, id: &str, words: &[String]) -> Res<String> {
+    let author = author_of(vault)?;
     if !author.starts_with("agent:") {
         return Err(format!(
             "{author}: a pre-review is an agent's pass before the human's; approve or comment instead"
@@ -323,16 +307,16 @@ fn sign(vault: &Vault, page: &Page, author: &str, review: Option<&str>) -> Res<(
 }
 
 /// `yajna approve`: a human signs pages off directly, without a review.
-pub fn approve_pages(vault: &Vault, ids: &[String], author: Option<&str>) -> Res<i32> {
-    for id in sign_pages(vault, ids, author)? {
+pub fn approve_pages(vault: &Vault, ids: &[String]) -> Res<i32> {
+    for id in sign_pages(vault, ids)? {
         println!("{id}: review: approved");
     }
     Ok(0)
 }
 
 /// Sign the pages, every one checked before any is signed; their IDs.
-pub(crate) fn sign_pages(vault: &Vault, ids: &[String], author: Option<&str>) -> Res<Vec<String>> {
-    let author = author_of(vault, author)?;
+pub(crate) fn sign_pages(vault: &Vault, ids: &[String]) -> Res<Vec<String>> {
+    let author = author_of(vault)?;
     human(&author, "approves a page")?;
     let pages: Vec<Page> = ids
         .iter()
@@ -354,8 +338,8 @@ pub(crate) fn sign_pages(vault: &Vault, ids: &[String], author: Option<&str>) ->
     Ok(out)
 }
 
-pub(crate) fn merge(vault: &Vault, id: &str, force: bool, author: Option<&str>) -> Res<i32> {
-    let author = author_of(vault, author)?;
+pub(crate) fn merge(vault: &Vault, id: &str, force: bool) -> Res<i32> {
+    let author = author_of(vault)?;
     human(&author, "merges a review")?;
     let (home, page) = find(vault, id)?;
     let (kind, branch) = target_of(&page);

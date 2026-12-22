@@ -528,7 +528,6 @@ pub(crate) fn open_said(
     title: Option<&str>,
     project: Option<&str>,
     about: &[String],
-    author: Option<&str>,
 ) -> Res<(String, String)> {
     let mut r = resolve(vault, target, phase, base_branch)?;
     let about = known(vault, about)?;
@@ -543,9 +542,7 @@ pub(crate) fn open_said(
         }
     }
     let home = Vault::open(r.home.clone())?;
-    let author = author
-        .map(str::to_string)
-        .unwrap_or_else(|| vault.default_author());
+    let author = vault.default_author();
     let id = home.allocate("REV")?;
     let title = title.map(str::to_string).unwrap_or(r.title.clone());
     let paths_field = format!(
@@ -620,7 +617,6 @@ pub(crate) fn open(
     title: Option<&str>,
     project: Option<&str>,
     about: &[String],
-    author: Option<&str>,
 ) -> Res<String> {
     let (id, said) = open_said(
         vault,
@@ -631,7 +627,6 @@ pub(crate) fn open(
         title,
         project,
         about,
-        author,
     )?;
     println!("{said}");
     Ok(id)

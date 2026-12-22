@@ -42,16 +42,14 @@ mod vault;
 mod writes;
 mod yamlfmt;
 
-use clap::FromArgMatches;
-
-use crate::cli::{Cli, Cmd};
+use crate::cli::Cmd;
 use crate::commands::Place;
 
 fn run() -> Result<i32, String> {
-    let args = Cli::from_arg_matches(&cli::command().get_matches()).map_err(|e| e.to_string())?;
+    let args = cli::read(std::env::args_os()).unwrap_or_else(|e| e.exit());
     let at = match args.cmd {
         Some(Cmd::Init { .. } | Cmd::CommandTree) => Place::new_notebook(args.root),
-        _ => Place::find(args.root)?,
+        _ => Place::find(args.root, args.author)?,
     };
     let mut prompter = tui::prompter();
     match args.cmd {

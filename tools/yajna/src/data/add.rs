@@ -296,7 +296,6 @@ pub(crate) fn add(
     project: Option<&str>,
     run: Option<&str>,
     title: Option<&str>,
-    author: Option<&str>,
     to: Option<&str>,
 ) -> Res<i32> {
     if let Some(art) = art {
@@ -349,7 +348,6 @@ pub(crate) fn add(
             None,
             None,
             false,
-            author,
             None,
             None,
         )?;

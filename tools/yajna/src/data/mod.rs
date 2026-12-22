@@ -27,7 +27,6 @@ pub fn run(vault: &Vault, action: &DataAction) -> Res<i32> {
             project,
             run,
             title,
-            author,
             to,
         } => add(
             vault,
@@ -36,7 +35,6 @@ pub fn run(vault: &Vault, action: &DataAction) -> Res<i32> {
             project.as_deref(),
             run.as_deref(),
             title.as_deref(),
-            author.as_deref(),
             to.as_deref(),
         ),
         DataAction::Push { targets, to } => push(vault, targets, to.as_deref()),

@@ -22,7 +22,6 @@ pub fn create(
     experiment: Option<&str>,
     kind: Option<&str>,
     code: bool,
-    author: Option<&str>,
     script: Option<&str>,
     dir: Option<&str>,
 ) -> Res<PathBuf> {
@@ -101,9 +100,7 @@ pub fn create(
     if script.is_some() && etype != "run" {
         return Err("--script only applies to runs".to_string());
     }
-    let author = author
-        .map(str::to_string)
-        .unwrap_or_else(|| vault.default_author());
+    let author = vault.default_author();
 
     let kind = kind
         .map(str::to_string)

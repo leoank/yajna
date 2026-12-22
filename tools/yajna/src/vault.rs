@@ -547,6 +547,8 @@ pub struct Vault {
     pub root: PathBuf,
     pub cfg: Config,
     pub author: String,
+    /// `--author`, for this command
+    pub given_author: Option<String>,
     pub notes: PathBuf,
     pub tz: TimeZone,
     pub counters_file: PathBuf,
@@ -564,6 +566,7 @@ impl Vault {
             TimeZone::get(&tzname).map_err(|e| format!("{CONFIG_NAME}: timezone {tzname}: {e}"))?;
         let counters_file = notes.join("counters.yaml");
         Ok(Vault {
+            given_author: None,
             root,
             cfg,
             author,
@@ -607,10 +610,13 @@ impl Vault {
         p.join(CONFIG_NAME).is_file().then_some(p)
     }
 
-    /// The author new pages and log lines get: `$YAJNA_AUTHOR` (how an agent names
+    /// The author new pages and log lines get: `--author`, else `$YAJNA_AUTHOR` (how an agent names
     /// itself for a session), else `.yajna/author` (written by `yajna worktree` for the
     /// agent of that worktree, never committed), else the human handle in yajna.toml.
     pub fn default_author(&self) -> String {
+        if let Some(given) = &self.given_author {
+            return given.clone();
+        }
         std::env::var("YAJNA_AUTHOR")
             .ok()
             .filter(|s| !s.trim().is_empty())
