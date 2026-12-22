@@ -854,7 +854,7 @@ Server responsibilities, deliberately small:
 
 Since ADR-0036 (2026-11-14) the phone does not talk to a central server: each machine runs
 one per-user `yajna serve` on a unix socket for every notebook in its registry, and
-saarthi (`github:leoank/saarthi`, its ADR-0052 and ADR-0053) relays the owner's app to it
+saarthi (`github:leoank/saarthi`; saarthi's ADR-0052 and saarthi's ADR-0053) relays the owner's app to it
 through its hub, over the link its node daemon already holds. The service appends and
 creates pages, never commits in a working tree, and allocates counter IDs under a lock the
 CLI takes too. Whether a central git remote is still wanted is left to phase 3.

@@ -1,0 +1,119 @@
+"""Check that the prose names only what is there (`checks.prose-current`).
+
+    python3 docs/guide/prose.py <repo root>
+
+Fails, naming each file and line, on: a `yajna` command, subcommand or type of page the
+binary does not have, or a flag the command does not take, in a code span or a shell block;
+an ADR-NNNN with no record here (another repo's is written with its name before it,
+`saarthi's ADR-0082`); a page type missing from a page that lists them all; and a `YAJNA_*`
+variable the source reads that `reference/environment.md` does not name. What the binary
+has comes from `yajna __tree`. The rules were measured in EXP-20261222-fdfkad: a command
+named in running prose is not checked, so a sentence about a command that does not exist
+keeps it out of a code span.
+"""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+# the prose that describes yajna as it is: not the ADRs, reports and proposals, which keep
+# the names of their day, nor the architecture until it is rewritten (docs/cleanup-plan.md 5.3)
+PROSE = [
+    "README.md", "AGENTS.md", "schema/README.md", "tools/*/README.md", "docs/guide/src/**/*.md",
+    "docs/conventions.md", "docs/files-viewer.md", "docs/review.md", "docs/reproduce.md",
+    "docs/from-anywhere.md", "docs/data.md", "plugins/**/*.md", "templates/**/*",
+]
+# pages that list every page type, by its ID's prefix
+TYPE_LISTS = ["docs/conventions.md", "docs/guide/src/concepts/notebook.md"]
+SHELL = {"", "sh", "bash", "zsh", "console", "text", "shell", "powershell"}
+SPAN = re.compile(r"`([^`]+)`")
+# `yajna` as a word of its own: not a path (`…/yajna`), a flag or `yajna-serve`
+COMMAND = re.compile(r"(?<![/\w.-])yajna((?: [a-z][a-z0-9-]*)+)")
+FLAG = re.compile(r"(?<![\w-])--([a-z][a-z0-9-]*)")
+OURS = re.compile(r"(?<!'s )(?<!’s )ADR-(\d{4})")
+
+
+def wrong_commands(code, tree):
+    """What a piece of code says the binary has and it has not."""
+    for m in COMMAND.finditer(code):
+        node, flags = tree["commands"], {"help", "version"}
+        words = m.group(1).split()
+        for i, word in enumerate(words):
+            flags |= {f["name"] for f in node["flags"]}
+            sub = next((c for c in node["commands"] if c["path"][-1] == word), None)
+            if sub is None:
+                if not node["path"] or (node["commands"] and not node["positionals"]):
+                    yield f"no command `yajna {' '.join(words[: i + 1])}`"
+                elif node["path"] == ["new"] and i == 1 and word not in tree["new_types"]:
+                    yield f"`yajna new` makes no `{word}`"
+                break
+            node = sub
+        flags |= {f["name"] for f in node["flags"]}
+        # the flags up to the end of this command: a pipe, `;`, `&&`, a substitution's end
+        rest = re.split(r"\||;|&&|\$\(|\)", code[m.end():])[0]
+        for flag in FLAG.findall(rest):
+            if node["path"] and flag not in flags:
+                yield f"`yajna {' '.join(node['path'])}` takes no `--{flag}`"
+
+
+def code_of(text):
+    """(line number, code) for every code span and every line of a shell block."""
+    lang = None  # the language of the block we are in
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            lang = line.strip().strip("`").strip().lower() if lang is None else None
+        elif lang is None:
+            for span in SPAN.findall(line):
+                yield n, span
+        elif lang in SHELL:
+            yield n, re.split(r"(?:^|\s)#\s", line)[0]
+
+
+def helps(node):
+    """(command, text) for each piece of help the binary prints."""
+    name = " ".join(["yajna", *node["path"]])
+    yield name, node["about"] or ""
+    for a in node["positionals"] + node["flags"]:
+        yield name, a["help"] or ""
+    for sub in node["commands"]:
+        yield from helps(sub)
+
+
+def check(root, tree):
+    records = {p.name[4:8] for p in (root / "docs/decisions").glob("ADR-*.md")}
+    files = sorted({p for g in PROSE for p in root.glob(g) if p.is_file()})
+    for path in files:
+        name, text = path.relative_to(root), path.read_text()
+        for n, code in code_of(text):
+            for wrong in wrong_commands(code, tree):
+                yield f"{name}:{n}: {wrong}"
+        flat = re.sub(r"\s", " ", text)  # a name and its record may be on two lines
+        for m in OURS.finditer(flat):
+            if m.group(1) not in records:
+                yield f"{name}:{text.count(chr(10), 0, m.start()) + 1}: ADR-{m.group(1)} is not in docs/decisions/"
+    for command, text in helps(tree["commands"]):
+        for span in SPAN.findall(text):
+            for wrong in wrong_commands(span, tree):
+                yield f"{command} --help: {wrong}"
+        for number in OURS.findall(text):
+            if number not in records:
+                yield f"{command} --help: ADR-{number} is not in docs/decisions/"
+    for name in TYPE_LISTS:
+        text = (root / name).read_text()
+        for t in tree["types"]:
+            if not re.search(rf"`{t['prefix']}\b", text):
+                yield f"{name}: no `{t['prefix']}`, a {t['name']}, in its list of page types"
+    known = (root / "docs/guide/src/reference/environment.md").read_text()
+    sources = [p for p in root.glob("tools/*/src/**/*") if p.suffix in (".rs", ".py")]
+    for var in sorted({v for p in sources for v in re.findall(r"\bYAJNA_[A-Z_]+\b", p.read_text())}):
+        if f"`{var}`" not in known:
+            yield f"docs/guide/src/reference/environment.md: does not name {var}, which the source reads"
+
+
+if __name__ == "__main__":
+    out = subprocess.run(["yajna", "__tree"], check=True, capture_output=True, text=True).stdout
+    wrong = list(check(Path(sys.argv[1]).resolve(), json.loads(out)))
+    if wrong:
+        sys.exit("the prose names what is not there:\n  " + "\n  ".join(wrong))

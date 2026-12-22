@@ -170,6 +170,6 @@ not the Python, so a saved `protocol.json` renders the same way later
 ## What is not there yet
 
 Phase 0 renders for an expert reader. Still to come: the guided and novice levels of
-detail, a run sheet, a simulator that checks volumes and timings, `yajna protocol` as a
-subcommand of `yajna`, and the backends for robots and chips. The
+detail, a run sheet, a simulator that checks volumes and timings, the renderer as a
+command of `yajna` itself, and the backends for robots and chips. The
 [design](../design/protocol-framework.md) has the plan.

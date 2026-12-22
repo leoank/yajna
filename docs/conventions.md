@@ -126,7 +126,9 @@ you. Where things go:
 |--------|------|
 | `PRJ` | `notes/projects/PRJ-0001-<slug>/README.md` |
 | `EXP`, `RUN`, `ANA`, `ART` | `notes/projects/PRJ-0001-*/{experiments,runs,analyses,artifacts}/` |
+| `PHS`, `REV` | the project's `phases/` and `reviews/`; a review of no one project's work in `notes/reviews/` |
 | `PRO`, `MAT`, `EQP`, `BLD`, `AGS` | `notes/{protocols,materials,equipment,builds,agents}/` |
+| `DOC` | the `--dir` given, `notes/docs/` without one |
 | log | `notes/log/<year>/<date>.md`, one per day per author |
 
 Experiment-local and run-local files (scripts, `results.tsv`, figures, `events.jsonl`) go in

@@ -142,7 +142,7 @@ remote store gets the xorbs `local` made.
 | `yajna data get <ART…\|RUN…\|path…> [--from <store>] [--only <glob>]` | Rebuilds each file from `local`, pulling what it lacks from the first store that holds the file whole (`--from` to choose; a directory store named there is read directly), verifies the Xet hash and sha256, and writes it at the page's path; existing identical files are left alone |
 | `yajna data push [--to <store>] [ART…]` | Copies to a store the xorbs, shards and index entries it lacks for the given pages (default: every `ART` and stored output of the notebook) |
 | `yajna data pull [--from <store>] [ART…]` | The same into `local`, without materializing |
-| `yajna data status [ART…] [--verify]` | For each page: which stores hold it whole, whether it has its `copies`, whether it is materialized here; `--verify` rehashes xorbs |
+| `yajna data status [ART…]` | For each page: which stores hold it whole, whether it has its `copies`, whether it is materialized here |
 | `yajna data drop <ART…> --from <store>` | Frees the pages' data from one store (section 7) |
 | `yajna data free <ART…\|path…>` | Deletes materialized copies in the working tree when a store holds them whole |
 | `yajna data add --art ART-… [<path>]` | Converts a `store: path` page: stores the data at its `path` (or at the path given, when it is elsewhere), checks a file against the page's sha256 first, and rewrites the page as `store: xet` (section 6) |

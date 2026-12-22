@@ -3,9 +3,9 @@
     python3 docs/guide/build.py <repo root> <out dir>
 
 Copies docs/guide/ to a temporary directory, adds what is generated so it cannot drift from
-the code (the CLI reference from `yajna --help`, the page-type reference from schema/, the
-design documents from docs/ with one sidebar entry per ADR), checks every relative link,
-and runs `mdbook build` into <out dir>. Needs `yajna` and `mdbook` on PATH; `nix build
+the code (the CLI reference from `yajna --help` over `yajna __tree`, the page-type reference from schema/, the
+design documents from docs/ with one sidebar entry per ADR), checks every relative link
+and its anchor, and runs `mdbook build` into <out dir>. Needs `yajna` and `mdbook` on PATH; `nix build
 .#docs` provides both.
 """
 
@@ -26,39 +26,30 @@ src = work / "src"
 
 
 def yajna(*args):
-    return subprocess.run(["yajna", *args, "--help"], check=True, capture_output=True, text=True).stdout
-
-
-def subcommands(text):
-    """Names under `Commands:` in clap's help, without `help`."""
-    names, inside = [], False
-    for line in text.splitlines():
-        if line.startswith("Commands:"):
-            inside = True
-        elif inside and not line.strip():
-            break
-        elif inside:
-            name = line.split()[0]
-            if name != "help":
-                names.append(name)
-    return names
+    return subprocess.run(["yajna", *args], check=True, capture_output=True, text=True).stdout
 
 
 # --- CLI reference -------------------------------------------------------------------
-top = yajna()
 cli = [
     "# Command line\n",
     "Generated from `yajna --help` at build time, so it always matches the binary the site was",
     "built with. Every command also takes `--root <path>` to work on a notebook other than the",
     "one around the current directory. Run a command without its arguments to be asked for",
     "them, with completion.\n",
-    "```text", top.rstrip(), "```\n",
 ]
-for cmd in subcommands(top):
-    text = yajna(cmd)
-    cli += [f"## yajna {cmd}\n", "```text", text.rstrip(), "```\n"]
-    for sub in subcommands(text):
-        cli += [f"### yajna {cmd} {sub}\n", "```text", yajna(cmd, sub).rstrip(), "```\n"]
+
+
+def reference(node):
+    """A command's help under its heading, then its subcommands', to any depth."""
+    path = node["path"]
+    if path:
+        cli.append(f"{'#' * min(len(path) + 1, 4)} yajna {' '.join(path)}\n")
+    cli.extend(["```text", yajna(*path, "--help").rstrip(), "```\n"])
+    for sub in node["commands"]:
+        reference(sub)
+
+
+reference(json.loads(yajna("__tree"))["commands"])
 (src / "reference/cli.md").write_text("\n".join(cli))
 
 # --- page types from schema/ -----------------------------------------------------------
@@ -115,15 +106,46 @@ for path in sorted((root / "docs/decisions").glob("*.md")):
 summary = src / "SUMMARY.md"
 summary.write_text(summary.read_text().replace("<!-- ADRS -->", "\n".join(adrs)))
 
-# --- every relative link resolves ------------------------------------------------------
+# --- every relative link resolves, to a page and to a heading in it ----------------------
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def unfenced(text):
+    """The text without its fenced code, a fence closed by one at least as long."""
+    kept, fence = [], ""
+    for line in text.splitlines():
+        mark = re.match(r"\s*(`{3,}|~{3,})", line)
+        if fence:
+            if mark and mark[1].startswith(fence) and line.strip() == mark[1]:
+                fence = ""
+        elif mark:
+            fence = mark[1]
+        else:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def anchors(page):
+    """The ids mdBook gives a page's headings."""
+    ids, seen = set(), {}
+    for heading in re.findall(r"^#{1,6}\s+(.+?)\s*#*$", unfenced(page.read_text()), re.M):
+        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)  # a link in it counts as its text
+        kept = "".join(c for c in text.lower() if c.isalnum() or c in "_- ")
+        base = re.sub(r"\s", "-", kept)
+        n = seen.get(base, 0)
+        seen[base] = n + 1
+        ids.add(f"{base}-{n}" if n else base)
+    return ids
+
+
 broken = []
 for page in src.rglob("*.md"):
-    body = re.sub(r"```.*?```", "", page.read_text(), flags=re.S)
-    for target in LINK.findall(body):
-        if re.match(r"[a-z]+:", target) or target.startswith("#"):
+    for target in LINK.findall(unfenced(page.read_text())):
+        if re.match(r"[a-z]+:", target):
             continue
-        if not (page.parent / target.split("#")[0]).exists():
+        name, _, anchor = target.partition("#")
+        to = page.parent / name if name else page
+        if not to.exists() or (anchor and to.suffix == ".md" and anchor not in anchors(to)):
             broken.append(f"{page.relative_to(src)}: {target}")
 if broken:
     sys.exit("broken links:\n  " + "\n  ".join(broken))

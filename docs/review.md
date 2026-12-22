@@ -74,8 +74,8 @@ os.environ["OMP_NUM_THREADS"] = "32"
 ```
 
 - **IDs** are date IDs (ADR-0022), so two branches never collide on one. The file is
-  `REV-<date>-<suffix>-<slug of the title>.md`; `yajna new review` refuses and points at
-  `yajna review open`.
+  `REV-<date>-<suffix>-<slug of the title>.md`; it is made by `yajna review open`, and
+  `yajna new` refuses the type.
 - **Where.** A review of something in a project sits in that project's `reviews/`, so it
   graduates with it. A branch review is written into the branch's worktree (found through
   `git worktree list`) and merges with the branch. Reviews of anything else are written on
@@ -389,7 +389,7 @@ that session: `harness` (`claude-code`), `session_id` (the harness's own id, Cla
 `CLAUDE_CODE_SESSION_ID`; another harness sets `YAJNA_HARNESS` and `YAJNA_SESSION_ID`) and
 `host`, the machine it ran on. `GET /api/reviews/<ID>` gives `sessions`, the sessions whose
 `AGS` pages the reviewed and not-yet-reviewed changes touch, with those three fields. A
-client that can reach the machine (saarthi's node, ADR-0067 there) resumes that session
+client that can reach the machine (saarthi's node, saarthi's ADR-0067) resumes that session
 with the review's open threads as its prompt; the agent then follows section 6: answers
 each thread, marks it addressed, never resolves it.
 

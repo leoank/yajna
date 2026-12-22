@@ -194,6 +194,13 @@
             || { echo "tools/yajna-serve/web/dist is stale: run nix run .#web" >&2; exit 1; }
           touch $out
         '';
+        # the prose names only commands, flags, records, page types and variables that exist
+        prose-current = pkgs.runCommand "yajna-prose-current" {
+          nativeBuildInputs = [ self.packages.${pkgs.system}.yajna pkgs.python3 ];
+        } ''
+          python3 ${self}/docs/guide/prose.py ${self}
+          touch $out
+        '';
         # the guide builds and every relative link in it resolves
         docs = self.packages.${pkgs.system}.docs;
         # the protocol framework's tests, including the IR against its JSON schema

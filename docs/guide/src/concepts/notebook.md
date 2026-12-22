@@ -76,6 +76,7 @@ its allowed values.
 | Type | Prefix | What it is |
 |------|--------|------------|
 | project | `PRJ` | A line of work with a question or a goal |
+| phase | `PHS` | A piece of a project's plan, with its own checklist |
 | experiment | `EXP` | One question, a hypothesis, a plan, and in the end a conclusion |
 | run | `RUN` | One execution: a bench session, a script, a training job |
 | analysis | `ANA` | Work on data from one or more runs |
@@ -86,6 +87,7 @@ its allowed values.
 | build | `BLD` | A piece of hardware being built |
 | doc | `DOC` | A document for people: meeting notes, a proposal, a report |
 | agent session | `AGS` | What an agent did in one session |
+| review | `REV` | Comments on a set of changes, and what became of them |
 | log | | One author's lines for one day |
 | reference | | A reading note on one paper, named by its citation key |
 
