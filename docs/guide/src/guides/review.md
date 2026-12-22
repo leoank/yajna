@@ -76,7 +76,7 @@ os.environ["OMP_NUM_THREADS"] = "32"
 |---|---|---|
 | `yajna review reply REV-… T1 "…"` | anyone | answers in the thread |
 | `yajna review address REV-… T1 --commit <sha> "…"` | whoever fixed it | marks it addressed; for a branch review the commit must be on the branch (default `HEAD`) |
-| `yajna review resolve REV-… T1` | a human, or the agent that started the thread | closes it; refused for an agent on anyone else's thread |
+| `yajna review resolve REV-… T1 [T2 …] ["…"]` | a human, or the agent that started the thread | closes the threads named, all of them or none; refused for an agent on anyone else's thread |
 | `yajna review reopen REV-… T1` | anyone | opens it again |
 
 Lines are appended, never edited, like the log. The page can also be edited by hand in the

@@ -289,7 +289,8 @@ yajna review open <branch | A..B | ID> [--base main] [--phase "<item>"] [--paths
 yajna review list [--open] [--target <ref>]
 yajna review show REV-… [--diff | --round | --fixes]   # threads, the diff, since the last update, each fix
 yajna review comment REV-… [--at <path>:<from>[-<to>] | --at <path>#<heading> [--commit <fix>]] "<text>"   # no --at: general
-yajna review reply|address|resolve|reopen REV-… T<n> ["<text>"] [--commit <sha>]
+yajna review reply|address|reopen REV-… T<n> ["<text>"] [--commit <sha>]
+yajna review resolve REV-… T<n> [T<n>…] ["<text>"]   # several at once, all or none
 yajna review approve REV-… [REV-…] ["<text>"]   # several at once, all or none
 yajna review request-changes REV-… "<text>"
 yajna review pre-review REV-… ["<text>"]       # an agent other than the author, after its threads

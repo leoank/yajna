@@ -34,7 +34,8 @@ schema_version: 1
 - **Log when you start, when something surprises you, and when you finish.** A line that
   says why you changed course is worth more than ten that say what you ran.
 - **Back-fill honestly.** `--time 14:20` and `--date 2026-10-21` record when something
-  happened rather than when you wrote it down.
+  happened rather than when you wrote it down. Two digits each (`09:05`); anything else is
+  refused.
 - **Read from stdin** when the text is long or comes from a script:
   `echo "..." | yajna log`.
 - Tags such as `#bench` are free text; use them if you search by them.
