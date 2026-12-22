@@ -12,7 +12,8 @@ author: agent:claude
 protocols: []
 materials: []
 tags: [serve]
-review: pending
+review: approved
+approval: {by: ank, on: 2026-12-15}
 found: yes, a warm index open takes 25 to 56 ms a worktree and 268 ms for all six, under the 300 ms budget, so the merged overview and log open them per request with no cache
 ---
 
