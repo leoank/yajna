@@ -23,6 +23,8 @@ shutil.copytree(root / "docs/guide", work, dirs_exist_ok=True, ignore=shutil.ign
 for p in [work, *work.rglob("*")]:  # sources from the Nix store are read-only
     p.chmod(p.stat().st_mode | 0o200)
 src = work / "src"
+# the app's colours, sizes and corners, which the theme is made of
+shutil.copyfile(root / "tools/yajna-serve/web/src/tokens.css", work / "theme/tokens.css")
 
 
 def yajna(*args):

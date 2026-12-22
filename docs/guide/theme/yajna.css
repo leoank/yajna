@@ -1,92 +1,54 @@
-/* yajna site theme, layered on mdBook's defaults; copied from the neusis docs
- * (leoank/neusis, gh-pages branch, theme/neusis.css) so the two sites match.
- *
- * Only the light and navy themes are retuned (they're the defaults in
- * book.toml); the others keep mdBook's stock colours but still pick up
- * the typography and spacing below. Colours live in the variable blocks
- * at the top — change the accent there. */
+/* The guide's theme, layered on mdBook's defaults: the app's own colours and corners (tokens.css, which
+ * build.py copies here from the app), so the guide, the app and a published site read as one product.
+ * mdBook's light and navy themes (the defaults in book.toml) say which side of each colour is shown;
+ * its variables are named from the tokens below. */
 
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
+.light, html:not(.js) { color-scheme: light; }
+.navy { color-scheme: dark; }
+
+.light, .navy, html:not(.js) {
+  --fg: var(--text);
+  --muted: var(--text-2);
+  --border: var(--line);
+
+  --links: var(--accent);
+  --sidebar-bg: var(--surface);
+  --sidebar-fg: var(--text-2);
+  --sidebar-active: var(--accent);
+  --sidebar-active-bg: var(--accent-tint);
+  --sidebar-spacer: var(--line);
+
+  --inline-code-color: var(--text);
+  --inline-code-bg: var(--surface-2);
+  --quote-bg: var(--surface-2);
+  --quote-border: var(--accent);
+  --table-border-color: var(--line);
+  --table-header-bg: var(--surface-2);
+  --table-alternate-bg: transparent;
+  --theme-popup-bg: var(--surface);
+  --theme-popup-border: var(--line);
+  --theme-hover: var(--hover);
+  --searchbar-border-color: var(--line);
+  --searchbar-bg: var(--surface);
+  --searchbar-fg: var(--text);
+  --searchresults-li-bg: var(--accent-tint);
+  --search-mark-bg: var(--warn-tint);
+  --icons: var(--text-3);
+  --icons-hover: var(--text);
+}
 
 :root {
   --content-max-width: 800px;
   --sidebar-target-width: 280px;
   --menu-bar-height: 56px;
-  --mono-font: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --mono-font: var(--mono);
   --code-font-size: 0.85em;
-  --radius: 8px;
-}
-
-.light,
-html:not(.js) {
-  --bg: #ffffff;
-  --fg: #1f2328;
-  --muted: #656d76;
-  --border: #e5e7eb;
-  --surface: #f6f8fa;
-
-  --links: #4f46e5;
-  --sidebar-bg: #fafbfc;
-  --sidebar-fg: #3d444d;
-  --sidebar-active: #4f46e5;
-  --sidebar-active-bg: #eef2ff;
-  --sidebar-spacer: var(--border);
-
-  --inline-code-color: #1f2328;
-  --inline-code-bg: #eff1f3;
-  --quote-bg: #f6f8fa;
-  --quote-border: #4f46e5;
-  --table-border-color: var(--border);
-  --table-header-bg: #f6f8fa;
-  --table-alternate-bg: transparent;
-  --theme-popup-bg: #ffffff;
-  --theme-popup-border: var(--border);
-  --theme-hover: #f3f4f6;
-  --searchbar-border-color: var(--border);
-  --searchbar-bg: #f6f8fa;
-  --searchresults-li-bg: #eef2ff;
-  --search-mark-bg: #c7d2fe;
-  --icons: #8c959f;
-  --icons-hover: #1f2328;
-}
-
-.navy {
-  --bg: #0f1117;
-  --fg: #d4d7dd;
-  --muted: #8b929e;
-  --border: #23262f;
-  --surface: #161922;
-
-  --links: #8b93ff;
-  --sidebar-bg: #0c0e13;
-  --sidebar-fg: #aab0bb;
-  --sidebar-active: #a5abff;
-  --sidebar-active-bg: #1b1e2b;
-  --sidebar-spacer: var(--border);
-
-  --inline-code-color: #e2e5ea;
-  --inline-code-bg: #1d2029;
-  --quote-bg: #151821;
-  --quote-border: #8b93ff;
-  --table-border-color: var(--border);
-  --table-header-bg: #161922;
-  --table-alternate-bg: transparent;
-  --theme-popup-bg: #161922;
-  --theme-popup-border: var(--border);
-  --theme-hover: #1d2029;
-  --searchbar-border-color: var(--border);
-  --searchbar-bg: #161922;
-  --searchbar-fg: #d4d7dd;
-  --searchresults-li-bg: #1b1e2b;
-  --search-mark-bg: #3b3f7a;
-  --icons: #6e7681;
-  --icons-hover: #d4d7dd;
 }
 
 /* ---- Typography ---- */
 
 html {
-  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: var(--font);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -104,7 +66,7 @@ html {
 .content h2,
 .content h3,
 .content h4 {
-  font-weight: 650;
+  font-weight: var(--strong);
   letter-spacing: -0.015em;
   line-height: 1.3;
 }
@@ -149,7 +111,7 @@ html {
   background: var(--inline-code-bg, var(--quote-bg));
   color: var(--inline-code-color);
   padding: 0.1em 0.3em;
-  border-radius: 5px;
+  border-radius: var(--s1);
   font-size: 0.85em;
 }
 
@@ -166,12 +128,12 @@ html {
 
 .content pre {
   border: 1px solid var(--border, transparent);
-  border-radius: var(--radius);
+  border-radius: var(--r2);
 }
 
 .content pre > code {
   padding: 1.1em 1.25em;
-  border-radius: var(--radius);
+  border-radius: var(--r2);
   line-height: 1.6;
 }
 
@@ -189,7 +151,7 @@ html {
 
 .table-wrapper {
   border: 1px solid var(--table-border-color);
-  border-radius: var(--radius);
+  border-radius: var(--r2);
   margin-block: 1.5em;
 }
 
@@ -206,7 +168,7 @@ html {
 }
 
 .content table th {
-  font-weight: 600;
+  font-weight: var(--strong);
   text-align: left;
 }
 
@@ -235,7 +197,7 @@ html {
   background: var(--quote-bg);
   border: none;
   border-left: 3px solid var(--quote-border);
-  border-radius: 0 var(--radius) var(--radius) 0;
+  border-radius: 0 var(--r2) var(--r2) 0;
   color: var(--fg);
 }
 
@@ -248,17 +210,17 @@ html {
 }
 
 .menu-title {
-  font-weight: 600;
+  font-weight: var(--strong);
   font-size: 1.8rem;
   letter-spacing: -0.01em;
 }
 
 .menu-bar .icon-button {
-  border-radius: 6px;
+  border-radius: var(--r1);
 }
 
 #mdbook-searchbar {
-  border-radius: var(--radius);
+  border-radius: var(--r2);
   padding: 0.6em 1em;
   box-shadow: none;
 }
@@ -284,7 +246,7 @@ html {
   margin: 1.6em 0 0.4em;
   padding-left: 0.6em;
   font-size: 0.75em;
-  font-weight: 600;
+  font-weight: var(--strong);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--muted, var(--sidebar-fg));
@@ -296,7 +258,7 @@ html {
 
 .chapter li a {
   padding: 0.3em 0.6em;
-  border-radius: 6px;
+  border-radius: var(--r1);
 }
 
 .chapter li a:hover {
@@ -308,7 +270,7 @@ html {
 .chapter li a.active {
   background: var(--sidebar-active-bg, transparent);
   color: var(--sidebar-active);
-  font-weight: 500;
+  font-weight: var(--mid);
 }
 
 /* Larger, clearer hit area for the fold chevron. */
@@ -410,7 +372,7 @@ html {
 .content details > summary {
   cursor: pointer;
   color: var(--links);
-  font-weight: 500;
+  font-weight: var(--mid);
 }
 
 .content hr {

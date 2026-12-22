@@ -12,14 +12,14 @@ src = "src"
 # silently create an empty page.
 create-missing = false
 
-# The theme is the neusis docs' (theme/), so the two sites look alike.
+# The theme is the app's (theme/): its tokens, copied in by build.py, under mdBook's own.
 [output.html]
 site-url = "/yajna/"
 git-repository-url = "https://github.com/leoank/yajna"
 git-repository-icon = "fab-github"
 default-theme = "light"
 preferred-dark-theme = "navy"
-additional-css = ["theme/yajna.css"]
+additional-css = ["theme/tokens.css", "theme/yajna.css"]
 additional-js = ["theme/sidebar.js"]
 no-section-label = true
 # Keep `--flag` from turning into an en dash in prose.
