@@ -652,7 +652,8 @@ fn review_approve_request_changes_merge_and_todo() {
     assert!(
         merged.contains("status: merged            # open | ")
             && merged.contains(&format!("merge: {tip}\n"))
-            && merged.contains(" tester approved: good\n- ")
+            && merged.contains(" tester approved at ")
+            && merged.contains(": good\n- ")
             && merged.contains(" tester merged into main\n"),
         "{merged}"
     );
@@ -1317,7 +1318,10 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
         page.contains("approval: {by: tester, on: ") && page.contains(&format!(", in: {rev}}}")),
         "{page}"
     );
-    assert!(lab.read(&rev_path).contains("tester approved: fine"));
+    assert!(
+        lab.read(&rev_path).contains("tester approved at ")
+            && lab.read(&rev_path).contains(": fine")
+    );
     // the approval is covered by the phase's diff, which validate accepts
     let out = lab.run(&["validate"]);
     assert!(!out.stdout.contains("neither reviews"), "{}", out.stdout);
@@ -2058,9 +2062,11 @@ fn an_approved_review_stays_as_it_was_approved_unless_it_is_said() {
     let page = lab.path(&out);
     let rev = page.file_name().unwrap().to_string_lossy()[..19].to_string();
     assert_eq!(lab.run(&["review", "approve", &rev]).code, 0);
+    let head = git(&lab.root, &["rev-parse", "--short=7", "HEAD"]);
+    let head = head.trim();
     let before = lab.read(&page);
     let out = lab.run(&["review", "approve", &rev]);
-    assert_eq!(out.stdout, format!("{rev} is approved already\n"));
+    assert_eq!(out.stdout, format!("{rev} is approved at {head} already\n"));
     assert_eq!(lab.read(&page), before);
     let out = lab.run(&["review", "comment", &rev, "late"]);
     assert!(out.stderr.contains("warning: "), "{}", out.stderr);
@@ -2074,4 +2080,11 @@ fn an_approved_review_stays_as_it_was_approved_unless_it_is_said() {
         "{}",
         out.stderr
     );
+    // what came since can be approved too
+    let head = git(&lab.root, &["rev-parse", "--short=7", "HEAD"]);
+    lab.run(&["review", "resolve", &rev, "T1"]);
+    let out = lab.run(&["review", "approve", &rev, "and this"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let line = format!("tester approved at {}: and this\n", head.trim());
+    assert!(lab.read(&page).contains(&line), "{}", lab.read(&page));
 }

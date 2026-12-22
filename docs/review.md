@@ -241,7 +241,7 @@ and each fix and its parent).
   of who signed or how.) `yajna validate` holds `review: approved` to a record by a human,
   whose `in`, when given, is an approved or merged review of or about the page. `request-changes` (anyone, with a reason) sets
   `changes_requested`. Both append a dated line to `## Summary`
-  (`- <date> <time> ank approved: <text>`), so the verdicts read in order.
+  (`- <date> <time> ank approved at <head>: <text>`), so the verdicts read in order.
 - **Merging:** `yajna review merge REV-…`, run in the checkout of the branch it goes into
   (usually main), by a human. It refuses while a thread is `open` or `addressed` or the
   review is not `approved` (`--force` overrides and says so in the page); while the

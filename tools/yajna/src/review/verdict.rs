@@ -2,6 +2,9 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::git::{git, rev, short};
 use crate::history::History;
@@ -11,6 +14,11 @@ use crate::review::page::{
 use crate::review::show::{in_paths, review_set};
 use crate::review::update::{author_of, one_line, stamp};
 use crate::vault::{date_of, rel, At, Page, Res, Vault};
+
+/// A line of `## Summary` that approves or asks for changes: `- 2026-12-22 18:31 ada approved …`.
+static VERDICT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^- \d{4}-\d\d-\d\d \d\d:\d\d \S+ (?:approved|requested changes)").unwrap()
+});
 
 fn human(author: &str, what: &str) -> Res<()> {
     if author.starts_with("agent:") {
@@ -77,18 +85,23 @@ pub(crate) fn verdict(vault: &Vault, id: &str, status: &str, words: &[String]) -
                 unsettled.join(", ")
             ));
         }
-        // approved already, with nothing it covers left to approve
+        // approved already at this head, with nothing it covers left to approve
+        let at = format!("approved at {}", short(page.field("head").unwrap_or("")));
         let waits = |id: &String| {
             home.find(id)
                 .is_ok_and(|p| p.field("review") == Some("pending"))
         };
-        if page.field("status") == Some("approved") && !covered(&home, &page).iter().any(waits) {
-            return Ok(format!("{id} is approved already"));
+        let last = page.body.lines().rfind(|l| VERDICT_RE.is_match(l));
+        if page.field("status") == Some("approved")
+            && last.is_some_and(|l| l.contains(&at))
+            && !covered(&home, &page).iter().any(waits)
+        {
+            return Ok(format!("{id} is {at} already"));
         }
-        format!("- {} {author} approved{said}", stamp(vault))
+        format!("- {} {author} {at}{said}", stamp(vault))
     } else {
         if text.is_empty() {
-            return Err("say what to change".to_string());
+            return Err(crate::out::usage("say what to change"));
         }
         format!("- {} {author} requested changes{said}", stamp(vault))
     };
