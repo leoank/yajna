@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::vault::{Page, Res, Vault};
+use crate::vault::{At, Page, Res, Vault};
 
 static ENTRY_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^@(\w+)\s*\{\s*([^,\s]+)\s*,").unwrap());
@@ -206,7 +206,7 @@ pub fn create_note(vault: &Vault, key: &str, fields: &BTreeMap<String, String>) 
         ],
     )?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).at(&parent)?;
     }
     fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)

@@ -77,10 +77,7 @@ impl Served {
             return Ok(None);
         };
         let id = vault.canonical_id(&id);
-        let page = vault.find(&id).map_err(refused)?;
-        if page.field("type") != Some("project") {
-            return Err(refused(format!("{id} is not a project")));
-        }
+        let page = vault.find_a("project", &id).map_err(refused)?;
         Ok(Some((
             id,
             page.field("title").unwrap_or_default().to_string(),

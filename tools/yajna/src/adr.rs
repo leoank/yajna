@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::vault::{date_of, rel, Res, Vault};
+use crate::vault::{date_of, rel, At, Res, Vault};
 
 /// A proposed decision record.
 pub struct Adr {
@@ -263,7 +263,7 @@ pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
             }
         })
         .collect();
-    fs::write(&file, new.join("\n") + "\n").map_err(|e| e.to_string())?;
+    fs::write(&file, new.join("\n") + "\n").at(&file)?;
     // its row in the index, `| … | proposed |`
     let name = file
         .file_name()
@@ -286,7 +286,7 @@ pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
             })
             .collect();
         if indexed {
-            fs::write(&readme, rows.join("\n") + "\n").map_err(|e| e.to_string())?;
+            fs::write(&readme, rows.join("\n") + "\n").at(&readme)?;
         }
     }
     Ok(format!(

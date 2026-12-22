@@ -11,7 +11,7 @@ use crate::phase::{
 };
 use crate::review::page::{about_of, all_reviews, find, shown, target_of};
 use crate::review::show::{parent_of, EMPTY_TREE};
-use crate::vault::{date_of, rel, slugify, Page, Res, Vault, ID_FULL_RE};
+use crate::vault::{date_of, rel, slugify, At, Page, Res, Vault, ID_FULL_RE};
 use crate::yamlfmt::title_scalar;
 
 // --- open ------------------------------------------------------------------------------
@@ -94,6 +94,7 @@ pub(crate) fn resolve(
     }
     if ID_FULL_RE.is_match(target) {
         let page = vault.find(target)?;
+        let target = page.id().unwrap_or(target);
         match page.field("type") {
             Some("run") => return resolve_run(vault, &page),
             Some("experiment") => return resolve_experiment(vault, &page),
@@ -367,11 +368,13 @@ fn resolve_phase(vault: &Vault, target: &str, words: &str) -> Res<Resolved> {
     let root = &vault.root;
     let page = vault.find(target)?;
     if page.field("type") != Some("project") {
-        return Err(format!("--phase takes a project ID, not {target}"));
+        return Err(crate::out::usage(format!(
+            "--phase takes a project ID, not {target}"
+        )));
     }
     let id = page.id().unwrap_or(target).to_string();
     let file = rel(&page.path, root).to_string();
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let lines: Vec<&str> = text.lines().collect();
     let items = progress(&text);
     let (k, item) = find_item(&items, words)?;
@@ -583,7 +586,7 @@ pub(crate) fn open_said(
     };
     let slug = slugify(&title);
     let path = dir.join(format!("{id}-{slug}.md"));
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).at(&dir)?;
     fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut said = shown(vault, &home, &path);
     let mut stat = vec!["diff", "--stat", "--format=", &r.base, &r.head, "--"];
@@ -668,7 +671,7 @@ pub(crate) fn add_about(vault: &Vault, id: &str, ids: &[String]) -> Res<String> 
     if about.len() == before {
         return Ok(format!("{id} is about {} already", about.join(", ")));
     }
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let line = format!("about: {}", flow_list(&about));
     let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
         match fm.iter().position(|l| l.starts_with("about:")) {
@@ -676,6 +679,6 @@ pub(crate) fn add_about(vault: &Vault, id: &str, ids: &[String]) -> Res<String> 
             None => crate::frontmatter::insert_after(fm, "paths", &line),
         }
     });
-    fs::write(&page.path, text).map_err(|e| e.to_string())?;
+    fs::write(&page.path, text).at(&page.path)?;
     Ok(format!("{id} is about {}", about.join(", ")))
 }

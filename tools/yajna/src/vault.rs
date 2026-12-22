@@ -20,6 +20,17 @@ pub const CONFIG_NAME: &str = "yajna.toml";
 
 pub type Res<T> = Result<T, String>;
 
+/// An io error with the path it is about, which the system's own message leaves out.
+pub trait At<T> {
+    fn at(self, path: &(impl AsRef<Path> + ?Sized)) -> Res<T>;
+}
+
+impl<T> At<T> for std::io::Result<T> {
+    fn at(self, path: &(impl AsRef<Path> + ?Sized)) -> Res<T> {
+        self.map_err(|e| format!("{}: {e}", path.as_ref().display()))
+    }
+}
+
 #[derive(Embed)]
 #[folder = "../../templates"]
 pub struct Templates;
@@ -181,8 +192,9 @@ pub fn plural(n: usize, word: &str) -> String {
 
 /// A page type with its article, for messages: "an experiment", "a run".
 pub fn a(etype: &str) -> String {
-    let an = etype.starts_with(['a', 'e', 'i', 'o', 'u']);
-    format!("{} {etype}", if an { "an" } else { "a" })
+    let said = etype.replace('_', " ");
+    let an = said.starts_with(['a', 'e', 'i', 'o', 'u']);
+    format!("{} {said}", if an { "an" } else { "a" })
 }
 
 /// The allowed values of an enum field in a page type's schema, such as a run's `kind`;
@@ -211,10 +223,10 @@ pub fn check_enum(schema: &str, field: &str, value: &str, flag: &str) -> Res<()>
     if allowed.is_empty() || allowed.iter().any(|a| a == value) {
         return Ok(());
     }
-    Err(format!(
+    Err(crate::out::usage(format!(
         "{flag} {value}: {schema} {field} must be one of {}",
         allowed.join(", ")
-    ))
+    )))
 }
 
 pub fn prefix_to_type(prefix: &str) -> Option<&'static str> {
@@ -388,7 +400,7 @@ pub fn find_root() -> Res<PathBuf> {
             Some(parent) => p = parent,
             None => {
                 return Err(format!(
-                    "not inside a yajna repo: no {CONFIG_NAME} found above {}",
+                    "not in a notebook: no {CONFIG_NAME} here or above {}",
                     here.display()
                 ))
             }
@@ -719,41 +731,34 @@ impl Vault {
         Ok(out)
     }
 
-    /// The page with this ID, or the page that had it before `yajna migrate-ids`.
+    /// The page `ident` names: its ID in any case, a beginning of it that no other page
+    /// shares, or the ID it had before `yajna migrate-ids`.
     pub fn find(&self, ident: &str) -> Res<Page> {
-        // from the index, which reads only what changed (ADR-0052); from every page while
-        // the index refuses an invalid vault
-        if let Ok(ix) = crate::index::Index::open(self, false) {
-            return match ix.path_of(ident) {
-                Some((_, path)) => self.read(&self.root.join(path)),
-                None => Err(format!("{ident}: not found in {}", self.notes.display())),
-            };
+        // the index reads only what changed (ADR-0052)
+        let ix = crate::index::Index::open(self, false)?;
+        let (_, path) = ix.resolve(ident)?;
+        self.read(&self.root.join(path))
+    }
+
+    /// `find`, for a command that takes one type of page.
+    pub fn find_a(&self, etype: &str, ident: &str) -> Res<Page> {
+        let page = self.find(ident)?;
+        match page.field("type") {
+            Some(t) if t == etype => Ok(page),
+            t => Err(format!(
+                "{} is {}, not {}",
+                page.id().unwrap_or(ident),
+                a(t.unwrap_or("page of no type")),
+                a(etype)
+            )),
         }
-        if let Some(path) = self.index()?.get(ident) {
-            return self.read(path);
-        }
-        if let Some(page) = self
-            .pages()?
-            .into_iter()
-            .find(|p| p.field("previous_id") == Some(ident))
-        {
-            return Ok(page);
-        }
-        Err(format!("{ident}: not found in {}", self.notes.display()))
     }
 
     /// The current ID for `ident`: itself, or the date ID of the page it was migrated to.
     pub fn canonical_id(&self, ident: &str) -> String {
-        if let Ok(ix) = crate::index::Index::open(self, false) {
-            return ix.canonical_id(ident);
-        }
-        if self.index().map(|i| i.contains_key(ident)).unwrap_or(false) {
-            return ident.to_string();
-        }
-        self.find(ident)
-            .ok()
-            .and_then(|p| p.id().map(str::to_string))
-            .unwrap_or_else(|| ident.to_string())
+        crate::index::Index::open(self, false)
+            .map(|ix| ix.canonical_id(ident))
+            .unwrap_or_else(|_| ident.to_string())
     }
 
     /// Where a project's experiments, runs, analyses and artifacts live: `notes/projects/PRJ-*/`
@@ -795,7 +800,7 @@ impl Vault {
     /// Write a page from a mapping of scalar fields, as PyYAML's `safe_dump` would.
     pub fn write_page(&self, path: &Path, meta: &[(&str, Value)], body: &str) -> Res<()> {
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            fs::create_dir_all(parent).at(&parent)?;
         }
         let mut fm = String::new();
         for (k, v) in meta {
@@ -1031,7 +1036,7 @@ mod tests {
     #[test]
     fn article() {
         assert_eq!(super::a("experiment"), "an experiment");
-        assert_eq!(super::a("agent_session"), "an agent_session");
+        assert_eq!(super::a("agent_session"), "an agent session");
         assert_eq!(super::a("run"), "a run");
     }
 

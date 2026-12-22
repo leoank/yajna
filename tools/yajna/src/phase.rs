@@ -19,7 +19,7 @@ use crate::review::page::{all_reviews, section_end, strings, target_of};
 use crate::review::resolve::open;
 use crate::review::update::{one_line, update};
 use crate::tui::Prompter;
-use crate::vault::{rel, Page, Res, Vault};
+use crate::vault::{rel, At, Page, Res, Vault};
 
 /// `Phase 1e designed: …` -> `Phase 1e designed`: a short label before the first colon.
 static LABEL_RE: LazyLock<Regex> =
@@ -32,15 +32,15 @@ static QUALIFIER_RE: LazyLock<Regex> =
 pub fn run(vault: &Vault, action: &PhaseAction, p: &mut dyn Prompter) -> Res<i32> {
     match action {
         PhaseAction::Start { target, item, at } => {
-            let page = vault.find(&vault.canonical_id(target))?;
+            let page = vault.find(target)?;
             match page.field("type") {
                 Some("phase") if item.is_empty() => start(vault, &page, at.as_deref()),
-                Some("phase") => Err("a phase page takes no item words".to_string()),
-                Some("project") if at.is_some() => {
-                    Err("--at applies to a phase page; migrate the project first".to_string())
-                }
+                Some("phase") => Err(crate::out::usage("a phase page takes no item words")),
+                Some("project") if at.is_some() => Err(crate::out::usage(
+                    "--at applies to a phase page; migrate the project first",
+                )),
                 Some("project") => crate::phase::start_item(vault, target, item),
-                _ => Err(format!("{target} is not a phase or a project")),
+                _ => vault.find_a("phase", target).map(|_| 0),
             }
         }
         PhaseAction::Done { phase, at } => {
@@ -63,20 +63,23 @@ pub fn run(vault: &Vault, action: &PhaseAction, p: &mut dyn Prompter) -> Res<i32
 
 fn phase_page(page: &Page) -> Res<String> {
     let id = page.id().unwrap_or("").to_string();
-    if page.field("type") != Some("phase") {
-        return Err(format!("{id} is not a phase"));
+    match page.field("type") {
+        Some("phase") => Ok(id),
+        t => Err(format!(
+            "{id} is {}, not a phase",
+            crate::vault::a(t.unwrap_or("page of no type"))
+        )),
     }
-    Ok(id)
 }
 
 fn write_fields(page: &Page, fields: &[(&str, &str)]) -> Res<()> {
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let text = edit_frontmatter(&text, |fm| {
         for (k, v) in fields {
             set_field(fm, k, v);
         }
     });
-    fs::write(&page.path, text).map_err(|e| e.to_string())
+    fs::write(&page.path, text).at(&page.path)
 }
 
 fn start(vault: &Vault, page: &Page, at: Option<&str>) -> Res<i32> {
@@ -139,7 +142,7 @@ fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
     // tick its line on the project's Progress
     if let Some(project) = page.field("project") {
         let prj = vault.find(project)?;
-        let text = crate::vault::read_text(&prj.path).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&prj.path).at(&prj.path)?;
         let link = format!("[[{id}");
         let mut ticked = false;
         let out: Vec<String> = text
@@ -156,7 +159,7 @@ fn done(vault: &Vault, id: &str, at: Option<&str>) -> Res<i32> {
             })
             .collect();
         if ticked {
-            fs::write(&prj.path, out.join("\n") + "\n").map_err(|e| e.to_string())?;
+            fs::write(&prj.path, out.join("\n") + "\n").at(&prj.path)?;
             crate::out::note(format!("ticked on {}", rel(&prj.path, &vault.root)));
         } else if !text.contains(&link) {
             crate::out::note(format!(
@@ -234,7 +237,7 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
         added.push(full);
     }
     if !added.is_empty() || missing {
-        let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let line = format!("commits: [{}]", listed.join(", "));
         let text = edit_frontmatter(&text, |fm| {
             match fm.iter().position(|l| l.starts_with("commits:")) {
@@ -248,7 +251,7 @@ fn claim(vault: &Vault, id: &str, commits: &[String]) -> Res<i32> {
                 }
             }
         });
-        fs::write(&page.path, text).map_err(|e| e.to_string())?;
+        fs::write(&page.path, text).at(&page.path)?;
         crate::out::note(format!(
             "{id}: {} claimed",
             crate::vault::plural(added.len(), "commit")
@@ -412,11 +415,9 @@ struct Group {
 }
 
 fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
-    let prj = vault.find(project)?;
-    if prj.field("type") != Some("project") {
-        return Err(format!("{project} is not a project"));
-    }
-    let text = crate::vault::read_text(&prj.path).map_err(|e| e.to_string())?;
+    let prj = vault.find_a("project", project)?;
+    let project = prj.id().unwrap_or(project);
+    let text = crate::vault::read_text(&prj.path).at(&prj.path)?;
     let lines: Vec<&str> = text.lines().collect();
     let Some(start) = lines.iter().position(|l| l.trim_end() == "## Progress") else {
         return Err(format!("{project} has no ## Progress section"));
@@ -542,7 +543,7 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
         write_fields(&page, &fields)?;
         // its past work never changed its page: a migrated phase is its since..until until
         // `phase claim` names its commits (ADR-0047)
-        let body = crate::vault::read_text(&path).map_err(|e| e.to_string())?;
+        let body = crate::vault::read_text(&path).at(&path)?;
         let body = edit_frontmatter(&body, |fm| fm.retain(|l| !l.starts_with("commits:")));
         let mut body = body.replacen(
             "\n## Notes\n",
@@ -555,7 +556,7 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
         if !goal.is_empty() {
             body = body.replacen("## Goal\n", &format!("## Goal\n{}\n", goal.join("\n\n")), 1);
         }
-        fs::write(&path, body).map_err(|e| e.to_string())?;
+        fs::write(&path, body).at(&path)?;
         made.push((items[0].first, id, all_done, g.title.clone()));
         println!("{} {} [{status}]", rel(&path, root), g.title);
     }
@@ -586,7 +587,7 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
         }
     }
     out.extend(lines[end..].iter().map(|l| l.to_string()));
-    fs::write(&prj.path, out.join("\n") + "\n").map_err(|e| e.to_string())?;
+    fs::write(&prj.path, out.join("\n") + "\n").at(&prj.path)?;
     println!(
         "{}: Progress lists {}",
         rel(&prj.path, root),
@@ -688,11 +689,8 @@ pub(crate) fn tick_commit(root: &Path, file: &str, line: &str) -> Res<String> {
 /// `(since <HEAD>)` to the item's line.
 pub(crate) fn start_item(vault: &Vault, project: &str, item: &[String]) -> Res<i32> {
     let words = one_line(item);
-    let page = vault.find(project)?;
-    if page.field("type") != Some("project") {
-        return Err(format!("{project} is not a project"));
-    }
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let page = vault.find_a("project", project)?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let items = progress(&text);
     let (_, it) = find_item(&items, &words)?;
     if it.done {
@@ -708,7 +706,7 @@ pub(crate) fn start_item(vault: &Vault, project: &str, item: &[String]) -> Res<i
     let head = rev(&vault.root, "HEAD")?;
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     lines[it.line] = format!("{} (since {})", lines[it.line].trim_end(), short(&head));
-    fs::write(&page.path, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
+    fs::write(&page.path, lines.join("\n") + "\n").at(&page.path)?;
     println!("{}", lines[it.line].trim());
     Ok(0)
 }

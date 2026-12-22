@@ -27,11 +27,20 @@ pub fn cmd_index(vault: &Vault) -> Res<i32> {
 }
 
 fn find(ix: &Index, id: &str) -> Res<Entity> {
-    ix.entity(id)
-        .ok_or_else(|| format!("{id}: not in the index (not a page, or not valid)"))
+    let (known, _) = ix.resolve(id)?;
+    ix.entity(&known).ok_or_else(|| format!("no page {id}"))
 }
 
-/// One line per entity: id, status/outcome, title.
+fn find_a(ix: &Index, etype: &str, id: &str) -> Res<Entity> {
+    let e = find(ix, id)?;
+    if e.etype != etype {
+        let a = crate::vault::a;
+        return Err(format!("{} is {}, not {}", e.id, a(&e.etype), a(etype)));
+    }
+    Ok(e)
+}
+
+/// One line per page: id, status/outcome, title.
 pub fn line(e: &Entity) -> String {
     let mut state = e.status.clone().unwrap_or_default();
     if let Some(o) = &e.outcome {
@@ -223,9 +232,13 @@ pub fn cmd_tree(vault: &Vault, project: Option<&str>, json: bool) -> Res<i32> {
     let project = match project {
         Some(p) => ix.canonical_id(p),
         None if vault.is_project() => vault.single_project()?,
-        None => return Err("a project is required: yajna tree PRJ-xxxx".to_string()),
+        None => {
+            return Err(crate::out::usage(
+                "a project is required: yajna tree PRJ-xxxx",
+            ))
+        }
     };
-    let p = find(&ix, &project)?;
+    let p = find_a(&ix, "project", &project)?;
     let themes = tree(&ix, &project);
     if !json {
         println!("{}  {}", p.id, p.title);
@@ -287,10 +300,7 @@ pub fn cmd_runs(
 ) -> Res<i32> {
     let ix = Index::open(vault, false)?;
     let experiment = &ix.canonical_id(experiment);
-    let e = find(&ix, experiment)?;
-    if e.etype != "experiment" {
-        return Err(format!("{experiment} is a {}, not an experiment", e.etype));
-    }
+    find_a(&ix, "experiment", experiment)?;
     let mut rows = ix.results(experiment);
     let pages = ix.entities(
         "WHERE type = 'run' AND experiment = ?1",

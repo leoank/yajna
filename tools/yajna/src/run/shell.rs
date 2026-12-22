@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::git::{git, rev};
 use crate::run::record::host;
 use crate::run::remote::{clone_sh, host_of, q, q_home, remote_of, remote_sh, Remote};
-use crate::vault::{Page, Res, Vault};
+use crate::vault::{At, Page, Res, Vault};
 
 /// The worktree of one run, here or on a remote, ready to run something in.
 pub(crate) struct Tree {
@@ -142,11 +142,11 @@ pub(crate) fn open_tree(
     let id = page.id().unwrap_or("").to_string();
     let commit = commit_of(vault, page)?;
     let (top, prefix) = repo_of(vault)?;
-    let top = top.canonicalize().map_err(|e| e.to_string())?;
+    let top = top.canonicalize().at(&top)?;
     let page_rel = page
         .path
         .canonicalize()
-        .map_err(|e| e.to_string())?
+        .at(&page.path)?
         .strip_prefix(&top)
         .map_err(|_| format!("{id}: the page is outside the repository"))?
         .to_string_lossy()
@@ -183,7 +183,7 @@ pub(crate) fn open_tree(
                 .unwrap_or(&f)
                 .to_string_lossy()
                 .replace('\\', "/");
-            let bytes = fs::read(&f).map_err(|e| e.to_string())?;
+            let bytes = fs::read(&f).at(&f)?;
             overlay.push((r, bytes, is_executable(&f)));
         }
     } else {
@@ -272,7 +272,7 @@ pub(crate) fn open_tree(
                 }
             }
             if !wt.join(".git").exists() {
-                fs::create_dir_all(wt.parent().unwrap()).map_err(|e| e.to_string())?;
+                fs::create_dir_all(wt.parent().unwrap()).at(&wt.parent().unwrap())?;
                 let _ = git(&top, &["worktree", "prune"]);
                 git(
                     &top,
@@ -293,7 +293,7 @@ pub(crate) fn open_tree(
                 trees_dir(vault).join(format!("{id}.overlay")),
                 overlay_paths.join("\n"),
             )
-            .map_err(|e| e.to_string())?;
+            .at(&trees_dir(vault).join(format!("{id}.overlay")))?;
             for (k, v) in &env {
                 if (v.starts_with('/') || v.starts_with("~/")) && !Path::new(v).exists() {
                     banner.push(format!("env {k}={v}: no such path here"));
@@ -310,7 +310,7 @@ pub(crate) fn open_tree(
             // the overlay goes over as a tar stream, staged here
             let stage = trees_dir(vault).join(format!(".stage-{id}"));
             let _ = fs::remove_dir_all(&stage);
-            fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+            fs::create_dir_all(&stage).at(&stage)?;
             for (path, bytes, exec) in &overlay {
                 write_file(&stage.join(path), bytes, *exec)?;
             }
@@ -380,7 +380,8 @@ mkdir -p "$wt"/{dir_q}
         }
     };
     if remote.is_none() {
-        fs::create_dir_all(wt.join(dir_rel.trim_end_matches('/'))).map_err(|e| e.to_string())?;
+        fs::create_dir_all(wt.join(dir_rel.trim_end_matches('/')))
+            .at(&wt.join(dir_rel.trim_end_matches('/')))?;
     }
 
     let subject = git(&top, &["log", "-1", "--format=%h %cs %s", &commit]).unwrap_or_default();
@@ -582,10 +583,7 @@ pub(crate) fn trees_dir(vault: &Vault) -> PathBuf {
 }
 
 pub(crate) fn run_page(vault: &Vault, id: &str) -> Res<Page> {
-    let page = vault.find(&vault.canonical_id(id))?;
-    if page.field("type") != Some("run") {
-        return Err(format!("{} is not a run", page.id().unwrap_or(id)));
-    }
+    let page = vault.find_a("run", id)?;
     Ok(page)
 }
 
@@ -651,7 +649,7 @@ fn blob(top: &Path, rev_path: &str) -> Res<Vec<u8>> {
         .arg(top)
         .args(["cat-file", "blob", rev_path])
         .output()
-        .map_err(|e| e.to_string())?;
+        .at("git")?;
     if !out.status.success() {
         return Err(format!("git cat-file {rev_path} failed"));
     }
@@ -672,7 +670,7 @@ fn exists_at(top: &Path, commit: &str, path: &str) -> bool {
 
 fn write_file(path: &Path, bytes: &[u8], executable: bool) -> Res<()> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).at(&parent)?;
     }
     fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     #[cfg(unix)]

@@ -10,7 +10,7 @@ use crate::review::page::{
 };
 use crate::review::show::{in_paths, review_set};
 use crate::review::update::{author_of, one_line, stamp};
-use crate::vault::{date_of, rel, Page, Res, Vault};
+use crate::vault::{date_of, rel, At, Page, Res, Vault};
 
 fn human(author: &str, what: &str) -> Res<()> {
     if author.starts_with("agent:") {
@@ -84,8 +84,8 @@ pub(crate) fn verdict(vault: &Vault, id: &str, status: &str, words: &[String]) -
         }
         format!("- {} {author} requested changes{said}", stamp(vault))
     };
-    let old = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
-    fs::write(&page.path, with_verdict(&old, status, &line, None)?).map_err(|e| e.to_string())?;
+    let old = crate::vault::read_text(&page.path).at(&page.path)?;
+    fs::write(&page.path, with_verdict(&old, status, &line, None)?).at(&page.path)?;
     let mut out = format!("{id} {status} {}", shown(vault, &home, &page.path));
     // approving signs the pages the review covers that wait for a human: its target when
     // that is a page, run or experiment, and the pages it is about
@@ -274,9 +274,9 @@ pub(crate) fn pre_review(vault: &Vault, id: &str, words: &[String]) -> Res<Strin
     if !text.is_empty() {
         line.push_str(&format!("; {text}"));
     }
-    let old = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let old = crate::vault::read_text(&page.path).at(&page.path)?;
     let status = page.field("status").unwrap_or("open").to_string();
-    fs::write(&page.path, with_verdict(&old, &status, &line, None)?).map_err(|e| e.to_string())?;
+    fs::write(&page.path, with_verdict(&old, &status, &line, None)?).at(&page.path)?;
     Ok(format!(
         "{id} pre-reviewed {}\n{}",
         shown(vault, &home, &page.path),
@@ -287,7 +287,7 @@ pub(crate) fn pre_review(vault: &Vault, id: &str, words: &[String]) -> Res<Strin
 /// `review: pending` becomes `review: approved`, with who approved it, when, and in which
 /// review (none: on the page itself).
 fn sign(vault: &Vault, page: &Page, author: &str, review: Option<&str>) -> Res<()> {
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let record = format!(
         "approval: {{by: {author}, on: {}{}}}",
         date_of(&vault.now()),
@@ -303,7 +303,7 @@ fn sign(vault: &Vault, page: &Page, author: &str, review: Option<&str>) -> Res<(
             crate::frontmatter::insert_after(fm, "review", &record);
         }
     });
-    fs::write(&page.path, text).map_err(|e| e.to_string())
+    fs::write(&page.path, text).at(&page.path)
 }
 
 /// `yajna approve`: a human signs pages off directly, without a review.
@@ -426,9 +426,9 @@ pub(crate) fn merge(vault: &Vault, id: &str, force: bool, dry_run: bool) -> Res<
         )
     };
     let written = crate::vault::read_text(&here)
-        .map_err(|e| e.to_string())
+        .at(&here)
         .and_then(|old| with_verdict(&old, "merged", &said, Some(("merge", &tip))))
-        .and_then(|new| fs::write(&here, new).map_err(|e| e.to_string()))
+        .and_then(|new| fs::write(&here, new).at(&here))
         .and_then(|_| git(&vault.root, &["add", "--", &page_rel]))
         .and_then(|_| {
             git(

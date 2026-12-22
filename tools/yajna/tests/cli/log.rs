@@ -459,7 +459,7 @@ fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command
         &me,
     );
     assert!(
-        out.stderr.contains("done, failed or aborted"),
+        out.stderr.contains("done, failed, aborted"),
         "{}",
         out.stderr
     );
@@ -469,13 +469,13 @@ fn sessions_are_kept_active_by_the_log_listed_when_stale_and_closed_by_a_command
 fn log_refuses_a_date_a_time_and_an_author_that_cannot_be() {
     let v = vault();
     for (args, said) in [
-        (["--date", "2026-13-45"], "not a YYYY-MM-DD date"),
-        (["--date", "20261021"], "not a YYYY-MM-DD date"),
-        (["--time", "25:99"], "not an HH:MM time"),
-        (["--time", "9:05"], "not an HH:MM time"),
+        (["--date", "2026-13-45"], "a day is YYYY-MM-DD"),
+        (["--date", "20261021"], "a day is YYYY-MM-DD"),
+        (["--time", "25:99"], "a time is HH:MM"),
+        (["--time", "9:05"], "a time is HH:MM"),
     ] {
         let out = v.run(&[&["log", "x"][..], &args[..]].concat());
-        assert_eq!(out.code, 1, "{args:?}");
+        assert_eq!(out.code, 2, "{args:?}");
         assert!(out.stderr.contains(said), "{args:?}: {}", out.stderr);
     }
     assert_eq!(fs::read_dir(v.root.join("notes/log")).unwrap().count(), 0);

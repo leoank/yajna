@@ -38,7 +38,7 @@ use crate::git::git;
 use crate::sync::drive::{drive_path, shown, Api, Folders, DOC_MIME};
 use crate::sync::oauth::urlencode;
 use crate::sync::render::{cites, find_section, hash, render, without_review};
-use crate::vault::{rel, split_frontmatter, without_code, Page, Res, Vault};
+use crate::vault::{rel, split_frontmatter, without_code, At, Page, Res, Vault};
 use crate::{mirror, refs};
 
 pub(crate) const REVIEW: &str = "## Review";
@@ -378,8 +378,8 @@ pub fn cmd_sync(
             .as_str()
             .ok_or("create doc: no id in the reply")?
             .to_string();
-        let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
-        fs::write(&page.path, set_doc_id(&text, &s.mode, &id)).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&page.path).at(&page.path)?;
+        fs::write(&page.path, set_doc_id(&text, &s.mode, &id)).at(&page.path)?;
         println!(
             "created {} for {}",
             doc_url(&id),
@@ -399,7 +399,7 @@ pub fn cmd_sync(
         let r = rel(&page.path, &vault.root).to_string();
         if !no_comments {
             let comments = api.comments(&doc)?;
-            let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+            let text = crate::vault::read_text(&page.path).at(&page.path)?;
             let (new_text, to_resolve, fresh) = merge_review(&text, &comments);
             for cid in &to_resolve {
                 api.post_json(
@@ -409,7 +409,7 @@ pub fn cmd_sync(
                 resolved += 1;
             }
             if new_text != text {
-                fs::write(&page.path, &new_text).map_err(|e| e.to_string())?;
+                fs::write(&page.path, &new_text).at(&page.path)?;
             }
             if fresh > 0 {
                 println!(
@@ -758,7 +758,7 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
             continue;
         }
         // the page around the merged body: its frontmatter and its review section, untouched
-        let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let fm = &text[..text.len() - page.body.len()];
         let review = find_section(&page.body)
             .map(|(s, e)| &page.body[s..e])
@@ -772,7 +772,7 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
         }
         let new_text = format!("{fm}{body}");
         if new_text != text {
-            fs::write(&page.path, &new_text).map_err(|e| e.to_string())?;
+            fs::write(&page.path, &new_text).at(&page.path)?;
         }
         // the doc as pulled: its version of lines changed on both sides has been seen
         api.patch_json(

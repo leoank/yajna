@@ -157,6 +157,11 @@ impl Prompter for Interactive {
         default: &str,
     ) -> Result<String, String> {
         let label = format!("{message}:");
+        if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            return Err(crate::out::usage(format!(
+                "no {message}: give it on the command line, or run this on a terminal to be asked"
+            )));
+        }
         let mut prompt = Text::new(&label);
         if let Some(c) = completer {
             prompt = prompt.with_autocomplete(c);

@@ -9,7 +9,7 @@ use std::str::FromStr;
 use jiff::{Timestamp, ToSpan};
 use serde_json::Value;
 
-use crate::vault::{iso_minutes, Page, Res, Vault};
+use crate::vault::{iso_minutes, At, Page, Res, Vault};
 
 /// Days without activity after which a `pending` session is stale (EXP-20261221-dxqex6).
 pub const STALE_DAYS: i64 = 3;
@@ -132,7 +132,7 @@ pub fn own(vault: &Vault, author: &str) -> Option<Page> {
 }
 
 fn set_fields(path: &Path, fields: &[(&str, &str)]) -> Res<()> {
-    let text = crate::vault::read_text(path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(path).at(&path)?;
     let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
         for (k, v) in fields {
             crate::frontmatter::set_field(fm, k, v);
@@ -184,7 +184,7 @@ pub fn finish(
     }
     let page = match id {
         Some(id) => {
-            let page = vault.find(id)?;
+            let page = vault.find_a("agent_session", id)?;
             if page.field("type") != Some("agent_session") {
                 return Err(format!("{id} is not an agent session"));
             }

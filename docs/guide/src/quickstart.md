@@ -16,7 +16,8 @@ created notes/tasks.md
 created notes/counters.yaml
 created references/library.bib
 created .claude/skills/yajna/SKILL.md
-lab mylab ready; next: yajna new project "<title>"
+lab mylab ready
+next: yajna new project "<title>"
 ```
 
 `--author` is your handle on every page you write; it defaults to your login name.
@@ -113,8 +114,8 @@ echo '===RESULT=== {"doubling_h": 2.4, "temp_c": 42}'
 $ chmod +x grow.sh
 $ git add grow.sh && git commit -m "growth curve fit"
 $ ./grow.sh | yajna result --experiment EXP-20261022-cwr123 --script grow.sh
+note: a row in notes/projects/PRJ-0001-yeast-heat-shock/experiments/EXP-20261022-cwr123/results.tsv
 notes/projects/PRJ-0001-yeast-heat-shock/runs/RUN-20261022-cwx0rf.md
-notes/projects/PRJ-0001-yeast-heat-shock/experiments/EXP-20261022-cwr123/results.tsv
 ```
 
 That wrote a run page with the numbers, the script that produced them and the commit it ran
@@ -125,7 +126,7 @@ at. It also added a row to the experiment's `results.tsv`. For a bench session, 
 
 ```console
 $ yajna validate
-ok: 4 page(s) valid
+ok: 4 pages valid
 ```
 
 Validation checks every page's frontmatter against its schema, every `[[link]]` and

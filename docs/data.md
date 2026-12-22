@@ -198,7 +198,7 @@ files: 219
   that has the manifest's recipe has the files' recipes too; the manifests go in xorbs of
   their own, so reading one moves kilobytes, not the last xorb of the session.
 - **Whole** means the manifest and every file in it. `push`, `pull`, `status`, `drop` and
-  `free` work on that set; `status` shows `k of N file(s)` for a store holding part and
+  `free` work on that set; `status` shows `k of N files` for a store holding part and
   `k of N here` for a folder written out in part.
 - **Reading a manifest** needs it in `local`: a command that meets a bundle first pulls the
   manifest (small) from the first store holding it, never its files, so `status` after

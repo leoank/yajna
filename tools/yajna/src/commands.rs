@@ -10,7 +10,7 @@ use crate::refs;
 use crate::result::cmd_result;
 use crate::tui::{self, Prompter};
 use crate::validate;
-use crate::vault::{canonical_type, find_root, plural, rel, Res, Vault};
+use crate::vault::{canonical_type, find_root, plural, rel, At, Res, Vault};
 
 pub const PROJECTS_MARK: &str = "# projects: registered by yajna new project --code\n";
 
@@ -367,7 +367,7 @@ pub fn write_skill(root: &Path) -> Res<PathBuf> {
         .join("yajna")
         .join("SKILL.md");
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).at(&parent)?;
     }
     fs::write(&path, skill_text()?).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)

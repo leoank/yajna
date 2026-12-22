@@ -188,7 +188,7 @@ fn codified_protocol_source_is_a_path() {
 fn missing_title_is_an_error_without_a_terminal() {
     let v = vault();
     let out = v.run(&["new", "experiment"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(
         out.stderr.contains("a title is required for an experiment"),
         "{}",
@@ -344,7 +344,7 @@ fn project_code_scaffold() {
     assert!(out
         .stdout
         .contains("code directory code/toy-model does not exist"));
-    assert_eq!(v.run(&["new", "protocol", "P", "--code"]).code, 1);
+    assert_eq!(v.run(&["new", "protocol", "P", "--code"]).code, 2);
 }
 
 #[test]
@@ -354,7 +354,7 @@ fn missing_project_is_an_error() {
     assert_eq!(out.code, 1);
     assert!(out.stderr.contains("PRJ-0042"));
     let out = v.run(&["new", "experiment", "E"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(out.stderr.contains("--project"));
 }
 
@@ -363,7 +363,7 @@ fn flags_a_type_has_no_field_for_are_errors() {
     let v = vault();
     // a project has no kind: --kind used to be dropped silently
     let out = v.run(&["new", "project", "P", "--kind", "code"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(out.stderr.contains("--code"), "{}", out.stderr);
     assert_eq!(v.run(&["new", "project", "P"]).code, 0);
     let out = v.run(&[
@@ -375,7 +375,7 @@ fn flags_a_type_has_no_field_for_are_errors() {
         "--kind",
         "bench",
     ]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(
         out.stderr
             .contains("--kind does not apply to experiment pages"),
@@ -383,7 +383,7 @@ fn flags_a_type_has_no_field_for_are_errors() {
         out.stderr
     );
     let out = v.run(&["new", "protocol", "Pr", "--project", "PRJ-0001"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(
         out.stderr.contains("--project does not apply"),
         "{}",
@@ -392,7 +392,7 @@ fn flags_a_type_has_no_field_for_are_errors() {
 
     // a kind outside the schema fails here, not at the next validate
     let out = v.run(&["new", "run", "--project", "PRJ-0001", "--kind", "compte"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(
         out.stderr.contains("bench, compute, assembly, calibration"),
         "{}",
@@ -420,18 +420,17 @@ fn flags_a_type_has_no_field_for_are_errors() {
         .unwrap()
         .to_string();
     let out = v.run(&["result", "--experiment", &id, "--kind", "gpu"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(
-        out.stderr
-            .contains("--kind gpu: run kind must be one of bench, compute"),
+        out.stderr.contains("[possible values: bench, compute"),
         "{}",
         out.stderr
     );
     let out = v.run(&["import", "benchling", "nothing", "--status", "done"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(
         out.stderr
-            .contains("--status done: experiment status must be one of"),
+            .contains("[possible values: planned, active, paused, concluded, abandoned]"),
         "{}",
         out.stderr
     );
@@ -572,7 +571,7 @@ fn agents_author_their_pages_and_runs_carry_a_script() {
             "x.sh"
         ])
         .code,
-        1
+        2
     );
 }
 
@@ -888,7 +887,7 @@ fn conventions_are_checked_from_a_date() {
         "{}",
         out.stdout
     );
-    assert_eq!(v.run(&["validate", "--since", "21-10-2026"]).code, 1);
+    assert_eq!(v.run(&["validate", "--since", "21-10-2026"]).code, 2);
 
     // a human signs a pending page off directly; an agent cannot
     fs::write(
@@ -1153,7 +1152,7 @@ fn new_names_the_types_it_creates_and_no_other() {
     let v = vault();
     let help = v.run(&["new", "--help"]).stdout;
     let err = v.run(&["new", "nosuch", "x"]);
-    assert_eq!(err.code, 1);
+    assert_eq!(err.code, 2);
     for t in [
         "project",
         "experiment",

@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::frontmatter::{edit_frontmatter, set_field};
 use crate::git::{git, rev};
-use crate::vault::{Res, Vault};
+use crate::vault::{At, Res, Vault};
 use crate::yamlfmt::dump_scalar;
 
 /// Words in a variable name that mark it as a credential, which never goes in a page.
@@ -74,7 +74,7 @@ pub(crate) fn outputs_of(
     paths: &[PathBuf],
     env: &[(String, String)],
 ) -> Res<Vec<(String, String)>> {
-    let root = vault.root.canonicalize().map_err(|e| e.to_string())?;
+    let root = vault.root.canonicalize().at(&vault.root)?;
     let roots: Vec<(&str, PathBuf)> = env
         .iter()
         .filter_map(|(k, v)| Some((k.as_str(), Path::new(v).canonicalize().ok()?)))
@@ -187,11 +187,8 @@ pub(crate) fn record(
     env: &[String],
     outputs: &[PathBuf],
 ) -> Res<i32> {
-    let page = vault.find(&vault.canonical_id(id))?;
+    let page = vault.find_a("run", id)?;
     let id = page.id().unwrap_or(id).to_string();
-    if page.field("type") != Some("run") {
-        return Err(format!("{id} is not a run"));
-    }
     let commit = match commit {
         Some("unknown") => Some("unknown".to_string()),
         Some(r) => Some(rev(&vault.root, r)?),
@@ -211,14 +208,14 @@ pub(crate) fn record(
     let outputs = outputs_of(vault, given, &env)?;
     let xet = store(vault, given, &outputs)?;
 
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let text = edit_frontmatter(&text, |fm| {
         if let Some(c) = &commit {
             set_field(fm, "commit", c);
         }
         put_fields(fm, host.as_deref(), &env, &outputs, &xet);
     });
-    fs::write(&page.path, text).map_err(|e| e.to_string())?;
+    fs::write(&page.path, text).at(&page.path)?;
 
     let mut done = Vec::new();
     if let Some(c) = &commit {

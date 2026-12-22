@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::git::git;
-use crate::vault::{Res, Vault};
+use crate::vault::{At, Res, Vault};
 
 /// The port a node listens on unless told otherwise.
 pub const PORT: u16 = 7464;
@@ -41,7 +41,7 @@ fn token() -> Res<String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).at(&path)?;
     }
     Ok(t)
 }

@@ -9,7 +9,7 @@ use regex::Regex;
 
 use crate::git::git;
 use crate::history::History;
-use crate::vault::{rel, Page, Res, Vault, AUTHOR_RE};
+use crate::vault::{rel, At, Page, Res, Vault, AUTHOR_RE};
 
 static THREAD_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^### T(\d+) \((open|addressed|resolved|outdated)\) (.+?)\s*$").unwrap()
@@ -384,14 +384,15 @@ pub(crate) fn worktree_roots(vault: &Vault) -> Vec<PathBuf> {
 pub(crate) fn find(vault: &Vault, id: &str) -> Res<(Vault, Page)> {
     for root in worktree_roots(vault) {
         let Ok(v) = Vault::open(root) else { continue };
-        if let Ok(page) = v.find(id) {
-            if page.field("type") == Some("review") {
-                return Ok((v, page));
-            }
-            return Err(format!("{id} is not a review"));
+        if v.find(id).is_ok() {
+            let page = v.find_a("review", id)?;
+            return Ok((v, page));
         }
     }
-    Err(format!("{id}: no such review here or in another worktree"))
+    // in no worktree: said as for any page
+    vault
+        .find_a("review", id)
+        .map(|_| unreachable!("found above"))
 }
 
 pub(crate) fn all_reviews(vault: &Vault) -> Vec<(PathBuf, Page)> {
@@ -477,7 +478,7 @@ pub(crate) fn rounds_of(page: &Page) -> Vec<String> {
 
 /// Lines in the file before the page body (frontmatter).
 pub(crate) fn body_offset(page: &Page) -> Res<usize> {
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     Ok(text.lines().count() - page.body.lines().count())
 }
 

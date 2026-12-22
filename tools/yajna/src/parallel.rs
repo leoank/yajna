@@ -12,7 +12,7 @@ use regex::Regex;
 use crate::git::git;
 use crate::out;
 use crate::vault::{
-    is_dated, lives, plural, prefix_to_type, prefixes, rel, slugify, Home, Ids, Res, Vault,
+    is_dated, lives, plural, prefix_to_type, prefixes, rel, slugify, At, Home, Ids, Res, Vault,
     NS_ID_RE,
 };
 
@@ -451,11 +451,11 @@ pub fn migrate_ids(vault: &Vault, dry_run: bool) -> Res<i32> {
         move_id(vault, &page, old, new, false)?;
         // the page has moved; keep the old ID on it so old references still find it
         let moved = vault.find(new)?;
-        let text = crate::vault::read_text(&moved.path).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&moved.path).at(&moved.path)?;
         let text = crate::frontmatter::edit_frontmatter(&text, |lines| {
             crate::frontmatter::insert_after(lines, "id", &format!("previous_id: {old}"));
         });
-        fs::write(&moved.path, text).map_err(|e| e.to_string())?;
+        fs::write(&moved.path, text).at(&moved.path)?;
     }
     if dry_run {
         println!(
@@ -532,10 +532,8 @@ pub fn worktree(
     from: &str,
     path: Option<&Path>,
 ) -> Res<i32> {
-    let page = vault.find(project)?;
-    if page.field("type") != Some("project") {
-        return Err(format!("{project} is not a project"));
-    }
+    let page = vault.find_a("project", project)?;
+    let project = page.id().unwrap_or(project);
     let slug = if vault.is_project() {
         vault.namespace()?.to_string()
     } else {
@@ -586,14 +584,14 @@ pub fn worktree(
     )?;
     let new_root = target.join(prefix.trim_end_matches('/'));
     let author_file = new_root.join(".yajna").join("author");
-    fs::create_dir_all(author_file.parent().unwrap()).map_err(|e| e.to_string())?;
-    fs::write(&author_file, format!("{author}\n")).map_err(|e| e.to_string())?;
+    fs::create_dir_all(author_file.parent().unwrap()).at(&author_file.parent().unwrap())?;
+    fs::write(&author_file, format!("{author}\n")).at(&author_file)?;
     // never committed: the handle belongs to the worktree, not the branch
     let exclude = common.join("info").join("exclude");
     let existing = fs::read_to_string(&exclude).unwrap_or_default();
     if !existing.lines().any(|l| l.trim() == "**/.yajna/author") {
-        fs::create_dir_all(exclude.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::write(&exclude, format!("{existing}**/.yajna/author\n")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(exclude.parent().unwrap()).at(&exclude.parent().unwrap())?;
+        fs::write(&exclude, format!("{existing}**/.yajna/author\n")).at(&exclude)?;
     }
     println!("{}", target.display());
     crate::out::note(format!("branch   {branch} (from {from})"));

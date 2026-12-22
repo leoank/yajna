@@ -93,6 +93,50 @@ fn global_first(words: Vec<OsString>) -> Vec<OsString> {
     front.into_iter().chain(rest).chain(words).collect()
 }
 
+/// A page type `yajna new` makes, by its name or its ID's prefix.
+fn page_type(s: &str) -> Result<String, String> {
+    let t = crate::vault::canonical_type(s);
+    if t == "review" {
+        return Err("a review is opened with `yajna review open`".to_string());
+    }
+    if crate::vault::is_type(&t) {
+        return Ok(t);
+    }
+    Err(format!("one of {}", crate::vault::new_types().join(", ")))
+}
+
+/// The values a page type's schema gives a field, named by the parser when another is given.
+fn one_of(schema: &str, field: &str) -> clap::builder::PossibleValuesParser {
+    crate::vault::enum_values(schema, field).into()
+}
+
+fn day(s: &str) -> Result<String, String> {
+    if s.len() == 10 && s.parse::<jiff::civil::Date>().is_ok() {
+        return Ok(s.to_string());
+    }
+    Err("a day is YYYY-MM-DD".to_string())
+}
+
+fn clock(s: &str) -> Result<String, String> {
+    if s.len() == 5 && jiff::civil::Time::strptime("%H:%M", s).is_ok() {
+        return Ok(s.to_string());
+    }
+    Err("a time is HH:MM".to_string())
+}
+
+/// `today`, `fri`, `+3d` or a day: read again against the notebook's own today.
+fn due(s: &str) -> Result<String, String> {
+    crate::anywhere::parse_due(s, jiff::civil::date(2026, 1, 1)).map(|_| s.to_string())
+}
+
+/// A title, or anything else that is not left empty.
+fn words(s: &str) -> Result<String, String> {
+    if s.trim().is_empty() {
+        return Err("it is empty".to_string());
+    }
+    Ok(s.trim().to_string())
+}
+
 /// An author handle, as the schemas take it.
 fn handle(s: &str) -> Result<String, String> {
     if crate::vault::AUTHOR_RE.is_match(s) {
@@ -150,8 +194,10 @@ pub enum Cmd {
     )]
     New {
         #[arg(value_name = "TYPE", help = format!("{}; omit for an interactive prompt", crate::vault::new_types().join(", ")))]
+        #[arg(value_parser = page_type, add = ArgValueCandidates::new(crate::complete::types))]
         etype: Option<String>,
         /// the page's title; a run needs none
+        #[arg(value_parser = words)]
         title: Option<String>,
         /// the project it belongs to, PRJ-…; needed in a lab for an experiment, phase, run,
         /// analysis or artifact
@@ -165,6 +211,7 @@ pub enum Cmd {
         /// the kind of a run, material, protocol or doc, such as compute, plasmid, bench or
         /// meeting
         #[arg(long)]
+        #[arg(add = ArgValueCandidates::new(crate::complete::kinds))]
         kind: Option<String>,
         /// for a project: also make code/<slug>/ with a flake, a README and design docs
         #[arg(long)]
@@ -192,12 +239,15 @@ pub enum Cmd {
         file: PathBuf,
         /// the page type
         #[arg(long = "type", value_name = "TYPE", default_value = "doc")]
+        #[arg(value_parser = page_type, add = ArgValueCandidates::new(crate::complete::types))]
         etype: String,
         /// the title (default: the file's own, else its first heading, else its name)
         #[arg(long)]
+        #[arg(value_parser = words)]
         title: Option<String>,
         /// the kind, as for `yajna new`
         #[arg(long)]
+        #[arg(add = ArgValueCandidates::new(crate::complete::kinds))]
         kind: Option<String>,
         /// the project it belongs to, PRJ-…
         #[arg(long)]
@@ -233,9 +283,11 @@ pub enum Cmd {
         edit: bool,
         /// the day it happened, YYYY-MM-DD (default: today)
         #[arg(long)]
+        #[arg(value_parser = day)]
         date: Option<String>,
         /// the time it happened, HH:MM (default: now)
         #[arg(long)]
+        #[arg(value_parser = clock)]
         time: Option<String>,
     },
     /// record a run from the ===RESULT=== line of its output
@@ -255,6 +307,7 @@ pub enum Cmd {
         file: Option<PathBuf>,
         /// the run's kind
         #[arg(long, default_value = "compute")]
+        #[arg(value_parser = one_of("run", "kind"))]
         kind: String,
         /// text for the run's page
         #[arg(long)]
@@ -328,6 +381,7 @@ pub enum Cmd {
         edit: bool,
         /// when it is due: YYYY-MM-DD, today, tomorrow, a weekday, +3d or +2w
         #[arg(long)]
+        #[arg(value_parser = due)]
         due: Option<String>,
         /// priority, 1 (highest) to 3
         #[arg(short = 'p', long, value_parser = clap::value_parser!(u8).range(1..=3))]
@@ -398,6 +452,7 @@ pub enum Cmd {
         /// For a notebook still being filled in from before. The form of every page is checked
         /// regardless.
         #[arg(long, value_name = "YYYY-MM-DD")]
+        #[arg(value_parser = day)]
         since: Option<String>,
         /// print it as JSON
         #[arg(long)]
@@ -800,9 +855,11 @@ pub enum ImportSource {
         project: Option<String>,
         /// the kind of material a GenBank record is
         #[arg(long, default_value = "plasmid")]
+        #[arg(value_parser = one_of("material", "kind"))]
         kind: String,
         /// the status of the imported experiments
         #[arg(long, default_value = "concluded")]
+        #[arg(value_parser = one_of("experiment", "status"))]
         status: String,
         /// list what would be imported, and write nothing
         #[arg(long)]
@@ -835,6 +892,7 @@ pub enum DataAction {
         run: Option<String>,
         /// the page's title, for one file (default: the file's name)
         #[arg(long)]
+        #[arg(value_parser = words)]
         title: Option<String>,
         /// also push them to this store
         #[arg(long)]
@@ -949,6 +1007,7 @@ pub enum AgentAction {
         session: Option<String>,
         /// how it ended
         #[arg(long, default_value = "done")]
+        #[arg(value_parser = ["done", "failed", "aborted"])]
         outcome: String,
         /// when it ended, like 2026-10-22T12:40+00:00
         #[arg(long)]
@@ -1107,6 +1166,7 @@ pub enum HubTokenAction {
     )]
     New {
         /// `node` or `client`
+        #[arg(value_parser = ["node", "client"])]
         kind: String,
         /// the node's name, or the client device's
         name: String,
@@ -1307,6 +1367,7 @@ pub enum ReviewAction {
         paths: Vec<String>,
         /// the review's title (default: from what it reviews)
         #[arg(long)]
+        #[arg(value_parser = words)]
         title: Option<String>,
         /// the project it belongs to, PRJ-…; a range is then limited to its code and pages
         #[arg(long)]
@@ -1576,6 +1637,7 @@ pub enum InitShape {
     #[command(after_help = "Examples:\n  yajna init project \"Growth model\"")]
     Project {
         /// the project's title, or its PRJ-… in the lab --from names
+        #[arg(value_parser = words)]
         name: String,
         /// a lab to copy the project's pages from
         #[arg(long)]

@@ -968,7 +968,7 @@ fn docs_go_where_asked_and_sync() {
     assert!(v.read(&site.join("index.html")).contains("<h2>Docs</h2>"));
     assert!(site.join("DOC-20261021-000001.html").is_file());
 
-    assert_eq!(v.run(&["new", "doc", "X", "--dir", "../outside"]).code, 1);
+    assert_eq!(v.run(&["new", "doc", "X", "--dir", "../outside"]).code, 2);
     assert_eq!(
         v.run(&[
             "new",
@@ -980,7 +980,7 @@ fn docs_go_where_asked_and_sync() {
             "thesis"
         ])
         .code,
-        1
+        2
     );
 }
 
@@ -1151,7 +1151,7 @@ fn adopt_makes_pages_of_existing_files() {
     fs::write(&src, "Tried a thing.\n").unwrap();
     assert_eq!(
         adopt(&src, &["--type", "experiment"]).code,
-        1,
+        2,
         "needs --project"
     );
     let out = adopt(&src, &["--type", "experiment", "--project", "PRJ-0001"]);

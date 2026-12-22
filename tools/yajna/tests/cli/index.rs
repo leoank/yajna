@@ -520,7 +520,7 @@ fn each_command_completes_what_it_can_act_on_and_the_picker_searches_all() {
     assert!(out.stdout.contains(&exp2), "{}", out.stdout);
     // without a terminal it says what is missing
     let out = v.run(&["run", "shell", "-c", "true"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(
         out.stderr.contains("which run? give its ID"),
         "{}",
@@ -600,4 +600,113 @@ fn every_list_is_a_window_as_json() {
     let out = v.run(&["adr", "list"]);
     assert_eq!(out.stdout, "");
     assert_eq!(out.stderr, "no proposed decisions\n");
+}
+
+/// One resolver from an ID to a page: any case, a beginning that is one page's alone, the
+/// nearest when there is one, and what a page is when it is not what the command takes.
+#[test]
+fn an_id_is_read_the_same_by_every_command() {
+    let v = indexed_lab();
+    let exp = "EXP-20261021-000001";
+    let show = |id: &str| v.run(&["show", id]);
+    assert!(show("exp-20261021-000001").stdout.starts_with(exp));
+    assert!(show("prj-0001").stdout.starts_with("PRJ-0001"));
+    assert!(show("PRO").stderr.contains("error: no page PRO\n"));
+    let out = show("EXP-20261021-00000");
+    assert_eq!((out.code, out.stdout.as_str()), (1, ""));
+    assert!(
+        out.stderr
+            .contains("EXP-20261021-00000 is the beginning of EXP-20261021-000001, "),
+        "{}",
+        out.stderr
+    );
+    for args in [
+        &["show", "EXP-20261021-900001"][..],
+        &["timeline", "EXP-20261021-900001"],
+        &["runs", "EXP-20261021-900001"],
+        &["approve", "EXP-20261021-900001"],
+        &["phase", "log", "EXP-20261021-900001"],
+        &["review", "show", "EXP-20261021-900001"],
+        &["result", "--experiment", "EXP-20261021-900001"],
+    ] {
+        let out = v.run_with(args, Some("===RESULT=== {\"a\": 1}\n"), &[]);
+        assert_eq!(out.code, 1, "{args:?}");
+        assert_eq!(
+            out.stderr,
+            format!("error: no page EXP-20261021-900001; the nearest is {exp}\n"),
+            "{args:?}"
+        );
+    }
+    for (args, said) in [
+        (
+            &["tree", exp][..],
+            "EXP-20261021-000001 is an experiment, not a project",
+        ),
+        (
+            &["runs", "PRJ-0001"],
+            "PRJ-0001 is a project, not an experiment",
+        ),
+        (
+            &["phase", "log", "PRJ-0001"],
+            "PRJ-0001 is a project, not a phase",
+        ),
+        (
+            &["review", "show", exp],
+            "EXP-20261021-000001 is an experiment, not a review",
+        ),
+        (
+            &["run", "record", exp],
+            "EXP-20261021-000001 is an experiment, not a run",
+        ),
+        (
+            &["new", "experiment", "Q", "--project", exp],
+            "is an experiment, not a project",
+        ),
+    ] {
+        let out = v.run(args);
+        assert_eq!(out.code, 1, "{args:?}");
+        assert!(out.stderr.contains(said), "{args:?}: {}", out.stderr);
+    }
+}
+
+/// ADR-0058: 1 is failed, 2 is a command line that cannot be right, whoever noticed; an error
+/// begins `error:` and names the file it is about.
+#[test]
+fn errors_say_what_and_exit_codes_say_whose() {
+    let v = vault();
+    for args in [
+        &["nosuch"][..],
+        &["new", "nosuch", "x"],
+        &["new"],
+        &["new", "project", ""],
+        &["new", "project", "X", "--kind", "code"],
+        &["new", "protocol", "X", "--kind", "nosuch"],
+        &["todo", "x", "--due", "nextyear"],
+        &["log", "x", "--time", "25:99"],
+        &["show"],
+        &["tree"],
+        &["runs"],
+        &["result", "--experiment", "EXP-1", "--kind", "bogus"],
+        &["validate", "--since", "2026-13-99"],
+    ] {
+        let out = v.run(args);
+        assert_eq!(out.code, 2, "{args:?}: {}", out.stderr);
+        assert!(
+            out.stderr.starts_with("error: "),
+            "{args:?}: {}",
+            out.stderr
+        );
+        assert_eq!(out.stdout, "", "{args:?}");
+    }
+    let out = v.run(&["show", "PRJ-0001"]);
+    assert_eq!(
+        (out.code, out.stderr.as_str()),
+        (1, "error: no page PRJ-0001\n")
+    );
+    // an io error with its path
+    fs::remove_file(v.root.join("notes/tasks.md")).unwrap();
+    fs::create_dir(v.root.join("notes/tasks.md")).unwrap();
+    let out = v.run(&["todo", "x"]);
+    assert_eq!(out.code, 1);
+    assert!(out.stderr.contains("notes/tasks.md: "), "{}", out.stderr);
 }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::vault::{date_of, iso_minutes, rel, Res, Vault};
+use crate::vault::{date_of, iso_minutes, rel, At, Res, Vault};
 
 pub const RESULT_MARK: &str = "===RESULT===";
 
@@ -29,12 +29,10 @@ pub(crate) fn cmd_result(
     let outputs_given = outputs;
     let outputs = crate::run::record::outputs_of(vault, outputs, &env)?;
     let source = match file {
-        Some(f) => fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?,
+        Some(f) => fs::read_to_string(f).at(f)?,
         None => {
             let mut buf = String::new();
-            std::io::stdin()
-                .read_to_string(&mut buf)
-                .map_err(|e| e.to_string())?;
+            std::io::stdin().read_to_string(&mut buf).at("stdin")?;
             buf
         }
     };
@@ -50,7 +48,7 @@ pub(crate) fn cmd_result(
 
     let experiment_id = vault.canonical_id(experiment);
     let experiment = experiment_id.as_str();
-    let exp = vault.find(experiment)?;
+    let exp = vault.find_a("experiment", experiment)?;
     let project = exp.field("project").map(str::to_string);
     let ident = vault.allocate("RUN")?;
     let now = vault.now();
@@ -120,11 +118,11 @@ pub(crate) fn cmd_result(
     vault.write_page(&path, &meta, &body)?;
     if !env.is_empty() || !outputs.is_empty() {
         let xet = crate::run::record::store(vault, outputs_given, &outputs)?;
-        let text = crate::vault::read_text(&path).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&path).at(&path)?;
         let text = crate::frontmatter::edit_frontmatter(&text, |fm| {
             crate::run::record::put_fields(fm, None, &env, &outputs, &xet)
         });
-        fs::write(&path, text).map_err(|e| e.to_string())?;
+        fs::write(&path, text).at(&path)?;
     }
 
     let tsv = exp
@@ -151,8 +149,9 @@ pub(crate) fn cmd_result(
 
 /// Append a row, adding columns as new keys appear, the way Python's csv module writes it.
 pub(crate) fn append_tsv(tsv: &Path, row: &[(String, Value)]) -> Res<()> {
+    let at = |e: csv::Error| format!("{}: {e}", tsv.display());
     if let Some(parent) = tsv.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).at(&parent)?;
     }
     let mut columns: Vec<String> = Vec::new();
     let mut existing: Vec<Vec<String>> = Vec::new();
@@ -161,20 +160,15 @@ pub(crate) fn append_tsv(tsv: &Path, row: &[(String, Value)]) -> Res<()> {
             .delimiter(b'\t')
             .flexible(true)
             .from_path(tsv)
-            .map_err(|e| e.to_string())?;
+            .map_err(at)?;
         columns = reader
             .headers()
-            .map_err(|e| e.to_string())?
+            .map_err(at)?
             .iter()
             .map(str::to_string)
             .collect();
         for rec in reader.records() {
-            existing.push(
-                rec.map_err(|e| e.to_string())?
-                    .iter()
-                    .map(str::to_string)
-                    .collect(),
-            );
+            existing.push(rec.map_err(at)?.iter().map(str::to_string).collect());
         }
     }
     for (k, _) in row {
@@ -186,12 +180,12 @@ pub(crate) fn append_tsv(tsv: &Path, row: &[(String, Value)]) -> Res<()> {
         .delimiter(b'\t')
         .terminator(csv::Terminator::CRLF)
         .from_path(tsv)
-        .map_err(|e| e.to_string())?;
-    w.write_record(&columns).map_err(|e| e.to_string())?;
+        .map_err(at)?;
+    w.write_record(&columns).map_err(at)?;
     for r in &existing {
         let mut padded = r.clone();
         padded.resize(columns.len(), String::new());
-        w.write_record(&padded).map_err(|e| e.to_string())?;
+        w.write_record(&padded).map_err(at)?;
     }
     let cells: Vec<String> = columns
         .iter()
@@ -200,8 +194,8 @@ pub(crate) fn append_tsv(tsv: &Path, row: &[(String, Value)]) -> Res<()> {
             None => String::new(),
         })
         .collect();
-    w.write_record(&cells).map_err(|e| e.to_string())?;
-    w.flush().map_err(|e| e.to_string())
+    w.write_record(&cells).map_err(at)?;
+    w.flush().at(tsv)
 }
 
 /// A value as Python's csv module writes `str(value)`, with lists and dicts as JSON.

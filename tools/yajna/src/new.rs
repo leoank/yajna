@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::commands::PROJECTS_MARK;
 use crate::vault::{
-    canonical_type, date_of, entity, iso_minutes, lives, rel, slugify, Home, Res, Vault,
+    canonical_type, date_of, entity, iso_minutes, lives, rel, slugify, At, Home, Res, Vault,
 };
 use crate::yamlfmt::title_scalar;
 
@@ -27,23 +27,25 @@ pub fn create(
 ) -> Res<PathBuf> {
     let etype = canonical_type(etype);
     if etype == "review" {
-        return Err("a review is opened with yajna review open <branch | A..B | ID>".to_string());
+        return Err(crate::out::usage(
+            "a review is opened with yajna review open <branch | A..B | ID>",
+        ));
     }
     let Some(ent) = entity(&etype) else {
-        return Err(format!(
+        return Err(crate::out::usage(format!(
             "unknown page type {etype:?}; one of {}",
             crate::vault::new_types().join(", ")
-        ));
+        )));
     };
     let title: String = match title {
         Some(t) => t.to_string(),
         None if etype == "run" => String::new(),
         None if etype == "agent_session" => "Agent session".to_string(),
         None => {
-            return Err(format!(
+            return Err(crate::out::usage(format!(
                 "a title is required for {}",
                 crate::vault::a(&etype)
-            ))
+            )))
         }
     };
 
@@ -62,11 +64,11 @@ pub fn create(
     // a flag the page type has no field for is an error, not silently dropped
     if let Some(k) = kind {
         if crate::vault::enum_values(&etype, "kind").is_empty() {
-            return Err(if etype == "project" {
+            return Err(crate::out::usage(if etype == "project" {
                 "--kind does not apply to a project; --code makes one with code/<slug>/".to_string()
             } else {
                 format!("--kind does not apply to {etype} pages; runs, materials, protocols and docs have one")
-            });
+            }));
         }
         crate::vault::check_enum(&etype, "kind", k, "--kind")?;
     }
@@ -74,31 +76,37 @@ pub fn create(
         && !lives(&etype, Home::Project)
         && !["build", "doc"].contains(&etype.as_str())
     {
-        return Err(format!("--project does not apply to {etype} pages"));
+        return Err(crate::out::usage(format!(
+            "--project does not apply to {etype} pages"
+        )));
     }
     // an ID from before `yajna migrate-ids` is written as the page's current ID
     let experiment_id = experiment.map(|e| vault.canonical_id(e));
     let experiment = experiment_id.as_deref();
     let mut project = project.map(|p| vault.canonical_id(p));
     if let (Some(exp), None) = (experiment, &project) {
-        project = vault.find(exp)?.field("project").map(str::to_string);
+        project = vault
+            .find_a("experiment", exp)?
+            .field("project")
+            .map(str::to_string);
     }
     if vault.is_project() && lives(&etype, Home::Project) && project.is_none() {
         project = Some(vault.single_project()?);
     }
     if lives(&etype, Home::Project) && project.is_none() {
-        return Err(format!(
-            "a {etype} needs --project PRJ-xxxx (or --experiment EXP-xxxx)"
-        ));
+        return Err(crate::out::usage(format!(
+            "{} needs its project: --project PRJ-…",
+            crate::vault::a(&etype)
+        )));
     }
     if let Some(p) = &project {
-        vault.find(p)?; // must exist
+        vault.find_a("project", p)?; // must exist
     }
     if code && etype != "project" {
-        return Err("--code only applies to projects".to_string());
+        return Err(crate::out::usage("--code only applies to projects"));
     }
     if script.is_some() && etype != "run" {
-        return Err("--script only applies to runs".to_string());
+        return Err(crate::out::usage("--script only applies to runs"));
     }
     let author = vault.default_author();
 
@@ -126,7 +134,7 @@ pub fn create(
     };
     let title_field = title_scalar(&title);
     if dir.is_some() && etype != "doc" {
-        return Err("--dir only applies to docs".to_string());
+        return Err(crate::out::usage("--dir only applies to docs"));
     }
     // an agent's session page says where it can be found again: the harness, its id for
     // the session and this machine, so a review can be sent back to it
@@ -190,7 +198,7 @@ pub fn create(
         }
     };
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).at(&parent)?;
     }
     fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     // a phase is listed under its project's Progress; experiments and runs say their own
@@ -211,7 +219,7 @@ pub fn create(
 /// when it is missing.
 pub(crate) fn list_on(vault: &Vault, parent: &str, section: &str, id: &str, what: &str) -> Res<()> {
     let page = vault.find(parent)?;
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     // a phase is a Progress item, ticked when it is done
     let tick = if section == "Progress" { "[ ] " } else { "" };
     let item = format!("- {tick}[[{id}]] {}", what.trim());
@@ -237,7 +245,7 @@ pub(crate) fn list_on(vault: &Vault, parent: &str, section: &str, id: &str, what
     lines.insert(at, &item);
     let mut out = lines.join("\n");
     out.push('\n');
-    fs::write(&page.path, out).map_err(|e| e.to_string())
+    fs::write(&page.path, out).at(&page.path)
 }
 
 /// Write the run-script stub at `script` (relative to the root) unless it exists.
@@ -247,7 +255,7 @@ fn stub_script(vault: &Vault, script: &str, id: &str, experiment: &str) -> Res<(
         return Ok(());
     }
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).at(&parent)?;
     }
     let text = vault.render(
         "run.sh",
@@ -275,9 +283,9 @@ pub(crate) fn doc_dir(vault: &Vault, dir: &str) -> Res<PathBuf> {
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
     {
-        return Err(format!(
-            "--dir {dir}: give a directory inside the repo, relative to its root"
-        ));
+        return Err(crate::out::usage(format!(
+            "--dir {dir}: give a directory inside the notebook, from its root"
+        )));
     }
     let full = vault.root.join(rel_dir);
     if full.starts_with(&vault.notes) {
@@ -306,7 +314,7 @@ pub(crate) fn doc_dir(vault: &Vault, dir: &str) -> Res<PathBuf> {
 /// Add `dir` to `[docs] dirs` in yajna.toml, creating the table when missing.
 fn register_docs_dir(root: &Path, dir: &str) -> Res<()> {
     let path = root.join(crate::vault::CONFIG_NAME);
-    let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let text = fs::read_to_string(&path).at(&path)?;
     let current: Vec<String> = toml::from_str::<toml::Table>(&text)
         .ok()
         .and_then(|t| t.get("docs")?.get("dirs")?.as_array().cloned())
@@ -340,7 +348,7 @@ fn register_docs_dir(root: &Path, dir: &str) -> Res<()> {
         }
         None => format!("{}\n\n[docs]\n{line}\n", text.trim_end()),
     };
-    fs::write(&path, out).map_err(|e| e.to_string())
+    fs::write(&path, out).at(&path)
 }
 
 /// Create code/<slug>/ with a flake and README and register it in the root flake.
@@ -349,7 +357,7 @@ pub fn scaffold_code(vault: &Vault, slug: &str, id: &str, title: &str) -> Res<Pa
     if code_dir.exists() {
         return Err(format!("{} already exists", rel(&code_dir, &vault.root)));
     }
-    fs::create_dir_all(&code_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&code_dir).at(&code_dir)?;
     // the flake, a README, and the design docs: an architecture and its decision records
     for name in [
         "flake.nix",
@@ -363,9 +371,9 @@ pub fn scaffold_code(vault: &Vault, slug: &str, id: &str, title: &str) -> Res<Pa
         )?;
         let target = code_dir.join(name);
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            fs::create_dir_all(parent).at(&parent)?;
         }
-        fs::write(target, text).map_err(|e| e.to_string())?;
+        fs::write(&target, text).at(&target)?;
     }
     let root_flake = vault.root.join("flake.nix");
     if let Ok(flake) = fs::read_to_string(&root_flake) {
@@ -375,7 +383,7 @@ pub fn scaffold_code(vault: &Vault, slug: &str, id: &str, title: &str) -> Res<Pa
                 &root_flake,
                 flake.replacen(PROJECTS_MARK, &format!("{PROJECTS_MARK}{line}"), 1),
             )
-            .map_err(|e| e.to_string())?;
+            .at(&root_flake)?;
             crate::out::note(format!("registered input {slug} in flake.nix"));
             crate::out::next(format!("git add code/{slug} && nix flake lock"));
         }

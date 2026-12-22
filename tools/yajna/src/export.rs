@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::site::{esc, CSS};
 use crate::validate;
 use crate::vault::{
-    iso_minutes, map_outside_code, rel, Page, Res, Vault, ID_FULL_RE, LINK_RE, NS_ID_RE,
+    iso_minutes, map_outside_code, rel, At, Page, Res, Vault, ID_FULL_RE, LINK_RE, NS_ID_RE,
 };
 
 fn git(root: &Path, args: &[&str]) -> Res<String> {
@@ -253,7 +253,7 @@ pub fn cmd_export(
     if dir.exists() {
         return Err(format!("{} already exists", dir.display()));
     }
-    fs::create_dir_all(dir.join("source")).map_err(|e| e.to_string())?;
+    fs::create_dir_all(dir.join("source")).at(&dir.join("source"))?;
     let bundle: BTreeMap<String, String> = chosen
         .iter()
         .filter_map(|p| {
@@ -278,8 +278,8 @@ pub fn cmd_export(
         let src = fs::read(&page.path).map_err(|e| format!("{path}: {e}"))?;
         let source_rel = format!("source/{path}");
         let target = dir.join(&source_rel);
-        fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::write(&target, &src).map_err(|e| e.to_string())?;
+        fs::create_dir_all(target.parent().unwrap()).at(&target.parent().unwrap())?;
+        fs::write(&target, &src).at(&target)?;
         let file = html_name(page);
         let title = title_of(page);
         let mut meta = String::from("<table class=\"meta\">");
@@ -305,7 +305,7 @@ pub fn cmd_export(
             esc(path),
             markdown(&linkify(&page.body, &bundle))
         );
-        fs::write(dir.join(&file), html_page(&title, &stamp, &body)).map_err(|e| e.to_string())?;
+        fs::write(dir.join(&file), html_page(&title, &stamp, &body)).at(&dir.join(&file))?;
         rows.push_str(&format!(
             "<tr><td><a href=\"{file}\">{}</a></td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
             esc(page.id().unwrap_or("")),
@@ -329,7 +329,7 @@ pub fn cmd_export(
         crate::vault::plural(chosen.len(), "page")
     );
     fs::write(dir.join("index.html"), html_page(&name, &stamp, &index))
-        .map_err(|e| e.to_string())?;
+        .at(&dir.join("index.html"))?;
     let manifest = json!({
         "bundle": name,
         "namespace": ns,
@@ -344,7 +344,7 @@ pub fn cmd_export(
         dir.join("manifest.json"),
         serde_json::to_string_pretty(&manifest).unwrap() + "\n",
     )
-    .map_err(|e| e.to_string())?;
+    .at(&dir.join("manifest.json"))?;
 
     // SHA256SUMS over every file, then everything read-only
     let mut files = Vec::new();
@@ -352,10 +352,10 @@ pub fn cmd_export(
     files.sort();
     let mut sums = String::new();
     for f in &files {
-        let bytes = fs::read(f).map_err(|e| e.to_string())?;
+        let bytes = fs::read(f).at(&f)?;
         sums.push_str(&format!("{}  {}\n", sha256(&bytes), rel(f, &dir)));
     }
-    fs::write(dir.join("SHA256SUMS"), sums).map_err(|e| e.to_string())?;
+    fs::write(dir.join("SHA256SUMS"), sums).at(&dir.join("SHA256SUMS"))?;
     files.push(dir.join("SHA256SUMS"));
     #[cfg(unix)]
     for f in &files {
@@ -383,7 +383,7 @@ pub fn cmd_export(
         "{exported_at}\t{commit}\t{name}\t{}\t{basis}\n",
         chosen.len()
     ));
-    fs::write(&record, text).map_err(|e| e.to_string())?;
+    fs::write(&record, text).at(&record)?;
 
     crate::out::note(format!(
         "{}: {}, {basis}",

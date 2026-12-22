@@ -442,5 +442,5 @@ fn checkrefs_checks_what_pages_cite_and_updates_keeping_keys() {
         assert!(after.contains(kept), "{kept} lost: {after}");
     }
     // --update needs a .bib
-    assert_eq!(v.run_with(&["checkrefs", "--update"], None, &env).code, 1);
+    assert_eq!(v.run_with(&["checkrefs", "--update"], None, &env).code, 2);
 }

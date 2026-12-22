@@ -311,14 +311,11 @@ pub(crate) fn add(
         return convert(vault, art, paths, to);
     }
     if title.is_some() && paths.len() > 1 {
-        return Err("--title names one file's page; leave it out for several".into());
+        return Err(crate::out::usage(
+            "--title names one file's page; leave it out for several",
+        ));
     }
-    let run_page = run.map(|r| vault.find(r)).transpose()?;
-    if let Some(p) = &run_page {
-        if p.field("type") != Some("run") {
-            return Err(format!("{} is not a run", p.id().unwrap_or("")));
-        }
-    }
+    let run_page = run.map(|r| vault.find_a("run", r)).transpose()?;
     let project = project.map(str::to_string).or_else(|| {
         run_page
             .as_ref()
@@ -414,7 +411,9 @@ fn convert(vault: &Vault, art: &str, paths: &[PathBuf], to: Option<&str>) -> Res
         [] => vault.root.join(&recorded),
         [one] => one.clone(),
         _ => {
-            return Err("--art converts one page: give at most one path, where its data is".into())
+            return Err(crate::out::usage(
+                "--art converts one page: give at most one path, where its data is",
+            ))
         }
     };
     if !from.exists() {

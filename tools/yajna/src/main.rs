@@ -70,8 +70,10 @@ fn main() {
     match run() {
         Ok(code) => std::process::exit(code),
         Err(msg) => {
-            eprintln!("{msg}");
-            std::process::exit(1);
+            // a mistake on the command line that only the notebook could show
+            let usage = msg.contains(out::USAGE);
+            eprintln!("error: {}", msg.replace(out::USAGE, ""));
+            std::process::exit(if usage { 2 } else { 1 });
         }
     }
 }

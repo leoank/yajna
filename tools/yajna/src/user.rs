@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::git::git;
-use crate::vault::{Res, Vault, CONFIG_NAME};
+use crate::vault::{At, Res, Vault, CONFIG_NAME};
 
 // --- the registry ----------------------------------------------------------------------
 
@@ -124,13 +124,13 @@ pub(crate) fn load_state() -> State {
 
 pub(crate) fn save_state(state: &State) -> Res<()> {
     let dir = state_dir();
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).at(&dir)?;
     let text = toml::to_string(state).map_err(|e| e.to_string())?;
     fs::write(
         dir.join("repos.toml"),
         format!("# written by yajna: the notebooks it has run in (ADR-0032)\n{text}"),
     )
-    .map_err(|e| e.to_string())
+    .at(&dir.join("repos.toml"))
 }
 
 pub(crate) fn is_notebook(p: &Path) -> bool {

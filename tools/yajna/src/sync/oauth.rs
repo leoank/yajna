@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::sync::drive::{agent, reply};
-use crate::vault::Res;
+use crate::vault::{At, Res};
 
 const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 
@@ -209,9 +209,9 @@ pub fn login(client: &Path) -> Res<i32> {
         .as_str()
         .ok_or("login: Google sent no refresh token")?;
     let path = credentials_path();
-    fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    fs::create_dir_all(path.parent().unwrap()).at(&path.parent().unwrap())?;
     let creds = json!({"client_id": id, "client_secret": secret, "refresh_token": refresh, "token_uri": token_uri});
-    fs::write(&path, serde_json::to_string_pretty(&creds).unwrap()).map_err(|e| e.to_string())?;
+    fs::write(&path, serde_json::to_string_pretty(&creds).unwrap()).at(&path)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

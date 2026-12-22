@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::frontmatter::{edit_frontmatter, set_field};
 use crate::new::create;
-use crate::vault::{rel, slugify, Res, Vault};
+use crate::vault::{rel, slugify, At, Res, Vault};
 
 pub struct Options<'a> {
     pub project: Option<&'a str>,
@@ -287,8 +287,8 @@ fn import_genbank(
         let sidecar = path
             .with_file_name(&id)
             .join(format!("{}.gb", slugify(&r.locus)));
-        fs::create_dir_all(sidecar.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::write(&sidecar, &r.text).map_err(|e| e.to_string())?;
+        fs::create_dir_all(sidecar.parent().unwrap()).at(&sidecar.parent().unwrap())?;
+        fs::write(&sidecar, &r.text).at(&sidecar)?;
 
         let mut desc = literal(&r.definition);
         let shape: Vec<&str> = [
@@ -526,7 +526,7 @@ fn import_entry(
 
 /// Set frontmatter fields on a freshly created page and replace its body.
 fn rewrite(path: &Path, fields: &[(&str, &str)], body: &str) -> Res<()> {
-    let text = crate::vault::read_text(path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(path).at(&path)?;
     let text = edit_frontmatter(&text, |lines| {
         for (k, v) in fields {
             if *k == "created" {
@@ -543,7 +543,7 @@ fn rewrite(path: &Path, fields: &[(&str, &str)], body: &str) -> Res<()> {
         .find("\n---\n")
         .map(|i| i + 4 + 5)
         .unwrap_or(text.len());
-    fs::write(path, format!("{}{body}", &text[..end])).map_err(|e| e.to_string())
+    fs::write(path, format!("{}{body}", &text[..end])).at(&path)
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ same command.
 
 ```console
 $ yajna site --out site/
-site/: 6 page(s)
+site/: 6 pages
 ```
 
 The default output directory is beside the index in the cache,

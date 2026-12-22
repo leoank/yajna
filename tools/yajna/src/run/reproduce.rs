@@ -16,7 +16,7 @@ use crate::run::diff::{metrics, results_tsv};
 use crate::run::record::{host, put_fields};
 use crate::run::remote::{host_of, q, remote_of};
 use crate::run::shell::{files_under, open_tree, outputs_of_page, run_page};
-use crate::vault::{iso_minutes, rel, Res, Vault};
+use crate::vault::{iso_minutes, rel, At, Res, Vault};
 
 // --- run reproduce -----------------------------------------------------------------------
 
@@ -33,7 +33,7 @@ fn capture(mut cmd: Command, out: &Path, err: &Path) -> Res<(String, bool)> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("{}: {e}", cmd.get_program().to_string_lossy()))?;
     let tee = |mut from: Box<dyn Read + Send>, to: PathBuf| {
         std::thread::spawn(move || {
             let mut all = Vec::new();
@@ -121,7 +121,7 @@ pub(crate) fn reproduce(
             fs::create_dir_all(dir).map_err(|e| format!("--out-root {r}: {e}"))?;
             Path::new(dir)
                 .canonicalize()
-                .map_err(|e| e.to_string())?
+                .at(dir)?
                 .to_string_lossy()
                 .into_owned()
         };
@@ -197,7 +197,7 @@ pub(crate) fn reproduce(
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
     let new_dir = path.with_extension("");
-    fs::create_dir_all(&new_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&new_dir).at(&new_dir)?;
     let new_rel = rel(&new_dir, &vault.root).replace('\\', "/");
     // where the script writes: beside the new page here, at the same path in a remote tree
     let out_dir = match &tree.remote {
@@ -220,7 +220,7 @@ pub(crate) fn reproduce(
         Some(r) => Some(r.host.clone()),
         None => host(),
     };
-    let text = crate::vault::read_text(&path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&path).at(&path)?;
     let text = edit_frontmatter(&text, |fm| {
         set_field(fm, "status", "in_progress");
         set_field(fm, "started", &started);
@@ -229,7 +229,7 @@ pub(crate) fn reproduce(
         set_field(fm, "reproduces", &id);
         put_fields(fm, runs_on.as_deref(), &env, &[], &Default::default());
     });
-    fs::write(&path, text).map_err(|e| e.to_string())?;
+    fs::write(&path, text).at(&path)?;
     match &tree.remote {
         None => {
             for f in &stale {
@@ -447,7 +447,7 @@ pub(crate) fn reproduce(
     if !ok {
         body.push_str("\nThe script exited non-zero; see `stderr.log` beside this page.\n");
     }
-    let text = crate::vault::read_text(&path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&path).at(&path)?;
     let text = edit_frontmatter(&text, |fm| {
         set_field(fm, "status", "done");
         set_field(fm, "finished", &finished);
@@ -457,7 +457,7 @@ pub(crate) fn reproduce(
         put_fields(fm, None, &[], &own, &Default::default());
     });
     let (head, rest) = text.split_at(text.find("\n---\n").map(|i| i + 5).unwrap_or(text.len()));
-    fs::write(&path, format!("{head}{body}{rest}")).map_err(|e| e.to_string())?;
+    fs::write(&path, format!("{head}{body}{rest}")).at(&path)?;
     if let (Some(r), Some(tsv)) = (&result, results_tsv(vault, &page)) {
         let mut row: Vec<(String, Value)> = vec![
             ("run".into(), Value::String(new_id.clone())),

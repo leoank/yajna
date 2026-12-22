@@ -162,7 +162,7 @@ The cycle is pull, resolve, publish:
 $ yajna sync
 skip notes/docs/DOC-….md: the doc was edited since it was published; `yajna sync pull DOC-…` brings the edits into the page first (--overwrite discards them)
 $ yajna sync pull
-pulled notes/docs/DOC-….md: 2 edited line(s) from the doc by Sam Lee, 1 conflict(s) left as markers
+pulled notes/docs/DOC-….md: 2 edited lines from the doc by Sam Lee, 1 conflict left as markers
 next: review with git diff, resolve the conflict markers, commit, then yajna sync publishes the result
 $ git diff                      # exactly what came from the doc
 $ $EDITOR notes/docs/DOC-….md   # resolve the markers

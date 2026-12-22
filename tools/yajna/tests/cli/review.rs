@@ -299,7 +299,7 @@ fn review_a_branch_a_range_and_a_page() {
     let out = lab.run(&["validate"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     let out = lab.run(&["new", "review", "x"]);
-    assert_eq!(out.code, 1);
+    assert_eq!(out.code, 2);
     assert!(out.stderr.contains("yajna review open"), "{}", out.stderr);
 }
 

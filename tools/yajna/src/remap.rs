@@ -10,7 +10,7 @@ use regex::Regex;
 
 use crate::frontmatter::{edit_frontmatter, insert_after, set_field};
 use crate::git::{git, rev};
-use crate::vault::{Res, Vault};
+use crate::vault::{At, Res, Vault};
 
 // --- commits across graduation ----------------------------------------------------------
 
@@ -114,7 +114,7 @@ pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path, dry_run: bool)
     let (mut mapped, mut unmatched, mut nowhere) = (0, Vec::new(), Vec::new());
     for page in target.pages()? {
         let id = page.id().unwrap_or("").to_string();
-        let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let mut out = text.clone();
         if page.field("type") == Some("run") {
             if let Some(c) = page.field("commit").filter(|c| *c != "unknown") {
@@ -184,7 +184,7 @@ pub(crate) fn remap_commits(lab: &Vault, code: &str, into: &Path, dry_run: bool)
         }
         out = replace(&SINCE_RE, &out);
         if out != text && !dry_run {
-            fs::write(&page.path, out).map_err(|e| e.to_string())?;
+            fs::write(&page.path, out).at(&page.path)?;
         }
     }
     println!(

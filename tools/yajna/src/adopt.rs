@@ -12,7 +12,7 @@ use std::path::{Component, Path};
 
 use crate::frontmatter::split_raw;
 use crate::new::create;
-use crate::vault::{canonical_type, entity, rel, Res, Vault};
+use crate::vault::{canonical_type, entity, rel, At, Res, Vault};
 
 pub struct Options<'a> {
     pub etype: &'a str,
@@ -63,7 +63,7 @@ fn relative(target: &Path, base: &Path) -> String {
 
 pub fn cmd_adopt(vault: &Vault, file: &Path, o: &Options) -> Res<i32> {
     let src = fs::canonicalize(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let root = fs::canonicalize(&vault.root).map_err(|e| e.to_string())?;
+    let root = fs::canonicalize(&vault.root).at(&vault.root)?;
     let rel_src = src
         .strip_prefix(&root)
         .map_err(|_| format!("{}: not inside this repo", file.display()))?
@@ -175,7 +175,7 @@ pub fn cmd_adopt(vault: &Vault, file: &Path, o: &Options) -> Res<i32> {
         None,
         doc_dir.as_deref(),
     )?;
-    let made = crate::vault::read_text(&path).map_err(|e| e.to_string())?;
+    let made = crate::vault::read_text(&path).at(&path)?;
     let mut fm_lines: Vec<String> = split_raw(&made)
         .0
         .unwrap_or_default()
@@ -193,7 +193,7 @@ pub fn cmd_adopt(vault: &Vault, file: &Path, o: &Options) -> Res<i32> {
         }
     }
     if !has_bib && sidecar.is_file() {
-        let page_dir = fs::canonicalize(path.parent().unwrap()).map_err(|e| e.to_string())?;
+        let page_dir = fs::canonicalize(path.parent().unwrap()).at(&path.parent().unwrap())?;
         fm_lines.push(format!("bibliography: {}", relative(&sidecar, &page_dir)));
     }
     let text = format!(
@@ -201,8 +201,8 @@ pub fn cmd_adopt(vault: &Vault, file: &Path, o: &Options) -> Res<i32> {
         fm_lines.join("\n"),
         body.trim_matches('\n')
     );
-    fs::write(&path, text).map_err(|e| e.to_string())?;
-    let new = fs::canonicalize(&path).map_err(|e| e.to_string())?;
+    fs::write(&path, text).at(&path)?;
+    let new = fs::canonicalize(&path).at(&path)?;
     if new != src {
         fs::remove_file(&src).map_err(|e| format!("{shown_src}: {e}"))?;
         crate::out::note(format!(

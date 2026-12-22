@@ -15,7 +15,7 @@ use crate::refs;
 use crate::site::esc;
 use crate::sync::oauth::base64;
 use crate::sync::{doc_url, sync_field, REVIEW};
-use crate::vault::{map_outside_code, without_code, Page, Res, Vault, LINK_RE, NS_ID_RE};
+use crate::vault::{map_outside_code, without_code, At, Page, Res, Vault, LINK_RE, NS_ID_RE};
 
 /// The body without its `## Review` section, which lives in the doc as comments already.
 pub(crate) fn without_review(body: &str) -> String {
@@ -67,7 +67,7 @@ fn pandoc_html(body: &str, bibs: &[PathBuf]) -> Res<String> {
             cmd.arg(format!("--bibliography={}", b.display()));
         } else {
             let copy = std::env::temp_dir().join(format!("yajna-{}-{n}.bib", std::process::id()));
-            fs::write(&copy, latex).map_err(|e| e.to_string())?;
+            fs::write(&copy, latex).at(&copy)?;
             cmd.arg(format!("--bibliography={}", copy.display()));
             copies.push(copy);
         }

@@ -12,7 +12,7 @@ use crate::cli::InitShape;
 use crate::frontmatter::{edit_frontmatter, insert_after, set_field, split_raw};
 use crate::refs;
 use crate::vault::{
-    counters_text, rel, slugify, Ids, Res, Vault, CONFIG_NAME, ENTITIES, LINK_RE, NS_ID_RE,
+    counters_text, rel, slugify, At, Ids, Res, Vault, CONFIG_NAME, ENTITIES, LINK_RE, NS_ID_RE,
 };
 use crate::yamlfmt::title_scalar;
 
@@ -84,7 +84,7 @@ fn init_lab(root: &Path, ns: &str, author: &str) -> Res<()> {
     check_namespace(ns)?;
     ensure_fresh(root)?;
     for d in LAB_DIRS {
-        fs::create_dir_all(root.join("notes").join(d)).map_err(|e| e.to_string())?;
+        fs::create_dir_all(root.join("notes").join(d)).at(&root.join("notes").join(d))?;
     }
     put(root, CONFIG_NAME, &config_text("lab", ns, author, &[]))?;
     let vault = Vault::open(root.to_path_buf())?;
@@ -149,7 +149,7 @@ fn scaffold_project_vault(
     repos: &[(String, String)],
 ) -> Res<()> {
     for d in PROJECT_DIRS {
-        fs::create_dir_all(root.join("notes").join(d)).map_err(|e| e.to_string())?;
+        fs::create_dir_all(root.join("notes").join(d)).at(&root.join("notes").join(d))?;
     }
     put(
         root,
@@ -214,10 +214,8 @@ pub fn import_project(
         ));
     }
     ensure_fresh(root)?;
-    let page = lab.find(prj)?;
-    if page.field("type") != Some("project") {
-        return Err(format!("{prj} is not a project"));
-    }
+    let page = lab.find_a("project", prj)?;
+    let prj = page.id().unwrap_or(prj);
     let src = lab.project_dir(prj)?;
 
     // Every page under the project directory keeps its ID; the project page becomes PRJ-0001.
@@ -255,7 +253,7 @@ pub fn import_project(
         let r = f.strip_prefix(&src).unwrap();
         let target = dst.join(r);
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            fs::create_dir_all(parent).at(&parent)?;
         }
         if f.extension().map(|e| e == "md").unwrap_or(false) {
             let text = fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
@@ -286,8 +284,8 @@ pub fn import_project(
             .map_err(|e| format!("{}: {e}", target.display()))?;
             #[cfg(unix)]
             {
-                let mode = fs::metadata(f).map_err(|e| e.to_string())?.permissions();
-                fs::set_permissions(&target, mode).map_err(|e| e.to_string())?;
+                let mode = fs::metadata(f).at(&f)?.permissions();
+                fs::set_permissions(&target, mode).at(&target)?;
             }
         }
         println!("copied {}", rel(&target, root));
@@ -300,9 +298,9 @@ pub fn import_project(
     for key in &cited {
         let note = refs::note_path(lab, key);
         if note.is_file() {
-            let text = fs::read_to_string(&note).map_err(|e| e.to_string())?;
+            let text = fs::read_to_string(&note).at(&note)?;
             let target = dst.join("references").join(format!("{key}.md"));
-            fs::write(&target, rewrite(&text)).map_err(|e| e.to_string())?;
+            fs::write(&target, rewrite(&text)).at(&target)?;
             println!("copied {}", rel(&target, root));
             notes += 1;
         }
@@ -476,10 +474,8 @@ pub fn graduate(
         return Err("graduate runs in a lab repo".to_string());
     }
     let lab_ns = vault.namespace()?.to_string();
-    let page = vault.find(prj)?;
-    if page.field("type") != Some("project") {
-        return Err(format!("{prj} is not a project"));
-    }
+    let page = vault.find_a("project", prj)?;
+    let prj = page.id().unwrap_or(prj);
     if page.field("status") == Some("moved") {
         return Err(format!("{prj} has already moved"));
     }
@@ -590,7 +586,7 @@ pub fn graduate(
     if let Ok(new) = Vault::open(into.clone()) {
         crate::user::remember(&new);
     }
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let text = edit_frontmatter(&text, |lines| {
         set_field(lines, "status", "moved");
         set_field(lines, "code", to);
@@ -601,7 +597,7 @@ pub fn graduate(
         "---\n{}\n---\n\nContinued in [[{continued}]].\n{body}",
         fm.unwrap_or("")
     );
-    fs::write(&page.path, text).map_err(|e| e.to_string())?;
+    fs::write(&page.path, text).at(&page.path)?;
     println!("marked {} moved", rel(&page.path, &vault.root));
 
     // 4. The lab's flake no longer builds it, and [repos] knows the namespace.
@@ -613,7 +609,7 @@ pub fn graduate(
             .filter(|l| !l.starts_with(&marker))
             .collect();
         if kept.len() < text.lines().count() {
-            fs::write(&flake, kept.concat()).map_err(|e| e.to_string())?;
+            fs::write(&flake, kept.concat()).at(&flake)?;
             println!("removed input {slug} from flake.nix");
             crate::out::next("nix flake lock");
         }
@@ -642,7 +638,7 @@ fn add_repo(config: &Path, ns: &str, entry: &str) -> Res<()> {
         }
         None => format!("{}\n[repos]\n{line}", text.trim_end_matches('\n')),
     };
-    fs::write(config, out).map_err(|e| e.to_string())
+    fs::write(config, out).at(&config)
 }
 
 // --- helpers ---------------------------------------------------------------------------
@@ -692,7 +688,7 @@ fn ensure_fresh(root: &Path) -> Res<()> {
 fn put(root: &Path, path: &str, text: &str) -> Res<()> {
     let full = root.join(path);
     if let Some(parent) = full.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).at(&parent)?;
     }
     fs::write(&full, text).map_err(|e| format!("{}: {e}", full.display()))?;
     println!("created {path}");

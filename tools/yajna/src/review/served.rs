@@ -16,7 +16,7 @@ use crate::review::show::{
 };
 use crate::review::update::{act, comment, Act};
 use crate::review::verdict::{sign_pages, verdict};
-use crate::vault::Vault;
+use crate::vault::{At, Vault};
 
 // --- the viewer (serve --review) -------------------------------------------------------
 
@@ -255,7 +255,7 @@ impl yajna_serve::reviews::Reviews for Served {
     fn get(&self, id: &str) -> Result<serde_json::Value, String> {
         let vault = Vault::open(self.root.clone())?;
         let (home, page) = find(&vault, id)?;
-        let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let (kind, reference) = target_of(&page);
         let base = page.field("base").unwrap_or("").to_string();
         let head = page.field("head").unwrap_or("").to_string();

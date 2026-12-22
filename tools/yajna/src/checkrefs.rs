@@ -311,7 +311,9 @@ pub fn cmd_checkrefs(vault: &Vault, o: &Options) -> Res<i32> {
         _ => None,
     };
     if o.update && whole.is_none() {
-        return Err("--update rewrites a bibtex file: give it one as the target".to_string());
+        return Err(crate::out::usage(
+            "--update rewrites a bibtex file: give it one as the target",
+        ));
     }
     for t in o.targets {
         if !t.exists() {

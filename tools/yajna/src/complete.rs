@@ -249,9 +249,9 @@ pub(crate) fn given_or_picked(
         return Ok(id.to_string());
     }
     if !crate::anywhere::interactive() {
-        return Err(format!(
+        return Err(crate::out::usage(format!(
             "which {what}? give its ID, or run this on a terminal to pick one"
-        ));
+        )));
     }
     let found = entries(vault, types, &all);
     if found.is_empty() {
@@ -260,4 +260,21 @@ pub(crate) fn given_or_picked(
     let items: Vec<String> = found.iter().map(|(id, h)| format!("{id}  {h}")).collect();
     let i = p.pick(what, &items)?;
     Ok(found[i].0.clone())
+}
+
+/// The types `yajna new` makes.
+pub fn types() -> Vec<CompletionCandidate> {
+    let types = crate::vault::new_types();
+    types.into_iter().map(CompletionCandidate::new).collect()
+}
+
+/// Every kind a page can have, with the type it is a kind of.
+pub fn kinds() -> Vec<CompletionCandidate> {
+    let mut out = Vec::new();
+    for t in ["run", "material", "protocol", "doc"] {
+        for k in crate::vault::enum_values(t, "kind") {
+            out.push(CompletionCandidate::new(k).help(Some(t.into())));
+        }
+    }
+    out
 }

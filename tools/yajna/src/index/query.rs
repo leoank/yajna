@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::index::Index;
 use crate::validate::{self};
-use crate::vault::{rel, Vault};
+use crate::vault::{rel, Res, Vault};
 
 impl Index {
     /// How many pages of each type there are, kept (ADR-0053).
@@ -158,11 +158,62 @@ impl Index {
             .ok()
     }
 
-    /// The current ID for `ident`: itself, or the ID of the page it was migrated to.
+    /// The page `ident` names, its ID and path: an ID in any case, the beginning of one that no
+    /// other page shares, or the ID a page had before it was migrated. The one place that says
+    /// what an ID that names nothing is.
+    pub fn resolve(&self, ident: &str) -> Res<(String, String)> {
+        let id = ident.trim().to_uppercase();
+        let id = match id.split_once('-') {
+            // the suffix of a date ID is in lower case
+            Some((prefix, rest)) => format!("{prefix}-{}", rest.to_lowercase()),
+            None => id,
+        };
+        if let Some(found) = self.path_of(&id) {
+            return Ok(found);
+        }
+        // `EXP-20261021-0k3`: enough of an ID to be meant as one
+        let rows = |sql: &str, arg: &str| -> Vec<(String, String)> {
+            let mut st = match self.conn.prepare(sql) {
+                Ok(st) => st,
+                Err(_) => return Vec::new(),
+            };
+            st.query_map([arg], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map(|rows| rows.flatten().collect())
+                .unwrap_or_default()
+        };
+        let known = |s: &str| crate::vault::prefix_to_type(s).is_some();
+        let Some((prefix, rest)) = id.split_once('-').filter(|(p, _)| known(p)) else {
+            return Err(format!("no page {ident}"));
+        };
+        if !rest.is_empty() {
+            let like = "SELECT DISTINCT id, path FROM entity WHERE id GLOB ?1 || '*' LIMIT 6";
+            let found = rows(like, &id);
+            match found.as_slice() {
+                [one] => return Ok(one.clone()),
+                [] => {}
+                many => {
+                    let ids: Vec<&str> = many.iter().map(|(id, _)| id.as_str()).collect();
+                    return Err(format!("{ident} is the beginning of {}", ids.join(", ")));
+                }
+            }
+        }
+        let same = "SELECT DISTINCT id, path FROM entity WHERE id GLOB ?1 || '-*'";
+        let near = rows(same, prefix)
+            .into_iter()
+            .map(|(known, _)| (distance(&known, &id), known))
+            .min()
+            .filter(|(d, _)| *d <= 2);
+        Err(match near {
+            Some((_, near)) => format!("no page {ident}; the nearest is {near}"),
+            None => format!("no page {ident}"),
+        })
+    }
+
+    /// The current ID for `ident`: itself, or the ID of the page it names.
     pub fn canonical_id(&self, ident: &str) -> String {
-        self.path_of(ident)
+        self.resolve(ident)
             .map(|(id, _)| id)
-            .unwrap_or_else(|| ident.to_string())
+            .unwrap_or_else(|_| ident.to_string())
     }
 
     /// Every markdown page of the worktree with what `validate` keeps of it, in the order
@@ -767,4 +818,20 @@ pub struct Task {
     pub section: Option<String>,
     pub done: bool,
     pub text: String,
+}
+
+/// How many characters to change, add or drop between two IDs.
+fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut before = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let kept = before + usize::from(x != *y);
+            before = row[j + 1];
+            row[j + 1] = kept.min(before + 1).min(row[j] + 1);
+        }
+    }
+    row[b.len()]
 }

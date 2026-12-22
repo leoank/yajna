@@ -10,7 +10,7 @@ use crate::review::page::{
     body_offset, find, parse, rounds_of, section_end, shown, target_of, Anchor, Thread,
 };
 use crate::review::resolve::{flow_list, resolve};
-use crate::vault::{Page, Res, Vault, AUTHOR_RE};
+use crate::vault::{At, Page, Res, Vault, AUTHOR_RE};
 use crate::yamlfmt::title_scalar;
 
 // --- update ----------------------------------------------------------------------------
@@ -182,7 +182,7 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
                 .arg(&home.root)
                 .args(["merge-base", "--is-ancestor", &old, &head])
                 .status()
-                .map_err(|e| e.to_string())?;
+                .at("git")?;
             if !after.success() {
                 return Err(format!(
                     "{} does not come after {id}'s head {}; --to moves a range forward",
@@ -330,10 +330,10 @@ pub(crate) fn one_line(words: &[String]) -> String {
 /// Rewrite the body of a review page with `edit` and write it back, keeping the
 /// frontmatter as it is.
 fn rewrite(page: &Page, edit: impl FnOnce(&mut Vec<String>) -> Res<()>) -> Res<()> {
-    let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+    let text = crate::vault::read_text(&page.path).at(&page.path)?;
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     edit(&mut lines)?;
-    fs::write(&page.path, lines.join("\n") + "\n").map_err(|e| e.to_string())
+    fs::write(&page.path, lines.join("\n") + "\n").at(&page.path)
 }
 
 /// The fenced quote of `lines` with a fence they do not contain.
@@ -371,7 +371,11 @@ pub(crate) fn comment(
     let head = match commit {
         Some("work") if at.is_some() => "work".to_string(),
         Some(c) if at.is_some() => rev(&home.root, c)?,
-        Some(_) => return Err("--commit places --at lines; a general thread has none".into()),
+        Some(_) => {
+            return Err(crate::out::usage(
+                "--commit places --at lines; a general thread has none",
+            ))
+        }
         None => page.field("head").unwrap_or("").to_string(),
     };
     let at_head = if work {
@@ -387,9 +391,9 @@ pub(crate) fn comment(
                 None => match at.rsplit_once(':') {
                     Some((p, l)) => (p, Ok(l)),
                     None => {
-                        return Err(format!(
+                        return Err(crate::out::usage(format!(
                             "--at {at}: <path>:<from>[-<to>] or <path>#<heading>"
-                        ))
+                        )))
                     }
                 },
             };
@@ -408,7 +412,9 @@ pub(crate) fn comment(
                         None => (range.parse::<usize>(), range.parse::<usize>()),
                     };
                     let (Ok(from), Ok(to)) = (from, to) else {
-                        return Err(format!("--at {at}: lines are <from> or <from>-<to>"));
+                        return Err(crate::out::usage(format!(
+                            "--at {at}: lines are <from> or <from>-<to>"
+                        )));
                     };
                     if from == 0 || to < from || to > file.len() {
                         return Err(format!(

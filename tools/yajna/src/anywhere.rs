@@ -20,7 +20,7 @@ use crate::user::{
     config_path, is_notebook, known, load_state, lookup, main_checkout, save_state, state_dir,
     user_config, Known, UserConfig,
 };
-use crate::vault::{date_of, rel, Res, Vault, AUTHOR_RE};
+use crate::vault::{date_of, rel, At, Res, Vault, AUTHOR_RE};
 
 static TASK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*- \[( |x|X)\] (.+?)\s*$").unwrap());
@@ -195,7 +195,7 @@ fn resolve(
         return pick_target(&cfg, p);
     }
     Err(format!(
-        "not inside a yajna notebook: pass --in, or set `default` in {}",
+        "not in a notebook: pass --in, or set `default` in {}",
         config_path().display()
     ))
 }
@@ -334,7 +334,7 @@ fn choose(p: &mut dyn Prompter, what: &str, items: &[String]) -> Res<usize> {
 /// A notebook from the registry, then for a lab the lab itself or one of its active projects.
 fn pick_target(cfg: &UserConfig, p: &mut dyn Prompter) -> Res<Target> {
     if !interactive() {
-        return Err("--pick needs a terminal".to_string());
+        return Err(crate::out::usage("--pick needs a terminal"));
     }
     let all: Vec<Known> = known(cfg)
         .into_iter()
@@ -423,16 +423,6 @@ fn log(
     if !AUTHOR_RE.is_match(author) {
         return Err(format!("{author:?}: not an author handle"));
     }
-    if let Some(d) = date {
-        if d.len() != 10 || d.parse::<Date>().is_err() {
-            return Err(format!("--date {d}: not a YYYY-MM-DD date"));
-        }
-    }
-    if let Some(t) = time {
-        if t.len() != 5 || jiff::civil::Time::strptime("%H:%M", t).is_err() {
-            return Err(format!("--time {t}: not an HH:MM time"));
-        }
-    }
     let now = vault.now();
     let date = date.map(str::to_string).unwrap_or_else(|| date_of(&now));
     let time = time
@@ -444,7 +434,7 @@ fn log(
             eprintln!("nothing added");
             return Ok(0);
         }
-        return Err("nothing to log".to_string());
+        return Err(crate::out::usage("nothing to log"));
     }
     let path = vault.log_path(&date, Some(author));
     let before = dirty(&vault.root, &path);
@@ -498,7 +488,7 @@ fn todo(
             eprintln!("nothing added");
             return Ok(0);
         }
-        return Err("nothing to add".to_string());
+        return Err(crate::out::usage("nothing to add"));
     }
     let items: Vec<String> = items
         .iter()
@@ -768,9 +758,8 @@ pub(crate) fn parse_due(s: &str, today: Date) -> Res<Date> {
             }
         }
     }
-    s.parse::<Date>().map_err(|_| {
-        format!("--due {s}: a date (YYYY-MM-DD), today, tomorrow, a weekday, +3d or +2w")
-    })
+    s.parse::<Date>()
+        .map_err(|_| "a date (YYYY-MM-DD), today, tomorrow, a weekday, +3d or +2w".to_string())
 }
 
 // --- the editor ------------------------------------------------------------------------
@@ -791,7 +780,7 @@ fn edit_entries(kind: &str, t: &Target, author: &str) -> Res<(Vec<String>, Optio
         .or(cfg.editor)
         .unwrap_or_else(|| if on_path("nvim") { "nvim" } else { "vi" }.to_string());
     let dir = state_dir().join("scratch");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).at(&dir)?;
     let path = dir.join(format!("{kind}-{}.md", std::process::id()));
     let what = match &t.project {
         Some((_, title)) => format!("{} ({title})", t.label),
@@ -808,8 +797,7 @@ fn edit_entries(kind: &str, t: &Target, author: &str) -> Res<(Vec<String>, Optio
             "<!-- yajna {kind} → {what}, {}, {author}\n     {hint}\n     Link with [[ID]]. Save and quit to add; leave it empty to cancel. -->\n\n",
             t.vault.today()
         ),
-    )
-    .map_err(|e| e.to_string())?;
+    ).at(&path)?;
     let parts = shlex::split(&editor).unwrap_or_else(|| vec![editor.clone()]);
     let (prog, args) = parts.split_first().ok_or("empty editor")?;
     let status = Command::new(prog)
@@ -879,7 +867,7 @@ struct Listed {
 /// to: a page's `project` (or its own ID), or the `## PRJ-…` heading it sits under.
 fn collect(vault: &Vault, ns: &str, out: &mut Vec<Item>) -> Res<()> {
     for page in vault.pages()? {
-        let text = crate::vault::read_text(&page.path).map_err(|e| e.to_string())?;
+        let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let page_project = page
             .field("project")
             .map(|p| p.rsplit('/').next().unwrap_or(p).to_string())
@@ -1090,7 +1078,7 @@ fn tick(root: &Path, file: &Path, line: usize, raw: &str, away: bool) -> Res<i32
     let before = dirty(root, file);
     let ticked = format!("{} done:{}\n", raw.replacen("[ ]", "[x]", 1), vault.today());
     lines[line - 1] = &ticked;
-    fs::write(file, lines.concat()).map_err(|e| e.to_string())?;
+    fs::write(file, lines.concat()).at(&file)?;
     println!("ticked {f}:{line}: {}", ticked.trim_end());
     if away {
         commit(root, file, "docs(notes): todo done", before);
@@ -1166,7 +1154,7 @@ pub fn move_todos(lab: &Vault, prj: &str, into: &Path, continued: &str) -> Res<(
     for item in &items {
         new_text = insert_item(&new_text, None, item);
     }
-    fs::write(&new_file, new_text).map_err(|e| e.to_string())?;
+    fs::write(&new_file, new_text).at(&new_file)?;
     let mut out: Vec<String> = lines[..=h].iter().map(|l| l.to_string()).collect();
     out.push(String::new());
     out.push(format!(
@@ -1176,7 +1164,7 @@ pub fn move_todos(lab: &Vault, prj: &str, into: &Path, continued: &str) -> Res<(
         out.push(String::new());
     }
     out.extend(lines[end..].iter().map(|l| l.to_string()));
-    fs::write(&lab_file, out.join("\n") + "\n").map_err(|e| e.to_string())?;
+    fs::write(&lab_file, out.join("\n") + "\n").at(&lab_file)?;
     println!(
         "todos: {} moved from {} to {}",
         items.len(),

@@ -6,6 +6,15 @@ use std::fmt::Display;
 
 use serde_json::{json, Value};
 
+/// Marks an error as a mistake on the command line, for `main` to exit with 2 as the parser
+/// does: every error here is a `String`, and few of them need more than their words.
+pub const USAGE: &str = "\u{1}";
+
+/// An error for a command line that cannot be right, whatever the notebook holds.
+pub fn usage(said: impl Display) -> String {
+    format!("{USAGE}{said}")
+}
+
 /// Something the reader may want to know.
 pub fn note(said: impl Display) {
     eprintln!("note: {said}");
