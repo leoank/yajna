@@ -842,6 +842,18 @@ fn ids_in_lower_case_work_where_a_page_is_no_argument_of_its_own() {
     assert_eq!((out.code, out.stderr.contains("no page DOC-")), (1, true));
 }
 
+/// A run may belong to an experiment of another notebook, which is not looked for here.
+#[test]
+fn a_run_of_another_notebooks_experiment_keeps_its_namespace() {
+    let v = vault();
+    v.run(&["new", "project", "P"]);
+    let exp = "l3/EXP-20261021-000001";
+    let out = v.run(&["new", "run", "--experiment", exp, "--project", "PRJ-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let line = format!("\nexperiment: {exp}\n");
+    assert!(v.read(&v.path(&out)).contains(&line));
+}
+
 /// Every file a command writes is named, and nothing to do is said (docs/style.md).
 #[test]
 fn what_is_written_is_named_and_nothing_to_do_is_said() {

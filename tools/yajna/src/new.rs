@@ -81,10 +81,13 @@ pub fn create(
         )));
     }
     // an ID from before `yajna migrate-ids` is written as the page's current ID
+    // another notebook's, `lab/EXP-…`, is written as it is; `validate` checks its namespace
+    let elsewhere = experiment.filter(|e| e.contains('/'));
     let asked = experiment
+        .filter(|_| elsewhere.is_none())
         .map(|e| vault.find_a("experiment", e))
         .transpose()?;
-    let experiment = asked.as_ref().and_then(|e| e.id());
+    let experiment = elsewhere.or(asked.as_ref().and_then(|e| e.id()));
     let mut project = project.map(|p| vault.canonical_id(p));
     if let (Some(exp), None) = (&asked, &project) {
         project = exp.field("project").map(str::to_string);

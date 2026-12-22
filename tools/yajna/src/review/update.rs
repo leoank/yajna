@@ -549,7 +549,7 @@ pub(crate) fn act(
                 return Err(format!("T{n} is resolved; reopen it first"));
             }
             if text.is_empty() {
-                return Err("say what changed".to_string());
+                return Err(crate::out::usage("say what changed"));
             }
             let (kind, reference) = target_of(&page);
             // a branch's fix is on the branch, whichever checkout this runs in
