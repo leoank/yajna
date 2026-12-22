@@ -542,7 +542,8 @@ function Composer({ url, placeholder, action, done }: { url: string; placeholder
       void qc.invalidateQueries();
     },
   });
-  if (!info?.write) return null;
+  // what was typed stays to be copied when the server refuses it
+  if (!info?.write && !text) return null;
   const send = () => {
     const t = text.trim();
     if (!t || write.isPending) return;
@@ -566,7 +567,7 @@ function Composer({ url, placeholder, action, done }: { url: string; placeholder
       />
       <div className="composer-foot">
         <span className={write.isError ? 'error-text' : 'muted'}>{write.isError ? `Not written: ${(write.error as Error).message}` : write.isPending ? 'Writing…' : said}</span>
-        <button className="btn primary" disabled={!text.trim() || write.isPending} onClick={send}>
+        <button className="btn primary" disabled={!text.trim() || write.isPending || !info?.write} onClick={send}>
           {action}
         </button>
       </div>

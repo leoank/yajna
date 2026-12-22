@@ -196,6 +196,8 @@ export interface Info {
   /** served by the hub at its root (ADR-0050): every node this client may reach */
   hub?: boolean;
   client?: string | null;
+  /** why the server refused a write from here; its write controls are gone (`postJson`) */
+  refused?: string;
 }
 
 export interface Worktree {
@@ -375,10 +377,19 @@ export const prefetchPage = (id: string) => void queryClient.prefetchQuery({ que
 
 // --- writes (ADR-0040) -------------------------------------------------------------------
 
-/** `yajna serve --review`'s token from the URL, kept in memory and out of the address bar. */
+/** `yajna serve --review`'s token from the URL, kept out of the address bar and, so that a
+ * reload can still write, in this tab's storage until the tab is closed. Kept by the app's
+ * base: a node and a `serve` on one address are different servers. */
 let token = '';
+const TOKEN = `yajna-token:${notebookBase}`;
 export function takeToken() {
   const t = new URLSearchParams(location.search).get('token');
+  try {
+    if (t) sessionStorage.setItem(TOKEN, t);
+    else token = sessionStorage.getItem(TOKEN) ?? '';
+  } catch {
+    // no storage here (a private window): the token lasts until a reload
+  }
   if (t) {
     token = t;
     const s = new URLSearchParams(location.search);
@@ -394,8 +405,20 @@ export async function postJson<T>(url: string, body: unknown, root = base): Prom
     body: JSON.stringify(body),
   });
   const out = await res.json().catch(() => ({ error: res.statusText }));
+  if (res.status === 403) refuse(out.error ?? res.statusText);
   if (!res.ok) throw new ApiError(res.status, out.error ?? res.statusText);
   return out as T;
+}
+
+/** The server does not take writes from this page: its write controls go, and the shell
+ * says why. A token it does not know is forgotten. */
+function refuse(why: string) {
+  try {
+    sessionStorage.removeItem(TOKEN);
+  } catch {
+    // nothing was kept
+  }
+  queryClient.setQueryData<Info>(keys.info, (i) => i && { ...i, review: false, write: false, refused: why });
 }
 
 /** A name for one write, kept across its retries so the server applies it once (ADR-0045). */

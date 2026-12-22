@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
-import { BookOpen, Boxes, Check, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, House, ListChecks, Menu, Monitor, Moon, Rows2, Rows3, ScrollText, Layers, Search, Sun } from 'lucide-react';
+import { BookOpen, Boxes, Check, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, House, Info, ListChecks, Menu, Monitor, Moon, Rows2, Rows3, ScrollText, Layers, Search, Sun } from 'lucide-react';
 import { ApiError, netState, useInfo, useOverview, useProjects, useWorktrees, type ProjectScope, type Worktree } from './api';
 import { at, base, notebookBase, scope, shownWorktree } from './base';
 import { Link, useRoute, type Route } from './router';
@@ -324,7 +324,15 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
             </Link>
           )}
         </header>
-        <main className={`content${wide ? ' wide' : ''}`}>{children}</main>
+        <main className={`content${wide ? ' wide' : ''}`}>
+          {info?.refused && (
+            <div className="banner" role="status">
+              <Info size={15} />
+              <span>Writing from here is off: {info.refused}</span>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
       {!online && (
         <div className="netline" role="status">
