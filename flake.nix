@@ -32,9 +32,6 @@
             postUnpack = "sourceRoot=$sourceRoot/tools";
             cargoLock = ./tools/Cargo.lock;
             cargoToml = ./tools/Cargo.toml;
-            # libsqlite3-sys and zstd-sys link the system libraries through pkg-config
-            nativeBuildInputs = [ pkgs.pkg-config ];
-            buildInputs = [ pkgs.sqlite pkgs.zstd ];
             doCheck = false;
           };
           deps = craneLib.buildDepsOnly common;
@@ -54,7 +51,7 @@
             doCheck = true;
             cargoArtifacts = deps;
             cargoTestExtraArgs = "--workspace";
-            nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.git pkgs.pandoc pkgs.netcat ];
+            nativeBuildInputs = [ pkgs.git pkgs.pandoc pkgs.netcat ];
           });
           # clippy over the workspace, tests included, on the same dependencies
           clippy = craneLib.cargoClippy (common // {
@@ -148,7 +145,6 @@
         default = node;
       };
 
-      # `nix run .#web` from the repo root: rebuild the web app's committed bundle.
       apps = forAll (pkgs: {
         # run from a lab's root: `nix run github:leoank/yajna#zotero-export`
         zotero-export = { type = "app"; program = nixpkgs.lib.getExe (labTools pkgs).zotero-export; };
