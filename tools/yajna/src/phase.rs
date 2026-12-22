@@ -12,7 +12,7 @@ use regex::Regex;
 
 use crate::cli::PhaseAction;
 use crate::frontmatter::{edit_frontmatter, set_field};
-use crate::git::{rev, short};
+use crate::git::{is_ancestor, rev, short};
 use crate::review::{section_end, tick_commit, ITEM_RE, SINCE_RE};
 use crate::tui::Prompter;
 use crate::vault::{rel, Page, Res, Vault};
@@ -588,8 +588,4 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
         made.len()
     );
     Ok(0)
-}
-
-fn is_ancestor(root: &std::path::Path, a: &str, b: &str) -> bool {
-    crate::git::git(root, &["merge-base", "--is-ancestor", a, b]).is_ok()
 }
