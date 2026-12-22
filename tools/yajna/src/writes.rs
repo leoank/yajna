@@ -7,16 +7,12 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
-use std::sync::LazyLock;
 
-use regex::Regex;
 use serde_json::{json, Value};
 use yajna_serve::reviews::WriteError;
 
 use crate::anywhere::{add_todos, append_log, parse_due, state_dir, user_config, with_tokens};
-use crate::vault::{date_of, rel, Vault};
-
-static AUTHOR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(agent:)?[a-z][a-z0-9_-]*$").unwrap());
+use crate::vault::{date_of, rel, Vault, AUTHOR_RE};
 
 pub(crate) struct Served {
     root: PathBuf,

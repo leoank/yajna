@@ -891,6 +891,10 @@ pub fn substitute(text: &str, fields: &[(&str, &str)]) -> String {
         .into_owned()
 }
 
+/// An author handle as the schemas take it: a person's, or `agent:<name>`.
+pub static AUTHOR_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(agent:)?[a-z][a-z0-9_-]*$").unwrap());
+
 pub fn date_of(z: &Zoned) -> String {
     z.strftime("%Y-%m-%d").to_string()
 }

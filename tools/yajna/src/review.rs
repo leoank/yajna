@@ -12,7 +12,7 @@ use regex::Regex;
 use crate::cli::ReviewAction;
 use crate::history::{Change, History, NO_BLOB};
 use crate::parallel::git;
-use crate::vault::{date_of, rel, slugify, Page, Res, Vault, ID_FULL_RE};
+use crate::vault::{date_of, rel, slugify, Page, Res, Vault, AUTHOR_RE, ID_FULL_RE};
 use crate::yamlfmt::title_scalar;
 
 static THREAD_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -43,8 +43,7 @@ static REV_ID_RE: LazyLock<Regex> =
 static PRE_REVIEW_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- (\S+ \S+) (agent:\S+) pre-reviewed at ([0-9a-f]+): (.*)$").unwrap()
 });
-static AUTHOR_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(agent:)?[a-z][a-z0-9_-]*$").unwrap());
+static THREAD_ID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[Tt]\d+$").unwrap());
 
 pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
     match action {

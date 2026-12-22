@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::cli::{Cmd, ReposAction, TodoAction};
 use crate::parallel::git;
 use crate::tui::{self, Check, Prompter};
-use crate::vault::{date_of, rel, Res, Vault, CONFIG_NAME};
+use crate::vault::{date_of, rel, Res, Vault, AUTHOR_RE, CONFIG_NAME};
 
 static TASK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*- \[( |x|X)\] (.+?)\s*$").unwrap());
@@ -724,6 +724,19 @@ fn log(
     p: &mut dyn Prompter,
 ) -> Res<i32> {
     let vault = &t.vault;
+    if !AUTHOR_RE.is_match(author) {
+        return Err(format!("{author:?}: not an author handle"));
+    }
+    if let Some(d) = date {
+        if d.len() != 10 || d.parse::<Date>().is_err() {
+            return Err(format!("--date {d}: not a YYYY-MM-DD date"));
+        }
+    }
+    if let Some(t) = time {
+        if t.len() != 5 || jiff::civil::Time::strptime("%H:%M", t).is_err() {
+            return Err(format!("--time {t}: not an HH:MM time"));
+        }
+    }
     let now = vault.now();
     let date = date.map(str::to_string).unwrap_or_else(|| date_of(&now));
     let time = time

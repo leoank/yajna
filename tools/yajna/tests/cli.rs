@@ -9672,3 +9672,24 @@ fn new_names_the_types_it_creates_and_no_other() {
     // a review is opened with `yajna review open`
     assert!(!err.stderr.contains("review"), "{}", err.stderr);
 }
+
+#[test]
+fn log_refuses_a_date_a_time_and_an_author_that_cannot_be() {
+    let v = vault();
+    for (args, said) in [
+        (["--date", "2026-13-45"], "not a YYYY-MM-DD date"),
+        (["--date", "20261021"], "not a YYYY-MM-DD date"),
+        (["--time", "25:99"], "not an HH:MM time"),
+        (["--time", "9:05"], "not an HH:MM time"),
+        (["--author", ""], "not an author handle"),
+        (["--author", "Agent Smith"], "not an author handle"),
+    ] {
+        let out = v.run(&[&["log", "x"][..], &args[..]].concat());
+        assert_eq!(out.code, 1, "{args:?}");
+        assert!(out.stderr.contains(said), "{args:?}: {}", out.stderr);
+    }
+    assert_eq!(fs::read_dir(v.root.join("notes/log")).unwrap().count(), 0);
+    let out = v.run(&["log", "x", "--date", "2026-10-20", "--time", "09:05", "--author", "agent:a-b"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(v.root.join("notes/log/2026/2026-10-20.agent-a-b.md").is_file());
+}
