@@ -428,7 +428,8 @@ function M.entities(root)
       local title, asks = "", ""
       for _, line in ipairs(read_lines(path, 20) or {}) do
         local key, value = line:match("^(%l+):%s*(.-)%s*$")
-        value = value and value:gsub("%s+#.*$", ""):gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+        -- quoted, up to its closing quote; plain, up to a comment
+        value = value and (value:match('^"(.*)"') or value:match("^'(.*)'") or value:gsub("%s+#.*$", ""))
         if key == "title" then
           title = value
         elseif key == "asks" and value ~= "null" then

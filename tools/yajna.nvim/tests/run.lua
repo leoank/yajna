@@ -171,6 +171,9 @@ local asked = lab .. "/notes/projects/PRJ-0001-archaeal/runs/RUN-20261017-b2c4.m
 write(asked, "---\nid: RUN-20261017-b2c4\ntype: run\nasks: does a longer pulse help?   # what was tried\nfound: null\n---\n")
 local run = vim.tbl_filter(function(e) return e.id == "RUN-20261017-b2c4" end, yajna.entities(lab))[1]
 eq(run and run.title, "does a longer pulse help?", "a run is found by what it asks")
+write(asked, "---\nid: RUN-20261017-b2c4\ntype: run\nasks: \"is step #3 of #12 slow?\"   # what was tried\n---\n")
+run = vim.tbl_filter(function(e) return e.id == "RUN-20261017-b2c4" end, yajna.entities(lab))[1]
+eq(run and run.title, "is step #3 of #12 slow?", "a # in a quoted value is part of it")
 vim.fn.delete(asked)
 
 -- reviews (needs git and yajna)
