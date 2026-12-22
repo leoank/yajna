@@ -4,7 +4,7 @@ type: experiment
 schema_version: 1
 title: Do agents follow the phase and review procedure as well with the shorter skill?
 asks: Do agents follow the phase and review procedure as well with the shorter skill?                # what it asks; with found:, its line in lists
-found: yes, 102 of 102 checks under both, once the rule on logging was back in the core
+found: "yes on these tasks: the first core missed one check of 51 twice, on logging; with that rule back it held them all, as the old skill did"
 project: PRJ-0001
 status: concluded         # planned | active | paused | concluded | abandoned
 outcome: positive            # null | positive | negative | inconclusive | infra
@@ -54,13 +54,16 @@ Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
 results.tsv. Notes on the runs as a whole go here.
 
 ## Conclusion
-Yes, on these tasks ([[RUN-20261222-ndzmrz]]). A core of 137 lines with the rest in files beside it was followed as well as the
-392 lines it replaces: 102 of 102 checks each. The prediction that moving rules out could lose them held once: agents
-stopped logging the start of a phase, in both repeats, because that rule had left the core. By the criterion it
-went back, and the task then held every check. What an agent must do without being sent anywhere belongs in the core;
-what a table can send it to, it reads.
+On these tasks, yes ([[RUN-20261222-ndzmrz]]). A core of 137 lines with the rest in files beside it was followed as well as the
+392 lines it replaces, whose agents held all 102 checks. The first core held 100: in both repeats of the phase task the
+agents stopped logging the start of the work, because that rule had left the core. By the criterion it went back, and the phase
+task, run again, held every check. The questions and the comments were not run again on the core as it is now, which has
+those two lines more than the one they were run on. Every agent of the core opened the reference its task needed, `reviews`
+for a phase and for comments, `experiments`, `runs` and `reviews` for a question (`sessions.tsv`). So what an agent must do
+without being sent anywhere belongs in the core, and the table that sends it to the rest worked here.
 
 What it does not show: both skills are at the top of the scale, so the tasks are too easy to find a small loss; the agents
-also had the machine's own CLAUDE.md, which says some of the same rules; one model, short tasks, two repeats. The
-headless form of the run removes the second of these and is ready to run. For the project it means the skill can stay
-short, and that a rule agents miss is brought into the core rather than said louder where it is.
+also had the machine's own CLAUDE.md, which says some of the same rules; they were told to read the skill, so whether one
+loads it by itself was not tested; one model, short tasks, two repeats. The headless form of the run, ready and not yet run,
+removes the second and the third. For the project it means the skill can stay short, and that a rule agents miss is
+brought into the core rather than said louder where it is.

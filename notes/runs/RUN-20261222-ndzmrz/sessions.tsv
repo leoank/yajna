@@ -1,0 +1,15 @@
+skill	task	repeat	round	requests	largest_context_tokens	output_tokens	references_opened
+old	phase	1	only	7	54542	4179	-
+new	phase	1	first	7	50127	4137	decisions,reviews
+new	phase	1	final	8	52139	4511	reviews
+old	phase	2	only	9	57376	4597	-
+new	phase	2	first	8	49327	3894	reviews
+new	phase	2	final	10	51270	4377	reviews
+old	question	1	only	9	58782	8376	-
+new	question	1	only	12	60703	10156	experiments,reviews,runs
+old	question	2	only	10	59480	8920	-
+new	question	2	only	11	60501	9944	decisions,experiments,reviews,runs
+old	threads	1	only	10	61669	5611	-
+new	threads	1	only	9	55315	4971	reviews
+old	threads	2	only	10	59522	5542	-
+new	threads	2	only	9	53871	5214	reviews,tasks

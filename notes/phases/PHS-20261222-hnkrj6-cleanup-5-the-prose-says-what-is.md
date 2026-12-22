@@ -7,7 +7,7 @@ project: PRJ-0001
 status: done
 since: f0df4fcf48385f27c43e9c28798f8dc0bebfa487
 until: 15b6f03c0dee9b5c0d7860a9136d1c7449dff5ae
-commits: [2e9c7174e3f44b93331b4f3c8dc4138332e8d3ae, 9f5c0ee4b065520f997d4ce3d5582290f72860c0, 68c3609aa950e90f4d7a5e386ffce151f8ebfd87, c4d9552dfd83f5651e45eb5941f8414ea2dc0516, a15fb6c169b947f14ad2ffd9825e16d7a0f94e20, 51d1d8e547e1bd202715d9b8ed32eb724de1d502]
+commits: [2e9c7174e3f44b93331b4f3c8dc4138332e8d3ae, 9f5c0ee4b065520f997d4ce3d5582290f72860c0, 68c3609aa950e90f4d7a5e386ffce151f8ebfd87, c4d9552dfd83f5651e45eb5941f8414ea2dc0516, a15fb6c169b947f14ad2ffd9825e16d7a0f94e20, 51d1d8e547e1bd202715d9b8ed32eb724de1d502, 5251545590efb2fabf3784b0f38d536ea185e7f7, 623361b5986cf61522c8ad9a28c9323727e32366]
 created: 2026-12-22
 author: agent:claude
 tags: []
@@ -37,3 +37,7 @@ done ones. The project page's *Progress* lists this phase on one line.
 - 5.6: the output shown on the new pages was taken from a scratch notebook run at this version.
 - c4d9552 also carries the rename of the guide's `files.md`, which its *Summary* follows only in the next commit, so
   the guide does not build at c4d9552 alone.
+- The pre-review found 17 things, most of them facts: the event route, who may read through a node, two rules lost in the
+  move (a person's check, once made, is ticked; a project starts with an interview) and one that had no owner, that an agent may
+  build on a decision nobody accepted. That one is out again: it is ank's to give.
+- `checks.prose-current` now holds the design documents to the example lab too.
