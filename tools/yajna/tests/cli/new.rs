@@ -1213,6 +1213,12 @@ fn validate_compares_decision_records_with_their_index() {
     assert_eq!(v.run(&["validate"]).code, 1);
     adr("0002", "proposed");
 
+    // a pipe in a cell is text
+    let piped = "| [0001](ADR-0001-x.md) | a \\| b | accepted |\n";
+    index(&(piped.to_string() + &row("0002", "proposed")));
+    let out = v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+
     index(&(row("0001", "proposed") + &row("0003", "accepted")));
     let out = v.run(&["validate"]);
     assert_eq!(out.code, 1);

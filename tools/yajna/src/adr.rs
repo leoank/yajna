@@ -88,8 +88,12 @@ fn is_adr(path: &Path) -> bool {
 /// says (the last column where none is called that).
 fn rows(index: &str) -> Vec<(String, String)> {
     let cells = |l: &str| -> Vec<String> {
-        let l = l.trim().trim_start_matches('|').trim_end_matches('|');
-        l.split('|').map(|c| c.trim().to_string()).collect()
+        // a `\|` in a cell is text
+        let l = l.trim().replace("\\|", "\u{0}");
+        let l = l.trim_start_matches('|').trim_end_matches('|');
+        l.split('|')
+            .map(|c| c.trim().replace('\u{0}', "|"))
+            .collect()
     };
     let mut status = None;
     let mut out = Vec::new();
