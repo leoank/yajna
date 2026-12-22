@@ -263,8 +263,8 @@ pub fn create(
     }
     let Some(ent) = entity(&etype) else {
         return Err(format!(
-            "unknown entity type {etype:?}; one of {}",
-            crate::vault::entity_names().join(", ")
+            "unknown page type {etype:?}; one of {}",
+            crate::vault::new_types().join(", ")
         ));
     };
     let title: String = match title {

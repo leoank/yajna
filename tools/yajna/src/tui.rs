@@ -14,7 +14,7 @@ use inquire::{CustomUserError, InquireError, Text};
 
 use crate::cli::{Cli, Cmd};
 use crate::commands;
-use crate::vault::{canonical_type, entity_names, enum_values, is_type, Res, Vault};
+use crate::vault::{canonical_type, enum_values, is_type, new_types, Res, Vault};
 
 pub type Check = std::rc::Rc<dyn Fn(&str) -> Result<(), String>>;
 
@@ -292,14 +292,10 @@ fn exists(ids: BTreeSet<String>, required: bool) -> Check {
 // --- flows -----------------------------------------------------------------------------
 
 pub fn new(vault: &Vault, p: &mut dyn Prompter, author: Option<&str>) -> Res<PathBuf> {
-    let mut types: Vec<String> = entity_names()
-        .iter()
-        .filter(|t| **t != "review")
+    let types: Vec<String> = new_types()
+        .into_iter()
         .filter(|t| {
-            !vault.is_project()
-                || crate::vault::PROJECT_SCOPED.contains(t)
-                || **t == "agent_session"
-                || **t == "doc"
+            !vault.is_project() || crate::vault::PROJECT_SCOPED.contains(t) || ["agent", "doc"].contains(t)
         })
         .map(|s| s.to_string())
         .collect();

@@ -30,8 +30,7 @@ pub enum Cmd {
     },
     /// create a page from its template and allocate an ID
     New {
-        /// project, experiment, run, protocol, material, artifact, analysis, equipment, build, agent, doc; omit for an interactive prompt
-        #[arg(value_name = "TYPE")]
+        #[arg(value_name = "TYPE", help = format!("{}; omit for an interactive prompt", crate::vault::new_types().join(", ")))]
         etype: Option<String>,
         /// the page's title; a run needs none, an agent session defaults to "Agent session"
         title: Option<String>,

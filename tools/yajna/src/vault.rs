@@ -111,8 +111,15 @@ pub fn entity(name: &str) -> Option<&'static Entity> {
     ENTITIES.iter().find(|e| e.name == name)
 }
 
-pub fn entity_names() -> Vec<&'static str> {
-    ENTITIES.iter().map(|e| e.name).collect()
+/// The types `yajna new` creates, as its help, its errors and the menu name them: every
+/// type but a review, which `yajna review open` opens; a session is `agent`.
+pub fn new_types() -> Vec<&'static str> {
+    ENTITIES
+        .iter()
+        .map(|e| e.name)
+        .filter(|n| *n != "review")
+        .map(|n| if n == "agent_session" { "agent" } else { n })
+        .collect()
 }
 
 /// A page type with its article, for messages: "an experiment", "a run".
