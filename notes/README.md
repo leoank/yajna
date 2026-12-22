@@ -11,15 +11,19 @@ tags: []
 ---
 
 ## Introduction
-yajna is a markdown-first lab notebook and the tooling that keeps it honest: plain pages
-with typed frontmatter for projects, experiments, runs, protocols, materials and a daily
-log, a CLI that creates and checks them, an index and static site built from them, a
-Neovim plugin that follows their links, and a Claude Code plugin that teaches agents the
-conventions. It exists because PhD work at the MRC LMB mixes wet-lab, dry-lab and
-hardware experiments that no off-the-shelf notebook records together in a form both a
-human and an agent can read, diff and query. The original brief is `docs/context.md`.
-The notebook itself lives in a separate lab repo (`leoank/manthan`); this repo is the
-tooling and, from 2026-10-19, its own project notebook under `notes/`.
+yajna is a notebook for work done with coding agents. Agents write at a speed no one can
+read, so yajna gives the person in charge the places to stay in charge: every task is a
+session with a record, every piece of work goes under a review that does not stop the
+next one, a plan is a phase made of its commits, a decision or a conclusion is a draft
+until a human approves it, and all of it is there on a phone. Underneath is a lab
+notebook in plain markdown and git (projects, experiments, runs that can be re-created,
+a daily log), because what an agent did has to be recorded somewhere a human can read,
+diff and query. It began as a notebook for bench and dry-lab work, and still is one.
+
+This repo is the tooling: the CLI, the app, the schemas and templates, the plugins and the
+documents. It started from the brief in `docs/history/context.md` (2026-10-14), for PhD work that
+mixes wet-lab, dry-lab and hardware experiments, and since 2026-10-19 its own work is recorded
+here. The lab it was first made for is a repo of its own (`leoank/manthan`).
 
 ## Progress
 The project's phases, one line each, ticked when the phase is done; each phase's page holds
