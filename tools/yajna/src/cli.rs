@@ -1,23 +1,83 @@
-//! Command-line definition (clap). The menu re-parses typed lines through the same tree.
+//! The command line as clap reads it, and how it is shown: every command's help, its group
+//! in the top level's list and its examples follow `docs/style.md`, and the tests at the end
+//! hold them to it. The menu reads what is typed through the same tree.
 
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use clap_complete::ArgValueCandidates;
+
+/// The top level's commands by what they are for, in the order `yajna --help` lists them.
+/// The menu offers the first two groups.
+pub const GROUPS: &[(&str, &[&str])] = &[
+    (
+        "Every day",
+        &[
+            "new", "log", "todo", "tasks", "result", "show", "timeline", "tree", "runs", "validate",
+        ],
+    ),
+    (
+        "Working with agents",
+        &["agent", "phase", "review", "approve", "adr", "worktree"],
+    ),
+    ("Runs and data", &["run", "data"]),
+    (
+        "The app and sharing",
+        &["serve", "node", "hub", "site", "sync", "export", "import"],
+    ),
+    ("References", &["ref", "checkrefs"]),
+    (
+        "Setting up and upkeep",
+        &[
+            "init",
+            "adopt",
+            "skill",
+            "repos",
+            "index",
+            "renumber",
+            "graduate",
+            "migrate-ids",
+            "migrate-lines",
+        ],
+    ),
+];
 
 #[derive(Parser, Debug)]
 #[command(
     name = "yajna",
     version,
-    about = "yajna: create, check and query a markdown lab notebook. Run it without a command for an interactive menu.",
-    disable_help_subcommand = true
+    about = "A notebook for work done with coding agents, in plain markdown and git.",
+    max_term_width = 100
 )]
 pub struct Cli {
-    /// repo root (default: nearest yajna.toml upwards)
-    #[arg(long, global = true)]
+    /// the notebook's directory (default: the nearest one with a yajna.toml, from here up)
+    #[arg(long, global = true, value_name = "PATH")]
     pub root: Option<PathBuf>,
     #[command(subcommand)]
     pub cmd: Option<Cmd>,
+}
+
+/// The parser, with the top level's commands listed by group: clap has one heading for all
+/// of them.
+pub fn command() -> clap::Command {
+    let root = Cli::command();
+    let mut list = String::new();
+    for (group, names) in GROUPS {
+        list.push_str(&format!("\n{group}:\n"));
+        for name in *names {
+            let about = root
+                .find_subcommand(name)
+                .and_then(|c| c.get_about())
+                .map(|a| a.to_string())
+                .unwrap_or_default();
+            list.push_str(&format!("  {name:<14} {about}\n"));
+        }
+    }
+    root.help_template(format!(
+        "{{about}}\n\n{{usage-heading}} {{usage}}\n{list}\nOptions:\n{{options}}\n\n\
+         `yajna help <command>` says more of one. Without a command yajna opens a menu.\n\
+         Guide: https://leoank.github.io/yajna/\n"
+    ))
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -26,455 +86,622 @@ pub enum Cmd {
     /// the command tree and the page types as JSON, for this repo's own checks
     #[command(name = "__tree", hide = true)]
     CommandTree,
-    /// create a repo of either shape: a lab, or one project inside a code repo
+    /// create a notebook: a lab, or one project beside its code
+    ///
+    /// A lab holds many projects and the protocols, materials and equipment they share. A
+    /// project notebook sits inside one code repo.
+    #[command(
+        after_help = "Examples:\n  yajna init lab mylab\n  yajna init project \"Growth model\"\n\nGuide: https://leoank.github.io/yajna/concepts/notebook.html"
+    )]
     Init {
         #[command(subcommand)]
         shape: InitShape,
     },
-    /// create a page from its template and allocate an ID
+    /// create a page from its template, with an ID of its own
+    ///
+    /// The page's path is printed last. Fill its sections; the lines under the headings say
+    /// with what.
+    #[command(
+        after_help = "Examples:\n  yajna new project \"Yeast heat shock\"\n  yajna new experiment \"Does a 42C pulse slow growth?\" --project PRJ-0001\n  yajna new run --experiment EXP-20261022-cwr123 --kind bench\n\nGuide: https://leoank.github.io/yajna/concepts/notebook.html"
+    )]
     New {
         #[arg(value_name = "TYPE", help = format!("{}; omit for an interactive prompt", crate::vault::new_types().join(", ")))]
         etype: Option<String>,
-        /// the page's title; a run needs none, an agent session defaults to "Agent session"
+        /// the page's title; a run needs none
         title: Option<String>,
-        /// PRJ-xxxx the page belongs to: required for experiments, runs, analyses and
-        /// artifacts (implied in a project repo), optional for builds and docs
+        /// the project it belongs to, PRJ-…; needed in a lab for an experiment, phase, run,
+        /// analysis or artifact
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
-        /// EXP-xxxx the run belongs to; implies --project
+        /// the experiment a run belongs to, EXP-…; implies its project
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
         experiment: Option<String>,
-        /// run: bench (default), compute, assembly, calibration. material: reagent (default),
-        /// strain, plasmid, cell_line, stock, library, antibody, dataset, model, checkpoint,
-        /// part, other. protocol: bench (default), assembly, compute. doc: note (default),
-        /// meeting, proposal, report, admin, logistics. Projects have no kind; see --code
+        /// the kind of a run, material, protocol or doc, such as compute, plasmid, bench or
+        /// meeting
         #[arg(long)]
         kind: Option<String>,
-        /// project: a code project, with code/<slug>/ scaffolded (flake, README, design docs)
-        /// and the code template for the page
+        /// for a project: also make code/<slug>/ with a flake, a README and design docs
         #[arg(long)]
         code: bool,
-        /// doc: the directory to create it in, relative to the repo root (default notes/docs;
-        /// asked for when interactive). A directory outside the vault is registered under
-        /// [docs] in yajna.toml
+        /// for a doc: the directory to create it in, from the notebook's root (default:
+        /// notes/docs)
+        ///
+        /// A directory outside the notebook's own is added to [docs] in yajna.toml.
         #[arg(long)]
         dir: Option<String>,
-        /// author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml); agents pass agent:<name>
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
-        /// run: the executable that re-creates it, relative to the repo root; a stub is
-        /// written there when the file does not exist
+        /// for a run: the script that makes it again, from the notebook's root; a stub is
+        /// written when there is none
         #[arg(long)]
         script: Option<String>,
     },
-    /// make an existing markdown file a page: the type's frontmatter on top, its body kept,
-    /// the file renamed to start with its new ID (a doc stays in its directory, other types
-    /// move to where they live)
+    /// make an existing markdown file a page, keeping its body
+    ///
+    /// The type's frontmatter goes on top and the file is renamed to start with its new ID. A
+    /// doc stays in its directory; other types move to where they live.
+    #[command(
+        after_help = "Examples:\n  yajna adopt thesis/proposal.md --kind proposal --dry-run\n\nGuide: https://leoank.github.io/yajna/guides/docs-and-sync.html"
+    )]
     Adopt {
-        /// the markdown file, inside this repo
+        /// the markdown file, inside this notebook
         file: PathBuf,
-        /// page type: doc, experiment, analysis, artifact, run, protocol, material,
-        /// equipment, build or project
+        /// the page type
         #[arg(long = "type", value_name = "TYPE", default_value = "doc")]
         etype: String,
-        /// the title (default: the file's own title, else its first heading, else its name)
+        /// the title (default: the file's own, else its first heading, else its name)
         #[arg(long)]
         title: Option<String>,
         /// the kind, as for `yajna new`
         #[arg(long)]
         kind: Option<String>,
-        /// PRJ-xxxx the page belongs to, as for `yajna new`
+        /// the project it belongs to, PRJ-…
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
-        /// EXP-xxxx, for a run
+        /// the experiment a run belongs to, EXP-…
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
         experiment: Option<String>,
-        /// author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
-        /// say what would happen and stop
+        /// say what would change, and change nothing
         #[arg(long)]
         dry_run: bool,
     },
-    /// append a timestamped line to today's log, here or in any notebook on the machine
+    /// append a timestamped line to today's log
+    ///
+    /// In this notebook the change is yours to commit. Written from outside a notebook's
+    /// directory, with --in, the line is committed there on its own.
+    #[command(
+        after_help = "Examples:\n  yajna log \"Streaked plates for [[EXP-20261022-cwr123]]. #bench\"\n  yajna log --in mylab/PRJ-0001 \"Plates are contaminated\"\n\nGuide: https://leoank.github.io/yajna/concepts/log.html"
+    )]
     Log {
-        /// the entry; read from stdin when empty
+        /// the line; read from stdin when left out
         text: Vec<String>,
-        /// the notebook: a repo by namespace, a project as <repo>/<PRJ-xxxx or slug>, or a
-        /// project of this repo (default: this repo, else `default` in the user config)
+        /// another notebook, by name, or a project in it: <notebook>[/<PRJ-… or slug>]
+        /// (default: this one, else `default` in the user config)
         #[arg(long = "in", value_name = "TARGET")]
         target: Option<String>,
         /// choose the notebook from a list
         #[arg(long, conflicts_with = "target")]
         pick: bool,
-        /// write the entries in $VISUAL/$EDITOR, one per paragraph
+        /// write the lines in $VISUAL or $EDITOR, one per paragraph
         #[arg(short = 'e', long)]
         edit: bool,
-        /// YYYY-MM-DD (default today)
+        /// the day it happened, YYYY-MM-DD (default: today)
         #[arg(long)]
         date: Option<String>,
-        /// HH:MM (default now)
+        /// the time it happened, HH:MM (default: now)
         #[arg(long)]
         time: Option<String>,
-        /// author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// turn a ===RESULT=== JSON line into a RUN page and a results.tsv row
+    /// record a run from the ===RESULT=== line of its output
+    ///
+    /// Reads the output for a line that starts with ===RESULT=== and holds one JSON object.
+    /// Writes a RUN page with the numbers, and a row in the experiment's results.tsv.
+    #[command(
+        after_help = "Examples:\n  ./grow.sh | yajna result --experiment EXP-20261022-cwr123 --script grow.sh\n\nGuide: https://leoank.github.io/yajna/guides/runs.html"
+    )]
     #[command(name = "result")]
     ResultCmd {
-        /// EXP-xxxx the run belongs to
+        /// the experiment the run belongs to, EXP-…
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
         experiment: String,
-        /// output file to scan (default stdin)
+        /// the output to read (default: stdin)
         file: Option<PathBuf>,
-        /// run kind: compute, bench, assembly or calibration
+        /// the run's kind
         #[arg(long, default_value = "compute")]
         kind: String,
-        /// author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
-        /// free text for the run page
+        /// text for the run's page
         #[arg(long)]
         note: Option<String>,
-        /// the executable that re-created this run, relative to the repo root
+        /// the script that makes it again, from the notebook's root
         #[arg(long)]
         script: Option<String>,
-        /// variables the run depended on (data roots, offline flags), recorded as `env`:
-        /// NAME takes its value from this environment, NAME=VALUE gives it; names that look
-        /// like credentials are refused
+        /// variables the run needed: NAME takes its value from here, NAME=VALUE gives it
+        ///
+        /// Data roots and offline flags, for example. A name that looks like a credential is
+        /// refused.
         #[arg(long, num_args = 1.., value_name = "NAME[=VALUE]")]
         env: Vec<String>,
-        /// files the result rests on, recorded with their sha256 as `outputs`: inside the
-        /// repo, or under the value of a variable given to --env
+        /// files the result rests on, kept with their hashes: in the notebook, or under a
+        /// variable given to --env
         #[arg(long, num_args = 1.., value_name = "PATH")]
         outputs: Vec<PathBuf>,
     },
-    /// work with compute runs: record what they ran with, open one at its commit, compare two,
-    /// run one again (docs/reproduce.md)
+    /// record, open, compare or repeat a compute run
+    #[command(
+        after_help = "Examples:\n  yajna run record RUN-20261022-cwx0rf --outputs figures/growth.png\n  yajna run reproduce RUN-20261022-cwx0rf\n\nGuide: https://leoank.github.io/yajna/guides/runs.html"
+    )]
     Run {
         #[command(subcommand)]
         action: RunAction,
     },
-    /// list open checkboxes across the vault, numbered for `yajna todo done`; overdue first,
-    /// then by priority (p:1-3) and due date (due:YYYY-MM-DD)
+    /// list open checkboxes, overdue first
+    ///
+    /// Then by priority (p:1 to p:3) and due date (due:YYYY-MM-DD). The numbers are for `yajna
+    /// todo done`.
+    #[command(
+        after_help = "Examples:\n  yajna tasks\n  yajna tasks --all\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
+    )]
     Tasks {
-        /// include completed tasks
+        /// also the ticked ones
         #[arg(long)]
         done: bool,
-        /// one notebook or project, as for `yajna log --in`
+        /// another notebook, by name, or a project in it: <notebook>[/<PRJ-… or slug>]
+        /// (default: this one, else `default` in the user config)
         #[arg(long = "in", value_name = "TARGET")]
         target: Option<String>,
-        /// every notebook in the user registry (`yajna repos`)
+        /// every notebook `yajna repos` lists
         #[arg(long, conflicts_with = "target")]
         all: bool,
     },
-    /// add a loose todo to a notebook's tasks.md, here or anywhere on the machine
+    /// add a loose todo, or tick one
+    ///
+    /// It goes to notes/tasks.md, under the project's heading when one is named. Written from
+    /// outside a notebook's directory, with --in, it is committed there on its own.
+    #[command(
+        after_help = "Examples:\n  yajna todo \"Order YPD plates\" --due fri -p 1\n  yajna todo done 3\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
+    )]
     #[command(args_conflicts_with_subcommands = true)]
     Todo {
         #[command(subcommand)]
         action: Option<TodoAction>,
         /// the todo
         text: Vec<String>,
-        /// the notebook, as for `yajna log --in`
+        /// another notebook, by name, or a project in it: <notebook>[/<PRJ-… or slug>]
+        /// (default: this one, else `default` in the user config)
         #[arg(long = "in", value_name = "TARGET")]
         target: Option<String>,
         /// choose the notebook from a list
         #[arg(long, conflicts_with = "target")]
         pick: bool,
-        /// write the todos in $VISUAL/$EDITOR, one per paragraph
+        /// write the todos in $VISUAL or $EDITOR, one per paragraph
         #[arg(short = 'e', long)]
         edit: bool,
-        /// due date: YYYY-MM-DD, today, tomorrow, a weekday, +3d, +2w
+        /// when it is due: YYYY-MM-DD, today, tomorrow, a weekday, +3d or +2w
         #[arg(long)]
         due: Option<String>,
         /// priority, 1 (highest) to 3
         #[arg(short = 'p', long, value_parser = clap::value_parser!(u8).range(1..=3))]
         priority: Option<u8>,
     },
-    /// the labs and projects this machine knows: ~/.config/yajna/config.toml, and every
-    /// repo yajna has run in
+    /// list the notebooks this machine knows
+    ///
+    /// Those yajna has run in, and those pinned under [repos] in ~/.config/yajna/config.toml. A
+    /// notebook in a temporary directory is not remembered.
+    #[command(
+        after_help = "Examples:\n  yajna repos\n  yajna repos forget oldlab\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
+    )]
     Repos {
         #[command(subcommand)]
         action: Option<ReposAction>,
     },
-    /// show a reference by citation key; --note creates its reading note
+    /// show a reference by its citation key
+    #[command(
+        after_help = "Examples:\n  yajna ref shih2015cloning --note\n\nGuide: https://leoank.github.io/yajna/guides/references.html"
+    )]
     Ref {
-        /// the citation key, as cited with @key
+        /// the citation key, as in @key
         key: String,
         /// create the reading note, notes/references/<key>.md
         #[arg(long)]
         note: bool,
     },
-    /// check that cited references are real: each entry's DOI resolved at doi.org, or its
-    /// title searched on Crossref, and compared with what the entry says; exits 1 when one
-    /// does not match (network)
+    /// check that cited references are real
+    ///
+    /// Each entry's DOI is resolved at doi.org, or its title searched on Crossref, and compared
+    /// with what the entry says. Needs the network.
+    #[command(
+        after_help = "Examples:\n  yajna checkrefs\n  yajna checkrefs references/library.bib --update\n\nGuide: https://leoank.github.io/yajna/guides/references.html"
+    )]
     Checkrefs {
-        /// pages or directories whose citations to check, or one .bib to check whole
-        /// (default: every page of the notebook)
+        /// pages or directories to check, or one .bib to check whole (default: every page)
         targets: Vec<PathBuf>,
-        /// title similarity, 0 to 1, below which an entry fails
+        /// how alike the titles must be, 0 to 1
         #[arg(long, default_value_t = crate::checkrefs::THRESHOLD)]
         threshold: f64,
-        /// with a .bib target: rewrite each entry that checks out from its DOI's bibtex,
-        /// keeping its key
+        /// with a .bib: rewrite each entry that checks out from its DOI, keeping its key
         #[arg(long)]
         update: bool,
-        /// the report as JSON on stdout
+        /// print the report as JSON
         #[arg(long)]
         json: bool,
-        /// an address for Crossref's polite pool, sent with each request
+        /// an address to send with each request, for Crossref's faster queue
         #[arg(long)]
         mailto: Option<String>,
     },
-    /// check every page against the schemas, IDs and links
+    /// check every page, link and convention
+    ///
+    /// Notes on what waits to be closed go to stderr and fail nothing.
+    #[command(
+        after_help = "Examples:\n  yajna validate\n  yajna validate --against main\n\nGuide: https://leoank.github.io/yajna/concepts/notebook.html"
+    )]
     Validate {
-        /// also check this branch against another (e.g. main): a curated ID created on both
-        /// sides since they diverged is a collision
+        /// also check this branch against another, such as main: a counter ID made on both is a
+        /// collision
         #[arg(long, value_name = "REF")]
         against: Option<String>,
-        /// check the conventions (session pages, runs, approvals, ...) only for pages
-        /// created and logs dated on or after this day, for a notebook still being
-        /// backfilled; the form of every page is checked regardless
+        /// hold only pages created and logs dated from this day on to the conventions,
+        /// YYYY-MM-DD
+        ///
+        /// For a notebook still being filled in from before. The form of every page is checked
+        /// regardless.
         #[arg(long, value_name = "YYYY-MM-DD")]
         since: Option<String>,
     },
-    /// a dated, read-only bundle of pages for an institutional ELN (ADR-0010); by default
-    /// every page changed since the last export recorded in notes/exports.tsv
+    /// bundle changed pages, read-only, for an institution's ELN
+    ///
+    /// By default every page changed since the last export recorded in notes/exports.tsv.
+    #[command(
+        after_help = "Examples:\n  yajna export --dry-run\n  yajna export EXP-20261022-cwr123\n\nGuide: https://leoank.github.io/yajna/guides/export-import.html"
+    )]
     Export {
-        /// export these IDs only
+        /// only these pages
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         ids: Vec<String>,
-        /// export every page
+        /// every page
         #[arg(long)]
         all: bool,
-        /// export pages changed since this commit instead of since the last export
+        /// pages changed since this commit, not since the last export
         #[arg(long, value_name = "REV")]
         since: Option<String>,
-        /// directory to write the bundle into (default: <cache>/exports)
+        /// where to write the bundle (default: exports/ in yajna's cache)
         #[arg(long)]
         out: Option<PathBuf>,
-        /// list what would be exported and stop
+        /// list what would be exported, and write nothing
         #[arg(long)]
         dry_run: bool,
-        /// export even with uncommitted changes in the notebook (marked dirty in the manifest)
+        /// export with uncommitted changes too; the manifest says so
         #[arg(long)]
         allow_dirty: bool,
     },
-    /// one-off import of files exported from another tool, written as ordinary pages
+    /// write pages from another tool's exported files
+    #[command(after_help = "Guide: https://leoank.github.io/yajna/guides/export-import.html")]
     Import {
         #[command(subcommand)]
         source: ImportSource,
     },
-    /// publish pages marked `sync: {provider: gdoc, mode: publish|mirror}` to Google Docs and
-    /// pull their comments back under `## Review` (ADR-0011); `sync pull` brings edits made
-    /// in mirror docs back
+    /// publish marked pages to Google Docs and bring comments back
+    ///
+    /// Pages with `sync: {provider: gdoc, mode: publish}` or `mode: mirror`. Comments arrive
+    /// under the page's Review heading; `yajna sync pull` brings edits made in mirror docs
+    /// back.
+    #[command(
+        after_help = "Examples:\n  yajna sync --dry-run\n  yajna sync DOC-20261022-cwz8k1\n\nGuide: https://leoank.github.io/yajna/guides/docs-and-sync.html"
+    )]
     #[command(args_conflicts_with_subcommands = true)]
     Sync {
         #[command(subcommand)]
         action: Option<SyncAction>,
-        /// only these IDs
+        /// only these pages
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         ids: Vec<String>,
-        /// say what would happen, offline
+        /// say what would happen, without the network
         #[arg(long)]
         dry_run: bool,
-        /// publish without pulling comments
+        /// publish without bringing comments back
         #[arg(long)]
         no_comments: bool,
-        /// publish mirror pages even when their doc has edits not pulled yet, discarding them
+        /// publish mirror pages over edits in their docs that were not pulled, losing them
         #[arg(long)]
         overwrite: bool,
     },
-    /// move the line a project page gives each experiment, and an experiment page each run,
-    /// into the page's own `asks:` and `found:` (ADR-0056); a change to review and commit
+    /// move listed experiments' and runs' lines onto their own pages
+    ///
+    /// The line a project page gives an experiment, and an experiment page a run, becomes that
+    /// page's `asks:` and `found:`. Review the change and commit it.
+    #[command(after_help = "Examples:\n  yajna migrate-lines --dry-run")]
     #[command(name = "migrate-lines")]
     MigrateLines {
-        /// list what would move and stop
+        /// list what would move, and change nothing
         #[arg(long)]
         dry_run: bool,
     },
-    /// give counter-ID experiments and analyses date IDs, and older date IDs the time-sortable
-    /// suffix; every reference follows and each page keeps its old ID (ADR-0022)
+    /// give pages with older IDs a date ID
+    ///
+    /// Experiments and analyses with counter IDs, and date IDs with a four-character suffix.
+    /// Every reference follows, and each page keeps its old ID.
+    #[command(
+        after_help = "Examples:\n  yajna migrate-ids --dry-run\n\nGuide: https://leoank.github.io/yajna/concepts/ids-and-links.html"
+    )]
     #[command(name = "migrate-ids")]
     MigrateIds {
-        /// list the new IDs and stop
+        /// list the new IDs, and change nothing
         #[arg(long)]
         dry_run: bool,
     },
-    /// give a page with a counter ID (PRJ, PRO, MAT, EQP, BLD) a new number and rewrite every
-    /// reference (resolves a branch collision)
+    /// give a page the next free counter ID, rewriting every link
+    ///
+    /// For a number two branches both allocated.
+    #[command(
+        after_help = "Examples:\n  yajna renumber PRJ-0004\n\nGuide: https://leoank.github.io/yajna/guides/parallel.html"
+    )]
     Renumber {
-        /// the ID to replace, e.g. PRJ-0004
+        /// the page's ID now, such as PRJ-0004
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         old: String,
-        /// the new ID (default: the next free one from the counter)
+        /// its new ID (default: the next free one)
         new: Option<String>,
     },
-    /// start a branch <project-slug>/<topic> in its own git worktree with its own agent author
+    /// start a branch in a git worktree of its own for an agent
+    ///
+    /// The branch is <project>/<topic>, and the worktree has its own author handle, so its log
+    /// lines are its own.
+    #[command(
+        after_help = "Examples:\n  yajna worktree PRJ-0001 growth-fit\n\nGuide: https://leoank.github.io/yajna/guides/parallel.html"
+    )]
     Worktree {
-        /// PRJ-xxxx the work belongs to
+        /// the project the work belongs to, PRJ-…
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: String,
-        /// what the branch is for, a few words
+        /// what the branch is for, in a few words
         topic: String,
-        /// the agent that will work there; the author becomes agent:<agent>-<slug>-<topic>
+        /// the agent that will work there; its handle becomes agent:<agent>-<project>-<topic>
         #[arg(long, default_value = "claude")]
         agent: String,
         /// the branch to start from
         #[arg(long, default_value = "main")]
         from: String,
-        /// where to put the worktree (default: <container>/<branch> in a bare-repo layout,
-        /// else <repo>-<slug>-<topic> beside the repo; in a project repo <container>/<topic>
-        /// and <repo>-<topic>)
+        /// where to put the worktree (default: beside this checkout)
         #[arg(long)]
         path: Option<PathBuf>,
     },
-    /// review a branch, a commit range, a page, a run, an experiment or a project phase in
-    /// the notebook: REV pages with threads anchored to lines (ADR-0030)
+    /// review changes in the notebook, with threads on their lines
+    ///
+    /// Of a branch, a range of commits, a page, a run, an experiment or a phase.
+    #[command(
+        after_help = "Examples:\n  yajna review inbox\n  yajna review show REV-20261022-cx1a2b --diff\n\nGuide: https://leoank.github.io/yajna/guides/review.html"
+    )]
     Review {
         #[command(subcommand)]
         action: ReviewAction,
     },
-    /// sign curated pages off by hand: `review: pending` becomes `review: approved` with
-    /// an approval record (a human only; `yajna review approve` does this for the pages a
-    /// review covers)
+    /// approve pages that wait for a human
+    ///
+    /// `review: pending` becomes `review: approved`, with who and when. A human only. Approving
+    /// a review does this for the pages it covers.
+    #[command(
+        after_help = "Examples:\n  yajna approve EXP-20261022-cwr123\n\nGuide: https://leoank.github.io/yajna/concepts/authors.html"
+    )]
     Approve {
+        /// the pages, by ID
         #[arg(required = true)]
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         ids: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// this machine's node (ADR-0049): every registered notebook, always on, on the owner's
-    /// unix socket and a loopback port, with a home page across them
+    /// serve every notebook on this machine, always on
+    ///
+    /// On a unix socket and a loopback port of the owner's, with a home page across the
+    /// notebooks.
+    #[command(
+        after_help = "Examples:\n  yajna node url\n\nGuide: https://leoank.github.io/yajna/guides/node.html"
+    )]
     Node {
         #[command(subcommand)]
         action: NodeAction,
     },
-    /// the hub (ADR-0049): every machine's notebooks, through the link each node holds to it
+    /// reach every machine's notebooks at one address
+    ///
+    /// Each machine's node holds a link to the hub, and a client sees what its token allows.
+    #[command(
+        after_help = "Examples:\n  yajna hub token list\n\nGuide: https://leoank.github.io/yajna/guides/node.html"
+    )]
     Hub {
         #[command(subcommand)]
         action: HubAction,
     },
-    /// decision records an agent proposed (`Status: proposed` in docs/decisions/, and in
-    /// each code project's), and accepting them
+    /// list and accept the decision records agents proposed
+    ///
+    /// Records in docs/decisions/ and in each code project's, whose status is `proposed`.
+    #[command(
+        after_help = "Examples:\n  yajna adr list\n  yajna adr accept docs/decisions/ADR-0001-fit-in-log-space.md\n\nGuide: https://leoank.github.io/yajna/guides/projects.html"
+    )]
     Adr {
         #[command(subcommand)]
         action: AdrAction,
     },
-    /// agent sessions (ADR-0057): close one, list the stale ones
+    /// close an agent's session, or list the stale ones
+    #[command(
+        after_help = "Examples:\n  yajna agent finish \"Growth fit done\"\n  yajna agent stale\n\nGuide: https://leoank.github.io/yajna/concepts/authors.html"
+    )]
     Agent {
         #[command(subcommand)]
         action: AgentAction,
     },
-    /// a project's phases: PHS pages, each listed on one line of the project's Progress
+    /// start, claim commits for, and close a project's phases
+    #[command(
+        after_help = "Examples:\n  yajna phase start PHS-20261022-cx3m7k\n  yajna phase claim PHS-20261022-cx3m7k HEAD~1 HEAD\n\nGuide: https://leoank.github.io/yajna/guides/projects.html"
+    )]
     Phase {
         #[command(subcommand)]
         action: PhaseAction,
     },
-    /// large files in Xet-format stores, named by ART pages (docs/data.md, ADR-0035)
+    /// keep large files in deduplicated stores, outside git
+    ///
+    /// An ART page names each file by its hash; the stores hold the bytes, here and on other
+    /// machines.
+    #[command(
+        after_help = "Examples:\n  yajna data add scans/plate1 --project PRJ-0001\n  yajna data status"
+    )]
     Data {
         #[command(subcommand)]
         action: DataAction,
     },
-    /// rebuild the SQLite index (a cache outside the repo; queries rebuild it when stale)
+    /// rebuild the index that queries read
+    ///
+    /// It is a cache outside the notebook, brought up to date by every query; this builds it
+    /// from nothing.
+    #[command(
+        after_help = "Examples:\n  yajna index\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
+    )]
     Index,
-    /// one entity: frontmatter, links out, links in, log mentions
+    /// show a page: its fields, links out and in, log mentions
+    #[command(
+        after_help = "Examples:\n  yajna show EXP-20261022-cwr123\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
+    )]
     Show {
         /// any page's ID
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         id: Option<String>,
     },
-    /// everything that happened to an entity, in date order: log mentions, pages that link it, runs
+    /// list everything that happened to a page, by date
+    ///
+    /// Log lines that mention it, pages that link it, and its runs.
+    #[command(
+        after_help = "Examples:\n  yajna timeline MAT-0210\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
+    )]
     Timeline {
         /// any page's ID, such as a material's
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         id: Option<String>,
     },
-    /// a project's experiments by theme with status, outcome, runs and influence
+    /// show a project's experiments by theme
+    ///
+    /// With status, outcome, number of runs, and what influenced what.
+    #[command(
+        after_help = "Examples:\n  yajna tree PRJ-0001\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
+    )]
     Tree {
-        /// PRJ-xxxx; omitted in a project repo
+        /// the project, PRJ-… (left out in a project notebook)
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
     },
-    /// an experiment's runs with their metrics from results.tsv
+    /// list an experiment's runs with their metrics
+    #[command(
+        after_help = "Examples:\n  yajna runs EXP-20261022-cwr123 --by doubling_h\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
+    )]
     Runs {
-        /// EXP-xxxx
+        /// the experiment, EXP-…
         #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
         experiment: String,
-        /// metric to sort by (ascending; --desc for descending)
+        /// the metric to sort by, smallest first
         #[arg(long)]
         by: Option<String>,
-        /// sort descending
+        /// largest first
         #[arg(long)]
         desc: bool,
     },
-    /// write the agent skill (how to use yajna and its conventions) into .claude/skills/yajna/
+    /// write the agent skill into .claude/skills/yajna/
+    ///
+    /// How an agent works in the notebook. Run it again after updating yajna.
+    #[command(
+        after_help = "Examples:\n  yajna skill\n\nGuide: https://leoank.github.io/yajna/guides/claude-code.html"
+    )]
     Skill {
-        /// print it instead of writing it
+        /// print it, and write nothing
         #[arg(long)]
         print: bool,
     },
-    /// render the static site from the index; --serve is `yajna serve`
+    /// write the notebook as a static site
+    #[command(
+        after_help = "Examples:\n  yajna site --out public\n\nGuide: https://leoank.github.io/yajna/guides/site.html"
+    )]
     Site {
-        /// output directory (default: <cache>/<hash of the repo path>.site, beside the index)
+        /// where to write it (default: yajna's cache)
         #[arg(long)]
         out: Option<PathBuf>,
-        /// serve the site over HTTP, re-rendering when a page changes (as `yajna serve`)
+        /// serve it too, as `yajna serve` does
         #[arg(long)]
         serve: bool,
-        /// port for --serve (0 picks a free one)
+        /// with --serve: the port, 0 for any free one
         #[arg(long, default_value_t = 8765)]
         port: u16,
         /// with --serve: open the browser
         #[arg(long)]
         open: bool,
     },
-    /// serve the site on 127.0.0.1, re-rendered whenever a page changes (ADR-0027)
+    /// serve the notebook's app on this machine
+    ///
+    /// At 127.0.0.1, for reading; --review allows writing from the browser. The app follows
+    /// changes to the files.
+    #[command(
+        after_help = "Examples:\n  yajna serve --open\n  yajna serve --review\n\nGuide: https://leoank.github.io/yajna/guides/files.html"
+    )]
     Serve {
-        /// where the rendered site goes (default: <cache>/<hash of the repo path>.site)
+        /// a directory of other files to serve beside the pages (default: yajna's cache)
         #[arg(long)]
         out: Option<PathBuf>,
-        /// port (0 picks a free one)
+        /// the port, 0 for any free one
         #[arg(long, default_value_t = 8765)]
         port: u16,
-        /// open the browser, at the writable files viewer with --review
+        /// open the browser, able to write when --review is given
         #[arg(long)]
         open: bool,
-        /// also answer requests addressed to this host name, e.g. the name `tailscale serve`
-        /// forwards for; repeatable
+        /// answer requests addressed to this host name too, such as one a proxy forwards;
+        /// repeatable
         #[arg(long = "host", value_name = "NAME")]
         hosts: Vec<String>,
-        /// let the files viewer write to reviews: prints a URL carrying a one-time token
+        /// allow writing from the browser, at an address with a one-time token that is printed
         #[arg(long)]
         review: bool,
-        /// serve every notebook in the registry on this unix socket instead, each under
-        /// /n/<namespace>/, for this user only (ADR-0036); runs outside any notebook
+        /// serve every notebook this machine knows on this unix socket instead, each under
+        /// /n/<notebook>/
         #[arg(long, value_name = "PATH", conflicts_with_all = ["out", "port", "open", "hosts", "review"])]
         socket: Option<PathBuf>,
     },
-    /// move a code-bearing project into its own repo, notebook included (ADR-0018)
+    /// move a code project into a repo of its own
+    ///
+    /// Its code goes with its history and its notebook with its pages; the lab's page says
+    /// where it moved.
+    #[command(
+        after_help = "Examples:\n  yajna graduate PRJ-0001 --to github:ada/growth\n\nGuide: https://leoank.github.io/yajna/guides/projects.html"
+    )]
     Graduate {
-        /// PRJ-xxxx of the project
+        /// the project, PRJ-…
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: String,
-        /// where the new repo will live, e.g. github:leoank/rc2s2
+        /// where the new repo will live, such as github:ada/growth
         #[arg(long, required_unless_present = "commits_only")]
         to: Option<String>,
-        /// the new repo's checkout (default: ../<namespace> next to this repo)
+        /// the new repo's checkout (default: beside this one, named after the notebook)
         #[arg(long)]
         into: Option<PathBuf>,
-        /// the new repo's namespace (default: the last path segment of --to)
+        /// the new notebook's name in links (default: the last part of --to)
         #[arg(long)]
         namespace: Option<String>,
-        /// for a project that has graduated already: only map the lab commits its pages name
-        /// to the new repo's commits with the same code
+        /// only rewrite the lab's commits its pages name, for a project that has graduated
+        /// already
         #[arg(long)]
         commits_only: bool,
     },
@@ -482,17 +709,22 @@ pub enum Cmd {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum SyncAction {
-    /// sign in once with the Google account that owns the docs; stores a refresh token
-    /// outside the repo
+    /// sign in with the Google account that owns the docs
+    ///
+    /// Once. A refresh token is kept outside the notebook.
+    #[command(after_help = "Examples:\n  yajna sync login --client client.json")]
     Login {
-        /// the OAuth client JSON (type Desktop app) from the Google Cloud console
+        /// the OAuth client JSON, of type Desktop app, from the Google Cloud console
         #[arg(long)]
         client: PathBuf,
     },
-    /// bring edits made in the docs of `mode: mirror` pages into the pages as uncommitted
-    /// changes, three-way merged with the repo; conflicts are left as markers to resolve
+    /// bring edits made in mirror docs back into their pages
+    ///
+    /// As uncommitted changes, merged three ways with the notebook. Conflicts are left as
+    /// markers to resolve.
+    #[command(after_help = "Examples:\n  yajna sync pull")]
     Pull {
-        /// only these IDs
+        /// only these pages
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         ids: Vec<String>,
     },
@@ -500,23 +732,28 @@ pub enum SyncAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ImportSource {
-    /// GenBank files (.gb/.gbk/.genbank) become materials; entry JSON from the Benchling API
-    /// (GET /entries/{id}, one entry, a list, or {"entries": [...]}) becomes experiments
+    /// make materials and experiments of Benchling's exports
+    ///
+    /// GenBank files (.gb, .gbk, .genbank) become materials. Entry JSON from the Benchling API,
+    /// one entry or a list, becomes experiments.
+    #[command(
+        after_help = "Examples:\n  yajna import benchling exports/ --project PRJ-0001 --dry-run"
+    )]
     Benchling {
         /// files or directories exported from Benchling
         #[arg(required = true)]
         paths: Vec<PathBuf>,
-        /// PRJ-xxxx the imported notebook entries belong to
+        /// the project the entries belong to, PRJ-…
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
-        /// material kind for GenBank records
+        /// the kind of material a GenBank record is
         #[arg(long, default_value = "plasmid")]
         kind: String,
-        /// status of imported experiments
+        /// the status of the imported experiments
         #[arg(long, default_value = "concluded")]
         status: String,
-        /// list what would be imported and stop
+        /// list what would be imported, and write nothing
         #[arg(long)]
         dry_run: bool,
     },
@@ -524,92 +761,115 @@ pub enum ImportSource {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum DataAction {
-    /// store files in this machine's `local` store, deduplicated against what it holds,
-    /// and write an ART page for each naming it by its Xet hash; the file stays where it is.
-    /// A folder becomes one bundle: one ART for every file under it, named by a manifest.
-    /// With --art, an existing `store: path` page is converted instead
+    /// store files and write an ART page for each
+    ///
+    /// Each is stored in this machine's `local` store, sharing what is already there, and stays
+    /// where it is. A folder becomes one bundle with one page. With --art, a page of `store:
+    /// path` is converted instead.
+    #[command(
+        after_help = "Examples:\n  yajna data add scans/plate1 --project PRJ-0001 --run RUN-20261022-cwx0rf"
+    )]
     Add {
-        /// files and folders (with --art: where its data is, when not at the page's path)
+        /// files and folders; with --art, where its data is when not at the page's path
         #[arg(required_unless_present = "art")]
         paths: Vec<PathBuf>,
-        /// convert this ART page of `store: path`: store the data at its `path` (or the one
-        /// path given) and rewrite the page as `store: xet`
+        /// convert this ART-… page of `store: path` instead of making one
         #[arg(long, conflicts_with_all = ["project", "run", "title"], add = ArgValueCandidates::new(crate::complete::artifacts))]
         art: Option<String>,
+        /// the project they belong to, PRJ-…
         #[arg(long, add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
-        /// the run that produced them
+        /// the run that made them, RUN-…
         #[arg(long, add = ArgValueCandidates::new(crate::complete::runs))]
         run: Option<String>,
-        /// the page's title (default: the file's name; one file only)
+        /// the page's title, for one file (default: the file's name)
         #[arg(long)]
         title: Option<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
         /// also push them to this store
         #[arg(long)]
         to: Option<String>,
     },
-    /// copy what `local` holds of these artifacts to another store: the xorbs it lacks, a
-    /// shard with their recipes, the index entries
+    /// copy stored data to another store
+    ///
+    /// Only what that store lacks is sent.
+    #[command(after_help = "Examples:\n  yajna data push --to lab")]
     Push {
-        /// ART-… IDs, RUN-… IDs (their stored outputs) or paths (default: all of them)
+        /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
         #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
-        /// the store (default: every store in `[data] push` of yajna.toml)
+        /// the store (default: every one in `[data] push`)
         #[arg(long)]
         to: Option<String>,
     },
-    /// copy these artifacts from another store into `local`, without writing them out
+    /// copy stored data from another store into `local`
+    ///
+    /// Without writing the files out; `yajna data get` does that.
+    #[command(after_help = "Examples:\n  yajna data pull ART-20261022-cx5n2p")]
     Pull {
-        /// ART-… IDs, RUN-… IDs (their stored outputs) or paths (default: all of them)
+        /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
         #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
         /// the store (default: the first that holds each whole)
         #[arg(long)]
         from: Option<String>,
     },
-    /// write each page's file at its `path` from the first store that holds it whole,
-    /// checked against its hashes
+    /// write stored files out at their pages' paths
+    ///
+    /// From the first store that holds each whole, checked against its hashes.
+    #[command(after_help = "Examples:\n  yajna data get ART-20261022-cx5n2p --only '*.tif'")]
     Get {
-        /// ART-… IDs, RUN-… IDs (their stored outputs) or paths (default: all of them)
+        /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
         #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
-        /// the store to read from (default: `local`, then the others by name)
+        /// the store (default: `local`, then the others by name)
         #[arg(long)]
         from: Option<String>,
-        /// only a bundle's files whose path inside it matches this glob (`*.tif`, `QC/**`);
-        /// a single file's page is matched by its file name
+        /// only the files of a bundle that match this glob, such as '*.tif' or 'QC/**'
         #[arg(long)]
         only: Option<String>,
     },
-    /// free these artifacts' data from one store, when `[data] copies` other stores (1 by
-    /// default) hold each whole; xorbs other files still use stay
+    /// remove data from one store, once others hold it
+    ///
+    /// Refused unless `[data] copies` other stores hold each file whole. What other files still
+    /// use stays.
+    #[command(after_help = "Examples:\n  yajna data drop ART-20261022-cx5n2p --from lab")]
     Drop {
-        /// ART-… IDs, RUN-… IDs (their stored outputs) or paths
+        /// ART-… or RUN-… (its stored outputs) IDs, or paths
         #[arg(required = true, add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
-        /// the store to free them from
+        /// the store to remove them from
         #[arg(long, required = true)]
         from: String,
     },
-    /// delete the files written out at these artifacts' paths, when they are unchanged and
-    /// a store holds them whole (`data get` brings them back)
+    /// delete written-out files that a store holds whole
+    ///
+    /// Only files that have not changed. `yajna data get` brings them back.
+    #[command(after_help = "Examples:\n  yajna data free ART-20261022-cx5n2p")]
     Free {
-        /// ART-… IDs, RUN-… IDs (their stored outputs) or paths
+        /// ART-… or RUN-… (its stored outputs) IDs, or paths
         #[arg(required = true, add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
     },
-    /// list the files larger than `[data] git_max` (5 MB by default) that git would take,
-    /// each with the command that stores it instead; exits 1 when there are any
+    /// list files in git that are too large for it
+    ///
+    /// Larger than `[data] git_max`, 5 MB unless set, each with the command that stores it
+    /// instead. Exits 1 when there are any.
+    #[command(after_help = "Examples:\n  yajna data check --staged")]
     Check {
-        /// only what is staged: for a pre-commit hook (default: every tracked file)
+        /// only what is staged, for a pre-commit hook
         #[arg(long)]
         staged: bool,
     },
-    /// for each stored artifact: whether it is here at its path, and which stores hold it
+    /// say where each stored file is
+    ///
+    /// Whether it is here at its path, and which stores hold it.
+    #[command(after_help = "Examples:\n  yajna data status")]
     Status {
-        /// ART-… IDs, RUN-… IDs (their stored outputs) or paths (default: all of them)
+        /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
         #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
         targets: Vec<String>,
     },
@@ -617,80 +877,99 @@ pub enum DataAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum AgentAction {
-    /// close a session: `outcome` and `finished` on its page, and with TEXT a closing log
-    /// line naming it. A stale session is dated from its last activity (or its page's last
-    /// commit, when later), any other from now
+    /// close a session, with a closing line in the log
+    ///
+    /// Sets `outcome` and `finished` on its page. A stale session is dated from its last
+    /// activity, any other from now.
+    #[command(
+        after_help = "Examples:\n  yajna agent finish \"Growth fit done; see [[RUN-20261022-cwx0rf]]\"\n  yajna agent finish --session AGS-20261022-cx7q4r --outcome aborted"
+    )]
     Finish {
-        /// AGS-… (default: your own, found by the harness's session ID)
+        /// the session, AGS-… (default: your own, by the harness's session ID)
         #[arg(long)]
         session: Option<String>,
-        /// done, failed or aborted
+        /// how it ended
         #[arg(long, default_value = "done")]
         outcome: String,
-        /// when it ended, like 2026-12-21T12:40+00:00 (default: see above)
+        /// when it ended, like 2026-10-22T12:40+00:00
         #[arg(long)]
         at: Option<String>,
-        /// the closing log line
+        /// the closing line; none is logged when left out
         text: Vec<String>,
-        /// author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// the stale sessions: pending, with nothing for 3 days
+    /// list sessions left open with nothing for 3 days
     Stale,
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum PhaseAction {
-    /// mark a phase as started, before its first change: its page gets `status: active` and
-    /// `since: <HEAD>`, the commit before its work; on a project not yet migrated,
-    /// `PRJ-… "<item>"` appends `(since <sha>)` to the item
+    /// mark a phase as started and open its review
+    ///
+    /// Before its first change: the page gets `status: active` and the commit before its work.
+    /// On a project whose Progress is still a checklist, PRJ-… and words of an item mark the
+    /// item.
+    #[command(after_help = "Examples:\n  yajna phase start PHS-20261022-cx3m7k")]
     Start {
-        /// PHS-… (or PRJ-… with words from a Progress item)
+        /// the phase, PHS-…
         #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_start))]
         target: String,
-        /// with a project: words from the item's text
+        /// with a project: words of its Progress item
         item: Vec<String>,
-        /// the commit before its work, for a phase started late (`<first sha>~1`), or one
-        /// closed without a start (default: HEAD)
+        /// the commit before its work, for a phase started late (default: HEAD)
         #[arg(long)]
         at: Option<String>,
     },
-    /// mark a phase as finished, after its last commit: `status: done`, `until: <HEAD>`, and
-    /// its line ticked on the project's Progress; items still open are named, not refused
+    /// mark a phase as finished
+    ///
+    /// The page gets `status: done` and its last commit, and its line on the project's Progress
+    /// is ticked. Items still open are named, not refused.
+    #[command(after_help = "Examples:\n  yajna phase done PHS-20261022-cx3m7k")]
     Done {
-        /// PHS-… (on a terminal, left out: picked from the phases)
+        /// the phase, PHS-…
         #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_finish))]
         phase: Option<String>,
         /// its last commit, also to move the end of a phase closed too early (default: HEAD)
         #[arg(long)]
         at: Option<String>,
     },
-    /// name commits as the phase's work (ADR-0047): they go into its page's `commits:`.
-    /// A commit that changes the phase's page is its work already; claim the code commits
-    /// a later notes commit records, before committing the page
+    /// name commits as a phase's work
+    ///
+    /// A commit that changes the phase's page is its work already. Claim the others before you
+    /// commit the page.
+    #[command(
+        after_help = "Examples:\n  yajna phase claim PHS-20261022-cx3m7k\n  yajna phase claim PHS-20261022-cx3m7k 4f1c2ab 9b0c1d2"
+    )]
     Claim {
-        /// PHS-…
+        /// the phase, PHS-…
         #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_finish))]
         phase: String,
-        /// the commits (default HEAD)
+        /// the commits (default: HEAD)
         commits: Vec<String>,
     },
-    /// the phase's work: the commits that changed its page and those it claims, newest
-    /// first, or its `since..until` for a page without `commits:`
+    /// list a phase's commits, newest first
+    ///
+    /// Those that changed its page and those it claims, or the range between its start and end
+    /// for an older page.
+    #[command(after_help = "Examples:\n  yajna phase log PHS-20261022-cx3m7k")]
     Log {
-        /// PHS-…
+        /// the phase, PHS-…
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         phase: String,
     },
-    /// turn a project's Progress items into phase pages: items whose label before `:` is
-    /// the same (`Phase 1e`, `Phase 1e designed`, `Phase 1e verified`) become one phase,
-    /// each item a checkbox on it; Progress keeps one line per phase
+    /// turn a project's Progress checklist into phase pages
+    ///
+    /// Items with the same label before the colon (`Phase 1`, `Phase 1 designed`) become one
+    /// phase with a checkbox for each.
+    #[command(after_help = "Examples:\n  yajna phase migrate PRJ-0001 --dry-run")]
     Migrate {
-        /// PRJ-xxxx (default: the project of a project repo)
+        /// the project, PRJ-… (left out in a project notebook)
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
-        /// show the phases it would make and stop
+        /// show the phases it would make, and change nothing
         #[arg(long)]
         dry_run: bool,
     },
@@ -698,30 +977,37 @@ pub enum PhaseAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum NodeAction {
-    /// serve until stopped; what the launchd agent or systemd unit runs
+    /// serve until stopped
+    ///
+    /// What the launchd agent or the systemd unit runs.
+    #[command(after_help = "Examples:\n  yajna node run")]
     Run {
         /// the unix socket (default: serve.sock in yajna's state directory)
         #[arg(long)]
         socket: Option<PathBuf>,
-        /// the loopback port (every request needs the token `node url` gives)
+        /// the loopback port; every request to it needs the token `yajna node url` prints
         #[arg(long, default_value_t = crate::node::PORT)]
         port: u16,
-        /// the socket only, no port
+        /// the socket only
         #[arg(long)]
         no_port: bool,
-        /// a hub to dial and hold a link to, `http://<host>:<port>` (ADR-0049)
+        /// a hub to hold a link to, http://<host>:<port>
         #[arg(long, requires = "hub_token_file")]
         hub: Option<String>,
         /// the file with this node's token for the hub
         #[arg(long)]
         hub_token_file: Option<PathBuf>,
-        /// reach the hub through this command's stdin and stdout, `%h` and `%p` the hub's
-        /// host and port: `sandhi connect %h %p` where sandhi has no TUN
+        /// reach the hub through this command's stdin and stdout; %h and %p are the hub's host
+        /// and port
         #[arg(long, requires = "hub")]
         hub_proxy_command: Option<String>,
     },
-    /// the node's address with its token, for a browser on this machine
+    /// print the node's address, with its token
+    ///
+    /// For a browser on this machine.
+    #[command(after_help = "Examples:\n  yajna node url")]
     Url {
+        /// the port the node was started with
         #[arg(long, default_value_t = crate::node::PORT)]
         port: u16,
     },
@@ -729,16 +1015,22 @@ pub enum NodeAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum HubAction {
-    /// serve until stopped: nodes link to it, clients reach a node at /m/<node>/
+    /// serve until stopped
+    ///
+    /// Nodes link to it, and a client reaches a node at /m/<node>/.
+    #[command(after_help = "Examples:\n  yajna hub run --listen 127.0.0.1:7465")]
     Run {
-        /// where to listen; sandhi forwards the hub's port here (ADR-0050)
+        /// the address to listen on
         #[arg(long, default_value = "127.0.0.1:7465")]
         listen: std::net::SocketAddr,
-        /// the hub's state directory, with its tokens (default: hub/ in yajna's state directory)
+        /// where the tokens are kept (default: hub/ in yajna's state directory)
         #[arg(long)]
         state: Option<PathBuf>,
     },
-    /// the hub's tokens: one per node and one per client device, kept as their SHA-256
+    /// issue, list and revoke the hub's tokens
+    ///
+    /// One for each node and each client device. Only their hashes are kept.
+    #[command(after_help = "Examples:\n  yajna hub token new node bench1")]
     Token {
         #[command(subcommand)]
         action: HubTokenAction,
@@ -747,26 +1039,34 @@ pub enum HubAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum HubTokenAction {
-    /// issue a token, printed this once: `node <name>`, or `client <device> --grant …`
+    /// issue a token, printed this once
+    #[command(
+        after_help = "Examples:\n  yajna hub token new node bench1\n  yajna hub token new client phone --grant 'bench1:mylab:write'"
+    )]
     New {
         /// `node` or `client`
         kind: String,
         /// the node's name, or the client device's
         name: String,
-        /// a client's grant, `<node>:<notebook>:<read|write>`, `*` for every node or notebook
+        /// what a client may reach: <node>:<notebook>:<read|write>, * for every one; repeatable
         #[arg(long = "grant")]
         grants: Vec<String>,
+        /// where the tokens are kept (default: hub/ in yajna's state directory)
         #[arg(long)]
         state: Option<PathBuf>,
     },
-    /// every token: its id, kind, name, grants, and whether it is revoked
+    /// list the tokens, with what each may reach
     List {
+        /// where the tokens are kept (default: hub/ in yajna's state directory)
         #[arg(long)]
         state: Option<PathBuf>,
     },
-    /// revoke a token by its id: a node's link and a client's requests end at once
+    /// end a token at once
+    #[command(after_help = "Examples:\n  yajna hub token revoke 3f1a09bc")]
     Revoke {
+        /// the token's id, from `yajna hub token list`
         id: String,
+        /// where the tokens are kept (default: hub/ in yajna's state directory)
         #[arg(long)]
         state: Option<PathBuf>,
     },
@@ -774,17 +1074,25 @@ pub enum HubTokenAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum AdrAction {
-    /// the proposed decision records, with their project
+    /// list the proposed decision records
     List {
+        /// print the list as JSON
         #[arg(long)]
         json: bool,
     },
-    /// accept proposed decisions: `Status: accepted (<you>, <date>)` and `accepted` in the
-    /// README's row (a human only)
+    /// accept proposed decisions
+    ///
+    /// The record's status and its row in the index become `accepted`, with you and the date. A
+    /// human only.
+    #[command(
+        after_help = "Examples:\n  yajna adr accept docs/decisions/ADR-0001-fit-in-log-space.md"
+    )]
     Accept {
-        /// their paths, relative to the notebook's root
+        /// the records' paths, from the notebook's root
         #[arg(required = true)]
         paths: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
@@ -792,96 +1100,121 @@ pub enum AdrAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum RunAction {
-    /// fill in what a run created by `yajna new run` ran with: the full commit, this
-    /// machine as `host` (when the page has none), `env` and `outputs`
+    /// record what a run ran with
+    ///
+    /// Its commit, the machine, the variables it needed and the files its result rests on,
+    /// hashed. `yajna result` does this by itself.
+    #[command(
+        after_help = "Examples:\n  yajna run record RUN-20261022-cwx0rf --env DATA=/data/growth --outputs growth.csv"
+    )]
     Record {
-        /// RUN-… (left out on a terminal: pick one)
+        /// the run, RUN-…
         #[arg(add = ArgValueCandidates::new(crate::complete::runs_to_record))]
         run: Option<String>,
-        /// the commit it ran at (default HEAD when the page has none), or `unknown`
+        /// the commit it ran at, or `unknown` (default: HEAD when the page has none)
         #[arg(long)]
         commit: Option<String>,
-        /// the machine it ran on (default this one, when the page names none)
+        /// the machine it ran on (default: this one when the page names none)
         #[arg(long)]
         host: Option<String>,
-        /// variables the run depended on: NAME takes its value from this environment,
-        /// NAME=VALUE gives it (for a run on another machine); names that look like
-        /// credentials are refused
+        /// variables the run needed: NAME takes its value from here, NAME=VALUE gives it
+        ///
+        /// Data roots and offline flags, for example. A name that looks like a credential is
+        /// refused.
         #[arg(long, num_args = 1.., value_name = "NAME[=VALUE]")]
         env: Vec<String>,
-        /// files the result rests on, recorded with their sha256: inside the repo, or under
-        /// the value of a variable given to --env
+        /// files the result rests on, kept with their hashes: in the notebook, or under a
+        /// variable given to --env
         #[arg(long, num_args = 1.., value_name = "PATH")]
         outputs: Vec<PathBuf>,
     },
-    /// open a shell at the run's commit: a worktree in the cache with the run's directory
-    /// copied in from now, the project's dev shell, YAJNA_RUN, YAJNA_RUN_DIR,
-    /// YAJNA_RUN_COMMIT and the run's env
+    /// open a shell at the run's commit
+    ///
+    /// In a worktree in the cache, inside the project's dev shell, with the run's directory as
+    /// it is now and the run's variables set.
+    #[command(
+        after_help = "Examples:\n  yajna run shell RUN-20261022-cwx0rf\n  yajna run shell RUN-20261022-cwx0rf -c 'ls'"
+    )]
     Shell {
-        /// RUN-… (left out on a terminal: pick one)
+        /// the run, RUN-…
         #[arg(add = ArgValueCandidates::new(crate::complete::runs_with_commit))]
         run: Option<String>,
-        /// run this instead of an interactive shell
+        /// run this, not an interactive shell
         #[arg(short = 'c', long = "command")]
         command: Option<String>,
-        /// copy the run's directory from the working tree instead of HEAD, to try an
-        /// uncommitted fix to its script
+        /// take the run's directory with its uncommitted changes, to try a fix
         #[arg(long)]
         working_tree: bool,
-        /// on another machine: the worktree is made there over ssh, in its checkout named in
-        /// .yajna/hosts.toml (alone: the run's host); it needs git, tar and Nix, not yajna
+        /// on another machine, over ssh, named in .yajna/hosts.toml (given alone: the run's
+        /// own)
+        ///
+        /// The worktree is made there; the machine needs git, tar and Nix, not yajna.
         #[arg(long, num_args = 0..=1, default_missing_value = "", value_name = "HOST")]
         on: Option<String>,
-        /// options for ssh to that machine, added to `ssh` for it in .yajna/hosts.toml:
-        /// --ssh "-J bastion -A"
+        /// options for ssh to that machine, added to its own in .yajna/hosts.toml: --ssh "-J
+        /// bastion -A"
         #[arg(long, value_name = "OPTIONS", allow_hyphen_values = true)]
         ssh: Vec<String>,
     },
-    /// remove run worktrees, all or one; one with changes outside the run's directory is
-    /// kept unless --force
+    /// remove the worktrees made for runs
+    ///
+    /// One with changes outside the run's directory is kept unless --force.
+    #[command(after_help = "Examples:\n  yajna run clean")]
     Clean {
-        /// RUN-… (default: every run worktree of this notebook)
+        /// the run, RUN-… (default: every run's worktree of this notebook)
         #[arg(add = ArgValueCandidates::new(crate::complete::runs_with_worktree))]
         run: Option<String>,
+        /// also one with changes outside the run's directory
         #[arg(long)]
         force: bool,
-        /// the worktrees on that machine, made by --on there
+        /// the worktrees --on made on that machine
         #[arg(long, value_name = "HOST")]
         on: Option<String>,
-        /// options for ssh to that machine, added to `ssh` for it in .yajna/hosts.toml:
-        /// --ssh "-J bastion -A"
+        /// options for ssh to that machine, added to its own in .yajna/hosts.toml: --ssh "-J
+        /// bastion -A"
         #[arg(long, value_name = "OPTIONS", allow_hyphen_values = true)]
         ssh: Vec<String>,
     },
-    /// what differs between two runs: commit, host, env, outputs, metrics, the code between
-    /// their commits, their scripts and pages
+    /// show what differs between two runs
+    ///
+    /// Commit, machine, variables, outputs, metrics, the code between their commits, scripts
+    /// and pages.
+    #[command(after_help = "Examples:\n  yajna run diff RUN-20261022-cwx0rf RUN-20261023-d1a9p0")]
     Diff {
-        /// RUN-… (left out on a terminal: pick one)
+        /// the first run, RUN-…
         #[arg(add = ArgValueCandidates::new(crate::complete::runs))]
         a: Option<String>,
-        /// RUN-… (left out on a terminal: pick one)
+        /// the second run, RUN-…
         #[arg(add = ArgValueCandidates::new(crate::complete::runs_beside_first))]
         b: Option<String>,
     },
-    /// run a compute run's script again at its commit into a new run that `reproduces` it,
-    /// and compare the outputs' hashes and the metrics: verdict reproduced, differs or failed
+    /// run a run's script again and compare
+    ///
+    /// At its commit, into a new run. The outputs' hashes and the metrics give the verdict:
+    /// reproduced, differs or failed.
+    #[command(
+        after_help = "Examples:\n  yajna run reproduce RUN-20261022-cwx0rf --tolerance 0.01"
+    )]
     Reproduce {
-        /// RUN-… (left out on a terminal: pick one)
+        /// the run, RUN-…
         #[arg(add = ArgValueCandidates::new(crate::complete::runs_to_reproduce))]
         run: Option<String>,
-        /// relative difference allowed between numeric metrics (default: exact)
+        /// the relative difference a number may have (default: none)
         #[arg(long)]
         tolerance: Option<f64>,
-        /// write what the run wrote under $VAR to this directory instead (required for
-        /// outputs outside the repo, which are never overwritten)
+        /// write what the run wrote under $VAR to this directory instead
+        ///
+        /// Needed for outputs outside the notebook, which are never written over.
         #[arg(long = "out-root", value_name = "VAR=DIR")]
         out_root: Vec<String>,
-        /// on another machine: it runs there over ssh, in its checkout named in
-        /// .yajna/hosts.toml (alone: the run's host), and the new run's page is written here
+        /// on another machine, over ssh, named in .yajna/hosts.toml (given alone: the run's
+        /// own)
+        ///
+        /// The new run's page is written here.
         #[arg(long, num_args = 0..=1, default_missing_value = "", value_name = "HOST")]
         on: Option<String>,
-        /// options for ssh to that machine, added to `ssh` for it in .yajna/hosts.toml:
-        /// --ssh "-J bastion -A"
+        /// options for ssh to that machine, added to its own in .yajna/hosts.toml: --ssh "-J
+        /// bastion -A"
         #[arg(long, value_name = "OPTIONS", allow_hyphen_values = true)]
         ssh: Vec<String>,
     },
@@ -889,190 +1222,272 @@ pub enum RunAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ReviewAction {
-    /// open a review: of a branch against its base (written on the branch, in its
-    /// worktree), of a commit range A..B, of a page, run or experiment by ID, or of a
-    /// project's phase (PRJ-xxxx --phase "<item>")
+    /// open a review of a branch, commits, a page or a phase
+    ///
+    /// A branch's review is written on the branch, in its worktree.
+    #[command(
+        after_help = "Examples:\n  yajna review open growth/fit\n  yajna review open HEAD~3..HEAD --title \"Growth fit\"\n  yajna review open EXP-20261022-cwr123"
+    )]
     Open {
-        /// a branch, A..B, or an ID
+        /// a branch, a range A..B, or an ID
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         target: String,
-        /// the branch a branch review is against
+        /// the branch a branch's review is against
         #[arg(long, default_value = "main")]
         base: String,
-        /// with a project ID: the Progress item whose phase is reviewed (words from its text)
+        /// with a project: the phase, by words of its Progress item
         #[arg(long)]
         phase: Option<String>,
-        /// limit the diff to these paths, relative to the repo root
+        /// only changes under these paths, from the notebook's root
         #[arg(long, num_args = 1..)]
         paths: Vec<String>,
-        /// the review's title (default: from the target)
+        /// the review's title (default: from what it reviews)
         #[arg(long)]
         title: Option<String>,
-        /// PRJ-xxxx the review belongs to (default: the page's, or the branch's <slug>/); a
-        /// commit range without --paths is then limited to the project's code and notes
+        /// the project it belongs to, PRJ-…; a range is then limited to its code and pages
         #[arg(long)]
         #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
         project: Option<String>,
-        /// the pages the review is about: experiments, runs, a project (its phase)
+        /// the pages it is about, by ID
         #[arg(long, num_args = 1..)]
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         about: Vec<String>,
-        /// author handle (default: $YAJNA_AUTHOR, else .yajna/author, else yajna.toml)
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// add pages to what a review is about
+    /// name the pages a review is about
+    #[command(
+        after_help = "Examples:\n  yajna review about REV-20261022-cx1a2b EXP-20261022-cwr123"
+    )]
     About {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::reviews))]
         review: String,
+        /// the pages, by ID
         #[arg(required = true)]
         #[arg(add = ArgValueCandidates::new(crate::complete::any))]
         ids: Vec<String>,
     },
-    /// the reviews in this checkout and the repo's other worktrees
+    /// list reviews, here and in the other worktrees
+    #[command(after_help = "Examples:\n  yajna review list --open")]
     List {
-        /// only open and changes-requested reviews
+        /// only those not yet approved
         #[arg(long)]
         open: bool,
         /// only reviews of this branch, range or ID
         #[arg(long)]
         target: Option<String>,
     },
-    /// move a review's head to where its target is now and re-anchor its threads
+    /// move a review to its target's newest commits
+    ///
+    /// Its threads follow the lines they are on.
+    #[command(after_help = "Examples:\n  yajna review update REV-20261022-cx1a2b")]
     Update {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::reviews))]
         review: String,
-        /// a commit range's new head: a commit after its current one
+        /// for a range: its new last commit
         #[arg(long, value_name = "COMMIT")]
         to: Option<String>,
     },
-    /// a review's threads, or with --diff the changes under review
+    /// show a review's threads, or the changes under review
+    #[command(
+        after_help = "Examples:\n  yajna review show REV-20261022-cx1a2b\n  yajna review show REV-20261022-cx1a2b --diff"
+    )]
     Show {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::reviews))]
         review: String,
+        /// the changes under review
         #[arg(long)]
         diff: bool,
-        /// only what changed since the last review update: the previous head to the head
+        /// only what changed since the last update
         #[arg(long, conflicts_with_all = ["diff", "fixes"])]
         round: bool,
-        /// each commit named in an `addressed in` reply, as its own diff, whatever came
-        /// between them
+        /// each commit that addressed a thread, on its own
         #[arg(long, conflicts_with = "diff")]
         fixes: bool,
-        /// the changed files, one per line: status, path, and the two commits it is read
-        /// between, tab-separated; a phase's review by its commits gives each file its own
+        /// the changed files, tab-separated: status, path, and the two commits it is read
+        /// between
         #[arg(long, conflicts_with_all = ["diff", "round", "fixes"])]
         files: bool,
     },
-    /// start a thread: on lines (--at path:from-to), a heading (--at path#Heading), or the
-    /// whole review
+    /// start a thread on lines, a heading or the whole review
+    #[command(
+        after_help = "Examples:\n  yajna review comment REV-20261022-cx1a2b --at fit.py:12-18 \"Why log space?\""
+    )]
     Comment {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
-        /// <path>:<from>[-<to>] or <path>#<heading>, at the review's head; omit for a general thread
+        /// the lines, <path>:<from>[-<to>], or a heading, <path>#<heading> (default: the whole
+        /// review)
         #[arg(long)]
         at: Option<String>,
-        /// read --at at this commit instead of the head: a fix seen with show --fixes; `work`
-        /// reads it in the working tree, for lines not committed yet (anchored `@ work`)
+        /// read --at in this commit, not the review's last; `work` for lines not committed yet
         #[arg(long, requires = "at")]
         commit: Option<String>,
+        /// what you say
         text: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
     /// answer in a thread
+    #[command(
+        after_help = "Examples:\n  yajna review reply REV-20261022-cx1a2b T1 \"The residuals are even there\""
+    )]
     Reply {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
-        /// T<n>
+        /// the thread, T<n>
         thread: String,
+        /// what you say
         text: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// mark a thread addressed by a commit (on the branch, for a branch review)
+    /// mark a thread as addressed by a commit
+    ///
+    /// For a branch's review the commit is on the branch.
+    #[command(
+        after_help = "Examples:\n  yajna review address REV-20261022-cx1a2b T1 --commit 9b0c1d2 \"Fitted in log space\""
+    )]
     Address {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
+        /// the thread, T<n>
         thread: String,
-        /// the commit that addresses it (default HEAD)
+        /// the commit that addresses it (default: HEAD)
         #[arg(long)]
         commit: Option<String>,
         /// what changed
         text: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// resolve a thread: a human, or the agent that started it (a pre-reviewer settling its
-    /// own thread once it is fixed or answered)
+    /// resolve threads
+    ///
+    /// A human resolves any; an agent only one it started. With several, all are resolved or
+    /// none.
+    #[command(
+        after_help = "Examples:\n  yajna review resolve REV-20261022-cx1a2b T1 T2 \"Both hold\""
+    )]
     Resolve {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
-        /// T<n>
+        /// the thread, T<n>
         thread: String,
-        /// more threads to resolve, then what you say (in quotes when it begins with a T<n>)
+        /// more threads, then what you say (in quotes when it begins with a T<n>)
         text: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
     /// reopen an addressed or resolved thread
+    #[command(
+        after_help = "Examples:\n  yajna review reopen REV-20261022-cx1a2b T1 \"Still off at 42C\""
+    )]
     Reopen {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
+        /// the thread, T<n>
         thread: String,
+        /// what you say
         text: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// approve a review once no thread is open or addressed (a human only); it signs the
-    /// pages with `review: pending` it covers: its target, what it is about, and the pages its
-    /// diff changes. `approve REV-a REV-b … [text]` approves several, or none if one is not
-    /// ready
+    /// approve reviews whose threads are settled
+    ///
+    /// A human only. It approves the pages waiting for approval that the review covers: its
+    /// target, what it is about, and what its diff changes. With several, all are approved or
+    /// none.
+    #[command(after_help = "Examples:\n  yajna review approve REV-20261022-cx1a2b")]
     Approve {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
-        /// more reviews to approve, then what you say
+        /// more reviews, then what you say
         text: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// ask for changes before the review can be approved
+    /// ask for changes before a review can be approved
+    #[command(
+        after_help = "Examples:\n  yajna review request-changes REV-20261022-cx1a2b \"Plot the residuals\""
+    )]
     RequestChanges {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
+        /// what should change
         text: Vec<String>,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// merge an approved branch review into the branch checked out here, with --no-ff,
-    /// after validating the branch against it (a human only)
+    /// merge an approved branch into the one checked out here
+    ///
+    /// With a merge commit, once the branch passes `yajna validate --against` it. A human only.
+    #[command(after_help = "Examples:\n  yajna review merge REV-20261022-cx1a2b")]
     Merge {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
-        /// merge although threads are open or the review is not approved; the page says so
+        /// although it is not approved or threads are open; the page says so
         #[arg(long)]
         force: bool,
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// the open threads you owe: on reviews of the branch you are on, and on this
-    /// checkout's other reviews, oldest first
+    /// list the threads you owe an answer, oldest first
+    ///
+    /// On reviews of the branch you are on, and on this checkout's other reviews.
     Todo,
-    /// an agent other than the review's author records its pass before the human's: the
-    /// threads it raised, those it settled, and what is left for the human (ADR-0046)
+    /// record an agent's reading of a review before the human's
+    ///
+    /// By an agent other than the author: the threads it raised, those it settled, and what is
+    /// left for the human.
+    #[command(
+        after_help = "Examples:\n  yajna review pre-review REV-20261022-cx1a2b \"Read the fit; the plots are yours\" --author agent:claude-reviewer"
+    )]
     PreReview {
+        /// the review, REV-…
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
-        /// what it read and what it thinks of the work
+        /// what it read, and what it thinks of the work
         text: Vec<String>,
-        /// the reviewer's handle, other than the author's: agent:<name>-reviewer
+        /// who writes it: a handle, or agent:<name> (default: $YAJNA_AUTHOR, else
+        /// .yajna/author, else yajna.toml)
         #[arg(long)]
         author: Option<String>,
     },
-    /// what waits for the human, in the order it unblocks work: branches to merge, reviews
-    /// whose approval signs pages, reviews only to read; and pages waiting for a signature
-    /// that no open review covers
+    /// list what waits for the human
+    ///
+    /// In the order it unblocks work: branches to merge, reviews that approve pages, reviews
+    /// only to read, and pages that no open review covers.
     Inbox {
+        /// print the list as JSON
         #[arg(long)]
         json: bool,
     },
@@ -1080,11 +1495,15 @@ pub enum ReviewAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum TodoAction {
-    /// tick a todo: item <n> of the last `yajna tasks`, or the one matching the words
+    /// tick a todo
+    ///
+    /// By its number in the last `yajna tasks`, or by words in it.
+    #[command(after_help = "Examples:\n  yajna todo done 3\n  yajna todo done order plates")]
     Done {
-        /// a number from the last `yajna tasks`, or words of the todo; nothing for a list
+        /// its number, or words in it (default: choose from a list)
         what: Vec<String>,
-        /// the notebook to look in, as for `yajna log --in`
+        /// another notebook, by name, or a project in it: <notebook>[/<PRJ-… or slug>]
+        /// (default: this one, else `default` in the user config)
         #[arg(long = "in", value_name = "TARGET")]
         target: Option<String>,
     },
@@ -1092,35 +1511,168 @@ pub enum TodoAction {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ReposAction {
-    /// drop a repo yajna recorded (repos in the user config stay)
-    Forget { name: String },
+    /// drop a notebook yajna remembered
+    ///
+    /// Its files stay. One pinned in the user config stays listed.
+    #[command(after_help = "Examples:\n  yajna repos forget oldlab")]
+    Forget {
+        /// the notebook's name in the list
+        name: String,
+    },
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum InitShape {
-    /// a lab: notes/ with projects, protocols, materials, equipment, builds, agents, log
+    /// create a lab, for many projects
+    #[command(after_help = "Examples:\n  yajna init lab mylab --author ada")]
     Lab {
-        /// directory to create the lab in (default: --root or the current directory)
+        /// the directory to create it in (default: this one)
         path: Option<PathBuf>,
-        /// this repo's name in links from other repos (default: the directory name)
+        /// the notebook's name in links from others (default: the directory's)
         #[arg(long)]
         namespace: Option<String>,
-        /// author handle written into every page (default: $USER)
+        /// your handle on the pages you write (default: your login name)
         #[arg(long)]
         author: Option<String>,
     },
-    /// one project at the root of a code repo: yajna.toml and notes/ next to the code
+    /// create a project notebook inside a code repo
+    #[command(after_help = "Examples:\n  yajna init project \"Growth model\"")]
     Project {
-        /// the project's title, or its PRJ-xxxx in the lab given by --from
+        /// the project's title, or its PRJ-… in the lab --from names
         name: String,
-        /// a lab repo to copy the project's notebook from (graduation, ADR-0018)
+        /// a lab to copy the project's pages from
         #[arg(long)]
         from: Option<PathBuf>,
-        /// this repo's name in links from other repos (default: the directory name)
+        /// the notebook's name in links from others (default: the directory's)
         #[arg(long)]
         namespace: Option<String>,
-        /// author handle (default: the lab's with --from, else $USER)
+        /// your handle on the pages you write (default: the lab's with --from, else your login
+        /// name)
         #[arg(long)]
         author: Option<String>,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::{Arg, Command};
+
+    /// Every command below `c` that a reader sees, with its path.
+    fn commands(c: &Command, path: &str, out: &mut Vec<(String, Command)>) {
+        for sub in c.get_subcommands() {
+            if sub.is_hide_set() || sub.get_name() == "help" {
+                continue;
+            }
+            let path = format!("{path} {}", sub.get_name());
+            out.push((path.clone(), sub.clone()));
+            commands(sub, &path, out);
+        }
+    }
+
+    fn all() -> Vec<(String, Command)> {
+        let mut root = command();
+        root.build();
+        let mut out = Vec::new();
+        commands(&root, "yajna", &mut out);
+        assert!(out.len() > 80, "{}", out.len());
+        out
+    }
+
+    fn text(s: Option<&clap::builder::StyledStr>) -> String {
+        s.map(|s| s.to_string()).unwrap_or_default()
+    }
+
+    /// `docs/style.md`: a line of at most 72 characters that says what the command does.
+    #[test]
+    fn every_command_has_one_short_line_and_every_argument_its_help() {
+        let mut wrong = Vec::new();
+        for (path, c) in all() {
+            let about = text(c.get_about());
+            let first = about.chars().next().unwrap_or('X');
+            if about.chars().count() > 72 || !first.is_lowercase() || about.ends_with('.') {
+                wrong.push(format!("{path}: {about:?}"));
+            }
+            for a in c.get_arguments().filter(|a| !a.is_hide_set()) {
+                if text(a.get_help()).is_empty() {
+                    wrong.push(format!("{path}: no help for {}", a.get_id()));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// What help says can be followed by a reader who has only the binary, and it uses the
+    /// words of `docs/style.md`.
+    #[test]
+    fn help_sends_nobody_where_they_cannot_go() {
+        let banned = regex::Regex::new(
+            r"ADR-\d|docs/[a-z-]+\.md|(?i)\b(vault|entity|entities|sign off|signs? it)\b|\(s\)",
+        )
+        .unwrap();
+        let mut wrong = Vec::new();
+        for (path, c) in all() {
+            let mut said = vec![
+                text(c.get_about()),
+                text(c.get_long_about()),
+                text(c.get_after_help()),
+            ];
+            let args = |a: &Arg| format!("{} {}", text(a.get_help()), text(a.get_long_help()));
+            said.extend(c.get_arguments().map(args));
+            for s in said {
+                // a record's own path is what `adr accept` takes
+                if let Some(m) =
+                    banned.find(&s.replace("docs/decisions/ADR-0001-fit-in-log-space.md", ""))
+                {
+                    wrong.push(format!("{path}: {:?} in {s:?}", m.as_str()));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn every_command_is_in_one_group() {
+        let root = command();
+        let mut real: Vec<&str> = root
+            .get_subcommands()
+            .filter(|c| !c.is_hide_set())
+            .map(|c| c.get_name())
+            .collect();
+        let mut grouped: Vec<&str> = GROUPS.iter().flat_map(|(_, c)| c.iter().copied()).collect();
+        real.sort_unstable();
+        grouped.sort_unstable();
+        assert_eq!(grouped, real);
+    }
+
+    /// An example is a command line that parses.
+    #[test]
+    fn every_example_parses() {
+        let mut seen = 0;
+        for (path, c) in all() {
+            let after = text(c.get_after_help());
+            for line in after.lines().filter_map(|l| l.strip_prefix("  ")) {
+                let line = line.rsplit(" | ").next().unwrap();
+                let words = shlex::split(line).unwrap();
+                assert!(line.starts_with(&path), "{path}: {line}");
+                if let Err(e) = command().try_get_matches_from(words) {
+                    panic!("{line}: {e}");
+                }
+                seen += 1;
+            }
+        }
+        assert!(seen > 80, "{seen}");
+    }
+
+    #[test]
+    fn no_line_of_help_is_wider_than_100_columns() {
+        let mut root = command().term_width(100);
+        let mut wide: Vec<String> = Vec::new();
+        for l in root.render_long_help().to_string().lines() {
+            if l.chars().count() > 100 {
+                wide.push(l.to_string());
+            }
+        }
+        assert!(wide.is_empty(), "{wide:?}");
+    }
 }

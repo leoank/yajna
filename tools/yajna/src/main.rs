@@ -42,13 +42,13 @@ mod vault;
 mod writes;
 mod yamlfmt;
 
-use clap::Parser;
+use clap::FromArgMatches;
 
 use crate::cli::{Cli, Cmd};
 use crate::commands::Place;
 
 fn run() -> Result<i32, String> {
-    let args = Cli::parse();
+    let args = Cli::from_arg_matches(&cli::command().get_matches()).map_err(|e| e.to_string())?;
     let at = match args.cmd {
         Some(Cmd::Init { .. } | Cmd::CommandTree) => Place::new_notebook(args.root),
         _ => Place::find(args.root)?,
@@ -62,7 +62,7 @@ fn run() -> Result<i32, String> {
 
 fn main() {
     // `COMPLETE=zsh yajna` prints the shell's hook; the shell then asks for candidates here
-    clap_complete::CompleteEnv::with_factory(<Cli as clap::CommandFactory>::command).complete();
+    clap_complete::CompleteEnv::with_factory(cli::command).complete();
     // `yajna tree | head` must not panic when the reader goes away: die quietly on EPIPE.
     #[cfg(unix)]
     unsafe {

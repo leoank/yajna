@@ -11,7 +11,7 @@ name = "yajna"
 path = "src/main.rs"
 
 [dependencies]
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "wrap_help"] }
 csv = "1"
 fastrand = "2"
 getrandom = "0.3"

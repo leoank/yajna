@@ -89,7 +89,8 @@ def code_of(text):
 def helps(node):
     """(command, text) for each piece of help the binary prints."""
     name = " ".join(["yajna", *node["path"]])
-    yield name, node["about"] or ""
+    for said in ("about", "long", "after"):
+        yield name, node[said] or ""
     for a in node["positionals"] + node["flags"]:
         yield name, a["help"] or ""
     for sub in node["commands"]:
@@ -112,6 +113,9 @@ def check(root, tree):
         for span in SPAN.findall(text):
             for wrong in wrong_commands(span, tree):
                 yield f"{command} --help: {wrong}"
+        for page in re.findall(r"https://leoank\.github\.io/yajna/([\w/-]+)\.html", text):
+            if not (root / "docs/guide/src" / f"{page}.md").is_file():
+                yield f"{command} --help: the guide has no page {page}"
         for number in OURS.findall(text):
             if number not in records:
                 yield f"{command} --help: ADR-{number} is not in docs/decisions/"

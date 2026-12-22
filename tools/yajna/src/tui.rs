@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use clap::Parser;
+use clap::FromArgMatches;
 use inquire::autocompletion::{Autocomplete, Replacement};
 use inquire::validator::Validation;
 use inquire::{CustomUserError, InquireError, Text};
@@ -504,7 +504,7 @@ pub fn menu(at: &Place, p: &mut dyn Prompter) -> Res<i32> {
             println!("unbalanced quotes");
             continue;
         };
-        let cli = match Cli::try_parse_from(std::iter::once("yajna".to_string()).chain(words)) {
+        let cli = match read(words) {
             Ok(cli) => cli,
             Err(e) => {
                 println!("{e}");
@@ -527,6 +527,12 @@ pub fn menu(at: &Place, p: &mut dyn Prompter) -> Res<i32> {
             println!("{e}");
         }
     }
+}
+
+/// What was typed at the menu, read as the command line would be.
+fn read(words: Vec<String>) -> Result<Cli, clap::Error> {
+    let words = std::iter::once("yajna".to_string()).chain(words);
+    Cli::from_arg_matches(&crate::cli::command().try_get_matches_from(words)?)
 }
 
 fn offer_editor(path: &Path, p: &mut dyn Prompter) -> Res<()> {

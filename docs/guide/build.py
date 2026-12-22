@@ -42,14 +42,20 @@ cli = [
 def reference(node):
     """A command's help under its heading, then its subcommands', to any depth."""
     path = node["path"]
-    if path:
-        cli.append(f"{'#' * min(len(path) + 1, 4)} yajna {' '.join(path)}\n")
+    cli.append(f"{'#' * min(len(path) + 2, 5)} yajna {' '.join(path)}\n")
     cli.extend(["```text", yajna(*path, "--help").rstrip(), "```\n"])
     for sub in node["commands"]:
         reference(sub)
 
 
-reference(json.loads(yajna("__tree"))["commands"])
+# by group, in the order `yajna --help` lists them
+top = json.loads(yajna("__tree"))["commands"]
+cli.extend(["```text", yajna("--help").rstrip(), "```\n"])
+listed = {c["path"][0]: c for c in top["commands"]}
+for group, names in top["groups"]:
+    cli.append(f"## {group}\n")
+    for name in names:
+        reference(listed[name])
 (src / "reference/cli.md").write_text("\n".join(cli))
 
 # --- page types from schema/ -----------------------------------------------------------

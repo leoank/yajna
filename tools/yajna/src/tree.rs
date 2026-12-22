@@ -2,20 +2,23 @@
 //! against the binary and writes the guide's reference (`docs/guide/`). Hidden: its shape is
 //! this repo's own and may change with it.
 
-use clap::{Arg, ArgAction, Command, CommandFactory};
+use clap::{Arg, ArgAction, Command};
 use serde_json::{json, Value};
 
+use crate::cli::GROUPS;
 use crate::vault::{new_types, Ids, ENTITIES};
 
 pub fn print() {
-    let mut root = crate::cli::Cli::command();
+    let mut root = crate::cli::command();
     root.build();
     let types: Vec<Value> = ENTITIES
         .iter()
         .map(|e| json!({ "name": e.name, "prefix": e.prefix, "directory": e.subdir, "counted": e.ids == Ids::Counter }))
         .collect();
+    let mut tree = command(&root, &[]);
+    tree["groups"] = json!(GROUPS);
     let out = json!({
-        "commands": command(&root, &[]),
+        "commands": tree,
         "new_types": new_types(),
         "types": types,
     });
@@ -43,6 +46,8 @@ fn command(c: &Command, path: &[&str]) -> Value {
     json!({
         "path": path,
         "about": c.get_about().map(|a| a.to_string()),
+        "long": c.get_long_about().map(|a| a.to_string()),
+        "after": c.get_after_help().map(|a| a.to_string()),
         "positionals": args().filter(|a| a.is_positional()).map(argument).collect::<Vec<_>>(),
         "flags": args().filter(|a| !a.is_positional()).map(argument).collect::<Vec<_>>(),
         "commands": subs,
@@ -53,6 +58,6 @@ fn argument(a: &Arg) -> Value {
     json!({
         "name": a.get_long().unwrap_or(a.get_id().as_str()),
         "global": a.is_global_set(),
-        "help": a.get_help().map(|h| h.to_string()),
+        "help": a.get_long_help().or(a.get_help()).map(|h| h.to_string()),
     })
 }

@@ -2047,7 +2047,7 @@ fn phase_done_help_says_open_items_do_not_stop_it() {
     let help = v.run(&["phase", "done", "--help"]).stdout;
     assert!(!help.contains("once every item is ticked"), "{help}");
     assert!(
-        help.contains("items still open are named, not refused"),
+        help.contains("Items still open are named, not refused"),
         "{help}"
     );
 }
