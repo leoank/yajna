@@ -516,9 +516,10 @@ pub fn login(client: &Path) -> Res<i32> {
         "http://{}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
-    let verifier: String = (0..64).map(|_| fastrand::alphanumeric()).collect();
+    // the PKCE verifier and the state are secrets: from the system's random source, in hex
+    let verifier = crate::serve::random_hex(32)?;
     let challenge = b64url(&Sha256::digest(verifier.as_bytes()));
-    let state: String = (0..16).map(|_| fastrand::alphanumeric()).collect();
+    let state = crate::serve::random_hex(16)?;
     let url = format!(
         "{auth_uri}?{}",
         form(&[

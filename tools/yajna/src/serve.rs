@@ -110,12 +110,11 @@ pub(crate) fn open_url(url: &str) {
     };
 }
 
-/// A token for writing to reviews: 128 bits from the system's random source (getrandom on
-/// Linux, the platform's secure source on macOS and Windows), in hex.
-fn token() -> Res<String> {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes)
-        .map_err(|e| format!("no random source for the review token: {e}"))?;
+/// `n` bytes from the system's random source (getrandom on Linux, the platform's secure
+/// source on macOS and Windows), in hex: a token for writing to reviews, a login's secrets.
+pub(crate) fn random_hex(n: usize) -> Res<String> {
+    let mut bytes = vec![0u8; n];
+    getrandom::fill(&mut bytes).map_err(|e| format!("no random source: {e}"))?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
@@ -227,7 +226,7 @@ pub fn cmd_serve(
     }
     cfg.port = port;
     cfg.hosts = hosts.to_vec();
-    cfg.token = review.then(token).transpose()?;
+    cfg.token = review.then(|| random_hex(16)).transpose()?;
     let written = cfg.token.clone();
     yajna_serve::run(cfg, |addr| {
         let url = format!("http://{addr}/");
