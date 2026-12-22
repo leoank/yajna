@@ -4,8 +4,8 @@ type: phase
 schema_version: 1
 title: "Cleanup 6: the edges"
 project: PRJ-0001
-status: planned           # planned | active | done | abandoned
-since: null               # the commit it started at: yajna phase start
+status: active
+since: 7952bf82dd64e54f751c7b87b5c0a3b8a704f25a
 until: null               # the commit it finished at: yajna phase done
 commits: []               # its work besides commits that change this page: yajna phase claim
 created: 2026-12-22
