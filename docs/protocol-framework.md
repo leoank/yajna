@@ -217,7 +217,7 @@ metadata = {
     "id": "PRO-0012",
     "name": "Heat-shock transformation of chemically competent E. coli",
     "version": 4,
-    "author": "ank",
+    "author": "ada",
 }
 
 def add_parameters(p):

@@ -31,9 +31,6 @@ docs/decisions/ADR-0001-fit-in-log-space.md: accepted, and in its README
 The record then says who and when, `Status: accepted (ada, 2026-10-22)`. The app lists proposed ones under *Reviews*, with
 *Accept*. Only a person can: the command refuses an agent.
 
-Work does not wait for it. An agent may build on a decision it proposed; if you disagree, say so on the review of that
-work.
-
 ## Changing one
 
 An accepted record is not rewritten. A new record supersedes or amends it, and the old one's row says which. That keeps

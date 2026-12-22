@@ -3,7 +3,8 @@
 Status: current
 As of: 0.68.0
 
-Decisions: ADR-0031, ADR-0033 (`--on`, driven from here). All of it is built.
+Decisions: ADR-0031, ADR-0033 (`--on`, driven from here). All of it is built. What only its owner can check is
+section 12.
 
 ## 1. What it is for
 
@@ -35,7 +36,7 @@ does it on the machine that has the data.
 
 ## 3. Why the tree is assembled
 
-In manthan on 2026-10-26, `RUN-20261023-nvfv0n` records `commit: 96d84c8`. Its `run.sh` is
+In a real lab, a run's page records `commit: 96d84c8`. Its `run.sh` is
 not in that commit: it was committed afterwards, and has since moved when the project was
 renumbered from PRJ-0004 to PRJ-0005. That is the common case, not an accident: the code is
 committed, the run executes, and the page, script and outputs are committed after. A plain
@@ -72,7 +73,7 @@ env:
 outputs:
   - {path: notes/projects/PRJ-0005-…/runs/RUN-20261023-g78vwy/manifest.tsv, sha256: 6015176…}
   - {path: $VPI_DATA/results/E1c/RUN-20261023-nvfv0n/sheet-vit7b16-4x.png, sha256: …}
-origin_commit: manthan@f17238c…                     # set by graduate
+origin_commit: mylab@f17238c…                       # set by graduate
 reproduces: RUN-20261023-g78vwy                    # on a reproduction run
 verdict: reproduced                                 # reproduced | differs | failed
 ```
@@ -93,9 +94,9 @@ verdict: reproduced                                 # reproduced | differs | fai
   checkout), where history is not there to check. Short SHAs still resolve; an ambiguous one
   fails with the candidates.
 
-On 2026-10-26 manthan has 20 runs of 48 without a `commit`, and 9 of rc2s2's 14 point at
-commits it does not have (section 8). Turning the rule on comes with that cleanup: a commit
-where one can be found from the page's date and notes, `unknown` otherwise.
+When the rule came, a lab had 20 runs of 48 without a `commit`, and 9 of the 14 runs of a project that had
+graduated pointed at commits it did not have (section 8). Each got a commit where one could be found from the
+page's date and notes, and `unknown` otherwise.
 
 ## 5. `yajna run shell`
 
@@ -164,8 +165,7 @@ and `yajna review open RUN-b` starts from the same diff.
 
 `git subtree split` writes new commits holding only the code directory, re-rooted, so every
 commit ID changes; run pages that came along with their lab commit IDs point at commits
-the new repository does not have. In rc2s2 on 2026-10-26, 9 of 14 distinct run commits do
-not resolve.
+the new repository does not have.
 
 `graduate` maps them: for each lab commit a page names, the tree of the code directory at
 that commit is looked up among the split commits' root trees, and the latest split commit
@@ -175,9 +175,8 @@ anchors, and `(since …)` in Progress items. A commit with no match keeps its v
 `origin_commit`, and is reported.
 
 For a repository that has already graduated, `yajna graduate PRJ-… --into <checkout>
---commits-only` runs the mapping alone. In rc2s2 it can recover the commits made while the
-project was in manthan; 6 of the 9 predate manthan (the lab lived in the yajna repo then,
-under another layout) and become `unknown` with a note.
+--commits-only` runs the mapping alone. A commit from before the lab had its present layout has no match, and becomes
+`unknown` with a note.
 
 ## 9. `--on <host>`
 
@@ -206,18 +205,7 @@ needs ssh, git, tar and Nix, not yajna.
 - **Reproduce bench runs.**
 - **Capture the whole environment.** Only the variables named.
 
-## 11. Build order
-
-| Step | Build | Verify |
-|---|---|---|
-| 1 | The new fields; full SHAs and `host` in `result`; `--env`, `--outputs`; `run record`; the commit rule in `validate` with `unknown` and the shallow skip | Integration tests; manthan's and rc2s2's runs cleaned up and validating |
-| 2 | `run shell` and `run clean` | A scratch vault where the script is committed after the code and the project renamed; the shell finds both |
-| 3 | `run diff` | Two runs of one experiment in a scratch vault |
-| 4 | `run reproduce`, `--tolerance`, `--out-root`, the template change | A deterministic toy run reproduced; one with a changed seed `differs`; one writing under an env root refused |
-| 5 | `--on <host>` | By hand against oppy |
-| 6 | Commit mapping in `graduate` and `--commits-only` | The graduate integration test with runs at several commits; rc2s2 remapped |
-
-## 12. Risks
+## 11. Risks
 
 - **Old flake inputs.** A dev shell at an old commit needs that commit's `flake.lock`
   inputs; most are fetchable for years, but a removed branch or private input is not.
@@ -227,9 +215,7 @@ needs ssh, git, tar and Nix, not yajna.
 - **Scripts that ignore `YAJNA_RUN_DIR`.** Older scripts write beside themselves, which in
   the worktree is harmless, and outside the repo, which `run reproduce` refuses.
 
-## 13. Verification
+## 12. Not yet verified
 
-`RUN-20261023-g78vwy` recorded the sha256 of the manifest it built. From a fresh clone of
-manthan on the laptop, with `VPI_DATA` pointing at the data, `yajna run reproduce
-RUN-20261023-g78vwy` gives the same hash; `run shell --on` opens one of PRJ-0005's oppy
-runs on oppy; and a run graduated into rc2s2 opens in `run shell` at its mapped commit.
+On a real run, by its owner: from a fresh clone, with the run's `env` pointing at the data, `yajna run reproduce` of a run
+that recorded its manifest's sha256 gives the same hash.

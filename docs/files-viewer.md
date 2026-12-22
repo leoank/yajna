@@ -111,11 +111,12 @@ watch = "poll"                          # auto (default) | poll | off
 
 `tools/yajna-serve` is a library: the router, the file and git routes, the watcher, the node and the hub, and the
 embedded app. It does not depend on `yajna`; the CLI passes what the server needs from the notebook in a
-`ServeConfig`:
+`Config`:
 
 - the roots and excludes, already parsed from `yajna.toml`;
-- `Pages` (the notebook's pages, projects, log, tasks and search), `Reviews` (reading and writing them), and
-  `Worktrees`, each a trait the CLI implements;
+- `Pages` (the notebook's pages, projects, log, tasks and search), `Reviews` (reading and writing them) and
+  `Writes` (log lines, todos and new pages), each a trait the CLI implements;
+- how to open the notebook at another worktree, for `/w/<branch>/` and `/project/<slug>/`;
 - a `render_markdown` callback, so a file's markdown has the same `[[link]]` resolution and citations as a page.
 
 The dependency stays one way: the CLI knows the notebook, the server knows HTTP and files. tokio runs only inside
@@ -130,13 +131,15 @@ The dependency stays one way: the CLI knows the notebook, the server knows HTTP 
 | `GET /api/files/stat?path=` | `{path, kind, size?, mtime?, mime, text: bool, link?}` |
 | `GET /api/files/raw?path=` | the bytes, with `Range`, `ETag` (size and mtime) and `If-None-Match` |
 | `GET /api/files/render?path=` | rendered HTML for a markdown file |
-| `GET /api/events?watch=<path>&watch=…` | SSE: `changed {path, size, mtime}`, `created`, `removed`, `listing {path}` |
+| `GET /api/events?watch=<path>&watch=…` | SSE: one event, `change {path, kind, exists, size?, mtime?}`, for each path as it is and then whenever it changes (5.5) |
 | `GET /api/events?threads=1` | SSE, alone or with `watch`: first `threads {threads: [{review, n, state, replies}]}`, every thread of every review as it is; then a `thread` event for each new thread, new reply or new state, wherever it was written: `{review, title, n, state, replies, path, last: {when, author, action, text}, change}`, `change` one of `new`, `reply`, `state`, `replies` counting the opening comment. The reviews are read every two seconds (`docs/review.md` 7.5) |
-| `GET /api/reviews`, `GET /api/reviews/<ID>`, `GET /api/reviews/<ID>/file?path=&old=` | reviews, one review with its threads, changed files, `sessions` (the agent sessions whose `AGS` pages its changes touch: `{id, title, author, harness, session_id, host, path}`, where saarthi sends the review back) and `version`, a changed file at base and head (`docs/review.md` 7.2) |
-| `POST /api/reviews/<ID>/<action>` | with `yajna serve --review` only: a token, a matching `Origin` and the page's `version` |
+| `GET /api/reviews`, `GET /api/reviews/<ID>`, `GET /api/reviews/<ID>/file?path=&old=` | reviews, one review with its threads, changed files, `sessions` (the agent sessions whose `AGS` pages its changes touch: `{id, title, author, harness, session_id, host, path}`, to which a program can send the review back) and `version`, a changed file at base and head (`docs/review.md` 7.2) |
+| `POST /api/reviews/<ID>/<action>` | a comment, reply, address, resolve, reopen, approve or request-changes, with the page's `version`; the review as it is after |
+| `GET /api/inbox` | what waits for the owner (ADR-0046), as `yajna review inbox --json`: `{reviews, pages, decisions}`, each review with its `version` |
+| `POST /api/reviews` `{branch}` or `{target, title?}`; `POST /api/approve` `{ids}`; `POST /api/decisions/accept` `{paths}` | open a review, approve pages, accept decision records (ADR-0048), as the commands do |
 | `GET /`, `/p/<ID>`, `/c/<type>`, `/log`, `/tasks`, `/search?q=`, `/reviews`, `/changes`, `/files/…`; `/assets/*` | the web app (ADR-0041) and its files; the server tells the page which address below the notebook it answers, and its base is what comes before that. Without notebook pages (`dir_router`) `/` is not served. `/<ID>.html`, `/index.html`, `/log.html` and `/tasks.html`, the pages this server rendered before the app, redirect to it (ADR-0059) |
 | `GET /api/notebook` | the overview: `{namespace, shape, projects: [summary + experiments, runs, phases: {done, total, active}, needs, worktree?], collections: [{type, label, count}], recent, tasks_open}`; a project worked on in a worktree of its own is counted there (`worktree`), and its lines are merged into `recent` (ADR-0043) |
-| `GET /api/pages?type=&project=&experiment=`, `GET /api/pages/<ID>` | a window of pages newest first, each a summary (`id, type, title, status, outcome, kind, project, experiment, created, author, tags`, and `note`, the line its parent gives it); one page with `path`, `html` (yajna's renderer, raw HTML as text), `fields` (`{key, value, ids, file}`), a project's `phases`, `experiments` and `tree`, an experiment's `runs: {columns, rows}`, `backlinks` and `log` |
+| `GET /api/pages?type=&project=&experiment=`, `GET /api/pages/<ID>` | a window of pages newest first, each a summary (`id, type, title, status, outcome, kind, project, experiment, created, author, tags`, its own line `asks` and `found` (ADR-0056), and `draft`, whether its conclusion waits for approval); one page with `path`, `html` (yajna's renderer, raw HTML as text), `fields` (`{key, value, ids, file}`), a project's `phases`, `experiments` and `tree`, an experiment's `runs: {columns, rows}`, `backlinks` and `log` |
 | `GET /api/log`, `GET /api/tasks?done=` | windows; the log newest first, with each project's lines from its own worktree merged in, those marked `scope` and `worktree` (ADR-0043); the checkboxes with their page |
 | `POST /api/log` `{id, text, project?, author?}`, `POST /api/tasks` `{id, text, project?, due?, priority?}`, `POST /api/pages` `{id, type, title, project?, experiment?, kind?, author?}` | ADR-0045: a log line (each line of `text` one entry, tagged `[[project]]`), todos into `notes/tasks.md` (under the project's section in a lab; `due` as `yajna todo --due` takes it, `priority` 1 to 3), a new page as `yajna new` makes it: `{path, date, time, author, lines}`, `{path, items, project}`, `{id, type, title, path}`. The review writes' check; never committed; the author is the notebook's human unless `author` names one. `id` is the client's: a write whose `id` was applied before gets its first answer again with `X-Yajna-Replayed: true` and is not applied again (409 when the same `id` comes with a different write); refused writes (422) are not remembered. Under `/project/<slug>/` the project is the scope's unless the write names one. `GET /api/info` says `write` |
 | `GET /api/search?q=&in=&order=` | the pages with every word of `q` in their ID, title, tags or body, ignoring case, newest first (`order=rank`: the best first), as summaries with `snippet`, the passage with the first word as plain text; with `in=log` the log lines with every word. A window with `exact` (false when the count stopped at a cap) and, in a project's scope, `outside`, how many more there are |
@@ -163,15 +166,16 @@ the last (ADR-0053). A **commit** is `{sha, short, time, subject}` and what its 
 `GET /api/info` is one shape too: `{serves, namespace, version, local, review, write, client}`, `serves`
 one of `notebook`, `node` and `hub`.
 
-Everything is `GET` except the review writes, the three git writes and the three notebook
-writes, which exist only behind `--review` or on the owner's socket. The git routes run the `git` CLI with optional locks off; the three git writes pass the review
+Everything is `GET` except the writes to reviews, approvals and decisions, the three git writes and the three
+notebook writes. A write needs the owner's socket, or the token of `--review`, of a node or of a hub's client that
+may write, and an `Origin` that is the host it was sent to. The git routes run the `git` CLI with optional locks off; the three git writes pass the review
 writes' check (the owner's socket, or `--review`'s token and `Origin`) and are refused
 everywhere else, `dir_router` and `git::router` included. The read routes take paths by the rules of 5.3 (a deleted
 file's path is resolved through its directory, never past an exclusion), and need only the
 roots: `yajna_serve::git::router(roots)` serves them alone, and
 `yajna_serve::dir_router(roots, render, version)` serves them with the viewer and its changes
-view over a directory of its own, without a site, reviews or worktree list, as saarthi's
-node does for a session's directory. The client opens a new event stream
+view over a directory of its own, without a site, reviews or worktree list, as another
+program may for a directory that is no notebook. The client opens a new event stream
 when the set of open files and expanded directories changes, which is rare and cheap, so
 there is no subscription protocol.
 

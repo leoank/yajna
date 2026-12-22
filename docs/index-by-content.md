@@ -3,7 +3,7 @@
 Status: current
 As of: 0.68.0
 
-Decision: ADR-0052, which supersedes ADR-0019's rebuild when stale. Section 12 says where the build departed
+Decision: ADR-0052 (built, and still `proposed`), which supersedes ADR-0019's rebuild when stale. Section 12 says where the build departed
 from the design.
 
 ## 1. What it is for
@@ -170,7 +170,7 @@ stage 4.
 Parsing happens before `BEGIN IMMEDIATE`, so the write lock is held for inserts only.
 
 Cost: the walk is O(files) in `stat` (the accepted floor; the report measured about
-0.3 s at 100 k pages on rogue), O(changes) in reads, parses and writes. With nothing
+0.3 s at 100 k pages on a laptop), O(changes) in reads, parses and writes. With nothing
 changed, step 5 does not run, and nothing is written.
 
 ### 5.2 Two writers
@@ -311,7 +311,7 @@ Where steps 1 to 3 differ from the sections above:
   run's and phase's commits in one `cat-file --batch-check`.
 - **The pin is a test harness switch, not golden files.** Every `yajna validate`, `site`
   and `export` in the CLI tests runs both validators (`YAJNA_VALIDATE_PIN`) and fails on a
-  difference; on rogue's eight notebooks the outputs are also identical to 0.54.1's. Step 4
+  difference; on eight real notebooks the outputs are also identical to 0.54.1's. Step 4
   (0.57.1) removed the old walk and the switch once the pin had held through steps 2 and 3;
   the tests' own assertions on `validate`'s lines remain. `index::newest` stays: the
   rendered site still asks it whether to render again.

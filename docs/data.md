@@ -3,7 +3,7 @@
 Status: current
 As of: 0.68.0
 
-Decision: ADR-0035. All of it is built; the measurements it rests on are EXP-20261106-3t3nn2 (byte-exact with
+Decision: ADR-0035. All of it is built but the rule against fragmentation (section 3); the measurements it rests on are EXP-20261106-3t3nn2 (byte-exact with
 xet-core) and EXP-20261106-3t40bg (what deduplication and compression give).
 
 ## 1. What it is for
@@ -94,8 +94,8 @@ so two writers adding the same bytes at once produce the same files and need no 
 answer; a store is the Xet CAS laid out on disk, reachable by anything that can list and
 read files.
 
-**Where stores are named.** Per machine, in `~/.config/yajna/config.toml` (hand-written or
-from neusis, never written by yajna, as for `[repos]`):
+**Where stores are named.** Per machine, in `~/.config/yajna/config.toml` (by hand or by
+a home-manager module, never written by yajna, as for `[repos]`):
 
 ```toml
 [stores]
@@ -207,7 +207,7 @@ files: 219
 
 Pages for data added before this (`store: path`) are converted with `yajna data add
 --art ART-…`, which stores the bytes at the recorded path and rewrites the page. As built
-(0.30.0): a path that is not on this machine (`VPI_DATA/results/E1c (on oppy)`) is given
+(0.30.0): a path that is not on this machine (`VPI_DATA/results/E1c (on gpu1)`) is given
 as a second argument, `data add --art ART-… <path>`; a file must match the page's sha256
 or nothing is stored; a folder becomes a bundle, and its `hash` becomes the manifest's
 (the old one is printed, since what it meant was the page's own convention); `path`
@@ -242,7 +242,7 @@ all (data of an aborted run) is not built.
 `yajna data check --staged` lists staged files larger than `git_max` and exits non-zero,
 with the command that stores each instead (`yajna data add <path>`). It is meant for a
 pre-commit hook; the notebook's `AGENTS.md` and the skill tell agents to run it, and a
-hook can be installed by hand or from neusis. `yajna validate` reports tracked files over
+hook can be installed by hand or by a home-manager module. `yajna validate` reports tracked files over
 `git_max` as warnings, so a notebook that already has some sees them.
 
 As built (0.30.0): sizes are what git holds in the index (`git ls-files -s`, sizes from
@@ -285,16 +285,16 @@ storing them; `run record --outputs` on it stores them.
 - **Collect garbage across stores.** Only `drop` removes data.
 - **Telemetry.** None, unlike xet-core's default.
 
-## 11. Build order
+## 11. How it was built
 
 | Step | Build | Verify |
 |---|---|---|
 | 1 | `tools/yajna-xet`: the gear table and chunker, the hashes, xorb and shard serialization and parsing, reconstruction from terms | EXP A: byte-identical chunks, hashes, xorbs and shards against xet-core and Hugging Face's reference files |
 | 2 | Measurement, no commands | EXP B: dedup ratio and throughput on checkpoints, imaging stacks, tables and synthetic edits, ours against xet-core. Done on public stand-ins: compression stays xet-core's automatic LZ4/BG4 choice (BG4 never did worse); our chunker is 20 to 25% slower than xet-core's at about 950 MB/s, enough |
 | 3 | Directory stores, `local`, `[stores]` and `[data]`; `data add` and `get` for files; `ART` fields; `data status` | Integration tests on a scratch vault and two scratch stores |
-| 4 | ssh stores; `data push` and `pull` | EXP C against oppy; integration tests through an ssh that runs locally, as for `--on`. Done: push 2.4 times faster than scp of the same files on a slow link, every file back whole |
+| 4 | ssh stores; `data push` and `pull` | EXP C against a remote machine; integration tests through an ssh that runs locally, as for `--on`. Done: push 2.4 times faster than scp of the same files on a slow link, every file back whole |
 | 5 | `copies`, `data drop` and its lock, `data free` | Tests that a drop below `copies` is refused and that shared xorbs survive a drop. Done, with write locks on the other side of the drop lock |
-| 6 | Bundles, `--only` | An imaging session from manthan's PRJ-0005 added as one `ART`. Done on oppy in a scratch notebook: two replicates (219 and 95 files, 1.45 GB) in 3 s each, a 1.32 GB store (LZ4, nothing shared between them); `--only` wrote the 48 QC images, then the rest; from a fresh clone with only the lab store, the second replicate came back identical, its manifest a 14 kB pull |
+| 6 | Bundles, `--only` | A real imaging session added as one `ART`. Done on the machine that holds it, in a scratch notebook: two replicates (219 and 95 files, 1.45 GB) in 3 s each, a 1.32 GB store (LZ4, nothing shared between them); `--only` wrote the 48 QC images, then the rest; from a fresh clone with only the lab store, the second replicate came back identical, its manifest a 14 kB pull |
 | 7 | Run outputs, `data get RUN-…`, `--art` conversion | A run with a checkpoint output reproduced from a fresh clone and a store. Done in a scratch notebook: a 3.6 MB checkpoint recorded with `run record --outputs`, pushed, then in a fresh clone with only the lab store `data get RUN-…` wrote it back with the recorded sha256 and `run reproduce` gave `reproduced` |
 | 8 | `data check --staged`, the `validate` warning | Tests; the skill and conventions updated. Done |
 
@@ -321,14 +321,13 @@ storing them; `run record --outputs` on it stores them.
   notebook names, but cannot see pages in the other notebooks that share a store: if two
   notebooks hold the same file (or bundle member), dropping it from one store through one
   notebook leaves the other's page short there. `copies` still guards it, since the other
-  stores hold it; a store-wide record of who names what would close it, not in Phase 2.
+  stores hold it; a store-wide record of who names what would close it, and is not built.
 - **Disk on the laptop.** Materialized files are a second, uncompressed copy beside
   `local`; `data free` and `data drop --from local` are the answer, and `status` shows both.
 
-## 13. Verification
+## 13. Not yet verified
 
-The Phase 2 check from the architecture, made concrete: from a fresh clone of manthan on the
-laptop, with only the lab store configured, `yajna data get` materializes an imaging session
-added on oppy and a training run's checkpoints, both matching the sha256 their pages
-record; ten successive checkpoints of one training run take measurably less space in the
-store than ten copies, as EXP B predicted.
+On real data, by its owner: from a fresh clone of a lab, with only the lab store configured, `yajna data get`
+materializes an imaging session added on another machine and a training run's checkpoints, both matching the sha256
+their pages record; and ten successive checkpoints of one training run take measurably less space in the store than
+ten copies. The steps above did it in scratch notebooks.

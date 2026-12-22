@@ -173,7 +173,7 @@ Look for:
 - **The calibration file.** It is in the repo at the page's path, and its sha256 matches
   the page's, so it is stored in place: `store: xet`, the same `hash`, plus `xet`, `size`
   and `kind: file`.
-- **The E1c page.** Its path, `VPI_DATA/results/E1c (on oppy)`, is not on this machine.
+- **The E1c page.** Its path, `VPI_DATA/results/E1c (on gpu1)`, is not on this machine.
   The first try stops and prints the command to use: `yajna data add --art ART-… <path>`.
 - **E1c with a path given.** It becomes a bundle of 3 files. The command prints that
   `path` is now `data/<ID>/E1c-maps` and names the old path. The page's old `hash: null`

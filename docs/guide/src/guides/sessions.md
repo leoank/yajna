@@ -49,7 +49,7 @@ A stale session is dated from its last activity, not from when somebody noticed.
 ## What is checked
 
 `yajna validate` fails when an agent logged on a day it had no session open, when a finished session has no
-`finished` or `harness`, and when a page an agent wrote is signed with your name.
+`finished` or `harness`, and when a session page is signed with your name.
 
 ## Next
 

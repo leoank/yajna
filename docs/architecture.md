@@ -98,9 +98,9 @@ its own. Deleting it loses nothing.
 `yajna serve` answers for one notebook on a loopback port, `yajna node` for every notebook on a machine, always
 on, and a hub for every machine, over one link each node opens to it, so no machine opens a port. The same
 router answers at every level under a prefix: `/n/<notebook>/`, `/w/<branch>/` for a worktree,
-`/project/<slug>/` for a project from its own worktree, `/m/<node>/` at a hub. Reading needs the port or the
-socket; writing needs the owner's socket, or a token and a request from the app the server itself served
-([the web app](files-viewer.md)).
+`/project/<slug>/` for a project from its own worktree, `/m/<node>/` at a hub. `yajna serve`'s port may be read by anyone on
+the machine; a node's port and a hub ask for a token to read as well as to write. Writing needs the owner's socket,
+or a token that may write and a request from the app the server itself served ([the web app](files-viewer.md)).
 
 A watcher keeps a served notebook's index current from the file system's events, and each request waits until
 the watcher has seen everything written before it.
@@ -120,7 +120,8 @@ kept once ([data stores](data.md)).
    person wrote on every page and every line of the log.
 3. **It is checked.** `yajna validate` reads the frontmatter against the schema and the whole against the rules:
    links, citations, IDs, sections, who approved what. It runs before a commit and in CI.
-4. **Git keeps it.** yajna commits nothing of yours, but for a line sent to a notebook you are not in. A counted
+4. **Git keeps it.** Committing is yours. yajna makes three commits, each when told to: a line sent to a notebook you
+   are not in, `yajna review merge`, and what you staged and committed from the app. A counted
    ID allocated on two branches is found by `validate --against` and changed by `renumber`.
 
 From the app the same functions run behind the API. A write carries the client's own ID, so one sent again after a

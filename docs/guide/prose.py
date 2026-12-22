@@ -31,7 +31,9 @@ TYPE_LISTS = ["docs/conventions.md", "docs/guide/src/concepts/notebook.md"]
 # pages that say which types have counter IDs, each as its prefix in brackets
 COUNTED = ["docs/conventions.md", "docs/guide/src/concepts/ids-and-links.md", "plugins/yajna/skills/yajna/references/ids-and-links.md"]
 # text that leaves this repo: published, or written into someone's notebook or machine
-PUBLISHED = ["docs/guide/src/**/*.md", "docs/conventions.md", "plugins/**/*.md", "templates/**/*", "nix/*.nix"]
+PUBLISHED = ["docs/guide/src/**/*.md", "docs/*.md", "plugins/**/*.md", "templates/**/*", "nix/*.nix"]
+# in docs/ and not in the guide: how this repo is worked on
+OURS_TO_READ = {"style.md", "cleanup.md", "cleanup-plan.md"}
 # our network, our programs and our notebooks; our machines are those this repo's runs name
 OURS_ALONE = r"[\w-]+\.ts\.net|\bsandhi\b|\bsaarthi\b|\bmanthan\b|\bneusis\b|\bghost\d+\b|\bl?g?spark\d+\b|\boppy\b"
 SHELL = {"", "sh", "bash", "zsh", "console", "text", "shell", "powershell"}
@@ -108,7 +110,7 @@ def check(root, tree):
     named = "|".join(map(re.escape, sorted(hosts)))
     # a machine may have the name of a common word: only where a machine is named
     ours = re.compile(rf"{OURS_ALONE}|/data/{author}\b|\b{author}\b|(?<=host )(?:{named})\b|(?<=--on )(?:{named})\b")
-    published = {p for g in PUBLISHED for p in root.glob(g) if p.is_file()}
+    published = {p for g in PUBLISHED for p in root.glob(g) if p.is_file() and p.name not in OURS_TO_READ}
     records = {p.name[4:8] for p in (root / "docs/decisions").glob("ADR-*.md")}
     files = sorted({p for g in PROSE for p in root.glob(g) if p.is_file()} | published)
     for path in files:

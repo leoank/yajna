@@ -30,9 +30,9 @@ experiment, a phase of a project.
 | Anchors | Commit, path and line range, plus the quoted lines; re-anchored on the quoted lines when the head moves, `outdated` when they are gone |
 | Who resolves | Anyone opens, comments and replies; an agent marks a thread `addressed` with the commit that fixes it; a human marks it `resolved`, or the agent that started it |
 | Merging | `yajna review merge` does the `--no-ff` merge of a branch target and refuses while threads are open or the review is not approved; `validate --against` warns about open reviews |
-| Run, experiment, phase | A run: from the previous run of its experiment to its `commit`. An experiment: from the commit that created its page to its last run. A phase: from `(since <sha>)` in the Progress item, else from the commit that ticked the item before it, to the commit that ticked it |
-| Interfaces | The CLI (`yajna review …`), a diff view in `yajna serve --review`, Neovim, and the page edited by hand. All write the same format |
-| Serve writing | Only with `--review`: a one-time token in the printed URL, an Origin check, and writes to the working tree that nobody commits for you |
+| Run, experiment, phase | A run: from the previous run of its experiment to its `commit`. An experiment: from the commit that created its page to its last run. A phase: its own commits, those that changed its page and those it claims (ADR-0047) |
+| Interfaces | The CLI (`yajna review …`), the web app, Neovim, and the page edited by hand. All write the same format |
+| Writing from the app | The owner's socket, or a token from `--review`, a node or a hub, with an Origin check; writes to the working tree that nobody commits for you |
 | Existing review machinery | `review: pending` stays the flag on curated pages; approving a review signs the pages of its target and `about` that wait, leaving `review: approved` and an `approval` record (v0.7). `## Review` from `yajna sync` stays as it is |
 | Several things in one review | One target, one diff; `about` lists the experiments, runs and projects the review covers besides it (v0.7) |
 
@@ -367,7 +367,7 @@ that session: `harness` (`claude-code`), `session_id` (the harness's own id, Cla
 `CLAUDE_CODE_SESSION_ID`; another harness sets `YAJNA_HARNESS` and `YAJNA_SESSION_ID`) and
 `host`, the machine it ran on. `GET /api/reviews/<ID>` gives `sessions`, the sessions whose
 `AGS` pages the reviewed and not-yet-reviewed changes touch, with those three fields. A
-client that can reach the machine (saarthi's node, saarthi's ADR-0067) resumes that session
+client that can reach the machine resumes that session
 with the review's open threads as its prompt; the agent then follows section 6: answers
 each thread, marks it addressed, never resolves it.
 
@@ -390,17 +390,7 @@ since the server reads the review pages themselves, every two seconds.
 - **Permissions.** One human and agents (ADR-0008): the only distinction is the `agent:`
   prefix.
 
-## 9. Build order
-
-| Step | Build | Verify |
-|---|---|---|
-| 1 | `schema/review.json`, the template, thread parsing and validation; `review open`, `comment`, `reply`, `address`, `resolve`, `reopen`, `show`, `list` for branch, range and page targets | Integration tests on a scratch vault with two branches: open, comment, address on the branch, resolve; validation rejects an agent resolving |
-| 2 | Run, experiment and phase targets; `phase start`; `review update` and re-anchoring | Tests for each target on a scratch history, including a renamed file and a deleted hunk becoming `outdated` |
-| 3 | `review approve`, `request-changes`, `merge`; the warning in `validate --against`; `review todo`; the skill and conventions | A scratch branch merged through `review merge`, refused first while a thread is open |
-| 4 | `serve --review`: token, routes, the diff tab, threads, live updates | By hand on a manthan branch; route tests for the token, Origin and the refused concurrent write |
-| 5 | Neovim: `:YajnaReview`, the comment commands | Headless tests in `checks.yajna-nvim` |
-
-## 10. Risks
+## 9. Risks
 
 - **Two writers on one page.** An agent replying from its worktree while the owner comments from
   the browser; the re-read before writing refuses one of them rather than losing it.

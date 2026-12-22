@@ -5,7 +5,7 @@ we* and *what did that take* from the same page, whatever else was committed in 
 
 ```console
 $ yajna new phase "Phase 1: a growth curve" --project PRJ-0001
-note: listed on notes/projects/PRJ-0001-yeast-heat-shock/README.md
+note: listed under PRJ-0001's Progress
 notes/projects/PRJ-0001-yeast-heat-shock/phases/PHS-20261022-cx3m7k-phase-1-a-growth-curve.md
 ```
 
@@ -19,6 +19,7 @@ An agent runs these; so can you.
 ```console
 $ yajna phase start PHS-20261022-cx3m7k
 note: PHS-20261022-cx3m7k active since 01f43ff
+note: phase PHS-20261022-cx3m7k: 01f43ff..01f43ff, no changes in its paths
 notes/projects/PRJ-0001-yeast-heat-shock/reviews/REV-20261022-cx8d2p-phs-20261022-cx3m7k-phase-1-a-growth-curve.md
 ```
 
@@ -30,6 +31,7 @@ After a commit of its work:
 $ yajna phase claim PHS-20261022-cx3m7k
 f8ac000 feat(fit): the steepest window, so a lag at the start does not count
 note: PHS-20261022-cx3m7k: 1 commit claimed
+next: commit the page, with the notes on them
 REV-20261022-cx8d2p: head 01f43ff -> f8ac000
 ```
 

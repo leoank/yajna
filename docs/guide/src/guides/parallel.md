@@ -56,8 +56,9 @@ notes/projects/PRJ-0004-aero-sweep/README.md: PRJ-0004 was also created on main 
 $ yajna renumber PRJ-0004
 ```
 
-It also warns about protocols, materials, equipment or builds created on the branch, which
-belong on `main`, and about counter pages on `main` the branch has not merged yet.
+It fails too on a protocol, material, equipment or build made or changed on the branch, which
+belong on `main`, and on a branch that changes more than one project. It notes pages with counted IDs that are
+on `main` and the branch has not merged yet.
 
 `renumber` moves the page on this branch to the next free number (or the one you give:
 `yajna renumber PRJ-0004 PRJ-0006`) and rewrites every reference to it, in links, fields and

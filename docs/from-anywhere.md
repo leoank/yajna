@@ -28,7 +28,7 @@ yajna todo done 3
 | Question | Decision |
 |---|---|
 | Naming a target | `--in <repo>[/<project>]`: a repo by its namespace, a project by ID or slug prefix; without it, the repo you are in, else `default` from the config, else a picker; `--pick` always asks |
-| The registry | `~/.config/yajna/config.toml`, by hand or from neusis, never written by yajna; `~/.local/state/yajna/repos.toml`, written by yajna; the config wins |
+| The registry | `~/.config/yajna/config.toml`, by hand or by a home-manager module, never written by yajna; `~/.local/state/yajna/repos.toml`, written by yajna; the config wins |
 | A project in a lab | Lab files, tagged: log lines start with `[[PRJ-…]]` in the lab's daily log; todos go under a `## PRJ-… <title>` heading of the lab's `tasks.md` |
 | Which checkout | The lab's main checkout, on its default branch, never a project's worktree |
 | Git | Into another repo: a local commit of only the touched file, unless it already had uncommitted changes; into the repo you are in: left uncommitted. Never a push |
@@ -57,7 +57,7 @@ shape = "lab"
 seen = 2026-10-27T09:12:00Z
 ```
 
-- **The config is never written by yajna**, so it can be a read-only file from neusis.
+- **The config is never written by yajna**, so it can be a read-only file a home-manager module writes.
   Everything yajna learns goes in the state file.
 - **A repo is recorded** under its `namespace` from `yajna.toml` whenever yajna runs in it
   (written only for a new or moved path), and by `init` and `graduate` (both repos). A
@@ -172,18 +172,7 @@ is removed after a successful write and kept, with its path printed, when the wr
 - Reach a notebook on another machine. `ssh host yajna log --in …` does, and so does the app through a
   [node or a hub](files-viewer.md).
 
-## 10. Build order
-
-| Step | Build | Verify |
-|---|---|---|
-| 1 | The config and state files, recording repos, `yajna repos`, target resolution with `--in`, `--pick`, moved projects and the main checkout | Integration tests with a scratch `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, a lab with a worktree, a graduated project |
-| 2 | `log --in`, the project tag, the commit of one file | A log line into a scratch lab from outside it, committed alone beside an unrelated dirty file |
-| 3 | `todo`, the tokens, `--due` parsing, project sections, validation | Tests for each `--due` form and for section creation |
-| 4 | `tasks --in`/`--all`, sorting, the saved listing, `todo done` | Ticking by number, refused after the line changed; by words |
-| 5 | `-e` | The editor replaced by a script in tests |
-| 6 | `graduate` moves the project's todos; the skill and conventions | The graduate integration test |
-
-## 11. Risks
+## 10. Risks
 
 - **Committing in a tree someone else is working in.** `--only` keeps their work out of the
   commit, but the commit still moves their branch under them; the main checkout is usually
