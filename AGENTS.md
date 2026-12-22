@@ -12,7 +12,7 @@ Everything runs through the flake. Enter with `nix develop` at the root; `yajna`
 then runs the checked-out source through `cargo run`, so edits take effect immediately.
 
 `nix flake check` holds the rules below that name a check, and a change that breaks one
-fails there. What no check holds is marked **by hand**.
+fails there. **By hand** marks what a change here must do and no check will miss for you.
 
 - `tools/` is a Cargo workspace (`tools/Cargo.toml`, one `Cargo.lock`) with three crates.
   `tools/yajna/` is the CLI, which embeds `schema/` and `templates/` (ADR-0017);
@@ -51,7 +51,7 @@ fails there. What no check holds is marked **by hand**.
   skill: `checks.skill-current`. `commands/` are the `/yajna:project` family. `claude plugin
   validate --strict plugins/yajna` and `claude plugin validate .` must pass (**by hand**:
   `claude` is not in the sandbox).
-- Everything here has one version, bumped every round: `[workspace.package] version` in
+- Everything here has one version, bumped every round (the bump **by hand**): `[workspace.package] version` in
   `tools/Cargo.toml` (the crates inherit it, the flake reads it for every package),
   `version` in `plugin.json` (so the plugin says which CLI its skill describes) and in
   `tools/yajna-protocol/pyproject.toml`; `Cargo.lock` follows on the next build. A test
@@ -71,7 +71,7 @@ fails there. What no check holds is marked **by hand**.
 - Releases for machines without Nix: tag `vX.Y.Z`, the version in `tools/Cargo.toml`, and
   `.github/workflows/release.yml` checks the tag against it and attaches the six binaries to
   the GitHub release.
-- A commit that only moves or reformats lines goes in `.git-blame-ignore-revs`.
+- A commit that only moves or reformats lines goes in `.git-blame-ignore-revs` (**by hand**).
 - Never install tools ad hoc; add them to `flake.nix`.
 
 ## Trying changes against a real notebook
@@ -84,7 +84,7 @@ finish with `yajna validate` there. Do not commit in the lab repo from here.
 - Decisions that change the architecture get an ADR in `docs/decisions/` and a row in its
   README; `yajna validate` fails when the two disagree on its status.
 - `docs/conventions.md` is the writer's cheat sheet and must stay in step with the
-  schemas and templates.
+  schemas and templates (**by hand**).
 
 ## This repo's own notebook
 
