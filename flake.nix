@@ -232,6 +232,14 @@
         '';
         # the guide builds and every relative link in it resolves
         docs = self.packages.${pkgs.system}.docs;
+        # every screen of the app, opened on a phone and a desktop, light and dark
+        screens = pkgs.runCommand "yajna-screens-check" {
+          nativeBuildInputs = [ self.packages.${pkgs.system}.yajna self.packages.${pkgs.system}.screens ];
+          FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.dejavu_fonts ]; };
+        } ''
+          export HOME=$TMPDIR; yajna-screens
+          touch $out
+        '';
         # the protocol framework's tests, including the IR against its JSON schema
         yajna-protocol = self.packages.${pkgs.system}.yajna-protocol;
         # the node's module evaluates to a service that runs `yajna node run`, with home-manager's

@@ -43,7 +43,9 @@ fails there. **By hand** marks what a change here must do and no check will miss
   The quickstart's commands are `docs/guide/quickstart.sh`, which runs: `checks.quickstart`.
 - The web app is `tools/yajna-serve/web/src`, bundled into the committed `web/dist`, which
   the crate embeds. A change to it rebuilds the bundle in the same commit, `nix run .#web`:
-  `checks.web-bundle`.
+  `checks.web-bundle`. Every screen of it is opened in a browser, on a phone and a desktop, light
+  and dark, by `tools/yajna-serve/web/check/`: `checks.screens`. `nix run .#screens -- --shots <dir>`
+  keeps the pictures.
 - `plugins/yajna/` is the Claude Code plugin, and `.claude-plugin/marketplace.json` makes
   this repo its marketplace. `skills/yajna/SKILL.md` in it is the agent skill for notebook
   repos, also embedded in the binary and written by `yajna skill` and `yajna init`. It
