@@ -216,7 +216,8 @@ other unfinished reviews of the checkout, oldest first, each with its last reply
 
 ## What a review is about
 
-A review has one target, and so one diff. The pages the work in it served go in `about`:
+A review has one target, and so one diff. The pages the work in it served go in `about`, which
+an agent has to give for a branch or a range:
 
 ```sh
 yajna review open HEAD..HEAD --title "Faster loader" --about EXP-20261021-0k3m9x

@@ -298,22 +298,14 @@ pub fn cmd_runs(
         "WHERE type = 'run' AND experiment = ?1",
         &[&experiment.to_string()],
     );
-    // runs without a results.tsv row still appear, with their status
+    // runs without a results.tsv row still appear
     for r in &pages {
         if !rows.iter().any(|row| row.run == r.id) {
+            let finished = r.meta.get("finished").and_then(|v| v.as_str());
             rows.push(crate::index::query::RunRow {
                 run: r.id.clone(),
-                finished: r
-                    .meta
-                    .get("finished")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-                metrics: vec![(
-                    "status".to_string(),
-                    r.status.clone().unwrap_or_default(),
-                    None,
-                )],
+                finished: finished.unwrap_or("").to_string(),
+                metrics: Vec::new(),
             });
         }
     }
@@ -358,9 +350,8 @@ pub fn cmd_runs(
             let page = pages.iter().find(|p| p.id == r.run);
             let mut v = page.map_or(json!({ "id": r.run }), crate::pages_api::summary);
             v["finished"] = Some(&r.finished).filter(|f| !f.is_empty()).cloned().into();
-            // a run without a row in results.tsv has a status and no metrics
-            let measured = r.metrics.iter().filter(|(k, _, _)| k != "status");
-            v["metrics"] = measured.map(|(k, m, _)| (k.clone(), json!(m))).collect();
+            let metrics = r.metrics.iter();
+            v["metrics"] = metrics.map(|(k, m, _)| (k.clone(), json!(m))).collect();
             (v, String::new())
         });
         out::list(true, items.collect(), "");
@@ -370,32 +361,24 @@ pub fn cmd_runs(
         eprintln!("no runs");
         return Ok(0);
     }
-    let mut columns: Vec<String> = Vec::new();
-    for r in &rows {
-        for (k, _, _) in &r.metrics {
-            if !columns.contains(k) {
-                columns.push(k.clone());
-            }
+    let mut metrics: Vec<&str> = Vec::new();
+    for (k, _, _) in rows.iter().flat_map(|r| &r.metrics) {
+        if !metrics.contains(&k.as_str()) {
+            metrics.push(k);
         }
     }
-    println!("{:<18} {:<16} {}", "run", "finished", columns.join("\t"));
+    let mut table = vec![[&["run", "finished", "status"], &metrics[..]].concat()];
     for r in &rows {
-        let cells: Vec<String> = columns
-            .iter()
-            .map(|c| {
-                r.metrics
-                    .iter()
-                    .find(|(k, _, _)| k == c)
-                    .map(|(_, v, _)| v.clone())
-                    .unwrap_or_default()
-            })
-            .collect();
-        println!(
-            "{:<18} {:<16} {}",
-            r.run,
-            r.finished.chars().take(16).collect::<String>(),
-            cells.join("\t")
-        );
+        let status = pages.iter().find(|p| p.id == r.run);
+        let status = status.and_then(|p| p.status.as_deref()).unwrap_or("");
+        let finished = r.finished.get(..16).unwrap_or(&r.finished);
+        let mut row = vec![r.run.as_str(), finished, status];
+        row.extend(metrics.iter().map(|c| {
+            let m = r.metrics.iter().find(|(k, _, _)| k == c);
+            m.map_or("", |(_, v, _)| v.as_str())
+        }));
+        table.push(row);
     }
+    out::table(&table);
     Ok(0)
 }

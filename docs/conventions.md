@@ -75,6 +75,15 @@ typing `arch` at a project prompt offers `PRJ-0001` with its title alongside. In
 line, type `[[` and the first letters of an ID or title to insert the link. When `$EDITOR`
 is set, a new page offers to open in it.
 
+## What a command prints
+
+Its result is on stdout and nothing else is: for a command that makes a page, the page's path is
+the last line (`f=$(yajna new … | tail -1)`). What it has to say about it begins `note:`,
+`next:`, `warning:` or `error:` and is on stderr. Every list takes `--json`; whatever renames,
+moves or removes takes `--dry-run`. The exit code is 0 when it is done, 1 when it failed or found
+problems, 2 when the command line was wrong. An ID may be typed in any case, or by its beginning
+when no other page's begins so.
+
 ## IDs and links
 
 - Every entity page has an `id` and the filename starts with it:
@@ -542,10 +551,11 @@ An agent's changes go under a review, and the review never holds up its next pie
 claim` and `phase done` run by an agent open it when there is none, and move it when there
 is one; approving it signs the pending pages the phase's commits change.
 Work outside a phase gets one `REV` page per piece of work, opened before the first change
-(`yajna review open HEAD..HEAD --project PRJ-… --title "<the work>"`, which limits it to
-the project's code and notes, or the branch in a worktree),
+(`yajna review open HEAD..HEAD --project PRJ-… --title "<the work>" --about <ID>…`, which
+limits it to the project's code and notes, or the branch in a worktree; `--about` says what
+the work serves, and an agent has to give it),
 continued rather than duplicated, and brought up to date with `review update` after each
-commit; `yajna review about` records what it serves (experiments, runs, the project whose
+commit; `yajna review about` adds to what it serves (experiments, runs, the project whose
 *Progress* item it is). Before the human reads a review, another agent pre-reviews it under
 its own handle (`agent:<harness>-reviewer`): it raises threads, resolves those it started
 once the fix holds, and records the pass with `yajna review pre-review REV-… "<text>"`,

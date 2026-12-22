@@ -14,10 +14,11 @@ Put a task next to what it is about: on the experiment it belongs to, in a meeti
 
 ```console
 $ yajna tasks
-notes/tasks.md:7                                             Tasks: order more YPD
+  1  notes/tasks.md:7 Tasks: order more YPD
 ```
 
-lists every open task with its file, line and section. `--done` includes the ticked ones.
+lists every open task with its file, line and section. `yajna todo done 1`
+ticks one by its number. `!` marks an overdue one, and `--done` includes the ticked ones, marked `x`.
 There is no separate tracker; ticking the box is closing the task.
 
 ## Questions about the notebook
@@ -79,6 +80,18 @@ growth
 
 An experiment's runs with the metrics from its `results.tsv`, sorted with `--by <metric>`
 (ascending, or `--desc`). See [Runs and results](runs.md).
+
+### For scripts
+
+A command's result is on stdout and nothing else is; notes, hints and errors are on stderr. The
+last line of a command that makes a page is the page's path, and every list takes `--json`, which
+prints `{"items": […], "next": null, "total": 3}`. The exit code is 0 when it is done, 1 when it
+failed or found problems, and 2 when the command line was wrong.
+
+```sh
+page=$(yajna new experiment "Does a 42C pulse slow growth?" --project PRJ-0001 | tail -1)
+yajna runs EXP-20261022-cwr123 --json | jq '.items[].metrics'
+```
 
 ### `yajna index`
 

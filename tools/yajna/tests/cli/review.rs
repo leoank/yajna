@@ -2045,3 +2045,33 @@ fn phase_done_help_says_open_items_do_not_stop_it() {
         "{help}"
     );
 }
+
+#[test]
+fn an_approved_review_stays_as_it_was_approved_unless_it_is_said() {
+    let lab = git_lab();
+    let as_agent = |args: &[&str]| lab.run_with(args, None, &[("YAJNA_AUTHOR", "agent:claude")]);
+    let out = as_agent(&["review", "open", "HEAD..HEAD"]);
+    assert_eq!(out.code, 2, "{}", out.stdout);
+    assert!(out.stderr.contains("--about <"), "{}", out.stderr);
+    let out = as_agent(&["review", "open", "HEAD..HEAD", "--about", "PRJ-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = lab.path(&out);
+    let rev = page.file_name().unwrap().to_string_lossy()[..19].to_string();
+    assert_eq!(lab.run(&["review", "approve", &rev]).code, 0);
+    let before = lab.read(&page);
+    let out = lab.run(&["review", "approve", &rev]);
+    assert_eq!(out.stdout, format!("{rev} is approved already\n"));
+    assert_eq!(lab.read(&page), before);
+    let out = lab.run(&["review", "comment", &rev, "late"]);
+    assert!(out.stderr.contains("warning: "), "{}", out.stderr);
+    fs::write(lab.root.join("more.txt"), "x").unwrap();
+    git(&lab.root, &["add", "more.txt"]);
+    git(&lab.root, &["commit", "-qm", "more"]);
+    let out = lab.run(&["review", "update", &rev, "--to", "HEAD"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stderr.contains("was approved before this"),
+        "{}",
+        out.stderr
+    );
+}

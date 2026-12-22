@@ -11,6 +11,7 @@ use jiff::tz::TimeZone;
 use crate::cli::InitShape;
 use crate::frontmatter::{edit_frontmatter, insert_after, set_field, split_raw};
 use crate::refs;
+use crate::tui::Prompter;
 use crate::vault::{
     counters_text, rel, slugify, At, Ids, Res, Vault, CONFIG_NAME, ENTITIES, LINK_RE, NS_ID_RE,
 };
@@ -40,7 +41,7 @@ const PROJECT_DIRS: &[&str] = &[
 /// The project page's ID in a project-shaped repo.
 const SOLE_PROJECT: &str = "PRJ-0001";
 
-pub fn run(here: &Path, shape: &InitShape) -> Res<i32> {
+pub fn run(here: &Path, shape: &InitShape, p: &mut dyn Prompter) -> Res<i32> {
     match shape {
         InitShape::Lab {
             path,
@@ -48,6 +49,7 @@ pub fn run(here: &Path, shape: &InitShape) -> Res<i32> {
             author,
         } => {
             let root = path.clone().unwrap_or_else(|| here.to_path_buf());
+            confirm_nested(&root, p)?;
             fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
             let root = canonical(&root)?;
             let ns = namespace.clone().unwrap_or_else(|| dir_name(&root));
@@ -79,6 +81,34 @@ pub fn run(here: &Path, shape: &InitShape) -> Res<i32> {
 }
 
 // --- init ------------------------------------------------------------------------------
+
+/// A lab inside another notebook is seldom meant: asked for, or refused where nobody can be.
+fn confirm_nested(root: &Path, p: &mut dyn Prompter) -> Res<()> {
+    let at = std::path::absolute(root).at(root)?;
+    let Some(outer) = at
+        .ancestors()
+        .skip(1)
+        .find(|d| d.join(CONFIG_NAME).is_file())
+    else {
+        return Ok(());
+    };
+    let said = format!(
+        "{} is inside the notebook {}",
+        at.display(),
+        outer.display()
+    );
+    if !crate::anywhere::interactive() {
+        return Err(crate::out::usage(format!(
+            "{said}; make the lab elsewhere, or run this on a terminal to make it here"
+        )));
+    }
+    let answer = p.ask(&format!("{said}. Make a lab in it? [y/N]"), None, None, "")?;
+    if answer.to_lowercase().starts_with('y') {
+        Ok(())
+    } else {
+        Err("no lab made".to_string())
+    }
+}
 
 fn init_lab(root: &Path, ns: &str, author: &str) -> Res<()> {
     check_namespace(ns)?;

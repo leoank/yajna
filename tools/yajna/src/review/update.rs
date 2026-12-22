@@ -222,6 +222,11 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
         crate::out::note(format!("{id}: head is {} already", short(&head)));
         return Ok(0);
     }
+    if page.field("status") == Some("approved") {
+        crate::out::warn(format!(
+            "{id} was approved before this: that approval does not cover what it now takes in"
+        ));
+    }
     let (threads, _) = parse(&page.body);
     let mut headings = Vec::new();
     for t in &threads {
@@ -365,6 +370,11 @@ pub(crate) fn comment(
     }
     let author = author_of(vault)?;
     let (home, page) = find(vault, id)?;
+    if page.field("status") == Some("approved") {
+        crate::out::warn(format!(
+            "{id} is approved; a thread opened now does not change that"
+        ));
+    }
     // lines are quoted at the review's head, at a commit read on its own (a fix's), or as
     // they are on disk, not committed yet (`work`, ADR-0040)
     let work = commit == Some("work");

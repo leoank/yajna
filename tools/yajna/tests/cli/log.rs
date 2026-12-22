@@ -238,7 +238,7 @@ fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
     );
     // another harness names itself
     let out = v.run_with(
-        &["new", "agent", "Other"],
+        &["new", "agent", "Other", "--author", "agent:codex"],
         None,
         &[("YAJNA_HARNESS", "codex"), ("YAJNA_SESSION_ID", "run 7")],
     );
@@ -249,7 +249,7 @@ fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
     );
     fs::remove_file(v.path(&out)).unwrap();
     // none known: left empty
-    let out = v.run(&["new", "agent", "By hand"]);
+    let out = v.run(&["new", "agent", "By hand", "--author", "agent:claude"]);
     let none = v.read(&v.path(&out));
     assert!(
         none.contains("session_id: \"\"\n") && none.contains("host: \"\"\n"),
@@ -265,7 +265,13 @@ fn an_agent_session_records_its_harness_session_and_its_review_names_it() {
 
     git(&v.root, &["add", "."]);
     git(&v.root, &["commit", "-q", "-m", "plates"]);
-    let out = v.run(&["review", "open", "archaeal-division/plates"]);
+    let out = v.run(&[
+        "review",
+        "open",
+        "archaeal-division/plates",
+        "--about",
+        "PRJ-0001",
+    ]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     let rev = v.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
     let (mut child, addr, _) = serve_writable(&v.root);
@@ -549,6 +555,55 @@ fn author_is_one_option_of_every_command() {
             out.stderr.contains("a handle is lowercase letters"),
             "{}",
             out.stderr
+        );
+    }
+}
+
+#[test]
+fn tasks_mark_what_is_done_and_line_up() {
+    let v = vault();
+    v.run(&[
+        "new",
+        "project",
+        "A project with a long enough name to push the column",
+    ]);
+    v.run(&["todo", "order plates"]);
+    v.run(&["todo", "order tips"]);
+    v.run(&["tasks"]);
+    v.run(&["todo", "done", "plates"]);
+    let page = first_md(&v.root.join("notes/projects"));
+    let text = v.read(&page) + "\n- [ ] on the page\n";
+    fs::write(&page, text).unwrap();
+    let out = v.run(&["tasks", "--done"]);
+    let lines: Vec<&str> = out.stdout.lines().collect();
+    let of = |what: &str| *lines.iter().find(|l| l.contains(what)).unwrap();
+    assert!(of("order plates")
+        .trim_start()
+        .split(' ')
+        .next()
+        .unwrap()
+        .ends_with('x'));
+    let at = |what: &str| of(what).find(what).unwrap();
+    assert_eq!(at("order plates"), at("order tips"), "{}", out.stdout);
+    let label = of("on the page").find("[PRJ-0001]").unwrap();
+    assert!(of("order tips")[..label]
+        .trim_end()
+        .ends_with(|c: char| c.is_ascii_digit()));
+}
+
+/// A notebook in a temporary directory is in no list; the lists that leave it out say so.
+#[test]
+fn a_temporary_notebook_says_why_it_is_not_listed() {
+    let v = vault();
+    for args in [&["repos"][..], &["tasks", "--all"]] {
+        let mut cmd = v.command();
+        cmd.env_remove("YAJNA_REMEMBER_TEMP");
+        cmd.arg("--root").arg(&v.root).args(args);
+        let out = cmd.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(
+            said.contains("is in a temporary directory, so it is not"),
+            "{args:?}: {said}"
         );
     }
 }

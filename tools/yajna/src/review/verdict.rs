@@ -77,6 +77,14 @@ pub(crate) fn verdict(vault: &Vault, id: &str, status: &str, words: &[String]) -
                 unsettled.join(", ")
             ));
         }
+        // approved already, with nothing it covers left to approve
+        let waits = |id: &String| {
+            home.find(id)
+                .is_ok_and(|p| p.field("review") == Some("pending"))
+        };
+        if page.field("status") == Some("approved") && !covered(&home, &page).iter().any(waits) {
+            return Ok(format!("{id} is approved already"));
+        }
         format!("- {} {author} approved{said}", stamp(vault))
     } else {
         if text.is_empty() {

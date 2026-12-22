@@ -533,7 +533,19 @@ pub(crate) fn open_said(
     about: &[String],
 ) -> Res<(String, String)> {
     let mut r = resolve(vault, target, phase, base_branch)?;
-    let about = known(vault, about)?;
+    let mut about = known(vault, about)?;
+    // an agent says what its review serves: the page it reviews, a phase by itself, or --about
+    if about.is_empty() && vault.default_author().starts_with("agent:") {
+        match r.kind {
+            "phase" => {}
+            "page" | "run" | "experiment" => about.push(r.reference.clone()),
+            _ => {
+                return Err(crate::out::usage(
+                    "an agent's review says what it is about: --about <EXP-…, RUN-… or PRJ-…>",
+                ))
+            }
+        }
+    }
     if !paths.is_empty() {
         r.paths = paths.to_vec();
     }

@@ -348,7 +348,7 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
                 Some(r) => r.clone(),
                 None => std::env::current_dir().map_err(|e| e.to_string())?,
             };
-            let code = crate::init::run(&here, shape)?;
+            let code = crate::init::run(&here, shape, prompter)?;
             let made = match shape {
                 InitShape::Lab {
                     path: Some(path), ..

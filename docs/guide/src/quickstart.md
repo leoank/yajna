@@ -142,8 +142,8 @@ growth
   EXP-20261022-cwr123 planned                 Does a 42C pulse slow growth?  (1 run)
 
 $ yajna runs EXP-20261022-cwr123 --by doubling_h
-run                finished         doubling_h	temp_c
-RUN-20261022-cwx0rf 2026-10-22T12:44 2.4	42
+run                  finished          status  doubling_h  temp_c
+RUN-20261022-cwx0rf  2026-10-22T12:44  done    2.4         42
 
 $ yajna timeline EXP-20261022-cwr123
 2026-10-22       created experiment EXP-20261022-cwr123 by ada

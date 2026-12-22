@@ -34,6 +34,9 @@ parallel](../guides/parallel.md) has the rules and the fix when it goes wrong.
 In one working tree, any number of `yajna` commands and `yajna serve` can create pages at
 once: each takes a lock on `counters.yaml` for the moment it takes a number (ADR-0044).
 
+On the command line an ID may be typed in any case, or by its beginning when no other page's
+begins so: `yajna show exp-20261022-cwr`.
+
 IDs are global within a notebook, not per project: `EXP-20261022-cwr123` is that one
 experiment wherever it is mentioned.
 

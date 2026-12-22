@@ -61,3 +61,14 @@ pub fn list(as_json: bool, rows: Vec<(Value, String)>, none: &str) {
         }
     }
 }
+
+/// Rows in columns as wide as their widest cell, two spaces apart.
+pub fn table(rows: &[Vec<&str>]) {
+    let width = |c: usize| rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..rows[0].len()).map(width).collect();
+    for row in rows {
+        let cells = row.iter().zip(&widths);
+        let line: String = cells.map(|(cell, w)| format!("{cell:<w$}  ")).collect();
+        println!("{}", line.trim_end());
+    }
+}

@@ -1171,3 +1171,23 @@ fn renumber_says_what_it_would_do() {
     );
     assert!(!exp.exists() && v.root.join("notes/projects/PRJ-0002-toy").is_dir());
 }
+
+#[test]
+fn a_lab_inside_a_notebook_is_asked_for() {
+    let v = vault();
+    let inner = v.root.join("inner");
+    let inner = inner.to_str().unwrap();
+    let out = v.run(&["init", "lab", inner]);
+    assert_eq!(out.code, 2);
+    assert!(
+        out.stderr.contains("is inside the notebook"),
+        "{}",
+        out.stderr
+    );
+    let no = v.run_with(&["init", "lab", inner], None, &[("YAJNA_ANSWERS", "n")]);
+    assert_eq!((no.code, no.stderr.as_str()), (1, "error: no lab made\n"));
+    assert!(!v.root.join("inner").exists());
+    let yes = v.run_with(&["init", "lab", inner], None, &[("YAJNA_ANSWERS", "y")]);
+    assert_eq!(yes.code, 0, "{}", yes.stderr);
+    assert!(v.root.join("inner/yajna.toml").is_file());
+}

@@ -316,7 +316,7 @@ fn show_timeline_tree_runs() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     let rows: Vec<&str> = out.stdout.lines().skip(1).collect();
     assert_eq!(rows.len(), 3, "{}", out.stdout);
-    assert!(rows[0].ends_with("0.31\t0.001"), "{}", out.stdout);
+    assert!(rows[0].ends_with("  done    0.31  0.001"), "{}", out.stdout);
     assert!(rows[2].contains("0.42"), "{}", out.stdout);
     let out = v.run(&["runs", "EXP-20261021-000001", "--by", "loss", "--desc"]);
     assert!(

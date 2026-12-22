@@ -121,9 +121,9 @@ Then compare:
 
 ```console
 $ yajna runs EXP-20261022-cwr123 --by loss
-run                finished         loss	steps	tag
-RUN-20261022-d3h1x8 2026-10-22T16:40 0.39	3000	warmup
-RUN-20261022-d1a9p0 2026-10-22T15:02 0.42	3000	baseline
+run                  finished          status  loss  steps  tag
+RUN-20261022-d3h1x8  2026-10-22T16:40  done    0.39  3000   warmup
+RUN-20261022-d1a9p0  2026-10-22T15:02  done    0.42  3000   baseline
 ```
 
 `--desc` sorts the other way.

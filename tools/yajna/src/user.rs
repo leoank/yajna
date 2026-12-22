@@ -141,7 +141,7 @@ pub(crate) fn is_notebook(p: &Path) -> bool {
 /// is not remembered; its entry would outlive it, and `yajna serve --socket` would offer it
 /// as a notebook meanwhile. `YAJNA_REMEMBER_TEMP` set lets yajna's own tests, whose
 /// notebooks are all temporary, check the registry.
-fn temporary(root: &Path) -> bool {
+pub(crate) fn temporary(root: &Path) -> bool {
     if std::env::var_os("YAJNA_REMEMBER_TEMP").is_some() {
         return false;
     }

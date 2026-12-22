@@ -39,6 +39,14 @@ static COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?--
 /// Run `log`, `todo`, `tasks` or `repos`, with or without a notebook around the current
 /// directory. `here` is the notebook the command was started in (or `--root`), if any.
 pub fn run(here: Option<&Path>, author: Option<&str>, cmd: &Cmd, p: &mut dyn Prompter) -> Res<i32> {
+    if let (Some(root), Cmd::Repos { .. } | Cmd::Tasks { all: true, .. }) = (here, cmd) {
+        if crate::user::temporary(root) {
+            crate::out::note(format!(
+                "{} is in a temporary directory, so it is not kept in the list of notebooks",
+                root.display()
+            ));
+        }
+    }
     match cmd {
         Cmd::Log {
             text,
@@ -945,7 +953,6 @@ fn tasks(
     p: &mut dyn Prompter,
 ) -> Res<i32> {
     let mut items = Vec::new();
-    let many = all;
     if all {
         let cfg = user_config()?;
         for k in known(&cfg) {
@@ -970,23 +977,33 @@ fn tasks(
     // stable: items without tokens keep their file order
     items.sort_by_key(|i| (!overdue(i), i.prio.unwrap_or(9), i.due.unwrap_or(Date::MAX)));
     let colour = std::io::stdout().is_terminal();
+    let place = |i: &Item| {
+        let file = rel(&i.file, &i.root);
+        if all {
+            format!("{}:{file}:{}", i.ns, i.line)
+        } else {
+            format!("{file}:{}", i.line)
+        }
+    };
+    let width = items.iter().map(|i| place(i).chars().count()).max();
+    let width = width.unwrap_or(0);
     let mut listed = Vec::new();
     let mut rows = Vec::new();
     for (n, i) in items.iter().enumerate() {
         let file = rel(&i.file, &i.root);
-        let where_ = if many {
-            format!("{}:{file}:{}", i.ns, i.line)
-        } else {
-            format!("{file}:{}", i.line)
-        };
+        let where_ = place(i);
         let sect = if i.section.is_empty() {
             String::new()
         } else {
             format!("{}: ", i.section)
         };
-        let mark = if overdue(i) { '!' } else { ' ' };
+        let mark = match i.done {
+            true => 'x',
+            false if overdue(i) => '!',
+            false => ' ',
+        };
         let line = format!(
-            "{:>3}{mark} {where_:<56} {}{sect}{}",
+            "{:>3}{mark} {where_:<width$} {}{sect}{}",
             n + 1,
             i.label,
             i.text

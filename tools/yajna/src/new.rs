@@ -109,6 +109,18 @@ pub fn create(
         return Err(crate::out::usage("--script only applies to runs"));
     }
     let author = vault.default_author();
+    if etype == "agent_session" && !author.starts_with("agent:") {
+        return Err(crate::out::usage(format!(
+            "a session page is an agent's, and you are {author}: --author agent:<name>, or YAJNA_AUTHOR"
+        )));
+    }
+    if !matches!(etype.as_str(), "run" | "agent_session") {
+        let same = "WHERE type = ?1 AND title = ?2 COLLATE NOCASE AND project IS ?3";
+        let ix = crate::index::Index::open(vault, false)?;
+        if let Some(e) = ix.entities(same, &[&etype, &title, &project]).first() {
+            crate::out::warn(format!("{} has this title too", e.id));
+        }
+    }
 
     let kind = kind
         .map(str::to_string)
