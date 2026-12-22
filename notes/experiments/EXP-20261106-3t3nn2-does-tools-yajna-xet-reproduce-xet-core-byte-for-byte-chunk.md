@@ -4,18 +4,17 @@ type: experiment
 schema_version: 1
 title: "Does tools/yajna-xet reproduce xet-core byte for byte: chunk boundaries, chunk, xorb and file hashes, serialized xorbs and shards?"
 project: PRJ-0001
-status: active            # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded         # planned | active | paused | concluded | abandoned
+outcome: positive         # null | positive | negative | inconclusive | infra
 influenced_by: []
 created: 2026-11-06
 author: agent:claude
 protocols: []
 materials: []
 tags: [data, xet]
-review: approved
-approval: {by: ank, on: 2026-11-18, in: REV-20261106-3rsd58}
+review: pending
 asks: does our own Xet crate match xet-core byte for byte
-found: yes on all 11 cases tried, and on Hugging Face's reference files; conclusion for ank to write
+found: yes, all 88 fields of 11 cases match xet-core 1.8.0, and Hugging Face's reference xorb and four shards are rebuilt byte for byte
 ---
 
 ## Question
@@ -54,4 +53,13 @@ Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
 results.tsv.
 
 ## Conclusion
-Written once, by a human, when status becomes `concluded`.
+Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
+
+Draft (agent:claude, 2026-12-22, asked for by ank): yes. In
+[[RUN-20261106-4a78zt]] all 88 fields of the 11 cases are the same through xet-core 1.8.0 and through
+`tools/yajna-xet`: chunk boundaries and hashes, file hashes, and serialized xorbs and shards with the
+per-upload nonce zeroed. Our xorb for Hugging Face's reference CSV is byte-identical to theirs once
+theirs has its footer, and their four reference shards serialize back byte for byte. The places where
+the spec and the files differ are in the crate's tests, so the data stores rest on a checked format.
+
+It holds for xet-core 1.8.0. A new version, or a change to the crate, runs the comparison again.

@@ -4,16 +4,17 @@ type: experiment
 schema_version: 1
 title: Can ank follow an agent's run on a remote machine from the laptop through the files viewer?
 project: PRJ-0001
-status: planned           # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded         # planned | active | paused | concluded | abandoned
+outcome: positive         # null | positive | negative | inconclusive | infra
 influenced_by: []
 created: 2026-10-23
 author: agent:claude
 protocols: []
 materials: []
 tags: [serve]
+review: pending
 asks: can ank follow an agent's run on a remote machine from the laptop without a shell
-found: planned, the Phase 1c verification
+found: yes, by ank's own check of 2026-12-07; no run was recorded
 ---
 
 ## Question
@@ -46,4 +47,9 @@ One line per run after its link, what was tried and what it showed; `yajna valid
 rejects a bare link here. Metric runs also land in results.tsv.
 
 ## Conclusion
-Written once, by a human, when status becomes `concluded`.
+Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
+
+Draft (agent:claude, 2026-12-22, asked for by ank): yes, on ank's word. ank closed the Phase 1c
+item this experiment stands for on 2026-12-07 ([[PHS-20261106-2m7mkz]]) and confirmed on 2026-12-22 that
+the check worked. No run page was written, so there is no record of the session, of its machine, or of
+whether a shell was opened along the way.

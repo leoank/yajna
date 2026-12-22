@@ -4,18 +4,17 @@ type: experiment
 schema_version: 1
 title: How much does Xet chunk-level dedup save, and how fast is it, on model checkpoints, imaging stacks, tables and synthetic edits?
 project: PRJ-0001
-status: active            # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded         # planned | active | paused | concluded | abandoned
+outcome: inconclusive     # null | positive | negative | inconclusive | infra
 influenced_by: []
 created: 2026-11-06
 author: agent:claude
 protocols: []
 materials: []
 tags: [data, xet]
-review: approved
-approval: {by: ank, on: 2026-11-18, in: REV-20261106-3rsd58}
+review: pending
 asks: how much chunk-level dedup saves
-found: 'on public stand-ins: much where versions share bytes, nothing for full-training checkpoints or a second sample, and LZ4 far behind zstd on sparse images; lab data still to try'
+found: dedup saves much where versions share bytes (0.5 to 1% for local edits and appended rows) and nothing for full-training checkpoints or a second sample; zstd per chunk beats LZ4 throughout; public stand-ins on one laptop, no lab data
 ---
 
 ## Question
@@ -61,4 +60,18 @@ Listed from each run's `asks:` and `found:` (ADR-0056); metric runs also land in
 results.tsv.
 
 ## Conclusion
-Written once, by a human, when status becomes `concluded`.
+Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
+
+Draft (agent:claude, 2026-12-22, asked for by ank): H1 holds on the data tried, which was not
+the lab's. In [[RUN-20261106-4vftn2]], on public stand-ins and one laptop, dedup paid where versions
+share bytes: 1% stored for 1% of rows appended, 0.5% for three edits in 100 MB, and about half the
+chunks of a time-lapse. It paid nothing for successive checkpoints of full training, a second sample,
+or a CSV that changes on every line. Our chunker ran at about 950 MB/s, over the 300 needed but 20 to
+25% behind xet-core's, just outside the predicted 20%.
+
+Compression mattered as much. LZ4 kept 43% of the images where zstd -3 on the same chunks keeps 25%
+([[RUN-20261106-5g081k]]), so zstd per chunk became an option of the stores. The automatic choice of
+byte grouping never did worse than LZ4 alone.
+
+The question asked about the lab's real data, and that part is open: no lab imaging, no Parquet and no
+run on oppy. For sessions of different samples, expect safe copies and partial fetches, not savings.
