@@ -16,7 +16,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::git::git;
-use crate::sections::section_text;
+use crate::sections::said_under;
 use crate::vault::{date_of, lives, rel, without_code, Home, Page, Res, Vault, ENTITIES, LINK_RE};
 
 static LOG_LINE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^- \d{2}:\d{2} \S").unwrap());
@@ -172,9 +172,9 @@ fn list_of(page: &Page, key: &str) -> Vec<String> {
 }
 
 /// The text under a `## <name>` heading, without blank lines.
-fn said_under(body: &str, name: &str) -> Vec<String> {
-    let lines = section_text(body, &format!("## {name}"));
-    let said = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty());
+fn text_under(body: &str, name: &str) -> Vec<String> {
+    let lines = said_under(body, name).into_iter().map(|(_, l)| l.trim());
+    let said = lines.filter(|l| !l.is_empty());
     said.map(str::to_string).collect()
 }
 
@@ -421,7 +421,7 @@ impl Checks<'_> {
                     &page.path,
                     "a done compute run records the commit it ran at, or `commit: unknown` with the reason under Notes",
                 ),
-                Some("unknown") if said_under(&page.body, "Notes").is_empty() => self.add(
+                Some("unknown") if text_under(&page.body, "Notes").is_empty() => self.add(
                     &page.path,
                     "commit: unknown needs the reason under Notes",
                 ),
@@ -457,7 +457,7 @@ impl Checks<'_> {
             if str_of(page, "outcome").is_none() {
                 self.add(&page.path, "concluded without an outcome");
             }
-            let said = said_under(&page.body, "Conclusion");
+            let said = text_under(&page.body, "Conclusion");
             if said.iter().all(|l| CONCLUSION_HINTS.contains(&l.as_str())) {
                 self.add(&page.path, "concluded with no Conclusion written");
             }
@@ -471,7 +471,7 @@ impl Checks<'_> {
                 "Plan",
                 "Success criteria",
             ] {
-                let lines = said_under(&page.body, name);
+                let lines = text_under(&page.body, name);
                 if lines.iter().all(|l| PLACEHOLDERS.contains(&l.as_str())) {
                     self.add(
                         &page.path,
@@ -526,7 +526,7 @@ impl Checks<'_> {
 
     fn review(&mut self, page: &Page) {
         let status = page.field("status").unwrap_or("");
-        let summary = said_under(&page.body, "Summary");
+        let summary = text_under(&page.body, "Summary");
         let forced = summary.iter().any(|l| l.contains("with --force"));
         if matches!(status, "approved" | "merged") && !forced {
             let unsettled = crate::review::page::unsettled(page);

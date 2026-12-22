@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cli::{Cmd, ReposAction, TodoAction};
 use crate::git::git;
-use crate::sections::section_range;
+use crate::sections::{in_code, section_range};
 use crate::tui::{self, Check, Prompter};
 use crate::user::{
     config_path, is_notebook, known, load_state, lookup, main_checkout, save_state, state_dir,
@@ -891,8 +891,10 @@ fn collect(vault: &Vault, ns: &str, out: &mut Vec<Item>) -> Res<()> {
             });
         let mut section = String::new();
         let mut heading_project: Option<String> = None;
-        for (i, line) in text.lines().enumerate() {
-            if line.starts_with('#') {
+        let lines: Vec<&str> = text.lines().collect();
+        let code = in_code(&lines);
+        for (i, line) in lines.into_iter().enumerate() {
+            if line.starts_with('#') && !code[i] {
                 section = line.trim_start_matches('#').trim().to_string();
                 if line.starts_with("## ") || line.starts_with("# ") {
                     heading_project = HEADING_PRJ_RE.captures(line).map(|m| m[1].to_string());
@@ -1132,8 +1134,10 @@ pub fn tasks_problems(vault: &Vault) -> Vec<String> {
     };
     let f = rel(&path, &vault.root);
     let mut out = Vec::new();
-    for (i, line) in text.lines().enumerate() {
-        if let Some(m) = HEADING_PRJ_RE.captures(line) {
+    let lines: Vec<&str> = text.lines().collect();
+    let code = in_code(&lines);
+    for (i, line) in lines.into_iter().enumerate() {
+        if let Some(m) = HEADING_PRJ_RE.captures(line).filter(|_| !code[i]) {
             if !projects.iter().any(|p| p == &m[1]) {
                 out.push(format!("{f}:{}: {} is not a project here", i + 1, &m[1]));
             }

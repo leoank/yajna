@@ -15,12 +15,12 @@ use crate::refs;
 use crate::sections::section_bytes;
 use crate::site::esc;
 use crate::sync::oauth::base64;
-use crate::sync::{doc_url, sync_field, REVIEW};
+use crate::sync::{doc_url, sync_field};
 use crate::vault::{map_outside_code, without_code, At, Page, Res, Vault, LINK_RE, NS_ID_RE};
 
 /// The body without its `## Review` section, which lives in the doc as comments already.
 pub(crate) fn without_review(body: &str) -> String {
-    match section_bytes(body, REVIEW) {
+    match section_bytes(body, "Review") {
         Some(at) => format!("{}{}", &body[..at.start], &body[at.end..]),
         None => body.to_string(),
     }

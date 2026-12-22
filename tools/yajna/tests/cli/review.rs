@@ -2088,3 +2088,35 @@ fn an_approved_review_stays_as_it_was_approved_unless_it_is_said() {
     let line = format!("tester approved at {}: and this\n", head.trim());
     assert!(lab.read(&page).contains(&line), "{}", lab.read(&page));
 }
+
+/// Text above the threads that looks like a fence, or a page that lost its threads, does not make a
+/// review ready to approve.
+#[test]
+fn a_review_whose_threads_are_open_or_lost_is_not_approved() {
+    let lab = git_lab();
+    let out = lab.run(&["review", "open", "HEAD..HEAD", "--title", "Fences"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = lab.path(&out);
+    let id = page.file_name().unwrap().to_string_lossy()[..19].to_string();
+    assert_eq!(lab.run(&["review", "comment", &id, "why?"]).code, 0);
+    let text = lab.read(&page);
+    for above in [
+        "```sh -c``` runs it",
+        "````\n```\n````",
+        "```\nnever closed",
+    ] {
+        let summary = format!("## Summary\n{above}\n");
+        fs::write(&page, text.replacen("## Summary\n", &summary, 1)).unwrap();
+        let out = lab.run(&["review", "approve", &id]);
+        assert_eq!(out.code, 1, "{above}: {}", out.stdout);
+        assert!(out.stderr.contains("T1 (open)"), "{above}: {}", out.stderr);
+    }
+    fs::write(&page, text.replacen("## Threads", "## Thread", 1)).unwrap();
+    let out = lab.run(&["review", "approve", &id]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    assert!(
+        out.stderr.contains("no ## Threads section"),
+        "{}",
+        out.stderr
+    );
+}

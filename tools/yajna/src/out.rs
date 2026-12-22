@@ -66,16 +66,16 @@ pub fn list(as_json: bool, rows: Vec<(Value, String)>, none: &str) {
 
 /// Each row as a line of columns as wide as their widest cell, two spaces apart.
 pub fn columns(rows: &[Vec<String>]) -> Vec<String> {
-    let wide = |c: usize| {
-        rows.iter()
-            .filter_map(|r| Some(r.get(c)?.chars().count()))
-            .max()
-    };
+    let mut widths: Vec<usize> = Vec::new();
+    for row in rows {
+        widths.resize(widths.len().max(row.len()), 0);
+        for (w, cell) in widths.iter_mut().zip(row) {
+            *w = (*w).max(cell.chars().count());
+        }
+    }
     let line = |row: &Vec<String>| {
-        let cells = row.iter().enumerate();
-        let line: String = cells
-            .map(|(c, cell)| format!("{cell:<w$}  ", w = wide(c).unwrap_or(0)))
-            .collect();
+        let cells = row.iter().zip(&widths);
+        let line: String = cells.map(|(cell, w)| format!("{cell:<w$}  ")).collect();
         line.trim_end().to_string()
     };
     rows.iter().map(line).collect()

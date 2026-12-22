@@ -146,13 +146,15 @@ impl Thread {
     }
 }
 
+const NO_THREADS: &str = "no ## Threads section";
+
 /// The threads of a review page's text, with what is wrong with them.
 pub(crate) fn parse(text: &str) -> (Vec<Thread>, Vec<String>) {
     let lines: Vec<&str> = text.lines().collect();
     let mut problems = Vec::new();
     let mut threads: Vec<Thread> = Vec::new();
-    let Some(Range { start, end }) = section(&lines, "## Threads") else {
-        return (threads, vec!["no ## Threads section".to_string()]);
+    let Some(Range { start, end }) = section(&lines, "Threads") else {
+        return (threads, vec![NO_THREADS.to_string()]);
     };
     let mut i = start + 1;
     let mut fence: Option<&str> = None;
@@ -457,14 +459,16 @@ pub(crate) fn rounds_of(page: &Page) -> Vec<String> {
 
 // --- verdicts and merging --------------------------------------------------------------
 
-/// Threads that still need an answer or a human: `open` and `addressed`.
+/// Threads that still need an answer or a human: `open` and `addressed`. A page whose threads
+/// cannot be found is not settled either.
 pub(crate) fn unsettled(page: &Page) -> Vec<String> {
-    parse(&page.body)
-        .0
+    let (threads, problems) = parse(&page.body);
+    let lost = problems.into_iter().filter(|p| p == NO_THREADS);
+    let open = threads
         .iter()
         .filter(|t| matches!(t.state.as_str(), "open" | "addressed"))
-        .map(|t| format!("T{} ({})", t.n, t.state))
-        .collect()
+        .map(|t| format!("T{} ({})", t.n, t.state));
+    lost.chain(open).collect()
 }
 
 #[cfg(test)]

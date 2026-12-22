@@ -15,7 +15,7 @@ use crate::review::resolve::open_said;
 use crate::review::show::{fixes, listed, own_path, parent_of, review_set, segments, Segment};
 use crate::review::update::{act, comment, Act};
 use crate::review::verdict::{sign_pages, verdict};
-use crate::sections::section_text;
+use crate::sections::said_under;
 use crate::vault::{collect_md, rel, At, Page, Vault};
 
 /// Reviews for `yajna serve` (`docs/review.md` 7.2): the same reading and writing as the CLI,
@@ -429,7 +429,9 @@ impl yajna_serve::reviews::Reviews for Served {
                 v
             })
             .collect();
-        let summary = section_text(&page.body, "## Summary").join("\n");
+        let summary = said_under(&page.body, "Summary");
+        let summary: Vec<&str> = summary.into_iter().map(|(_, l)| l).collect();
+        let summary = summary.join("\n");
         Ok(Some(serde_json::json!({
             "id": id,
             "title": page.field("title"),

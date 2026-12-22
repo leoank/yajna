@@ -876,8 +876,10 @@ fn parse_log(out: &mut Parsed, meta: &serde_json::Map<String, Value>, body: &str
 
 fn parse_tasks(out: &mut Parsed, id: Option<&str>, text: &str) {
     let mut section: Option<String> = None;
-    for (i, line) in text.lines().enumerate() {
-        if line.starts_with('#') {
+    let lines: Vec<&str> = text.lines().collect();
+    let code = crate::sections::in_code(&lines);
+    for (i, line) in lines.into_iter().enumerate() {
+        if line.starts_with('#') && !code[i] {
             section = Some(line.trim_start_matches('#').trim().to_string());
             continue;
         }

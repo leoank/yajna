@@ -7,6 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::frontmatter::{edit_frontmatter, line_of, set_field};
+use crate::sections::said_under;
 use crate::vault::{read_text, rel, Page, Res, Vault};
 
 /// The placeholder `yajna new run` used to list a run with: nothing to move.
@@ -47,18 +48,18 @@ pub fn cmd_migrate_lines(vault: &Vault, dry_run: bool) -> Res<i32> {
     let mut given: std::collections::BTreeSet<PathBuf> = Default::default();
     for parent in &pages {
         let (section, prefix, key) = match parent.field("type") {
-            Some("project") => ("## Experiments", "EXP-", "project"),
-            Some("experiment") => ("## Runs", "RUN-", "experiment"),
+            Some("project") => ("Experiments", "EXP-", "project"),
+            Some("experiment") => ("Runs", "RUN-", "experiment"),
             _ => continue,
         };
         let Some(pid) = parent.id() else { continue };
         let text =
             read_text(&parent.path).map_err(|e| format!("{}: {e}", parent.path.display()))?;
-        let lines: Vec<&str> = text.lines().collect();
-        let within = crate::sections::section(&lines, section).unwrap_or(0..0);
+        let within = said_under(&text, section).into_iter().map(|(i, _)| i);
+        let within: std::collections::BTreeSet<usize> = within.collect();
         let mut kept: Vec<&str> = Vec::new();
         let mut moved = 0;
-        for (i, line) in lines.into_iter().enumerate() {
+        for (i, line) in text.lines().enumerate() {
             let here = within.contains(&i);
             let child = listed(line).filter(|(id, _)| here && id.starts_with(prefix));
             let child = child.and_then(|(id, l)| Some((by_id.get(id)?, l)));

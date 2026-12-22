@@ -44,7 +44,7 @@ fn with_verdict(text: &str, status: &str, line: &str, extra: Option<(&str, &str)
         }
     });
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-    let summary = section(&lines, "## Summary").ok_or("no ## Summary section")?;
+    let summary = section(&lines, "Summary").ok_or("no ## Summary section")?;
     let at = last_in(&lines, &summary);
     lines.insert(at, line.to_string());
     Ok(lines.join("\n") + "\n")

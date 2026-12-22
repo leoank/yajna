@@ -1,53 +1,86 @@
-//! A page's body by its sections: a `##` heading and what is under it, up to the next `#` or `##`.
-//! A heading in a code block is a line of the code, not a heading.
+//! A page's body by its sections: a `##` heading and what is under it. A heading in a code block is a
+//! line of the code, not a heading.
 
 use std::ops::Range;
 
+/// Which lines are in a fenced code block, its fences included. A fence is as in CommonMark: three or
+/// more backticks or tildes, closed by a line of at least as many and nothing else; what follows
+/// backticks that open one has no backtick, so a line that begins with a code span is text. One that
+/// is never closed is taken for text: it must not hide the rest of a page.
+pub(crate) fn in_code(lines: &[impl AsRef<str>]) -> Vec<bool> {
+    let mark = |line: &str| {
+        let line = line.trim();
+        let c = line.chars().next().filter(|c| "`~".contains(*c))?;
+        let n = line.chars().take_while(|x| *x == c).count();
+        let rest = &line[n..];
+        (n >= 3 && !(c == '`' && rest.contains('`'))).then_some((c, n, rest.is_empty()))
+    };
+    let mut out = vec![false; lines.len()];
+    let mut i = 0;
+    while i < lines.len() {
+        let Some((c, n, _)) = mark(lines[i].as_ref()) else {
+            i += 1;
+            continue;
+        };
+        let closes = |l: &str| mark(l).is_some_and(|(d, m, bare)| d == c && m >= n && bare);
+        match (i + 1..lines.len()).find(|&j| closes(lines[j].as_ref())) {
+            Some(end) => {
+                out[i..=end].fill(true);
+                i = end + 1;
+            }
+            None => i += 1,
+        }
+    }
+    out
+}
+
 /// The lines of the first section whose heading `is` says yes to, trimmed at its end: the heading's
-/// own line, and one past the section's last.
+/// own line, and one past the section's last, which the next `#` or `##` ends.
 pub(crate) fn section_range(
     lines: &[impl AsRef<str>],
     is: impl Fn(&str) -> bool,
 ) -> Option<Range<usize>> {
-    let mut fence: Option<&str> = None;
-    let mut start = None;
-    for (i, line) in lines.iter().enumerate() {
-        let (l, t) = (line.as_ref(), line.as_ref().trim_start());
-        match fence {
-            Some(f) if t.starts_with(f) => fence = None,
-            Some(_) => {}
-            None if t.starts_with("```") => fence = Some("```"),
-            None if t.starts_with("~~~") => fence = Some("~~~"),
-            None if l.starts_with("# ") || l.starts_with("## ") => match start {
-                Some(start) => return Some(start..i),
-                None if is(l.trim_end()) => start = Some(i),
-                None => {}
-            },
-            None => {}
+    let code = in_code(lines);
+    let heading = |i: &usize| {
+        let l = lines[*i].as_ref();
+        !code[*i] && (l.starts_with("# ") || l.starts_with("## "))
+    };
+    let mut headings = (0..lines.len()).filter(heading);
+    let start = headings.find(|&i| is(lines[i].as_ref().trim_end()))?;
+    Some(start..headings.next().unwrap_or(lines.len()))
+}
+
+/// Whether `line` is the heading `## <name>`.
+fn is_named(line: &str, name: &str) -> bool {
+    line.strip_prefix("## ").is_some_and(|h| h.trim() == name)
+}
+
+/// The section `## <name>`.
+pub(crate) fn section(lines: &[impl AsRef<str>], name: &str) -> Option<Range<usize>> {
+    section_range(lines, |l| is_named(l, name))
+}
+
+/// What a page says under `## <name>`, wherever it has that heading: the number and text of each
+/// line up to the next `##`. A `#` line does not end it, as in a protocol's steps by the day.
+pub(crate) fn said_under<'a>(body: &'a str, name: &str) -> Vec<(usize, &'a str)> {
+    let lines: Vec<&str> = body.lines().collect();
+    let code = in_code(&lines);
+    let mut inside = false;
+    let mut out = Vec::new();
+    for (i, line) in lines.into_iter().enumerate() {
+        if !code[i] && line.starts_with("## ") {
+            inside = is_named(line, name);
+        } else if inside {
+            out.push((i, line));
         }
     }
-    start.map(|start| start..lines.len())
+    out
 }
 
-/// The section under `heading`, `## Notes`.
-pub(crate) fn section(lines: &[impl AsRef<str>], heading: &str) -> Option<Range<usize>> {
-    section_range(lines, |l| l == heading)
-}
-
-/// What is under `heading`, without the heading; empty when there is no such section.
-pub(crate) fn section_text<'a>(body: &'a str, heading: &str) -> Vec<&'a str> {
-    let lines: Vec<&str> = body.lines().collect();
-    let range = section(&lines, heading).unwrap_or(0..0);
-    lines
-        .get(range.start + 1..range.end)
-        .unwrap_or(&[])
-        .to_vec()
-}
-
-/// The section under `heading` as a range of bytes, its heading included.
-pub(crate) fn section_bytes(body: &str, heading: &str) -> Option<Range<usize>> {
+/// The section `## <name>` as a range of bytes, its heading included.
+pub(crate) fn section_bytes(body: &str, name: &str) -> Option<Range<usize>> {
     let lines: Vec<&str> = body.split_inclusive('\n').collect();
-    let range = section(&lines, heading)?;
+    let range = section(&lines, name)?;
     let upto = |n: usize| lines[..n].iter().map(|l| l.len()).sum();
     Some(upto(range.start)..upto(range.end))
 }
@@ -64,20 +97,37 @@ pub(crate) fn last_in(lines: &[impl AsRef<str>], range: &Range<usize>) -> usize 
 mod tests {
     use super::*;
 
-    const BODY: &str =
-        "\n## Plan\nfirst\n```md\n## Runs\nnot a heading\n```\n\n## Runs  \n- one\n\n# End\n";
+    const BODY: &str = "\n## Plan\nfirst\n```md\n## Runs\nnot a heading\n```\n\n##  Runs  \n- one\n\n# End\n- two\n\n## Runs\n- three\n";
 
     #[test]
     fn a_section_ends_at_the_next_heading_outside_code() {
         let lines: Vec<&str> = BODY.lines().collect();
-        assert_eq!(section(&lines, "## Plan"), Some(1..8));
-        assert_eq!(section(&lines, "## Runs"), Some(8..11));
-        assert_eq!(section(&lines, "## Notes"), None);
+        assert_eq!(section(&lines, "Plan"), Some(1..8));
+        assert_eq!(section(&lines, "Runs"), Some(8..11));
+        assert_eq!(section(&lines, "Notes"), None);
         assert_eq!(last_in(&lines, &(1..8)), 7);
         assert_eq!(last_in(&["## Empty", ""], &(0..2)), 1);
-        assert_eq!(section_text(BODY, "## Runs"), ["- one", ""]);
-        assert!(section_text(BODY, "## Notes").is_empty());
-        let bytes = section_bytes(BODY, "## Runs").unwrap();
-        assert_eq!(&BODY[bytes], "## Runs  \n- one\n\n");
+        let bytes = section_bytes(BODY, "Runs").unwrap();
+        assert_eq!(&BODY[bytes], "##  Runs  \n- one\n\n");
+        // read, every section of the name counts, and a `#` line does not end one
+        let said = said_under(BODY, "Runs");
+        let said: Vec<&str> = said.into_iter().map(|(_, l)| l).collect();
+        assert_eq!(said, ["- one", "", "# End", "- two", "", "- three"]);
+        assert!(said_under(BODY, "Notes").is_empty());
+    }
+
+    #[test]
+    fn only_a_closed_fence_is_code() {
+        let code = |body: &str| {
+            let lines: Vec<&str> = body.lines().collect();
+            let code = in_code(&lines);
+            lines.iter().zip(code).filter(|(_, c)| *c).count()
+        };
+        // a paragraph that begins with a code span, and a fence nobody closed
+        assert_eq!(code("```x``` is code\n## Threads\n"), 0);
+        assert_eq!(code("```\n## Threads\ntext"), 0);
+        // four backticks quote three, and only as many or more close them
+        assert_eq!(code("````md\n```\n## A\n````\n## Threads"), 4);
+        assert_eq!(code("~~~\n```\n~~~\n## Threads\n```sh\nls\n  ```\n"), 6);
     }
 }

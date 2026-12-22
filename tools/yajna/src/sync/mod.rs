@@ -95,7 +95,7 @@ fn merge_review(text: &str, comments: &[Value]) -> (String, Vec<String>, usize) 
     let mut section_rest = String::from(
         "Comments from the Google Doc, pulled by `yajna sync`. Tick a box to resolve the comment there.\n",
     );
-    if let Some(at) = section_bytes(body, REVIEW) {
+    if let Some(at) = section_bytes(body, "Review") {
         let section = &body[at];
         let mut current: Option<(String, Vec<String>)> = None;
         let mut intro = String::new();
@@ -196,11 +196,11 @@ fn merge_review(text: &str, comments: &[Value]) -> (String, Vec<String>, usize) 
             items.push(item);
         }
     }
-    if items.is_empty() && section_bytes(body, REVIEW).is_none() {
+    if items.is_empty() && section_bytes(body, "Review").is_none() {
         return (text.to_string(), to_resolve, 0);
     }
     let section = format!("{REVIEW}\n{section_rest}\n{}", items.concat());
-    let new_body = match section_bytes(body, REVIEW) {
+    let new_body = match section_bytes(body, "Review") {
         Some(at) => {
             let tail = &body[at.end..];
             let sep = if tail.is_empty() { "" } else { "\n" };
@@ -739,7 +739,7 @@ pub fn cmd_pull(vault: &Vault, ids: &[String]) -> Res<i32> {
         // the page around the merged body: its frontmatter and its review section, untouched
         let text = crate::vault::read_text(&page.path).at(&page.path)?;
         let fm = &text[..text.len() - page.body.len()];
-        let review = section_bytes(&page.body, REVIEW)
+        let review = section_bytes(&page.body, "Review")
             .map(|at| &page.body[at])
             .unwrap_or("");
         let mut body = m.text;

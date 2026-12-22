@@ -362,7 +362,7 @@ fn entries_of(lines: &[&str], start: usize, end: usize) -> Vec<Entry> {
                     first: i,
                     last: i,
                     done,
-                    text: text.to_string(),
+                    text: text.trim().to_string(),
                     nested: Vec::new(),
                 });
             }
@@ -400,7 +400,7 @@ fn migrate(vault: &Vault, project: &str, dry_run: bool) -> Res<i32> {
     let project = prj.id().unwrap_or(project);
     let text = crate::vault::read_text(&prj.path).at(&prj.path)?;
     let lines: Vec<&str> = text.lines().collect();
-    let Some(Range { start, end }) = section(&lines, "## Progress") else {
+    let Some(Range { start, end }) = section(&lines, "Progress") else {
         return Err(format!("{project} has no ## Progress section"));
     };
     let entries = entries_of(&lines, start, end);
@@ -595,7 +595,7 @@ pub(crate) struct Item {
 /// The items of the project page's `## Progress` section.
 pub(crate) fn progress(text: &str) -> Vec<Item> {
     let lines: Vec<&str> = text.lines().collect();
-    let Some(Range { start, end }) = section(&lines, "## Progress") else {
+    let Some(Range { start, end }) = section(&lines, "Progress") else {
         return Vec::new();
     };
     (start + 1..end)

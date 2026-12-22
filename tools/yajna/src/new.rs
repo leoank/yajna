@@ -241,7 +241,7 @@ pub(crate) fn list_on(vault: &Vault, parent: &str, section: &str, id: &str, what
     let item = format!("- {tick}[[{id}]] {}", what.trim());
     let mut lines: Vec<&str> = text.lines().collect();
     let heading = format!("## {section}");
-    let at = match crate::sections::section(&lines, &heading) {
+    let at = match crate::sections::section(&lines, section) {
         Some(under) => last_in(&lines, &under),
         None => {
             lines.extend(["", heading.as_str()]);

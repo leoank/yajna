@@ -442,7 +442,7 @@ pub(crate) fn comment(
     let (threads, _) = parse(&page.body);
     let n = threads.len() + 1;
     rewrite(&page, |_, lines| {
-        let threads = section(lines, "## Threads").ok_or("no ## Threads section")?;
+        let threads = section(lines, "Threads").ok_or("no ## Threads section")?;
         let at = last_in(lines, &threads);
         let mut new = vec![
             String::new(),

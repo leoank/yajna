@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::refs;
-use crate::sections::section_text;
+use crate::sections::said_under;
 use crate::vault::without_code;
 use crate::vault::{
     is_path_field, load_yaml, prefix_to_type, rel, Page, Res, Schemas, Vault, ID_FULL_RE, LINK_RE,
@@ -191,7 +191,7 @@ pub struct Step {
 pub fn parse_steps(body: &str) -> (Vec<Step>, Vec<String>) {
     let mut steps = Vec::new();
     let mut errors = Vec::new();
-    for line in section_text(body, "## Steps") {
+    for (_, line) in said_under(body, "Steps") {
         let Some(m) = STEP_RE.captures(line) else {
             continue;
         };
@@ -760,6 +760,11 @@ mod tests {
         assert_eq!(steps[0].text, "Thaw [[MAT-0001]] on ice.");
         assert_eq!(steps[0].attrs.as_ref().unwrap()["duration"], "15m");
         assert!(steps[2].attrs.is_none());
+        // over days, and under a second heading of the name
+        let days =
+            "## Steps\n# Day 1\n1. Ok.\n# Day 2\n2. Ok.\n## Notes\n1. no step\n## Steps\n3. Ok.\n";
+        let (steps, errors) = parse_steps(days);
+        assert!(steps.len() == 3 && errors.is_empty(), "{errors:?}");
         let (_, errors) = parse_steps("## Steps\n1. Ok.\n3. Skipped.\n");
         assert_eq!(errors, vec!["step numbering: expected 2, found 3"]);
     }

@@ -632,3 +632,21 @@ fn overdue_is_by_the_notebooks_own_day() {
     let out = v.run_with(&["tasks"], None, &now);
     assert!(out.stdout.contains("1! "), "{}", out.stdout);
 }
+
+/// A heading in a code block of tasks.md belongs to the code: the todo after it is the project's.
+#[test]
+fn a_todo_after_a_code_block_is_still_its_projects() {
+    let v = vault();
+    v.run(&["new", "project", "Plates"]);
+    assert_eq!(v.run(&["todo", "first", "--in", "PRJ-0001"]).code, 0);
+    let tasks = v.root.join("notes/tasks.md");
+    fs::write(&tasks, v.read(&tasks) + "```sh\n## a comment\n```\n").unwrap();
+    assert_eq!(v.run(&["todo", "after", "--in", "PRJ-0001"]).code, 0);
+    let out = v.run(&["tasks", "--in", "PRJ-0001"]);
+    assert!(
+        out.stdout.contains("after"),
+        "{}\n{}",
+        out.stdout,
+        v.read(&tasks)
+    );
+}
