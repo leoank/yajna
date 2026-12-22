@@ -221,7 +221,7 @@ pub fn phases_to_finish() -> Vec<CompletionCandidate> {
 /// `data get` and `status`: artifacts kept in a data store.
 pub fn stored_data() -> Vec<CompletionCandidate> {
     candidates(&["artifact", "run"], &|_, p| {
-        p.field("store") == Some("xet") || crate::data::stored_outputs(p).next().is_some()
+        p.field("store") == Some("xet") || crate::data::pages::stored_outputs(p).next().is_some()
     })
 }
 

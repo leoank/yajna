@@ -143,7 +143,7 @@ pub(crate) fn store(
         .zip(paths)
         .map(|((name, _), p)| (name.clone(), p.clone()))
         .collect();
-    crate::data::store_outputs(vault, &files)
+    crate::data::add::store_outputs(vault, &files)
 }
 
 /// Write `host`, `env` and `outputs` (with the Xet hash of those stored) into a page's
