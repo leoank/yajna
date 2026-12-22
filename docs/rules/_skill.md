@@ -58,8 +58,8 @@ it covers**.
   before its run. When the runs answer it, conclude it.
 - An experiment and a run say their own line, `asks:` and `found:`.
 - Never delete a page (`abandoned`, `aborted`), and never remove data unless you are asked to.
-- Commit as the repo's AGENTS.md says; by default only when asked. Stage by path: others may have work in the same tree. Never a
-  bare `git stash`.
+- Commit as the repo's AGENTS.md says; by default only when asked. Stage by path, and `git commit --only <paths>` when
+  others have work staged in the same tree. Never a bare `git stash`.
 
 ## Commands
 

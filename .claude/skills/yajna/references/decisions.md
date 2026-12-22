@@ -2,6 +2,9 @@
 
 # Designs and decisions
 
+- **A new project starts with an interview, not a guess**: `/yajna:project <brief>`, or the `code-`, `bio-`, `ml-` and `hardware-`
+  one, reads the notebook, asks its owner until the question, the scope, what success is and the risks are pinned down,
+  and only then makes the pages. Without the plugin, do the same: read, ask, then make them.
 - **A code project's design lives with its code**: `docs/architecture.md`, kept as the system is, and `docs/decisions/`, a numbered
   record a decision and a row each in its `README.md`. In a lab both are under `code/<slug>/`, which `yajna new project
   "<title>" --code` makes, with a flake that is an input of the lab's; `git add` it before any `nix` command, and lock both
@@ -11,7 +14,7 @@
 - **Every decision that shapes the design is a record** (`ADR-0007-short-title.md`), with the alternatives and why not. Never
   rewrite an accepted one: a new record supersedes or amends it, and the old one's row says so.
 - **An agent's record is `Status: proposed`**, its row too, unless the person made the decision in the conversation. A person
-  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app. It may be built before that.
+  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app.
 - A feature too large for a section of the architecture has a design document of its own, linked from there.
 - **An experiment for each assumption** the design rests on that nobody has checked, run before the step that depends on it. Its
   predictions say which result changes the plan. See what another system really returns before designing a round trip

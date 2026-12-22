@@ -9,8 +9,8 @@
 - **When a design rests on something nobody has checked against the real thing** (what an API returns, a file system, a
   size, a speed), make an experiment of it and run it before building on it.
 - **Conclude what the runs answer**: *Conclusion* says what was found, resting on which runs, and what it means for the
-  project; `status: concluded`; `outcome` is `positive`, `negative`, `inconclusive` or `infra` (it failed for a reason
-  that is not its question's); `found:` is it in one line. Do not leave finished work `active`, waiting for someone.
+  project; `status: concluded`; `outcome` is `positive`, `negative`, `inconclusive` or `infra` (it was
+  about tooling or set-up rather than a hypothesis); `found:` is it in one line. Do not leave finished work `active`, waiting for someone.
 - An agent's conclusion is a draft: it carries `review: pending` until a person approves it, by itself or with the review
   of the work it is in. An agent never rewrites an approved one; a new finding goes into a new experiment that names
   this one in `influenced_by`.

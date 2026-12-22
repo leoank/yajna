@@ -170,8 +170,10 @@ phase's review reads exactly that set, and a commit in neither is work nobody re
 4. **Close it as soon as every item is ticked**, in the same session: `yajna phase done PHS-…`. The phase is `done`, its line
    on the project page is ticked and the review has all of it. Commit those pages, then have the review pre-reviewed.
    If you may not commit, say in your report that it is ready to close, with the command.
-5. **A check only a person can make is theirs** (`Verified: …`, a week of real use, their data or hardware): never tick it.
-   When such items are all that is left, report which, and that `yajna phase done PHS-…` closes it once they are made.
+5. **A check only a person can make is theirs** (`Verified: …`, a week of real use, their data or hardware): never tick it on
+   your own. When such items are all that is left, report which, and that `yajna phase done PHS-…` closes the phase once
+   they are made. When the person says one is verified, or asks you to close the phase, tick it, noting that the check was
+   theirs, and close it.
 
 `yajna new phase "<title>" --project PRJ-…` adds a phase. `phase start` and `phase done` take `--at <commit>` when they were
 run late. A page without `commits:` (older, or made by `phase migrate`) is read as `since..until`, so `since` is the commit
@@ -264,8 +266,8 @@ and never resolves another's thread, approves, requests changes or merges.
 - **When a design rests on something nobody has checked against the real thing** (what an API returns, a file system, a
   size, a speed), make an experiment of it and run it before building on it.
 - **Conclude what the runs answer**: *Conclusion* says what was found, resting on which runs, and what it means for the
-  project; `status: concluded`; `outcome` is `positive`, `negative`, `inconclusive` or `infra` (it failed for a reason
-  that is not its question's); `found:` is it in one line. Do not leave finished work `active`, waiting for someone.
+  project; `status: concluded`; `outcome` is `positive`, `negative`, `inconclusive` or `infra` (it was
+  about tooling or set-up rather than a hypothesis); `found:` is it in one line. Do not leave finished work `active`, waiting for someone.
 - An agent's conclusion is a draft: it carries `review: pending` until a person approves it, by itself or with the review
   of the work it is in. An agent never rewrites an approved one; a new finding goes into a new experiment that names
   this one in `influenced_by`.
@@ -366,6 +368,9 @@ yajna data check --staged                                # before a commit: stag
 
 ## Designs and decisions
 
+- **A new project starts with an interview, not a guess**: `/yajna:project <brief>`, or the `code-`, `bio-`, `ml-` and `hardware-`
+  one, reads the notebook, asks its owner until the question, the scope, what success is and the risks are pinned down,
+  and only then makes the pages. Without the plugin, do the same: read, ask, then make them.
 - **A code project's design lives with its code**: `docs/architecture.md`, kept as the system is, and `docs/decisions/`, a numbered
   record a decision and a row each in its `README.md`. In a lab both are under `code/<slug>/`, which `yajna new project
   "<title>" --code` makes, with a flake that is an input of the lab's; `git add` it before any `nix` command, and lock both
@@ -375,7 +380,7 @@ yajna data check --staged                                # before a commit: stag
 - **Every decision that shapes the design is a record** (`ADR-0007-short-title.md`), with the alternatives and why not. Never
   rewrite an accepted one: a new record supersedes or amends it, and the old one's row says so.
 - **An agent's record is `Status: proposed`**, its row too, unless the person made the decision in the conversation. A person
-  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app. It may be built before that.
+  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app.
 - A feature too large for a section of the architecture has a design document of its own, linked from there.
 - **An experiment for each assumption** the design rests on that nobody has checked, run before the step that depends on it. Its
   predictions say which result changes the plan. See what another system really returns before designing a round trip
