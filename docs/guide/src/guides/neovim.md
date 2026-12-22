@@ -69,7 +69,7 @@ Reading a review needs only git. Writing calls `yajna review comment|reply|resol
 CLI keeps the page's format and its rules; set `vim.g.yajna_cmd = { "path/to/yajna" }` when
 `yajna` is not on `PATH`. Writes go in as the person at the editor: the checkout's author,
 unless that is an agent's (`YAJNA_AUTHOR` or `.yajna/author` in an agent's worktree), then
-the notebook's `author`, as in the files viewer. Each write re-reads the page and redraws
+the notebook's `author`, as in the app. Each write re-reads the page and redraws
 the threads, and nothing is committed.
 
 Creating pages is still the CLI's job: `:!yajna new experiment "..." --project PRJ-0001`,

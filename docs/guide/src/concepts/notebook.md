@@ -1,7 +1,7 @@
 # The notebook
 
 A yajna notebook is a git repository. `yajna.toml` at its root marks it and says what shape
-it has; the pages live in one directory, `notes/` by default, called the *vault*. Every
+it has; the pages live in one directory, `notes/` by default. Every
 yajna command finds the notebook by walking up from the current directory to the nearest
 `yajna.toml`, or takes `--root <path>`.
 
@@ -19,14 +19,14 @@ mylab/
     projects/
       PRJ-0001-yeast-heat-shock/
         README.md             the project page
-        experiments/  runs/  analyses/  artifacts/
+        phases/  experiments/  runs/  analyses/  artifacts/  reviews/
     protocols/  materials/  equipment/  builds/
-    agents/                   one page per agent session
+    agents/                   one page per session
     docs/                     meeting notes, proposals, admin
     log/2026/2026-10-22.md    the daily log
     references/               reading notes, one per paper
     counters.yaml             the next number for each counter ID
-    tasks.md                  loose to-dos
+    tasks.md                  loose todos
   references/library.bib      the bibliography, exported from Zotero
   code/<slug>/                a project's code, with its own flake
   assets/                     files too large or too binary for pages
@@ -86,7 +86,7 @@ its allowed values.
 | equipment | `EQP` | An instrument |
 | build | `BLD` | A piece of hardware being built |
 | doc | `DOC` | A document for people: meeting notes, a proposal, a report |
-| agent session | `AGS` | What an agent did in one session |
+| session | `AGS` | One task an agent was given, and what came of it |
 | review | `REV` | Comments on a set of changes, and what became of them |
 | log | | One author's lines for one day |
 | reference | | A reading note on one paper, named by its citation key |
@@ -125,7 +125,8 @@ its new ID. See [Existing documents](../guides/docs-and-sync.md#existing-documen
 - an ID is used by two pages, or a file name does not start with its page's ID,
 - a `[[link]]` or an ID in a field points at nothing,
 - a `@citekey` is not in the bibliography,
-- a project or experiment lists a child with a bare link and no line about it,
+- a concluded experiment has no `outcome`, `found:` or conclusion,
+- an agent logged on a day it had no session open, or approved something,
 - a run's `script` or a project's `code` directory does not exist,
 - a protocol's steps are not numbered 1 to n, or their attributes do not parse,
 - `counters.yaml` is behind an ID already in use,
@@ -142,11 +143,17 @@ so CI does too.
 The markdown files are the only record. Everything else is built from them and lives
 outside the repository:
 
-- **the index**, a SQLite file in `~/.cache/yajna/` that the query commands rebuild
-  whenever a page is newer than it;
-- **the site**, HTML rendered by `yajna site`;
+- **the index**, a SQLite file in `~/.cache/yajna/`, brought up to date by every command that
+  reads it. A page that does not validate is in it too, with what is wrong;
+- **the app**, which `yajna serve` answers from the index and the files;
+- **a static site** written by `yajna site`;
 - **Google Docs** published by `yajna sync`;
 - **ELN bundles** cut by `yajna export`.
 
 Delete any of them and they come back. Nothing in them is ever edited and read back,
 apart from the comments `yajna sync` brings home.
+
+## Next
+
+- [IDs and links](ids-and-links.md): how pages name each other.
+- [Projects](../guides/projects.md): the first page of a piece of work.

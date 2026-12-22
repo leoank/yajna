@@ -1,6 +1,6 @@
 # Working in this repo
 
-This repo is the tooling for a markdown-first lab notebook: the `yajna` CLI, its schemas
+This repo is yajna, a notebook for work done with coding agents, in plain markdown and git: the `yajna` CLI, its schemas
 and templates, the Neovim plugin, and the design documents. The notebook itself lives in
 a separate lab-shaped repo (`ank`'s is `leoank/manthan`); nothing here is a lab page.
 Read `README.md` for the layout and `docs/architecture.md` and `docs/decisions/` for the

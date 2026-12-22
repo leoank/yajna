@@ -17,16 +17,39 @@ $ yajna tasks
   1  notes/tasks.md:7 Tasks: order more YPD
 ```
 
-lists every open task with its file, line and section. `yajna todo done 1`
-ticks one by its number. `!` marks an overdue one, and `--done` includes the ticked ones, marked `x`.
-There is no separate tracker; ticking the box is closing the task.
+lists every open task with its file, line and section. `!` marks an overdue one, and `--done`
+includes the ticked ones, marked `x`. There is no separate tracker; ticking the box is closing the task.
+
+A thought that belongs to no page yet is a todo:
+
+```sh
+yajna todo "order more YPD" --due fri -p 1    # into notes/tasks.md
+yajna todo done 1                             # tick number 1 of the last listing
+yajna todo done YPD                           # or the one with these words
+```
+
+`--due` takes a date, `today`, `tomorrow`, a weekday, `+3d` or `+2w`; `-p` is 1 (highest) to 3.
+
+## From anywhere
+
+`--in` names another notebook on the machine, or a project in it, from any directory:
+
+```sh
+yajna todo --in mylab "order agarose"
+yajna log --in mylab/yeast "the 42C block reads 41.2"     # the project whose name starts with yeast
+yajna tasks --all                                          # every notebook's
+yajna repos                                                # the notebooks this machine knows
+```
+
+It is written to that notebook's main checkout and committed there on its own, unless the file had changes of
+yours in it. Nothing is pushed. Without `--in`, outside a notebook, it goes to the `default` of [your own
+settings](../reference/config.md#the-user-config).
 
 ## Questions about the notebook
 
-These commands read an index of the notebook, a SQLite file in `~/.cache/yajna/` built from
-the pages. Every query rebuilds it first when any page is newer than it, so it is never
-stale and never needs committing. The notebook has to validate: an invalid notebook has no
-index, and the command says what to fix.
+These commands read an index of the notebook, a SQLite file in `~/.cache/yajna/` made from
+the pages. Every query first takes in what changed, so it is never stale and never needs
+committing. A page that does not validate is in it like the rest.
 
 ### `yajna show <ID>`
 
@@ -98,12 +121,11 @@ yajna runs EXP-20261022-cwr123 --json | jq '.items[].metrics'
 
 Rebuilds the index by hand and prints what is in it. You rarely need it.
 
-## Full-text search
+## Words
 
-yajna does not search text; [qmd](https://github.com/tobi/qmd) does it well. Index the
-vault as a collection once, then:
+[The app](web-app.md) searches every page and log line as you type. In a terminal, the pages are text files: `grep -r
+"induction stressed" notes/`.
 
-```sh
-qmd search "induction stressed"                                # keywords
-qmd query "when did the chamber take long to equilibrate"     # hybrid, reranked
-```
+## Next
+
+- [The web app](web-app.md): the same, in a browser.

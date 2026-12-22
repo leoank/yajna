@@ -81,8 +81,7 @@ Expand-Archive yajna.zip -DestinationPath "$env:LOCALAPPDATA\yajna"
 ```
 
 Add that folder to your `PATH` to run `yajna` anywhere. yajna calls `git`, so Git for
-Windows must be installed. The Windows build is new, and its test suite runs only on
-Linux and macOS.
+Windows must be installed. The test suite runs on Linux and macOS only.
 
 On macOS, a binary downloaded with a browser is quarantined; `curl` downloads are not. If
 macOS refuses to run it, clear the flag with `xattr -d com.apple.quarantine yajna`.
@@ -140,5 +139,3 @@ COMPLETE=fish yajna | source
 - **Zotero** with Better BibTeX if you cite papers ([References](guides/references.md)).
 - **[pandoc](https://pandoc.org)** to [sync](guides/docs-and-sync.md) pages that cite
   papers: it renders their citations and reference list. Nothing else needs it.
-- **[qmd](https://github.com/tobi/qmd)** for full-text and semantic search over the
-  notebook.

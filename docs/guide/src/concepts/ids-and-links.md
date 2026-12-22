@@ -32,7 +32,7 @@ advanced on two branches at once, create these on `main`; [Working in
 parallel](../guides/parallel.md) has the rules and the fix when it goes wrong.
 
 In one working tree, any number of `yajna` commands and `yajna serve` can create pages at
-once: each takes a lock on `counters.yaml` for the moment it takes a number (ADR-0044).
+once: each takes a lock on `counters.yaml` for the moment it takes a number.
 
 On the command line an ID may be typed in any case, or by its beginning when no other page's
 begins so: `yajna show exp-20261022-cwr`.
@@ -59,20 +59,20 @@ blocks are left alone.
 `yajna validate` fails on a link to an ID no page has. That is the point: a notebook whose
 links all resolve can be trusted to mean what it says a year later.
 
-## Listing children
+## A page's own line
 
-A project page lists its experiments, and an experiment page its runs, one per line with a
-sentence after the link:
+An experiment and a run say in one line each what they ask and what came of it, in their frontmatter:
 
-```markdown
-## Experiments
-- [[EXP-20261019-a3f9k2]] is the ring constricting at a constant rate? Yes, 0.8 nm/s.
-- [[EXP-20261022-cwr123]] does a 42C pulse slow growth in YPD?
+```yaml
+asks: does a 42C pulse slow growth in YPD?
+found: yes, the doubling time goes from 1.5 h to 2.4 h
 ```
 
-The sentence is required there; a bare `- [[EXP-...]]` fails validation. It is what the
-site shows in the project's experiment table and what a reader gets without opening the
-page, so rewrite it when the outcome is known. Links in ordinary prose need no sentence.
+Every list shows it: the project's page, the app, search and `yajna tree`. Nothing is listed by hand. `yajna new
+experiment` writes `asks:` from the question and `yajna result` writes a run's `found:`; a concluded experiment without
+`found:` fails validation. In a notebook from before this, `yajna migrate-lines` moves the lines from the parent pages.
+
+A phase is the exception: its project's *Progress* lists it, `- [ ] [[PHS-…]] <what it is>`, by the command that makes it.
 
 ## Other repositories
 
@@ -106,3 +106,8 @@ Two commands change IDs, and both rewrite every reference across the notebook:
 
 A migrated page keeps its old ID as `previous_id`. Commands still accept the old ID, and
 validation names the new one when it finds a stale link.
+
+## Next
+
+- [The daily log](log.md): where most links are written.
+- [Working in parallel](../guides/parallel.md): IDs made on two branches.

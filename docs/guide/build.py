@@ -137,7 +137,7 @@ for path in sorted((root / "docs/decisions").glob("*.md")):
 summary = src / "SUMMARY.md"
 contents = summary.read_text().replace("<!-- ADRS -->", "\n".join(adrs))
 for mark, status in (("<!-- DESIGN -->", "current"), ("<!-- PROPOSALS -->", "proposal")):
-    contents = contents.replace(mark, "\n".join(f"- [{t}](design/{n})" for n, t in published[status]))
+    contents = contents.replace(mark, "\n".join(f"- [{t.partition(': ')[0]}](design/{n})" for n, t in published[status]))
 summary.write_text(contents)
 
 # --- every relative link resolves, to a page and to a heading in it ----------------------

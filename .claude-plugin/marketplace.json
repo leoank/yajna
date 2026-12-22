@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "yajna",
-  "description": "Tooling for a markdown-first lab notebook: the yajna plugin (skill and project-bootstrap commands).",
+  "description": "Tooling for a notebook for work done with coding agents: the yajna plugin (skill and project-bootstrap commands).",
   "owner": {
     "name": "Ankur Kumar"
   },

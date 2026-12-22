@@ -5,7 +5,7 @@ program is the protocol; its page's `## Steps` are generated from it. One source
 serves every kind of run: the page a person reads at the bench, the parameters a run
 chooses (four samples or twelve, which plasmid), and later a robot or a chip. The design
 is in [Protocols as code](../design/protocol-framework.md) and
-[ADR-0037](../design/decisions/ADR-0037-protocols-as-python-with-a-json-ir.md); this page
+[its decision record](../design/decisions/ADR-0037-protocols-as-python-with-a-json-ir.md); this page
 shows how to use what exists so far, Phase 0: writing a protocol and generating its page.
 
 The tool is `yajna-protocol`, a separate command from `yajna`:

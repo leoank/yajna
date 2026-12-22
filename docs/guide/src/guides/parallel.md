@@ -21,7 +21,7 @@ $ yajna worktree PRJ-0003 aero-map
 creates the branch `<project-slug>/aero-map` from `main` (`--from` another branch) and
 checks it out in a new worktree: `<container>/<branch>` when the repository uses a bare-repo
 layout (a `.bare` directory with one directory per branch), otherwise
-`<repo>-<project-slug>-aero-map` beside the repository. In a project repository, which is
+`<repo>-<project-slug>-aero-map` beside the repository. In a project notebook, which is
 the project already, the directory is named by the topic alone: `<container>/aero-map` or
 `<repo>-aero-map`. `--path` puts it elsewhere. It
 writes `.yajna/author` there:
@@ -45,7 +45,7 @@ agent. `.yajna/` is never committed.
 6. **Merge `main` into the branch at least daily.** In a conflict on `counters.yaml`, take
    the larger number for each prefix. Regenerate a `flake.lock` with `nix flake lock`, never
    by hand.
-7. **Loose to-dos go on the pages they belong to**, not in `notes/tasks.md`, while on a
+7. **Loose todos go on the pages they belong to**, not in `notes/tasks.md`, while on a
    branch. Do not use a bare `git stash`: worktrees share one stash stack.
 
 ## Fixing a collision
@@ -63,3 +63,8 @@ belong on `main`, and about counter pages on `main` the branch has not merged ye
 `yajna renumber PRJ-0004 PRJ-0006`) and rewrites every reference to it, in links, fields and
 file paths. Commit, then merge. It refuses an ID that is already on two pages, because after
 a merge nobody can tell which links meant which page: renumber before merging, not after.
+
+## Next
+
+- [Reviews](review.md): reading a branch before it is merged.
+- [The web app](web-app.md#projects-and-worktrees): every worktree in one place.

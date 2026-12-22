@@ -1,7 +1,6 @@
-# The node
+# The node and the hub
 
-A node is one `yajna` service per machine that serves every notebook on it, always on
-(ADR-0049). Its home page shows all of them at once: every project with its active
+A node is one `yajna` service per machine that serves every notebook on it, always on. Its home page shows all of them at once: every project with its active
 phase, what is waiting for you, the agents at work, and what happened lately. Each entry
 links into that notebook's own app.
 
@@ -57,7 +56,7 @@ caches, never the only copy of anything.
 
 ## The hub
 
-A hub serves every machine's notebooks in one place (ADR-0050). Each machine's node dials it
+A hub serves every machine's notebooks in one place. Each machine's node dials it
 and holds one link, so no machine opens a port to the network, and the hub relays a
 browser's request for `/m/<node>/…` down that link. The hub listens on loopback; what brings
 requests to it is yours: a VPN, a tunnel, or a reverse proxy with a certificate. Here it is
@@ -98,8 +97,12 @@ A browser opens `http://<hub>/?token=<client token>` once and keeps the token in
 The flake's `homeManagerModules.hub` runs the hub (`services.yajna-hub.enable = true;`), and
 the node's module takes `services.yajna-node.hub.{url, tokenFile, proxyCommand}`.
 
-What a relay costs was measured before it was built (EXP-20261214-g3c206):
+What a relay costs:
 - one round trip between hub and node per request;
 - events unbuffered;
 - the network's own rate;
 - back within 2 s of either end restarting.
+
+## Next
+
+- [The web app](web-app.md): what a node shows of each notebook.

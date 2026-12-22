@@ -180,7 +180,7 @@ checkout of the notebook, git, tar and Nix, not yajna. Name its checkout in
 
 ```toml
 [gpu1]
-root = "~/workspace/mylab"
+root = "~/mylab"
 ssh = "-A"            # options for every ssh to it: agent forwarding, -J bastion, -p 2222
 ```
 
@@ -197,4 +197,9 @@ an `env` root stay on that machine and are hashed there.
 ## Runs by agents
 
 An agent records the runs it executes as itself (`agent:claude`), and every compute run it
-records has a script. See [Authors, agents and review](../concepts/authors.md).
+records has a script. See [Authors, agents and approval](../concepts/authors.md).
+
+## Next
+
+- [Data](data.md): outputs too large for git.
+- [Tasks and queries](queries.md#yajna-runs-exp): comparing runs.

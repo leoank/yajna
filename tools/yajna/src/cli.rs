@@ -629,7 +629,7 @@ pub enum Cmd {
     ///
     /// Records in docs/decisions/ and in each code project's, whose status is `proposed`.
     #[command(
-        after_help = "Examples:\n  yajna adr list\n  yajna adr accept docs/decisions/ADR-0001-fit-in-log-space.md\n\nGuide: https://leoank.github.io/yajna/guides/projects.html"
+        after_help = "Examples:\n  yajna adr list\n  yajna adr accept docs/decisions/ADR-0001-fit-in-log-space.md\n\nGuide: https://leoank.github.io/yajna/guides/decisions.html"
     )]
     Adr {
         #[command(subcommand)]
@@ -637,7 +637,7 @@ pub enum Cmd {
     },
     /// close an agent's session, or list the stale ones
     #[command(
-        after_help = "Examples:\n  yajna agent finish \"Growth fit done\"\n  yajna agent stale\n\nGuide: https://leoank.github.io/yajna/concepts/authors.html"
+        after_help = "Examples:\n  yajna agent finish \"Growth fit done\"\n  yajna agent stale\n\nGuide: https://leoank.github.io/yajna/guides/sessions.html"
     )]
     Agent {
         #[command(subcommand)]
@@ -645,7 +645,7 @@ pub enum Cmd {
     },
     /// start, claim commits for, and close a project's phases
     #[command(
-        after_help = "Examples:\n  yajna phase start PHS-20261022-cx3m7k\n  yajna phase claim PHS-20261022-cx3m7k HEAD~1 HEAD\n\nGuide: https://leoank.github.io/yajna/guides/projects.html"
+        after_help = "Examples:\n  yajna phase start PHS-20261022-cx3m7k\n  yajna phase claim PHS-20261022-cx3m7k HEAD~1 HEAD\n\nGuide: https://leoank.github.io/yajna/guides/phases.html"
     )]
     Phase {
         #[command(subcommand)]
@@ -656,7 +656,7 @@ pub enum Cmd {
     /// An ART page names each file by its hash; the stores hold the bytes, here and on other
     /// machines.
     #[command(
-        after_help = "Examples:\n  yajna data add scans/plate1 --project PRJ-0001\n  yajna data status"
+        after_help = "Examples:\n  yajna data add scans/plate1 --project PRJ-0001\n  yajna data status\n\nGuide: https://leoank.github.io/yajna/guides/data.html"
     )]
     Data {
         #[command(subcommand)]
@@ -762,7 +762,7 @@ pub enum Cmd {
     /// At 127.0.0.1, for reading; --review allows writing from the browser. The app follows
     /// changes to the files.
     #[command(
-        after_help = "Examples:\n  yajna serve --open\n  yajna serve --review\n\nGuide: https://leoank.github.io/yajna/guides/files.html"
+        after_help = "Examples:\n  yajna serve --open\n  yajna serve --review\n\nGuide: https://leoank.github.io/yajna/guides/web-app.html"
     )]
     Serve {
         /// has no effect; kept so that a command that gives it still runs

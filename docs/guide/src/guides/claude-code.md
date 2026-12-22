@@ -1,23 +1,19 @@
 # Claude Code
 
-Coding agents are first-class users of a yajna notebook: they read it as context, record the
-runs they execute, and log what they did. The `yajna` plugin for Claude Code teaches them
-how.
+An agent works in a notebook with the same commands you do. The `yajna` plugin for Claude Code teaches it how, so that
+what it does is recorded, reviewed and finished without you asking each time.
 
 ## Installing the plugin
 
-The yajna repository is a plugin marketplace. In Claude Code:
+In Claude Code:
 
 ```text
 /plugin marketplace add leoank/yajna
 /plugin install yajna@yajna
 ```
 
-or from a shell, `claude plugin marketplace add leoank/yajna` and
-`claude plugin install yajna@yajna`. Update later with `/plugin marketplace update yajna`.
-
-On a machine configured with Nix, declare it in Claude Code's settings instead, so every
-machine gets the same plugin:
+or from a shell, `claude plugin marketplace add leoank/yajna` and `claude plugin install yajna@yajna`. Update with `/plugin
+marketplace update yajna`. In settings that are written for you, by Nix for example:
 
 ```json
 {
@@ -30,55 +26,51 @@ machine gets the same plugin:
 
 ## What it gives the agent
 
-**The `yajna` skill**, loaded whenever a task touches a notebook. It tells the agent to:
+**The `yajna` skill**, loaded whenever a task touches a notebook: a short page every task needs, and a file for each topic
+it reads when it gets there. An agent that follows it
 
-- identify itself (`YAJNA_AUTHOR=agent:claude`) and never write as you,
-- read the project page, `yajna tree` and the experiment's runs before starting,
-- open a session page (`yajna new agent "<task>"`) and keep it current,
-  which records the session itself: `harness`, `session_id` (Claude Code's own id for
-  the session, from `CLAUDE_CODE_SESSION_ID`; another harness sets `YAJNA_HARNESS` and
-  `YAJNA_SESSION_ID`) and the `host` it ran on, so a review of its branch names the
-  session it can be sent back to,
-- create pages only through the CLI, and never invent or edit an ID,
-- log when it starts, when something surprises it, and when it finishes,
-- give every compute run it records a script that re-creates it,
-- mark experiments, protocols and materials it edits `review: pending`, and leave the
-  *Conclusion* to you,
-- in a worktree, stay inside its branch's project and allocate nothing that collides,
-- run `yajna validate` before reporting anything as done.
+- writes as `agent:claude`, never as you, and makes pages only through the CLI;
+- opens a [session](sessions.md) for each task and closes it;
+- starts the [phase](phases.md) it works on, records every commit on it and closes it when it is done;
+- puts its work under a [review](review.md), answers every comment, and has another agent read it before you;
+- writes down what it expects before it measures, concludes what the runs answer, and leaves the conclusion for you to
+  approve;
+- goes on with the next piece of work instead of waiting.
 
-**Project commands** that start a project with an interview rather than a guess:
+The rules themselves are in [Conventions](../design/conventions.md).
+
+**The `pre-reviewer` agent**, which reads a review with a fresh context.
+
+**Project commands**, which start a project with an interview rather than a guess:
 
 | Command | For |
 |---------|-----|
 | `/yajna:project <brief>` | Any project |
-| `/yajna:code-project <brief>` | Software: the architecture, then `code/<slug>/` with a flake, a design document with decision records, and the first spikes as experiments |
-| `/yajna:bio-project <brief>` | Wet lab: the biological question, system, readouts, protocols, materials, controls and safety |
-| `/yajna:ml-project <brief>` | Machine learning: data, baseline, metric, compute and the sweep plan, with `===RESULT===` instrumentation and reproducible runs |
-| `/yajna:hardware-project <brief>` | Builds: purpose, interfaces, parts, design sources, revisions, assembly and characterization |
+| `/yajna:code-project <brief>` | Software: the architecture, then `code/<slug>/` with a flake, a design with decision records, and the first spikes as experiments |
+| `/yajna:bio-project <brief>` | Wet lab: the question, system, readouts, protocols, materials, controls and safety |
+| `/yajna:ml-project <brief>` | Machine learning: data, baseline, metric, compute and the sweep plan |
+| `/yajna:hardware-project <brief>` | Builds: purpose, interfaces, parts, revisions, assembly and characterization |
 
-Each reads the notebook first (is this a new project, or an experiment in an existing
-one?), asks you one topic at a time until the question, success criteria, scope,
-constraints, risks and first experiments are pinned down, and only then creates the project
-page, the first experiments and, for code, the scaffold.
+Each reads the notebook first, asks you one topic at a time until the question, the success criteria, the scope and the
+risks are pinned down, and only then makes the pages.
 
 ## Without the plugin
 
-The skill is also built into the binary:
+The skill is in the binary too, and `yajna init` writes it into a new notebook. After an update:
 
-```sh
-yajna skill            # writes .claude/skills/yajna/SKILL.md in this repository
-yajna skill --print    # shows it
+```console
+$ yajna skill
+.claude/skills/yajna/SKILL.md
 ```
 
-`yajna init` writes it too, so a fresh notebook already carries it. Other agents can be
-pointed at the same file; the conventions are not specific to Claude.
+It writes `.claude/skills/yajna/`, a core and its references, and prints what changed. `yajna skill --print` shows the core.
+The rules are not specific to Claude: point another agent at the same directory, and have its harness set
+`YAJNA_HARNESS` and `YAJNA_SESSION_ID`.
 
 ## Working with an agent
 
-- Let the agent work in its own worktree when you are working too: `yajna worktree PRJ-0003
-  <topic>` (see [Working in parallel](parallel.md)).
-- Ask research questions of the notebook, not of the agent's memory: *which runs of this
-  experiment did best?* is `yajna runs`, and the agent should answer from it.
-- Review its session pages and the pages it marked `review: pending`; approve by setting
-  `review: approved`.
+- Name what you want done as a phase or a question, and the record follows from it.
+- Give it a worktree of its own when you are working too: `yajna worktree PRJ-0003 <topic>` ([Working in
+  parallel](parallel.md)).
+- Ask what was found of the notebook, not of the agent's memory: *which run did best?* is `yajna runs`.
+- Look at `yajna review inbox`, or *Reviews* in the app, when you have time. Nothing stops while you do not.

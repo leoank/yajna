@@ -15,7 +15,7 @@ created notes/README.md
 created notes/tasks.md
 created notes/counters.yaml
 created references/library.bib
-created .claude/skills/yajna/SKILL.md
+created .claude/skills/yajna/
 lab mylab ready
 next: yajna new project "<title>"
 ```
@@ -44,7 +44,7 @@ notes/projects/PRJ-0001-yeast-heat-shock/README.md
 ```
 
 Open the page. It has sections to fill: *Introduction* (what this is, for someone who has
-never heard of it), *Progress* (a checklist of milestones), *Current belief*, *Open
+never heard of it), *Progress* (its phases), *Current belief*, *Open
 questions*, *What not to try again* and *Experiments*.
 
 ## 3. Ask a question
@@ -94,7 +94,7 @@ $ git add yajna.toml notes references .claude
 $ git commit -m "notebook: first project"
 ```
 
-The files are the record. Everything yajna derives from them (the index, the site) lives
+The files are the record. Everything yajna derives from them (the index, a site) lives
 outside the repository and is rebuilt when needed. Commit before the first run too: a run
 records the commit it ran at, so that it can be run again.
 
@@ -156,12 +156,13 @@ $ yajna timeline EXP-20261022-cwr123
 $ yajna serve --open
 ```
 
-serves the whole notebook at `http://127.0.0.1:8765/` and re-renders as you edit: one page
-per entity, the log, open tasks, and on each project page a drawing of its experiment tree.
+opens [the app](guides/web-app.md) at `http://127.0.0.1:8765/`: every page, the log, the tasks, what is not
+committed and the files, live as you edit, with search.
 
 ## Next
 
 - Use `yajna` with no arguments for a menu, or any command without its arguments to be
   asked for them, with tab completion of IDs and titles.
 - Read [The notebook](concepts/notebook.md) and [IDs and links](concepts/ids-and-links.md).
-- If an agent will work in the notebook, see [Claude Code](guides/claude-code.md).
+- Give an agent the next piece of work: [Claude Code](guides/claude-code.md) installs what it needs to know, and
+  [Phases](guides/phases.md) and [Reviews](guides/review.md) show what comes back.

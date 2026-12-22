@@ -1,55 +1,34 @@
 # Reviews
 
-A review keeps the comments on a set of changes in the notebook, as a `REV` page, instead
-of in a chat that ends with the session (ADR-0030). It can be of a branch, a commit range,
-a page, a run, an experiment or a phase of a project.
+A review is a set of changes and the comments on them, on a page of the notebook instead of in a chat that ends with
+the session. An agent's work always goes under one. It does not hold up the agent's next piece of work: it waits for you.
+
+## Where they come from
+
+An agent opens them. Work in a [phase](phases.md) goes under the phase's review, which `yajna phase start` opens and `phase
+claim` moves. Work outside a phase gets one of its own:
+
+```sh
+yajna review open HEAD..HEAD --project PRJ-0001 --title "Faster loader" --about EXP-20261022-cwr123
+yajna review update REV-20261022-cx8d2p         # after new commits
+```
+
+You can open one of anything, now or long after:
 
 ```sh
 yajna review open toy-model/speedup            # a branch against main (--base for another)
 yajna review open 84ce40f..a1da1b4             # a commit range
 yajna review open PRO-0012                     # a page, since its last approved review
-yajna review open RUN-20261023-nvfv0n          # a run, against the run before it
-yajna review open EXP-20261021-0k3m9x          # an experiment, from its start to its last run
-yajna review open PHS-20261103-k2m9qa         # a phase, from its since to its until
-yajna review open PRJ-0005 --phase "E1c"       # a phase of a project not yet migrated
+yajna review open RUN-20261022-cwx0rf          # a run, against the run before it
+yajna review open EXP-20261022-cwr123          # an experiment, from its start to its last run
+yajna review open PHS-20261022-cx3m7k          # a phase: its commits, and no others
 ```
 
-| Target | From | To |
-|---|---|---|
-| run | the previous run's `commit` | the run's `commit` |
-| experiment | before its page was created | its last run's `commit`; now, while it is planned or active |
-| phase | its commits (`yajna phase log`), each file between its own; a page without `commits:`: its `since` | its `until`; now, while it runs |
-| phase, not migrated | the item's `(since <sha>)`, else when the item before it was ticked | when it was ticked; now, while it is open |
+It shows the project's code and the page with its directory. A phase's shows the phase's commits only; a file other
+work changed in between is shown once per commit. For a run, `show --diff` adds the two runs' scripts as they are now.
+`--paths` limits a review, `--title` names it, and `--about` lists the pages the work serves, which are approved with it.
 
-An agent working in a phase does not open reviews of its own: `phase start` opens the
-phase's review when an agent runs it, and `phase claim` and `phase done` move it to the
-phase's newest commit (opening it if there is none). Outside a phase an agent opens one
-review per piece of work.
-
-A phase's review reads the phase's commits only (ADR-0047), so work on other phases
-committed in between stays out of it. A file nobody else changed in between is one diff;
-a file another phase also changed is shown once per commit of this phase, marked with the
-commit. `yajna review show REV-… --files` lists them with the two commits each is read
-between.
-
-A run, experiment or phase review covers the project's code (its `code` field) and the
-page with its directory; when the base or head is a guess the page's `## Summary` says
-how it was found. For a run, `show --diff` adds the two runs' directories as they are now,
-since a run's script is usually committed after the code it ran.
-
-```sh
-yajna phase start PHS-20261103-k2m9qa          # status: active, since: <HEAD>
-yajna phase claim PHS-20261103-k2m9qa 3f2a1c9  # a commit that did not change the page is the phase's work
-yajna phase done PHS-20261103-k2m9qa           # status: done, until: <HEAD>, ticked on Progress
-yajna phase start PRJ-0005 "E1c"               # not migrated: appends (since <HEAD>) to the item
-```
-
-Phases are pages since ADR-0034; the projects guide has `phase migrate`.
-
-`open` resolves the target to a base and a head commit, writes the page and prints its
-path. A branch review is written on the branch, in the worktree that has it checked out, so
-it merges with the work; a review of anything in a project goes under the project's
-`reviews/`. `--paths` limits the diff, `--title` names it.
+A branch's review is written on the branch, so it merges with the work.
 
 ## Threads
 
@@ -98,10 +77,10 @@ yajna review approve REV-20261027-k3m8vd "good"
 yajna review merge REV-20261027-k3m8vd            # from main
 ```
 
-Only a human approves, and only once every thread is resolved. `yajna review approve REV-a
-REV-b … ["text"]` approves several, or none if one is not ready. Approving signs the pages
-the review covers that wait for review (its target when that is a page, run or experiment,
-every page in `about`, and for a phase or a branch every page its diff changed):
+Only a person approves, and only once every thread is resolved. `yajna review approve REV-a
+REV-b … ["text"]` approves several, or none if one is not ready. Approving a review approves the
+pages it covers that wait for it: its target when that is a page, run or experiment,
+every page in `about`, and for a phase or a branch every page its diff changed. There
 `review: pending` becomes
 
 ```yaml
@@ -109,9 +88,7 @@ review: approved
 approval: {by: ada, on: 2026-10-27, in: REV-20261027-k3m8vd}
 ```
 
-A page is signed off without a review with `yajna approve EXP-20261021-0k3m9x`, which
-leaves no `in`.
-`request-changes` can come from anyone with a reason. Each verdict is a dated line under
+`yajna approve EXP-20261022-cwr123` approves a page without a review. `request-changes` can come from anyone with a reason. Each verdict is a dated line under
 `## Summary`.
 
 `merge` is for a branch review, run from the checkout of the branch it goes into. It
@@ -123,8 +100,7 @@ with `status: merged`, `merge: <the tip merged>` and a line in the summary.
 
 ## What waits for you
 
-Reviews do not hold up an agent's next piece of work (ADR-0046); they wait for you instead,
-and `yajna review inbox` puts them in the order that unblocks most:
+`yajna review inbox` puts what waits in the order that unblocks most:
 
 ```console
 $ yajna review inbox
@@ -146,18 +122,11 @@ To read when you like: nothing waits on these
   …
 ```
 
-What waits for your signature is set in `yajna.toml`:
+It ends with the pending pages no open review covers, then the [decisions](decisions.md) an agent proposed, each with the
+command that settles it. Which pages wait for you is [`[review] sign`](../reference/config.md#review) in
+`yajna.toml`.
 
-```toml
-[review]
-sign = ["conclusion", "protocol", "material"]   # the default; add "experiment" for every experiment page
-```
-
-`conclusion` is an experiment an agent concluded (`status: concluded` or an `outcome`).
-Everything else an agent does is recorded and checked, not signed. The inbox ends with
-the pending pages no open review covers and the `yajna approve` line for them, then the
-decisions an agent proposed (`Status: proposed` in a `docs/decisions/`) with the `yajna adr
-accept` line; `--json` gives the same for a script or the app.
+## Pre-review
 
 Before you read a review, another agent can pre-review it, with a fresh context, under its
 own handle. It raises threads, the author fixes or answers them, and it resolves the ones
@@ -172,37 +141,18 @@ for you; the inbox shows it, and says when the head has moved since. A pre-revie
 approves, requests changes, merges, or resolves a thread it did not start. In Claude Code
 the plugin's `pre-reviewer` agent does this.
 
-## In the browser
+## In the app
 
-```sh
-yajna serve --review --open
-# reviews, writable: http://127.0.0.1:8765/?token=…
-```
+*Reviews* in [the app](web-app.md) is the inbox, on a phone as well: *Approve* on each review that is ready, *Approve the N
+ready* for all of them, *Approve* and *Accept* on pages and decisions, and *New review*.
 
-`--open` opens that writable URL in the browser.
+A review has its summary and verdict, its threads, and its files, with what changed since the last round, each fix on
+its own, and what is *Not in the review yet*. A file is a diff in one column with its threads under their lines. Tap a line,
+then another, to comment on them; ⌘/Ctrl-Enter sends. It is read again every few seconds, so an answer appears while you
+read.
 
-*Reviews* in the app's sidebar lists them, unfinished first (ADR-0041), under *Waiting for
-you*: the inbox, grouped and ordered as `yajna review inbox` orders it, with an *Approve*
-button on each review that is ready and *Approve the N ready* for every one ready to approve
-or merge (from `GET /api/inbox`). Pages no review covers have their own *Approve*, and
-proposed decisions an *Accept*; a page waiting for your signature also has *Approve* at its
-top. *New review* opens one from the app: pick an active phase, or type any target
-`yajna review open` takes. A review has three
-tabs: *Overview*, with the summary, the verdict buttons, the open threads and a comment on
-the whole review; *Threads*, every thread with its replies; and *Files*, the changed files,
-then what changed since the last round, each fix on its own, and what is *Not in the
-review yet* (later commits and uncommitted work). A file opens as a one-column diff with
-its threads under their lines, the same on a phone; *Whole file* shows every line. Tap a
-line, then another, to comment on them; on work not in the review yet the comment is
-anchored `@ work`, and `yajna review update` moves it to the commit that takes the lines.
-Reply, resolve and reopen from the thread; ⌘/Ctrl-Enter sends. The review is read again
-every few seconds, so an agent's reply appears while you read.
-
-Writing needs the printed URL, or the socket (ADR-0036): the URL carries a token the page
-keeps in memory, so a reload, or `yajna serve` without `--review`, is read-only. A write made after someone else changed
-the page is refused and the tab reloads with your text kept. Nothing is committed for you.
-What you write is signed with the notebook's author from `yajna.toml`, even when the
-server was started in an agent's worktree or shell, where `yajna` writes as the agent.
+Writing needs `yajna serve --review` and the address it prints, or a [node](node.md). What you write is signed as you and is
+not committed for you. A write made after someone else changed the page is refused, with your text kept.
 
 ## What an agent owes
 
@@ -216,14 +166,8 @@ other unfinished reviews of the checkout, oldest first, each with its last reply
 
 ## What a review is about
 
-A review has one target, and so one diff. The pages the work in it served go in `about`, which
-an agent has to give for a branch or a range:
-
-```sh
-yajna review open HEAD..HEAD --title "Faster loader" --about EXP-20261021-0k3m9x
-yajna review about REV-20261027-k3m8vd RUN-20261022-p4q8z1 PRJ-0002
-yajna review list --target RUN-20261022-p4q8z1    # reviews of it, and about it
-```
+`yajna review about REV-20261027-k3m8vd RUN-20261022-cwx0rf PRJ-0002` adds pages the work served, and `yajna review list
+--target RUN-20261022-cwx0rf` finds the reviews of a page and those about it.
 
 ## Reviewing the past
 
@@ -231,7 +175,7 @@ Targets resolve from history, so work that was never reviewed can be:
 
 ```sh
 yajna review open 1a2b3c4..9f8e7d6 --title "The loader rewrite" --about EXP-20261003-a7k2m1
-yajna review open PRJ-0002 --phase "loader"       # a ticked Progress item
+yajna review open PRJ-0002 --phase "loader"       # an item of a Progress without phase pages
 ```
 
 When the fixes it asks for are committed, move the range on rather than opening another
@@ -267,7 +211,7 @@ yajna review update REV-20261027-k3m8vd --to fix/k3m8vd
 git merge fix/k3m8vd                               # when approved
 ```
 
-The skill asks agents to do this when other work has landed after a range review's head.
+Agents do this when other work has landed after a range review's head.
 
 ## Keeping up
 
@@ -282,3 +226,9 @@ new version, exactly and then ignoring whitespace, nearest first. An open thread
 lines are gone becomes `(outdated)` and keeps its old anchor; it can still be answered and
 resolved. An addressed thread whose lines are gone stays addressed: the fix changed them,
 and you still check it and resolve or reopen.
+
+## Next
+
+- [Phases](phases.md): what most reviews are of.
+- [Authors, agents and approval](../concepts/authors.md): what waits for you, and what does not.
+- [Working in parallel](parallel.md): branches, and merging them.

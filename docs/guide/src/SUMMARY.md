@@ -12,26 +12,42 @@
 - [The notebook](concepts/notebook.md)
 - [IDs and links](concepts/ids-and-links.md)
 - [The daily log](concepts/log.md)
-- [Authors, agents and review](concepts/authors.md)
+- [Authors, agents and approval](concepts/authors.md)
 
-# Guides
+# Working with agents
+
+- [Claude Code](guides/claude-code.md)
+- [Sessions](guides/sessions.md)
+- [Phases](guides/phases.md)
+- [Reviews](guides/review.md)
+- [Decisions](guides/decisions.md)
+- [Working in parallel](guides/parallel.md)
+
+# The app
+
+- [The web app](guides/web-app.md)
+- [The node and the hub](guides/node.md)
+- [Publishing a static site](guides/site.md)
+
+# Recording work
 
 - [Projects](guides/projects.md)
 - [Experiments](guides/experiments.md)
 - [Runs and results](guides/runs.md)
+- [Data](guides/data.md)
+- [Tasks and queries](guides/queries.md)
+
+# Lab work
+
 - [Protocols, materials and equipment](guides/protocols-materials.md)
 - [Protocols as code](guides/protocols-as-code.md)
 - [References](guides/references.md)
-- [Tasks and queries](guides/queries.md)
-- [The static site](guides/site.md)
-- [Files](guides/files.md)
-- [The node](guides/node.md)
 - [Docs and Google Docs](guides/docs-and-sync.md)
 - [Exporting and importing](guides/export-import.md)
-- [Working in parallel](guides/parallel.md)
-- [Reviews](guides/review.md)
+
+# Editors
+
 - [Neovim](guides/neovim.md)
-- [Claude Code](guides/claude-code.md)
 
 # Reference
 

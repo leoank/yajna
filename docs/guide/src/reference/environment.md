@@ -12,7 +12,7 @@
 | `YAJNA_RECONCILE_SECS` | How often `yajna serve` and the node walk a notebook they watch, for a change the watcher missed; default 300. |
 | `COMPLETE` | `COMPLETE=zsh yajna` (or `bash`, `fish`) prints the shell's completion hook; see [Install](../install.md#shell-completion). |
 | `VISUAL`, `EDITOR` | The editor for `-e` on `yajna log` and `yajna todo` (then `editor` in the user config, then `nvim`, then `vi`); `EDITOR` is also offered for opening a page right after `yajna new`, in interactive mode. |
-| `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_DATA_HOME` | The base directories above and below, when set; the data store `local` is under `$XDG_DATA_HOME/yajna` (`~/.local/share/yajna`). `yajna serve` keeps the ids of the writes it applied under `$XDG_STATE_HOME/yajna/writes/` (ADR-0045). |
+| `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_DATA_HOME` | The base directories above and below, when set; the data store `local` is under `$XDG_DATA_HOME/yajna` (`~/.local/share/yajna`). `yajna serve` keeps the ids of the writes it applied under `$XDG_STATE_HOME/yajna/writes/`. |
 
 For testing yajna itself:
 

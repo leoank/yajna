@@ -32,7 +32,7 @@ path = "/scratch/$USER/runs"            # in or out of the repo; ~ and $VARS exp
 
 ## Top level
 
-`yajna init` writes every key. *If missing* is what the CLI assumes when a key is left out.
+`yajna init` writes every key of this table. *If missing* is what the CLI assumes when a key is left out.
 
 | Key | `init` writes | If missing | Meaning |
 |-----|---------------|------------|---------|
@@ -61,7 +61,7 @@ the Neovim plugin can follow it, only when `path` is given and exists on disk.
 
 | Key | Meaning |
 |-----|---------|
-| `dirs` | Top-level directories outside the vault whose doc pages belong to the notebook. `yajna new doc --dir` adds to it. Only files with a yajna `id` and `type` there are pages. |
+| `dirs` | Top-level directories outside `notes/` whose doc pages belong to the notebook. `yajna new doc --dir` adds to it. Only files with a yajna `id` and `type` there are pages. |
 
 ## `[sync]`
 
@@ -74,19 +74,18 @@ See [Docs and Google Docs](../guides/docs-and-sync.md).
 
 ## `[files]`
 
-The directories the files viewer of `yajna serve` shows, live, from the disk of the machine
-it runs on (ADR-0028). Without the table it shows the vault, as `notes`, and `code/`, as
-`code`; in a `project` repo the second is the repository itself, named after the
-namespace, with the vault left out.
+The directories *Files* in [the app](../guides/web-app.md#files) shows, live, from the disk of the machine
+it runs on. Without the table they are `notes` and `code/`; in a project notebook the second is the
+repository itself, named after the namespace, with the notebook left out.
 
 | Key | Meaning |
 |-----|---------|
 | `exclude` | Names or globs hidden in every root, on top of `.git`, which always is. A pattern without `/` matches a file or directory name anywhere (`*.ckpt`); one with `/` matches the path below the root (`data/raw`), and a leading `/` anchors it (`/notes`). Nothing reads `.gitignore`. |
 | `[[files.roots]]` | One table per root, replacing the default ones. |
-| `name` | The first part of every path in the viewer (`scratch/run-17/train.log`): letters, digits, `.`, `_` and `-`. |
+| `name` | The first part of every path there (`scratch/run-17/train.log`): letters, digits, `.`, `_` and `-`. |
 | `path` | Relative to the repository or absolute; `~` and `$VARS` are expanded, and a root whose variable is unset or whose directory is missing shows as missing rather than as an error, so one `yajna.toml` serves machines with different mounts. |
 | `exclude` | More patterns for this root only. |
-| `watch` | `auto` (the default), `poll` or `off`: how changes reach the viewer. |
+| `watch` | `auto` (the default), `poll` or `off`: how changes reach the app. |
 
 Symlinks are followed, out of a root too; a link back to a directory above it is shown as
 a loop and not entered. `yajna validate` checks names, patterns and `watch`; paths are not
@@ -96,7 +95,39 @@ checked, because they differ per machine.
 
 | Key | Meaning |
 |-----|---------|
-| `worktrees` | `"all"` (the default): `yajna serve` serves every git worktree of the notebook, each under `/w/<branch>/` (ADR-0039); `"this"`: only the checkout it runs in. |
+| `worktrees` | `"all"` (the default): `yajna serve` serves every git worktree of the notebook, each under `/w/<branch>/`; `"this"`: only the checkout it runs in. |
+
+## `[review]`
+
+```toml
+[review]
+sign = ["conclusion", "protocol", "material"]
+```
+
+| Key | If missing | Meaning |
+|-----|------------|---------|
+| `sign` | as above | What of an agent's work waits for you: `conclusion` (an experiment it concluded), `experiment` (every experiment page it writes), `protocol`, `material`. Such a page must carry `review: pending` until it is approved. |
+
+## `[data]`
+
+```toml
+[data]
+push = ["lab"]
+copies = 1
+compression = "lz4"
+git_max = "5MB"
+outputs_min = "1MB"
+```
+
+| Key | If missing | Meaning |
+|-----|------------|---------|
+| `push` | none | The stores `yajna data push` copies to. Their addresses are each machine's own, under `[stores]` in the user config. |
+| `copies` | 1 | How many other stores must hold a file whole before `yajna data drop` removes it from one. |
+| `compression` | `lz4` | For new chunks. `zstd` is much smaller for images and tables, and readable by yajna only. |
+| `git_max` | 5 MB | The largest file that may go into git, by `yajna data check`. |
+| `outputs_min` | 1 MB | The smallest output of a run that is stored when it is recorded. |
+
+See [Data](../guides/data.md).
 
 ## Other files yajna reads and writes
 
@@ -105,8 +136,11 @@ checked, because they differ per machine.
 | `notes/counters.yaml` | The next number for each counter prefix (`PRJ`, `PRO`, `MAT`, `EQP`, `BLD`). Written by the CLI; never edit it by hand. |
 | `notes/exports.tsv` | One row per ELN export; the next export starts from the last. Commit it. |
 | `.yajna/author` | The author for this worktree, written by `yajna worktree`. Not committed. |
-| `.claude/skills/yajna/SKILL.md` | The agent skill, written by `yajna init` and `yajna skill`. |
-| `~/.cache/yajna/` | The index, the site and ELN bundles. Safe to delete. |
+| `.yajna/hosts.toml` | The machines `yajna run shell` and `reproduce` reach with `--on`: `[gpu1] root = "~/mylab"`, the checkout there, and `ssh`, options for every ssh to it. Yours, not committed. |
+| `.claude/skills/yajna/` | The agent skill, written by `yajna init` and `yajna skill`. |
+| `~/.cache/yajna/` | The index, a site and ELN bundles, worktrees of runs. Safe to delete. |
+| `~/.local/share/yajna/store/` | The data store `local`. Not a cache: what is only here is gone when it is. |
+| `~/.local/state/yajna/node.token`, `serve.sock` | The [node](../guides/node.md)'s token and socket. A hub keeps its `tokens.json` there too. |
 | `~/.config/yajna/gdoc.json` | The Google refresh token from `yajna sync login`. A secret. |
 | `~/.config/yajna/config.toml` | The user config, below. Never written by yajna. |
 | `~/.local/state/yajna/repos.toml` | Every notebook yajna has run in, by namespace and main checkout, except those under the temporary directory. `yajna repos forget <name>` drops one. |
@@ -115,7 +149,7 @@ checked, because they differ per machine.
 ## The user config
 
 `~/.config/yajna/config.toml` (`$XDG_CONFIG_HOME/yajna/config.toml`) is per user, not per
-repo, and lets `yajna log`, `todo` and `tasks` reach any notebook with `--in` (ADR-0032).
+notebook. It names the notebooks `--in` reaches and this machine's data stores.
 yajna only reads it, so it can come from a home-manager module.
 
 ```toml
@@ -126,6 +160,10 @@ editor = "nvim"         # for -e, after $VISUAL and $EDITOR
 [repos]                 # pinned notebooks; they win over the ones yajna recorded
 mylab = "~/notebooks/mylab"
 growth = { path = "~/code/growth" }
+
+[stores]                # data stores, by name; `local` is there without being named
+lab = "/mnt/lab-storage/yajna-store"
+gpu1 = { ssh = "gpu1", path = "/data/yajna-store" }
 ```
 
 Every notebook yajna runs in is also recorded by namespace in the state file above; when

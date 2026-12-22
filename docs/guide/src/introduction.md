@@ -68,7 +68,7 @@ the agents working for them.
   notebook and record a first experiment in ten minutes.
 - [The notebook](concepts/notebook.md) and [IDs and links](concepts/ids-and-links.md)
   explain the few ideas everything else rests on.
-- The [Guides](guides/projects.md) cover each kind of work; the
-  [Reference](reference/cli.md) lists every command, setting and field.
-- [Design](design/architecture.md) has the architecture and the decision records behind
-  it, for those who want to know why.
+- [Claude Code](guides/claude-code.md) and the pages after it are about working with agents;
+  [The web app](guides/web-app.md) is where you see and answer what they did.
+- The [Reference](reference/cli.md) lists every command, setting and field, and
+  [Architecture](design/architecture.md) says how it is built and why.

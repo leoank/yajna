@@ -50,3 +50,8 @@ Write in the log what happened; write on a page what is now true. A run page say
 run did and what it showed; the log says that at 14:20 the cells looked stressed and you
 decided to halve the dose. When a project's *Current belief* changes, the page is
 rewritten and the log keeps the line that records when and why.
+
+## Next
+
+- [Tasks and queries](../guides/queries.md): `yajna timeline`, which reads the log back.
+- [Authors, agents and approval](authors.md): whose lines are whose.

@@ -1,5 +1,5 @@
 {
-  description = "yajna: tooling for a markdown-first lab notebook";
+  description = "yajna: a notebook for work done with coding agents, in plain markdown and git";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   # builds the CLI's dependencies in a derivation of their own, so a change to yajna
