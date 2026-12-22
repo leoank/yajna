@@ -6,7 +6,6 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
-use clap_complete::ArgValueCandidates;
 
 /// The top level's commands by what they are for, in the order `yajna --help` lists them.
 /// The menu offers the first two groups.
@@ -194,7 +193,7 @@ pub enum Cmd {
     )]
     New {
         #[arg(value_name = "TYPE", help = format!("{}; omit for an interactive prompt", crate::vault::new_types().join(", ")))]
-        #[arg(value_parser = page_type, add = ArgValueCandidates::new(crate::complete::types))]
+        #[arg(value_parser = page_type, add = crate::complete::by(crate::complete::types))]
         etype: Option<String>,
         /// the page's title; a run needs none
         #[arg(value_parser = words)]
@@ -202,16 +201,16 @@ pub enum Cmd {
         /// the project it belongs to, PRJ-…; needed in a lab for an experiment, phase, run,
         /// analysis or artifact
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(add = crate::complete::by(crate::complete::projects))]
         project: Option<String>,
         /// the experiment a run belongs to, EXP-…; implies its project
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
+        #[arg(add = crate::complete::by(crate::complete::experiments))]
         experiment: Option<String>,
         /// the kind of a run, material, protocol or doc, such as compute, plasmid, bench or
         /// meeting
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::kinds))]
+        #[arg(add = crate::complete::by(crate::complete::kinds))]
         kind: Option<String>,
         /// for a project: also make code/<slug>/ with a flake, a README and design docs
         #[arg(long)]
@@ -239,7 +238,7 @@ pub enum Cmd {
         file: PathBuf,
         /// the page type
         #[arg(long = "type", value_name = "TYPE", default_value = "doc")]
-        #[arg(value_parser = page_type, add = ArgValueCandidates::new(crate::complete::types))]
+        #[arg(value_parser = page_type, add = crate::complete::by(crate::complete::types))]
         etype: String,
         /// the title (default: the file's own, else its first heading, else its name)
         #[arg(long)]
@@ -247,15 +246,15 @@ pub enum Cmd {
         title: Option<String>,
         /// the kind, as for `yajna new`
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::kinds))]
+        #[arg(add = crate::complete::by(crate::complete::kinds))]
         kind: Option<String>,
         /// the project it belongs to, PRJ-…
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(add = crate::complete::by(crate::complete::projects))]
         project: Option<String>,
         /// the experiment a run belongs to, EXP-…
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
+        #[arg(add = crate::complete::by(crate::complete::experiments))]
         experiment: Option<String>,
         /// say what would change, and change nothing
         #[arg(long)]
@@ -274,6 +273,7 @@ pub enum Cmd {
         /// another notebook, by name, or a project in it: <notebook>[/<PRJ-… or slug>]
         /// (default: this one, else `default` in the user config)
         #[arg(long = "in", value_name = "TARGET")]
+        #[arg(add = crate::complete::by(crate::complete::notebooks))]
         target: Option<String>,
         /// choose the notebook from a list
         #[arg(long, conflicts_with = "target")]
@@ -301,7 +301,7 @@ pub enum Cmd {
     ResultCmd {
         /// the experiment the run belongs to, EXP-…
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
+        #[arg(add = crate::complete::by(crate::complete::experiments))]
         experiment: String,
         /// the output to read (default: stdin)
         file: Option<PathBuf>,
@@ -348,6 +348,7 @@ pub enum Cmd {
         /// another notebook, by name, or a project in it: <notebook>[/<PRJ-… or slug>]
         /// (default: this one, else `default` in the user config)
         #[arg(long = "in", value_name = "TARGET")]
+        #[arg(add = crate::complete::by(crate::complete::notebooks))]
         target: Option<String>,
         /// every notebook `yajna repos` lists
         #[arg(long, conflicts_with = "target")]
@@ -372,6 +373,7 @@ pub enum Cmd {
         /// another notebook, by name, or a project in it: <notebook>[/<PRJ-… or slug>]
         /// (default: this one, else `default` in the user config)
         #[arg(long = "in", value_name = "TARGET")]
+        #[arg(add = crate::complete::by(crate::complete::notebooks))]
         target: Option<String>,
         /// choose the notebook from a list
         #[arg(long, conflicts_with = "target")]
@@ -466,7 +468,7 @@ pub enum Cmd {
     )]
     Export {
         /// only these pages
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         ids: Vec<String>,
         /// every page
         #[arg(long)]
@@ -503,7 +505,7 @@ pub enum Cmd {
         #[command(subcommand)]
         action: Option<SyncAction>,
         /// only these pages
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         ids: Vec<String>,
         /// say what would happen, without the network
         #[arg(long)]
@@ -547,7 +549,7 @@ pub enum Cmd {
     )]
     Renumber {
         /// the page's ID now, such as PRJ-0004
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         old: String,
         /// its new ID (default: the next free one)
         new: Option<String>,
@@ -564,7 +566,7 @@ pub enum Cmd {
     )]
     Worktree {
         /// the project the work belongs to, PRJ-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(add = crate::complete::by(crate::complete::projects))]
         project: String,
         /// what the branch is for, in a few words
         topic: String,
@@ -598,7 +600,7 @@ pub enum Cmd {
     Approve {
         /// the pages, by ID
         #[arg(required = true)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::pages_to_approve))]
         ids: Vec<String>,
     },
     /// serve every notebook on this machine, always on
@@ -673,7 +675,7 @@ pub enum Cmd {
     )]
     Show {
         /// any page's ID
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         id: Option<String>,
         /// print it as JSON
         #[arg(long)]
@@ -687,7 +689,7 @@ pub enum Cmd {
     )]
     Timeline {
         /// any page's ID, such as a material's
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         id: Option<String>,
         /// print it as JSON
         #[arg(long)]
@@ -701,7 +703,7 @@ pub enum Cmd {
     )]
     Tree {
         /// the project, PRJ-… (left out in a project notebook)
-        #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(add = crate::complete::by(crate::complete::projects))]
         project: Option<String>,
         /// print it as JSON
         #[arg(long)]
@@ -712,9 +714,9 @@ pub enum Cmd {
         after_help = "Examples:\n  yajna runs EXP-20261022-cwr123 --by doubling_h\n\nGuide: https://leoank.github.io/yajna/guides/queries.html"
     )]
     Runs {
-        /// the experiment, EXP-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::experiments))]
-        experiment: String,
+        /// the experiment, EXP-… (default: choose from a list)
+        #[arg(add = crate::complete::by(crate::complete::experiments))]
+        experiment: Option<String>,
         /// the metric to sort by, smallest first
         #[arg(long)]
         by: Option<String>,
@@ -792,7 +794,7 @@ pub enum Cmd {
     )]
     Graduate {
         /// the project, PRJ-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(add = crate::complete::by(crate::complete::projects))]
         project: String,
         /// where the new repo will live, such as github:ada/growth
         #[arg(long, required_unless_present = "commits_only")]
@@ -831,7 +833,7 @@ pub enum SyncAction {
     #[command(after_help = "Examples:\n  yajna sync pull")]
     Pull {
         /// only these pages
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         ids: Vec<String>,
     },
 }
@@ -851,7 +853,7 @@ pub enum ImportSource {
         paths: Vec<PathBuf>,
         /// the project the entries belong to, PRJ-…
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(add = crate::complete::by(crate::complete::projects))]
         project: Option<String>,
         /// the kind of material a GenBank record is
         #[arg(long, default_value = "plasmid")]
@@ -882,13 +884,13 @@ pub enum DataAction {
         #[arg(required_unless_present = "art")]
         paths: Vec<PathBuf>,
         /// convert this ART-… page of `store: path` instead of making one
-        #[arg(long, conflicts_with_all = ["project", "run", "title"], add = ArgValueCandidates::new(crate::complete::artifacts))]
+        #[arg(long, conflicts_with_all = ["project", "run", "title"], add = crate::complete::by(crate::complete::artifacts))]
         art: Option<String>,
         /// the project they belong to, PRJ-…
-        #[arg(long, add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(long, add = crate::complete::by(crate::complete::projects))]
         project: Option<String>,
         /// the run that made them, RUN-…
-        #[arg(long, add = ArgValueCandidates::new(crate::complete::runs))]
+        #[arg(long, add = crate::complete::by(crate::complete::runs))]
         run: Option<String>,
         /// the page's title, for one file (default: the file's name)
         #[arg(long)]
@@ -904,7 +906,7 @@ pub enum DataAction {
     #[command(after_help = "Examples:\n  yajna data push --to lab")]
     Push {
         /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
-        #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
+        #[arg(add = crate::complete::by(crate::complete::stored_data))]
         targets: Vec<String>,
         /// the store (default: every one in `[data] push`)
         #[arg(long)]
@@ -916,7 +918,7 @@ pub enum DataAction {
     #[command(after_help = "Examples:\n  yajna data pull ART-20261022-cx5n2p")]
     Pull {
         /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
-        #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
+        #[arg(add = crate::complete::by(crate::complete::stored_data))]
         targets: Vec<String>,
         /// the store (default: the first that holds each whole)
         #[arg(long)]
@@ -928,7 +930,7 @@ pub enum DataAction {
     #[command(after_help = "Examples:\n  yajna data get ART-20261022-cx5n2p --only '*.tif'")]
     Get {
         /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
-        #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
+        #[arg(add = crate::complete::by(crate::complete::stored_data))]
         targets: Vec<String>,
         /// the store (default: `local`, then the others by name)
         #[arg(long)]
@@ -944,7 +946,7 @@ pub enum DataAction {
     #[command(after_help = "Examples:\n  yajna data drop ART-20261022-cx5n2p --from lab")]
     Drop {
         /// ART-… or RUN-… (its stored outputs) IDs, or paths
-        #[arg(required = true, add = ArgValueCandidates::new(crate::complete::stored_data))]
+        #[arg(required = true, add = crate::complete::by(crate::complete::stored_data))]
         targets: Vec<String>,
         /// the store to remove them from
         #[arg(long, required = true)]
@@ -959,7 +961,7 @@ pub enum DataAction {
     #[command(after_help = "Examples:\n  yajna data free ART-20261022-cx5n2p")]
     Free {
         /// ART-… or RUN-… (its stored outputs) IDs, or paths
-        #[arg(required = true, add = ArgValueCandidates::new(crate::complete::stored_data))]
+        #[arg(required = true, add = crate::complete::by(crate::complete::stored_data))]
         targets: Vec<String>,
         /// say what would change, and change nothing
         #[arg(long)]
@@ -984,7 +986,7 @@ pub enum DataAction {
     #[command(after_help = "Examples:\n  yajna data status")]
     Status {
         /// ART-… or RUN-… (its stored outputs) IDs, or paths (default: all)
-        #[arg(add = ArgValueCandidates::new(crate::complete::stored_data))]
+        #[arg(add = crate::complete::by(crate::complete::stored_data))]
         targets: Vec<String>,
         /// print it as JSON
         #[arg(long)]
@@ -1004,6 +1006,7 @@ pub enum AgentAction {
     Finish {
         /// the session, AGS-… (default: your own, by the harness's session ID)
         #[arg(long)]
+        #[arg(add = crate::complete::by(crate::complete::open_sessions))]
         session: Option<String>,
         /// how it ended
         #[arg(long, default_value = "done")]
@@ -1033,7 +1036,7 @@ pub enum PhaseAction {
     #[command(after_help = "Examples:\n  yajna phase start PHS-20261022-cx3m7k")]
     Start {
         /// the phase, PHS-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_start))]
+        #[arg(add = crate::complete::by(crate::complete::phases_to_start))]
         target: String,
         /// with a project: words of its Progress item
         item: Vec<String>,
@@ -1048,7 +1051,7 @@ pub enum PhaseAction {
     #[command(after_help = "Examples:\n  yajna phase done PHS-20261022-cx3m7k")]
     Done {
         /// the phase, PHS-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_finish))]
+        #[arg(add = crate::complete::by(crate::complete::phases_to_finish))]
         phase: Option<String>,
         /// its last commit, also to move the end of a phase closed too early (default: HEAD)
         #[arg(long)]
@@ -1063,7 +1066,7 @@ pub enum PhaseAction {
     )]
     Claim {
         /// the phase, PHS-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::phases_to_finish))]
+        #[arg(add = crate::complete::by(crate::complete::phases_to_finish))]
         phase: String,
         /// the commits (default: HEAD)
         commits: Vec<String>,
@@ -1075,7 +1078,7 @@ pub enum PhaseAction {
     #[command(after_help = "Examples:\n  yajna phase log PHS-20261022-cx3m7k")]
     Log {
         /// the phase, PHS-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::phases))]
         phase: String,
         /// print it as JSON
         #[arg(long)]
@@ -1088,7 +1091,7 @@ pub enum PhaseAction {
     #[command(after_help = "Examples:\n  yajna phase migrate PRJ-0001 --dry-run")]
     Migrate {
         /// the project, PRJ-… (left out in a project notebook)
-        #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(add = crate::complete::by(crate::complete::projects))]
         project: Option<String>,
         /// show the phases it would make, and change nothing
         #[arg(long)]
@@ -1230,7 +1233,7 @@ pub enum RunAction {
     )]
     Record {
         /// the run, RUN-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::runs_to_record))]
+        #[arg(add = crate::complete::by(crate::complete::runs_to_record))]
         run: Option<String>,
         /// the commit it ran at, or `unknown` (default: HEAD when the page has none)
         #[arg(long)]
@@ -1258,7 +1261,7 @@ pub enum RunAction {
     )]
     Shell {
         /// the run, RUN-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::runs_with_commit))]
+        #[arg(add = crate::complete::by(crate::complete::runs_with_commit))]
         run: Option<String>,
         /// run this, not an interactive shell
         #[arg(short = 'c', long = "command")]
@@ -1283,7 +1286,7 @@ pub enum RunAction {
     #[command(after_help = "Examples:\n  yajna run clean")]
     Clean {
         /// the run, RUN-… (default: every run's worktree of this notebook)
-        #[arg(add = ArgValueCandidates::new(crate::complete::runs_with_worktree))]
+        #[arg(add = crate::complete::by(crate::complete::runs_with_worktree))]
         run: Option<String>,
         /// also one with changes outside the run's directory
         #[arg(long)]
@@ -1306,10 +1309,10 @@ pub enum RunAction {
     #[command(after_help = "Examples:\n  yajna run diff RUN-20261022-cwx0rf RUN-20261023-d1a9p0")]
     Diff {
         /// the first run, RUN-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::runs))]
+        #[arg(add = crate::complete::by(crate::complete::runs))]
         a: Option<String>,
         /// the second run, RUN-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::runs_beside_first))]
+        #[arg(add = crate::complete::by(crate::complete::runs_beside_first))]
         b: Option<String>,
     },
     /// run a run's script again and compare
@@ -1321,7 +1324,7 @@ pub enum RunAction {
     )]
     Reproduce {
         /// the run, RUN-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::runs_to_reproduce))]
+        #[arg(add = crate::complete::by(crate::complete::runs_to_reproduce))]
         run: Option<String>,
         /// the relative difference a number may have (default: none)
         #[arg(long)]
@@ -1354,7 +1357,7 @@ pub enum ReviewAction {
     )]
     Open {
         /// a branch, a range A..B, or an ID
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         target: String,
         /// the branch a branch's review is against
         #[arg(long, default_value = "main")]
@@ -1371,11 +1374,11 @@ pub enum ReviewAction {
         title: Option<String>,
         /// the project it belongs to, PRJ-…; a range is then limited to its code and pages
         #[arg(long)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::projects))]
+        #[arg(add = crate::complete::by(crate::complete::projects))]
         project: Option<String>,
         /// the pages it is about, by ID
         #[arg(long, num_args = 1..)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         about: Vec<String>,
     },
     /// name the pages a review is about
@@ -1384,11 +1387,11 @@ pub enum ReviewAction {
     )]
     About {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::reviews))]
+        #[arg(add = crate::complete::by(crate::complete::reviews))]
         review: String,
         /// the pages, by ID
         #[arg(required = true)]
-        #[arg(add = ArgValueCandidates::new(crate::complete::any))]
+        #[arg(add = crate::complete::by(crate::complete::any))]
         ids: Vec<String>,
     },
     /// list reviews, here and in the other worktrees
@@ -1410,7 +1413,7 @@ pub enum ReviewAction {
     #[command(after_help = "Examples:\n  yajna review update REV-20261022-cx1a2b")]
     Update {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::reviews))]
+        #[arg(add = crate::complete::by(crate::complete::reviews))]
         review: String,
         /// for a range: its new last commit
         #[arg(long, value_name = "COMMIT")]
@@ -1422,7 +1425,7 @@ pub enum ReviewAction {
     )]
     Show {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::reviews))]
+        #[arg(add = crate::complete::by(crate::complete::reviews))]
         review: String,
         /// the changes under review
         #[arg(long)]
@@ -1447,7 +1450,7 @@ pub enum ReviewAction {
     )]
     Comment {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// the lines, <path>:<from>[-<to>], or a heading, <path>#<heading> (default: the whole
         /// review)
@@ -1465,7 +1468,7 @@ pub enum ReviewAction {
     )]
     Reply {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// the thread, T<n>
         thread: String,
@@ -1480,7 +1483,7 @@ pub enum ReviewAction {
     )]
     Address {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// the thread, T<n>
         thread: String,
@@ -1499,7 +1502,7 @@ pub enum ReviewAction {
     )]
     Resolve {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// the thread, T<n>
         thread: String,
@@ -1512,7 +1515,7 @@ pub enum ReviewAction {
     )]
     Reopen {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// the thread, T<n>
         thread: String,
@@ -1527,7 +1530,7 @@ pub enum ReviewAction {
     #[command(after_help = "Examples:\n  yajna review approve REV-20261022-cx1a2b")]
     Approve {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// more reviews, then what you say
         text: Vec<String>,
@@ -1538,7 +1541,7 @@ pub enum ReviewAction {
     )]
     RequestChanges {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// what should change
         text: Vec<String>,
@@ -1549,7 +1552,7 @@ pub enum ReviewAction {
     #[command(after_help = "Examples:\n  yajna review merge REV-20261022-cx1a2b")]
     Merge {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// although it is not approved or threads are open; the page says so
         #[arg(long)]
@@ -1575,7 +1578,7 @@ pub enum ReviewAction {
     )]
     PreReview {
         /// the review, REV-…
-        #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
         review: String,
         /// what it read, and what it thinks of the work
         text: Vec<String>,
@@ -1599,10 +1602,12 @@ pub enum TodoAction {
     #[command(after_help = "Examples:\n  yajna todo done 3\n  yajna todo done order plates")]
     Done {
         /// its number, or words in it (default: choose from a list)
+        #[arg(add = crate::complete::by(crate::complete::open_todos))]
         what: Vec<String>,
         /// another notebook, by name, or a project in it: <notebook>[/<PRJ-… or slug>]
         /// (default: this one, else `default` in the user config)
         #[arg(long = "in", value_name = "TARGET")]
+        #[arg(add = crate::complete::by(crate::complete::notebooks))]
         target: Option<String>,
     },
 }
@@ -1615,6 +1620,7 @@ pub enum ReposAction {
     #[command(after_help = "Examples:\n  yajna repos forget oldlab")]
     Forget {
         /// the notebook's name in the list
+        #[arg(add = crate::complete::by(crate::complete::notebooks))]
         name: String,
     },
 }

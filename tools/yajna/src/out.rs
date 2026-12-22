@@ -15,6 +15,16 @@ pub fn usage(said: impl Display) -> String {
     format!("{USAGE}{said}")
 }
 
+/// Say what stopped a command; the exit code that goes with it.
+pub fn error(said: &str) -> i32 {
+    eprintln!("error: {}", said.replace(USAGE, ""));
+    if said.contains(USAGE) {
+        2
+    } else {
+        1
+    }
+}
+
 /// Something the reader may want to know.
 pub fn note(said: impl Display) {
     eprintln!("note: {said}");

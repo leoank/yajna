@@ -76,7 +76,7 @@ dry-lab code, `references/library.bib` and `yajna.toml`. A project repo
 under `notes/` inside the source tree and links to a lab's shared pages by namespace.
 
 ```
-yajna                  # interactive menu: new, log, ref, tasks, validate
+yajna                  # a menu: any command, asking for what you leave out
 yajna new experiment "ESCRT timing" --project PRJ-0001
 yajna log "Started the first growth curve."
 yajna result --experiment EXP-20261021-0k3m9x train.log  # ===RESULT=== line → RUN page + results.tsv

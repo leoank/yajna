@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use inquire::autocompletion::{Autocomplete, Replacement};
 use inquire::validator::Validation;
 use inquire::{CustomUserError, InquireError, Text};
@@ -42,7 +43,7 @@ pub trait Prompter {
     }
 }
 
-/// What tab completes: a fixed word list, or entity IDs by ID or title.
+/// What tab completes: a fixed word list, or page IDs by ID or title.
 #[derive(Clone)]
 pub enum Completer {
     Words(Vec<String>),
@@ -156,10 +157,16 @@ impl Prompter for Interactive {
         check: Option<Check>,
         default: &str,
     ) -> Result<String, String> {
-        let label = format!("{message}:");
+        // a question ends as one: `Open in vim? [y/N]`
+        let label = if message.contains('?') {
+            message.to_string()
+        } else {
+            format!("{message}:")
+        };
         if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
             return Err(crate::out::usage(format!(
-                "no {message}: give it on the command line, or run this on a terminal to be asked"
+                "no {}: give it on the command line, or run this on a terminal to be asked",
+                message.to_lowercase()
             )));
         }
         let mut prompt = Text::new(&label);
@@ -178,7 +185,7 @@ impl Prompter for Interactive {
         match prompt.prompt() {
             Ok(s) => Ok(s.trim().to_string()),
             Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
-                Err("cancelled".to_string())
+                Err(CANCELLED.to_string())
             }
             Err(e) => Err(e.to_string()),
         }
@@ -192,7 +199,7 @@ impl Prompter for Interactive {
         {
             Ok(choice) => Ok(choice.index),
             Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
-                Err("cancelled".to_string())
+                Err(CANCELLED.to_string())
             }
             Err(e) => Err(e.to_string()),
         }
@@ -302,13 +309,13 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter) -> Res<PathBuf> {
         .map(str::to_string)
         .collect();
     let etype = p.ask(
-        "type",
+        "Type",
         Some(Completer::Words(types)),
         Some(std::rc::Rc::new(|t| {
             if is_type(t) {
                 Ok(())
             } else {
-                Err("unknown type".into())
+                Err(format!("one of {}", new_types().join(", ")))
             }
         })),
         "",
@@ -316,7 +323,7 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter) -> Res<PathBuf> {
     let etype = canonical_type(&etype);
 
     let title = if etype != "run" {
-        Some(p.ask("title", None, Some(non_empty()), "")?)
+        Some(p.ask("Title", None, Some(non_empty()), "")?)
     } else {
         None
     };
@@ -326,7 +333,7 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter) -> Res<PathBuf> {
     let mut experiment = None;
     if etype == "run" {
         let e = p.ask(
-            "experiment (optional)",
+            "Experiment (optional)",
             Some(Completer::ids(vault, &["EXP"], None, false)?),
             Some(exists(ids.clone(), false)),
             "",
@@ -335,14 +342,14 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter) -> Res<PathBuf> {
     }
     if lives(&etype, Home::Project) && experiment.is_none() && !vault.is_project() {
         project = Some(p.ask(
-            "project",
+            "Project",
             Some(Completer::ids(vault, &["PRJ"], None, false)?),
             Some(exists(ids.clone(), true)),
             "",
         )?);
     } else if etype == "build" {
         let pr = p.ask(
-            "project (optional)",
+            "Project (optional)",
             Some(Completer::ids(vault, &["PRJ"], None, false)?),
             Some(exists(ids, false)),
             "",
@@ -361,7 +368,7 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter) -> Res<PathBuf> {
         };
         let msg = format!("one of {}", kinds.join(", "));
         kind = Some(p.ask(
-            "kind",
+            "Kind",
             Some(Completer::Words(kinds)),
             Some(std::rc::Rc::new(move |k| {
                 if allowed.iter().any(|a| a == k) {
@@ -383,7 +390,7 @@ pub fn new(vault: &Vault, p: &mut dyn Prompter) -> Res<PathBuf> {
     let mut code = false;
     if etype == "project" {
         code = p
-            .ask("scaffold code/<slug>/ with a flake? (y/N)", None, None, "")?
+            .ask("Scaffold code/<slug>/ with a flake? [y/N]", None, None, "")?
             .to_lowercase()
             .starts_with('y');
     }
@@ -445,11 +452,11 @@ pub fn doc_dir(vault: &Vault, p: &mut dyn Prompter) -> Res<String> {
         dirs.insert(d.clone());
     }
     let answer = p.ask(
-        "where (directory, relative to the repo root)",
+        "Directory (from the notebook's root)",
         Some(Completer::Words(dirs.into_iter().collect())),
         Some(std::rc::Rc::new(|d: &str| {
             if d.starts_with('/') || d.split('/').any(|c| c == "..") {
-                Err("a directory inside the repo".into())
+                Err("a directory inside the notebook".into())
             } else {
                 Ok(())
             }
@@ -459,80 +466,89 @@ pub fn doc_dir(vault: &Vault, p: &mut dyn Prompter) -> Res<String> {
     Ok(answer.trim().trim_end_matches('/').to_string())
 }
 
-/// Prompt for one log line; `[[` completes entity IDs.
+/// Prompt for one log line; `[[` completes page IDs.
 pub fn log_entry(vault: &Vault, p: &mut dyn Prompter) -> Res<String> {
     p.ask(
-        "log",
+        "Log line",
         Some(Completer::ids(vault, &[], None, true)?),
         Some(non_empty()),
         "",
     )
 }
 
-/// Loop: pick a command, run it with prompts, until quit.
+/// What a prompt ends with that was left with Ctrl-C or Ctrl-D.
+const CANCELLED: &str = "cancelled";
+
+/// The menu: a command line at a time, until quit. It completes the commands of every day and
+/// those for working with agents, and runs any.
 pub fn menu(at: &Place, p: &mut dyn Prompter) -> Res<i32> {
-    let vault = at.vault()?;
-    let choices: Vec<String> = [
-        "new", "log", "ref", "tasks", "validate", "show", "timeline", "tree", "runs", "quit",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    println!(
-        "yajna: new, log, ref, tasks, validate, show, timeline, tree, runs, quit (tab completes)"
+    at.vault()?;
+    let offered = crate::cli::GROUPS[..2].iter().flat_map(|(_, names)| *names);
+    let mut words: Vec<String> = offered.map(|n| n.to_string()).collect();
+    words.extend(["help".to_string(), "quit".to_string()]);
+    crate::out::note(
+        "a command and its arguments; tab completes, help lists them all, quit leaves",
     );
     loop {
-        let allowed = choices.clone();
-        let Ok(choice) = p.ask(
-            "yajna",
-            Some(Completer::Words(choices.clone())),
-            Some(std::rc::Rc::new(move |c| {
-                if allowed
-                    .iter()
-                    .any(|a| a == c.split(' ').next().unwrap_or(""))
-                {
-                    Ok(())
-                } else {
-                    Err("unknown command".into())
-                }
-            })),
-            "",
-        ) else {
-            return Ok(0);
+        let line = match p.ask("yajna", Some(Completer::Words(words.clone())), None, "") {
+            Ok(line) => line,
+            Err(e) if e == CANCELLED => return Ok(0),
+            Err(e) => return Err(e),
         };
-        if choice == "quit" {
+        if line.trim() == "quit" {
             return Ok(0);
         }
-        let Some(words) = shlex::split(&choice) else {
-            eprintln!("unbalanced quotes");
-            continue;
-        };
-        let cli = match crate::cli::read(
-            std::iter::once("yajna".into()).chain(words.into_iter().map(Into::into)),
-        ) {
-            Ok(cli) => cli,
-            Err(e) => {
-                println!("{e}");
-                continue;
-            }
-        };
-        let Some(mut cmd) = cli.cmd else { continue };
-        let at = &at.by(cli.author)?;
-        if let Cmd::Log { text, .. } = &mut cmd {
-            if text.is_empty() {
-                match log_entry(vault, p) {
-                    Ok(line) => text.push(line),
-                    Err(_) => {
-                        println!();
-                        continue;
-                    }
-                }
-            }
-        }
-        if let Err(e) = commands::run(at, &cmd, p) {
-            println!("{e}");
+        match menu_line(at, &line, p) {
+            Err(e) if e != CANCELLED => _ = crate::out::error(&e),
+            _ => {}
         }
     }
+}
+
+fn menu_line(at: &Place, line: &str, p: &mut dyn Prompter) -> Res<()> {
+    let words = shlex::split(line).ok_or_else(|| "unbalanced quotes".to_string())?;
+    let mut words: Vec<std::ffi::OsString> = words.into_iter().map(Into::into).collect();
+    words.insert(0, "yajna".into());
+    let mut asked = false;
+    let cli = loop {
+        match crate::cli::read(words.clone()) {
+            Ok(cli) => break cli,
+            // what is missing is asked for, once
+            Err(e) if !asked && e.kind() == ErrorKind::MissingRequiredArgument => {
+                asked = true;
+                let Some(ContextValue::Strings(missing)) = e.get(ContextKind::InvalidArg) else {
+                    let _ = e.print();
+                    return Ok(());
+                };
+                for m in missing {
+                    // `<DOI>`, or `--experiment <EXPERIMENT>`
+                    let (flag, name) = m.split_once(' ').unwrap_or(("", m));
+                    let name = name.trim_matches(['<', '>', '.']).replace('_', " ");
+                    let answer = p.ask(&name, None, Some(non_empty()), "")?;
+                    if !flag.is_empty() {
+                        words.push(flag.into());
+                    }
+                    words.push(answer.into());
+                }
+            }
+            // help is one of these too, and goes to stdout
+            Err(e) => {
+                let _ = e.print();
+                return Ok(());
+            }
+        }
+    };
+    let Some(mut cmd) = cli.cmd else {
+        return Ok(());
+    };
+    let at = at.for_line(cli.root, cli.author, &cmd)?;
+    // stdin is the menu's: a log line left out is asked for, never read from it
+    if let Cmd::Log { text, .. } = &mut cmd {
+        if text.is_empty() {
+            text.push(log_entry(at.vault()?, p)?);
+        }
+    }
+    commands::run(&at, &cmd, p).map(|_| ())
 }
 
 fn offer_editor(path: &Path, p: &mut dyn Prompter) -> Res<()> {
@@ -542,7 +558,7 @@ fn offer_editor(path: &Path, p: &mut dyn Prompter) -> Res<()> {
     if editor.is_empty() {
         return Ok(());
     }
-    let answer = p.ask(&format!("open in {editor}? [y/N]"), None, None, "")?;
+    let answer = p.ask(&format!("Open in {editor}? [y/N]"), None, None, "")?;
     if answer.to_lowercase().starts_with('y') {
         let parts = shlex::split(&editor).unwrap_or_else(|| vec![editor.clone()]);
         let (prog, args) = parts.split_first().ok_or("empty EDITOR")?;

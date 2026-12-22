@@ -710,3 +710,104 @@ fn errors_say_what_and_exit_codes_say_whose() {
     assert_eq!(out.code, 1);
     assert!(out.stderr.contains("notes/tasks.md: "), "{}", out.stderr);
 }
+
+#[test]
+fn completion_offers_what_each_argument_takes_in_any_case() {
+    let v = indexed_lab();
+    v.run(&["todo", "order plates"]);
+    v.run(&["new", "agent", "A task"]);
+    let out = v.run(&["new", "phase", "A phase", "--project", "PRJ-0001"]);
+    let phase = v.path(&out).file_stem().unwrap().to_string_lossy()[..19].to_string();
+    v.run(&["tasks"]);
+    let complete = |words: &[&str]| {
+        let out = yajna(&v.root.join(".cache"))
+            .current_dir(&v.root)
+            .env("COMPLETE", "zsh")
+            .env("_CLAP_IFS", "\n")
+            .env("_CLAP_COMPLETE_INDEX", (words.len() - 1).to_string())
+            .arg("--")
+            .args(words)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let ids = |words: &[&str]| -> Vec<String> {
+        complete(words)
+            .lines()
+            .filter(|l| !l.starts_with('-'))
+            .map(|l| l.split(':').next().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(ids(&["yajna", "phase", "log", ""]), [phase.as_str()]);
+    assert_eq!(
+        ids(&["yajna", "show", "phs-"]),
+        [phase.replace("PHS", "phs")]
+    );
+    let experiments = ids(&["yajna", "result", "--experiment", ""]);
+    assert!(experiments.iter().all(|e| e.starts_with("EXP-")) && !experiments.is_empty());
+    let todo = complete(&["yajna", "todo", "done", ""]);
+    assert!(todo.contains(":order plates"), "{todo}");
+    let sessions = ids(&["yajna", "agent", "finish", "--session", ""]);
+    assert!(
+        !sessions.is_empty() && sessions.iter().all(|s| s.starts_with("AGS-")),
+        "{sessions:?}"
+    );
+    assert!(complete(&["yajna", "log", "--in", ""]).contains(&v.root.display().to_string()));
+    assert!(ids(&["yajna", "approve", ""]).is_empty());
+    let mut pages = walk(&v.root.join("notes/projects")).into_iter();
+    let exp = pages
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("EXP-20261021-000001"))
+        })
+        .unwrap();
+    set_field(&exp, "review", "pending");
+    assert_eq!(ids(&["yajna", "approve", ""]), ["EXP-20261021-000001"]);
+}
+
+/// The menu runs what the command line runs, asks for what is missing, and says its errors on
+/// stderr; left by an error it exits 1.
+#[test]
+fn the_menu_runs_any_command() {
+    let v = indexed_lab();
+    let menu = |answers: &str| v.run_with(&[], None, &[("YAJNA_ANSWERS", answers)]);
+    let out = menu("index\nrepos\nquit");
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("pages"), "{}", out.stdout);
+    // what is missing is asked for: a required argument, a page to pick, a log line
+    let out = menu("approve\nEXP-20261021-900001\nquit");
+    assert!(
+        out.stderr.contains("error: no page EXP-20261021-900001"),
+        "{}",
+        out.stderr
+    );
+    let out = menu("tree\nPRJ-0001\nruns\nEXP-20261021-000001\nlog\nFrom the menu\nquit");
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("PRJ-0001  "), "{}", out.stdout);
+    assert!(out.stdout.contains("From the menu"), "{}", out.stdout);
+    // a wrong line is an error on stderr, and the menu goes on
+    let out = menu("nosuch\nshow PRJ-0999\nnew nosuch x\n\nhelp\nquit");
+    assert_eq!(out.code, 0);
+    for said in [
+        "unrecognized subcommand 'nosuch'",
+        "error: no page PRJ-0999",
+        "error: invalid",
+    ] {
+        assert!(out.stderr.contains(said), "{said}: {}", out.stderr);
+    }
+    assert!(
+        out.stdout.starts_with("A notebook for work"),
+        "{}",
+        out.stdout
+    );
+    // each line names its author; a new notebook is made as from the shell
+    let out = menu("log --author agent:menu said\ninit project Inner\nquit");
+    assert!(
+        out.stdout.contains("agent-menu.md"),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
+    // the answers end: that is an error, not a quiet end
+    assert_eq!(menu("tasks").code, 1);
+}

@@ -57,9 +57,21 @@ impl Place {
         }
     }
 
-    /// The same place for a line of the menu, which may name its own author.
-    pub fn by(&self, author: Option<String>) -> Res<Place> {
-        Place::find(self.root.clone(), author.or_else(|| self.author.clone()))
+    /// Where a line of the menu runs: here, unless it names another notebook or author.
+    pub fn for_line(&self, root: Option<PathBuf>, author: Option<String>, cmd: &Cmd) -> Res<Place> {
+        Place::of(
+            root.or_else(|| self.given.clone()),
+            author.or_else(|| self.author.clone()),
+            cmd,
+        )
+    }
+
+    /// Where a command runs: a notebook, but for `init`, which makes one.
+    pub fn of(root: Option<PathBuf>, author: Option<String>, cmd: &Cmd) -> Res<Place> {
+        match cmd {
+            Cmd::Init { .. } | Cmd::CommandTree => Ok(Place::new_notebook(root)),
+            _ => Place::find(root, author),
+        }
     }
 
     /// The notebook, for a command that needs one; else why there is none.
@@ -262,13 +274,26 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             &crate::complete::given_or_picked(vault()?, id.as_deref(), &[], "page", prompter)?,
             *json,
         ),
-        Cmd::Tree { project, json } => crate::query::cmd_tree(vault()?, project.as_deref(), *json),
+        Cmd::Tree { project, json } => {
+            let v = vault()?;
+            let project = match project.as_deref() {
+                None if v.is_project() => v.single_project()?,
+                p => crate::complete::given_or_picked(v, p, &["project"], "project", prompter)?,
+            };
+            crate::query::cmd_tree(v, &project, *json)
+        }
         Cmd::Runs {
             experiment,
             by,
             desc,
             json,
-        } => crate::query::cmd_runs(vault()?, experiment, by.as_deref(), *desc, *json),
+        } => {
+            let given = experiment.as_deref();
+            let types = &["experiment"];
+            let exp =
+                crate::complete::given_or_picked(vault()?, given, types, "experiment", prompter)?;
+            crate::query::cmd_runs(vault()?, &exp, by.as_deref(), *desc, *json)
+        }
         Cmd::Site {
             out, serve: false, ..
         } => crate::site::cmd_site(vault()?, out.as_deref()),

@@ -7,11 +7,12 @@
 //! searches every ID of the type, so a filter never hides what you are looking for.
 
 use std::collections::{BTreeSet, HashMap};
+use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::LazyLock;
 
 use clap::builder::StyledStr;
-use clap_complete::CompletionCandidate;
+use clap_complete::{ArgValueCompleter, CompletionCandidate};
 use regex::Regex;
 use serde_json::Value;
 
@@ -86,6 +87,33 @@ fn candidates(types: &[&str], keep: &dyn Fn(&Vault, &Page) -> bool) -> Vec<Compl
         .collect()
 }
 
+/// An argument completed from `list`, whatever case it is typed in. An ID keeps the letters
+/// typed, `exp-20261021-0k3m9x`: every command reads it so, and a shell offers only what begins
+/// with them.
+pub fn by(list: fn() -> Vec<CompletionCandidate>) -> ArgValueCompleter {
+    ArgValueCompleter::new(move |typed: &OsStr| {
+        let typed = typed.to_string_lossy();
+        list()
+            .into_iter()
+            .filter_map(|c| {
+                let value = c.get_value().to_str()?;
+                let (head, rest) = value.split_at_checked(typed.len())?;
+                if !head.eq_ignore_ascii_case(&typed) {
+                    return None;
+                }
+                let is_id = value
+                    .split_once('-')
+                    .is_some_and(|(p, _)| crate::vault::prefix_to_type(p).is_some());
+                if !is_id || head == typed {
+                    return Some(c);
+                }
+                let help = c.get_help().cloned();
+                Some(CompletionCandidate::new(format!("{typed}{rest}")).help(help))
+            })
+            .collect::<Vec<_>>()
+    })
+}
+
 fn all(_: &Vault, _: &Page) -> bool {
     true
 }
@@ -104,6 +132,42 @@ pub fn projects() -> Vec<CompletionCandidate> {
 
 pub fn reviews() -> Vec<CompletionCandidate> {
     candidates(&["review"], &all)
+}
+
+pub fn phases() -> Vec<CompletionCandidate> {
+    candidates(&["phase"], &all)
+}
+
+/// `approve`: pages waiting for a human.
+pub fn pages_to_approve() -> Vec<CompletionCandidate> {
+    candidates(&[], &|_, p| p.field("review") == Some("pending"))
+}
+
+/// `agent finish --session`: sessions not closed.
+pub fn open_sessions() -> Vec<CompletionCandidate> {
+    candidates(&["agent_session"], &|_, p| {
+        p.field("outcome") == Some("pending")
+    })
+}
+
+/// `--in` and `repos forget`: the notebooks this machine knows.
+pub fn notebooks() -> Vec<CompletionCandidate> {
+    let cfg = crate::user::user_config().unwrap_or_default();
+    crate::user::known(&cfg)
+        .into_iter()
+        .map(|k| {
+            let at = StyledStr::from(k.path.display().to_string());
+            CompletionCandidate::new(k.name).help(Some(at))
+        })
+        .collect()
+}
+
+/// `todo done`: the numbers of the last `yajna tasks`, each with its todo.
+pub fn open_todos() -> Vec<CompletionCandidate> {
+    crate::anywhere::listed_open()
+        .into_iter()
+        .map(|(n, text)| CompletionCandidate::new(n.to_string()).help(Some(text.into())))
+        .collect()
 }
 
 pub fn any() -> Vec<CompletionCandidate> {
@@ -258,7 +322,7 @@ pub(crate) fn given_or_picked(
         return Err(format!("no {what} in this notebook"));
     }
     let items: Vec<String> = found.iter().map(|(id, h)| format!("{id}  {h}")).collect();
-    let i = p.pick(what, &items)?;
+    let i = p.pick(&format!("Which {what}?"), &items)?;
     Ok(found[i].0.clone())
 }
 

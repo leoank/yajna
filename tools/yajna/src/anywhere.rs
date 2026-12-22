@@ -350,7 +350,7 @@ fn pick_target(cfg: &UserConfig, p: &mut dyn Prompter) -> Res<Target> {
         .iter()
         .map(|k| format!("{:<16} {}", k.name, k.path.display()))
         .collect();
-    let k = &all[choose(p, "notebook", &names)?];
+    let k = &all[choose(p, "Which notebook?", &names)?];
     let t = away(&k.path, cfg)?;
     if t.vault.is_project() {
         return Ok(t);
@@ -367,7 +367,7 @@ fn pick_target(cfg: &UserConfig, p: &mut dyn Prompter) -> Res<Target> {
     }
     let mut items = vec![format!("{} (the lab itself)", t.label)];
     items.extend(projects.iter().map(|(id, title)| format!("{id} {title}")));
-    match choose(p, "project", &items)? {
+    match choose(p, "Which project?", &items)? {
         0 => Ok(t),
         i => in_project(t, &projects[i - 1].0, cfg),
     }
@@ -393,7 +393,7 @@ fn entries(
             text = if kind == "log" {
                 tui::log_entry(&t.vault, p)?
             } else {
-                p.ask(kind, None, None, "")?
+                p.ask("Todo", None, None, "")?
             };
         } else {
             let mut buf = String::new();
@@ -863,6 +863,22 @@ struct Listed {
     raw: String,
 }
 
+/// The open todos of the last `yajna tasks`, by the number it gave them.
+pub(crate) fn listed_open() -> Vec<(usize, String)> {
+    let listed: Vec<Listed> = fs::read_to_string(state_dir().join("tasks.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    listed
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            let m = TASK_RE.captures(&l.raw)?;
+            m[1].trim().is_empty().then(|| (i + 1, m[2].to_string()))
+        })
+        .collect()
+}
+
 /// Every checkbox in a notebook's pages, its log and tasks.md, with the project it belongs
 /// to: a page's `project` (or its own ID), or the `## PRJ-…` heading it sits under.
 fn collect(vault: &Vault, ns: &str, out: &mut Vec<Item>) -> Res<()> {
@@ -1054,7 +1070,7 @@ fn done(
                 .iter()
                 .map(|i| format!("{}:{}  {}", rel(&i.file, &i.root), i.line, i.text))
                 .collect();
-            &items[choose(p, "tick", &names)?]
+            &items[choose(p, "Which todo is done?", &names)?]
         }
     };
     tick(&item.root, &item.file, item.line, &item.raw, t.away)

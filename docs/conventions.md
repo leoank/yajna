@@ -65,12 +65,12 @@ project repo `yajna new` never asks for a project.
 Run `yajna` with no arguments for a menu, or leave a command's arguments off:
 
 ```
-yajna              # menu: new, log, tasks, validate, quit
+yajna              # a menu: any command, asking for what you leave out
 yajna new          # asks type, title, project or experiment, kind
 yajna log          # asks for one line
 ```
 
-Tab completes everywhere: entity types, kinds, and existing pages by ID or by title, so
+Tab completes everywhere: page types, kinds, and existing pages by ID or by title, so
 typing `arch` at a project prompt offers `PRJ-0001` with its title alongside. In a log
 line, type `[[` and the first letters of an ID or title to insert the link. When `$EDITOR`
 is set, a new page offers to open in it.

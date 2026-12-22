@@ -43,19 +43,17 @@ mod vault;
 mod writes;
 mod yamlfmt;
 
-use crate::cli::Cmd;
 use crate::commands::Place;
 
 fn run() -> Result<i32, String> {
     let args = cli::read(std::env::args_os()).unwrap_or_else(|e| e.exit());
-    let at = match args.cmd {
-        Some(Cmd::Init { .. } | Cmd::CommandTree) => Place::new_notebook(args.root),
-        _ => Place::find(args.root, args.author)?,
-    };
     let mut prompter = tui::prompter();
     match args.cmd {
-        None => tui::menu(&at, prompter.as_mut()),
-        Some(cmd) => commands::run(&at, &cmd, prompter.as_mut()),
+        None => tui::menu(&Place::find(args.root, args.author)?, prompter.as_mut()),
+        Some(cmd) => {
+            let at = Place::of(args.root, args.author, &cmd)?;
+            commands::run(&at, &cmd, prompter.as_mut())
+        }
     }
 }
 
@@ -70,10 +68,7 @@ fn main() {
     match run() {
         Ok(code) => std::process::exit(code),
         Err(msg) => {
-            // a mistake on the command line that only the notebook could show
-            let usage = msg.contains(out::USAGE);
-            eprintln!("error: {}", msg.replace(out::USAGE, ""));
-            std::process::exit(if usage { 2 } else { 1 });
+            std::process::exit(out::error(&msg));
         }
     }
 }

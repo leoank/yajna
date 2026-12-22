@@ -227,17 +227,9 @@ pub fn tree(ix: &Index, project: &str) -> BTreeMap<String, Vec<Entity>> {
     themes
 }
 
-pub fn cmd_tree(vault: &Vault, project: Option<&str>, json: bool) -> Res<i32> {
+pub fn cmd_tree(vault: &Vault, project: &str, json: bool) -> Res<i32> {
     let ix = Index::open(vault, false)?;
-    let project = match project {
-        Some(p) => ix.canonical_id(p),
-        None if vault.is_project() => vault.single_project()?,
-        None => {
-            return Err(crate::out::usage(
-                "a project is required: yajna tree PRJ-xxxx",
-            ))
-        }
-    };
+    let project = ix.canonical_id(project);
     let p = find_a(&ix, "project", &project)?;
     let themes = tree(&ix, &project);
     if !json {

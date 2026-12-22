@@ -110,7 +110,7 @@ yajna new doc "Committee meeting" --kind meeting
 Leave out the arguments and it asks, with tab completion of types, kinds and existing
 pages by ID or title. With `$EDITOR` set, it offers to open the new page.
 
-`yajna` alone opens a menu: new page, log line, tasks, validate.
+`yajna` alone opens a menu, which runs any command and asks for what you leave out.
 
 A markdown file that already exists becomes a page with `yajna adopt <file> --type <type>`:
 the type's frontmatter goes on top, the body stays, and the file is renamed to start with
