@@ -3,32 +3,47 @@
 
 use std::ops::Range;
 
-/// Which lines are in a fenced code block, its fences included. A fence is as in CommonMark: three or
-/// more backticks or tildes, closed by a line of at least as many and nothing else; what follows
-/// backticks that open one has no backtick, so a line that begins with a code span is text. One that
-/// is never closed is taken for text: it must not hide the rest of a page.
+use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag};
+
+/// Which lines are in a fenced code block, its fences included, as the markdown parser that renders
+/// pages has them, in a list or a quotation too. A fence that is never closed is taken for text: it
+/// must not hide the rest of a page.
 pub(crate) fn in_code(lines: &[impl AsRef<str>]) -> Vec<bool> {
-    let mark = |line: &str| {
-        let line = line.trim();
-        let c = line.chars().next().filter(|c| "`~".contains(*c))?;
-        let n = line.chars().take_while(|x| *x == c).count();
-        let rest = &line[n..];
-        (n >= 3 && !(c == '`' && rest.contains('`'))).then_some((c, n, rest.is_empty()))
-    };
     let mut out = vec![false; lines.len()];
-    let mut i = 0;
-    while i < lines.len() {
-        let Some((c, n, _)) = mark(lines[i].as_ref()) else {
-            i += 1;
-            continue;
-        };
-        let closes = |l: &str| mark(l).is_some_and(|(d, m, bare)| d == c && m >= n && bare);
-        match (i + 1..lines.len()).find(|&j| closes(lines[j].as_ref())) {
-            Some(end) => {
-                out[i..=end].fill(true);
-                i = end + 1;
+    let line = |i: usize| lines[i].as_ref().trim_end();
+    // a line that can close a fence, and with what
+    let closing = |i: usize| {
+        let mark = line(i).trim_start_matches([' ', '\t', '>']);
+        let c = mark.chars().next().filter(|c| "`~".contains(*c))?;
+        (mark.len() >= 3 && mark.chars().all(|x| x == c)).then_some(mark)
+    };
+    let Some(last) = (0..lines.len()).rev().find(|&i| closing(i).is_some()) else {
+        return out;
+    };
+    let mut from = 0;
+    while from <= last {
+        let text: Vec<&str> = (from..lines.len()).map(line).collect();
+        let text = text.join("\n");
+        let ends: Vec<usize> = text.match_indices('\n').map(|(i, _)| i).collect();
+        let line_at = |byte: usize| from + ends.partition_point(|&end| end < byte);
+        let mut unclosed = None;
+        for (event, at) in Parser::new(&text).into_offset_iter() {
+            let Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) = event else {
+                continue;
+            };
+            let block = text[at.clone()].trim_end();
+            let (first, end) = (line_at(at.start), line_at(at.start + block.len()));
+            let opener = &block[..block.len() - block.trim_start_matches(['`', '~']).len()];
+            if end > first && closing(end).is_some_and(|mark| mark.starts_with(opener)) {
+                out[first..=end].fill(true);
+            } else {
+                unclosed = Some(first);
+                break;
             }
-            None => i += 1,
+        }
+        match unclosed {
+            Some(first) => from = first + 1,
+            None => break,
         }
     }
     out
@@ -129,5 +144,16 @@ mod tests {
         // four backticks quote three, and only as many or more close them
         assert_eq!(code("````md\n```\n## A\n````\n## Threads"), 4);
         assert_eq!(code("~~~\n```\n~~~\n## Threads\n```sh\nls\n  ```\n"), 6);
+        // one that opens on a list item's own line, closed under it, before another block
+        assert_eq!(code("- ```sh\n  ls\n  ```\n## Threads\n```\nx\n```\n"), 6);
+        assert_eq!(
+            code("1. do\n   ```\n   x\n   ```\n## A\n> ```\n> y\n> ```\n## B"),
+            6
+        );
+        // four spaces are not a fence's indent, and one left open does not swallow the next block
+        assert_eq!(code("text\n\n    ```\n\n## A\n```\nx\n```"), 3);
+        assert_eq!(code("- ```sh\n  ls\n\n## A\n```\nx\n```"), 3);
+        assert_eq!(code(&"```sh\n".repeat(5000)), 0);
+        assert_eq!(code("```\r\nx\r\n```\r\n## A"), 3);
     }
 }
