@@ -14,7 +14,7 @@ materials: []
 tags: [sync]
 review: pending
 asks: do folder mirroring and pandoc citations work against the real Drive
-found: yes, one root and seven folders found again from a second clone, a moved doc kept its ID and comment, citations and references readable
+found: yes, folders found again from a second clone and a moved doc kept its ID and comment; reference lists needed a fix (0bc0c54) and cannot have a hanging indent
 ---
 
 ## Question
@@ -64,9 +64,13 @@ results.tsv.
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
 
-Draft (agent:claude, 2026-12-22): yes. In [[RUN-20261023-d7vw53]], against the real
-Drive, all three assumptions held on the first try. The root and its seven folders were found again by
-`appProperties` from a second clone, which created and published nothing. A `git mv` moved the doc
-with the same ID, and the comment left before the move survived and came back into the page. pandoc's
-citations and the reference list imported readably. ADR-0024 stands as built and no mismatch had to go
-into `sync.rs`. It rests on one run with four pages in one account.
+Draft (agent:claude, 2026-12-22): yes, after one fix. In [[RUN-20261023-d7vw53]], against the real
+Drive, the root and its seven folders were found again by `appProperties` from a second clone, which
+created and published nothing. A `git mv` moved the doc with the same ID, and the comment left before
+the move survived and came back into the page.
+
+Citations and a short reference list imported readably there, but a real bibliography did not. In
+[[RUN-20261023-dk2evd]] Docs dropped pandoc's CSS classes, so entries ran together, and Zotero's
+`<i>` marks printed as text. 0bc0c54 writes the spacing and size inline and turns those marks into
+LaTeX, and the list then read cleanly. A hanging indent cannot be had through HTML import. ADR-0024
+stands with that fix. Both runs used one account and a few pages.

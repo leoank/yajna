@@ -14,7 +14,7 @@ materials: []
 tags: [data, xet]
 review: pending
 asks: how much chunk-level dedup saves
-found: dedup saves much where versions share bytes (0.5 to 1% for local edits and appended rows) and nothing for full-training checkpoints or a second sample; zstd per chunk beats LZ4 throughout; public stand-ins on one laptop, no lab data
+found: 'dedup pays for appended rows and local edits (0.5 to 1%), not for scattered row edits (22%), deleted rows (96%), full-training checkpoints or a second sample; zstd per chunk beats LZ4; public stand-ins, no lab data'
 ---
 
 ## Question
@@ -62,16 +62,23 @@ results.tsv.
 ## Conclusion
 Written when status becomes `concluded`; an agent's draft waits for a human to approve it.
 
-Draft (agent:claude, 2026-12-22, asked for by ank): H1 holds on the data tried, which was not
-the lab's. In [[RUN-20261106-4vftn2]], on public stand-ins and one laptop, dedup paid where versions
-share bytes: 1% stored for 1% of rows appended, 0.5% for three edits in 100 MB, and about half the
-chunks of a time-lapse. It paid nothing for successive checkpoints of full training, a second sample,
-or a CSV that changes on every line. Our chunker ran at about 950 MB/s, over the 300 needed but 20 to
-25% behind xet-core's, just outside the predicted 20%.
+Draft (agent:claude, 2026-12-22, asked for by ank): dedup saves where versions share long runs of
+bytes, as H1 says, but several predictions missed, and none of the data was the lab's. The numbers are
+from [[RUN-20261106-4vftn2]], on public stand-ins and one laptop, as the share of a later version that
+had to be stored.
 
-Compression mattered as much. LZ4 kept 43% of the images where zstd -3 on the same chunks keeps 25%
-([[RUN-20261106-5g081k]]), so zstd per chunk became an option of the stores. The automatic choice of
-byte grouping never did worse than LZ4 alone.
+- Paid: 1% of rows appended cost 1%; three edits in 100 MB cost 0.5%; frames of a time-lapse 24 to 66%.
+- Did not pay, as predicted: successive checkpoints of full training, and a second sample, cost all of
+  themselves.
+- Missed: scattered changes to a table were predicted under 1.1x and are not cheap. 100 edited rows cost
+  22% of the file and deleting 1% of the rows cost 96%.
+- Missed: byte grouping was to save 10 to 25% over LZ4 on weights. It saved 6% on BERT and nothing on
+  Pythia. Choosing it automatically cost nothing worth counting.
+- Missed narrowly: our chunker, at about 950 MB/s, is well over the 300 needed but 20 to 25% behind
+  xet-core's, not within 20%.
+
+Compression mattered as much as dedup. On the images LZ4 kept 43% where zstd -3 on the same chunks
+keeps 25% ([[RUN-20261106-5g081k]]), so zstd per chunk became an option of the stores.
 
 The question asked about the lab's real data, and that part is open: no lab imaging, no Parquet and no
 run on oppy. For sessions of different samples, expect safe copies and partial fetches, not savings.
