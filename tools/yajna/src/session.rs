@@ -218,7 +218,7 @@ pub fn finish(
             &now.strftime("%H:%M").to_string(),
             author,
             "",
-            &[line.clone()],
+            std::slice::from_ref(&line),
         )?;
         println!(
             "{}: {} {line}",

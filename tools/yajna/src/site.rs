@@ -515,10 +515,11 @@ fn tree_svg(ix: &Index, project: &str) -> String {
             }
             // the outcome as the class its colour comes from; a conclusion no human has
             // approved yet is drawn as a draft (ADR-0042)
-            let fill = match e.outcome.as_deref() {
-                Some(o @ ("positive" | "negative" | "inconclusive" | "infra")) => o,
-                _ => "",
-            };
+            let fill = e
+                .outcome
+                .as_deref()
+                .filter(|o| ["positive", "negative", "inconclusive", "infra"].contains(o))
+                .unwrap_or_default();
             let (class, state) = if e.draft_conclusion() {
                 (
                     format!("{fill} draft").trim().to_string(),
