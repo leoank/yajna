@@ -42,28 +42,25 @@ notebook gives everyone the same version. Update it with `nix flake update yajna
 
 ## Without Nix
 
-Every [release](https://github.com/leoank/yajna/releases/latest) carries binaries for Linux
-(static, x86-64 and ARM64), macOS (Apple silicon and Intel) and Windows (x86-64 and ARM64), each with a SHA-256
-checksum in `yajna-<tag>-<target>.sha256`. Download the archive for your machine, check
-it, unpack it and put `yajna` on your `PATH`:
+Every [release](https://github.com/leoank/yajna/releases/latest) carries a binary for each of these machines, with its
+SHA-256 checksum beside it. Download the archive for yours, check it, unpack it and put `yajna` on your `PATH`:
 
-| Machine | Archive |
+| Machine | `target` |
 |---------|---------|
-| Linux, x86-64 | `yajna-<tag>-x86_64-unknown-linux-musl.tar.gz` |
-| Linux, ARM64 | `yajna-<tag>-aarch64-unknown-linux-musl.tar.gz` |
-| macOS, Apple silicon | `yajna-<tag>-aarch64-apple-darwin.tar.gz` |
-| macOS, Intel | `yajna-<tag>-x86_64-apple-darwin.tar.gz` |
-| Windows, x86-64 | `yajna-<tag>-x86_64-pc-windows-msvc.zip` |
-| Windows, ARM64 | `yajna-<tag>-aarch64-pc-windows-msvc.zip` |
+| Linux, x86-64 (static) | `x86_64-unknown-linux-musl` |
+| Linux, ARM64 (static) | `aarch64-unknown-linux-musl` |
+| macOS, Apple silicon | `aarch64-apple-darwin` |
+| macOS, Intel | `x86_64-apple-darwin` |
+| Windows, x86-64 | `x86_64-pc-windows-msvc` |
+| Windows, ARM64 | `aarch64-pc-windows-msvc` |
 
 ```sh
-tag=v0.19.0
 target=aarch64-apple-darwin
-base=https://github.com/leoank/yajna/releases/download/$tag
-curl -LO $base/yajna-$tag-$target.tar.gz
-curl -LO $base/yajna-$tag-$target.sha256
-shasum -a 256 -c yajna-$tag-$target.sha256
-tar xzf yajna-$tag-$target.tar.gz
+base=https://github.com/leoank/yajna/releases/latest/download
+curl -fLO $base/yajna-$target.tar.gz
+curl -fLO $base/yajna-$target.sha256
+shasum -a 256 -c yajna-$target.sha256
+tar xzf yajna-$target.tar.gz
 install yajna ~/.local/bin/
 yajna --version
 ```
@@ -71,14 +68,15 @@ yajna --version
 On Windows, in PowerShell:
 
 ```powershell
-$tag = "v0.19.0"
 $target = "x86_64-pc-windows-msvc"   # aarch64-pc-windows-msvc on ARM
-$base = "https://github.com/leoank/yajna/releases/download/$tag"
-Invoke-WebRequest "$base/yajna-$tag-$target.zip" -OutFile yajna.zip
-(Get-FileHash yajna.zip -Algorithm SHA256).Hash   # compare with the .sha256 file
+$base = "https://github.com/leoank/yajna/releases/latest/download"
+Invoke-WebRequest "$base/yajna-$target.zip" -OutFile yajna.zip
+(Get-FileHash yajna.zip -Algorithm SHA256).Hash   # compare with yajna-$target.sha256
 Expand-Archive yajna.zip -DestinationPath "$env:LOCALAPPDATA\yajna"
 & "$env:LOCALAPPDATA\yajna\yajna.exe" --version
 ```
+
+A release's files are there under its tag too, `yajna-<tag>-<target>`, for a version you want to keep to.
 
 Add that folder to your `PATH` to run `yajna` anywhere. yajna calls `git`, so Git for
 Windows must be installed. The test suite runs on Linux and macOS only.
