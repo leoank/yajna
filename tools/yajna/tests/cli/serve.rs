@@ -580,6 +580,12 @@ fn serve_pages_api_gives_the_web_app_the_notebook() {
             .any(|t| b["type"] == *t)
     };
     assert!(!linked.iter().any(listed), "{linked:?}");
+    // but for a run of no experiment, which no list there has
+    let out = v.run(&["new", "run", "--project", "PRJ-0001", "--kind", "bench"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let (_, pr) = api_json(&addr, "/api/pages/PRJ-0001");
+    let linked = pr["backlinks"].as_array().unwrap();
+    assert_eq!(linked.iter().filter(|b| listed(b)).count(), 1, "{linked:?}");
     // every list is a window, `{items, next, total}` (ADR-0053)
     let (_, list) = api_json(&addr, "/api/pages?type=experiment&project=PRJ-0001");
     assert_eq!(
@@ -2232,8 +2238,6 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     );
 }
 
-/// The reviews of a project: those on its pages and those of its branches, asked of the server so
-/// that a window of them is whole (ADR-0053).
 /// A review that is there and cannot be read is not one that does not exist.
 #[test]
 fn an_unreadable_review_is_an_error_not_a_404() {
@@ -2264,6 +2268,8 @@ fn an_unreadable_review_is_an_error_not_a_404() {
     let _ = child.wait();
 }
 
+/// The reviews of a project: those on its pages and those of its branches, asked of the server so
+/// that a window of them is whole (ADR-0053).
 #[test]
 fn reviews_are_listed_for_a_project() {
     let lab = git_lab();

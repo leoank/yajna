@@ -524,10 +524,10 @@ impl Index {
 
     /// The first `n` distinct pages linking to `id`, with the context of each link, and
     /// how many there are; without the pages a project's or an experiment's own page lists
-    /// already, its experiments, phases and runs.
+    /// already: its experiments with their runs, and its phases.
     pub fn backlinks_first(&self, id: &str, n: usize) -> (Vec<(String, String)>, usize) {
         const LISTED: &str = "AND src NOT IN (SELECT id FROM entity WHERE \
-             (project = ?1 AND type IN ('experiment', 'phase', 'run')) \
+             (project = ?1 AND (type IN ('experiment', 'phase') OR (type = 'run' AND experiment IS NOT NULL))) \
              OR (experiment = ?1 AND type = 'run'))";
         let total = self
             .conn
