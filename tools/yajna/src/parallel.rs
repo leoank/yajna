@@ -99,7 +99,7 @@ pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)
         let prefix = id.split('-').next().unwrap_or("");
         if lab_wide(prefix) && !at_ref.contains_key(id) {
             problems.push(format!(
-                "{path}: {id} is a shared entity created on this branch; create it on {reference} and merge it in"
+                "{path}: {id} is a shared page created on this branch; create it on {reference} and merge it in"
             ));
         }
     }
@@ -130,7 +130,7 @@ pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)
         let prefix = id.split('-').next().unwrap_or("");
         if lab_wide(prefix) && changed.contains(path) {
             problems.push(format!(
-                "{path}: {id} is a shared entity edited on this branch; edit it on {reference}"
+                "{path}: {id} is a shared page edited on this branch; edit it on {reference}"
             ));
         }
     }

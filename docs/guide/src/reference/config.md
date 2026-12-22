@@ -15,7 +15,7 @@ bibliography = "references/library.bib" # the BibTeX file citations are checked 
 rc2s2 = "github:leoank/rc2s2"
 yajna = { url = "github:leoank/yajna", path = "../yajna/main" }
 
-[docs]                                  # directories outside the vault that hold doc pages
+[docs]                                  # directories outside notes/ that hold doc pages
 dirs = ["thesis"]
 
 [sync]                                  # Google Docs

@@ -1804,7 +1804,7 @@ fn serve_events_follow_review_threads() {
 fn a_node_serves_every_notebook_with_a_home_page_on_its_socket_and_a_loopback_port() {
     use std::io::{BufRead, Read, Write};
     // a notebook with a project, its active phase, a log line, an agent at work and a
-    // page waiting for a signature; running a command registers it (ADR-0032)
+    // page waiting for a human; running a command registers it (ADR-0032)
     let lab = vault();
     let agent = [("YAJNA_AUTHOR", "agent:claude")];
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);

@@ -327,7 +327,7 @@ fn register_docs_dir(root: &Path, dir: &str) -> Res<()> {
     let mut dirs = current.clone();
     dirs.push(dir.to_string());
     let line = format!(
-        "dirs = [{}]   # directories outside the vault that hold doc pages",
+        "dirs = [{}]   # directories outside notes/ that hold doc pages",
         dirs.iter()
             .map(|d| format!("{d:?}"))
             .collect::<Vec<_>>()

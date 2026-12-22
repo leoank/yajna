@@ -212,7 +212,7 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
     let today = date_of(&vault.now());
     let heading = |g: &str| match g {
         "merge" => "To merge: branches waiting for your approval",
-        "sign" => "To sign: approving signs the pages listed",
+        "sign" => "To approve: a yes approves the pages listed too",
         _ => "To read when you like: nothing waits on these",
     };
     let mut last = "";
@@ -271,7 +271,7 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
             .filter_map(|v| v.as_str())
             .collect();
         if !signs.is_empty() {
-            println!("      signs {}", signs.join(", "));
+            println!("      approves {}", signs.join(", "));
         }
         let t = &it["threads"];
         let unsettled = t["open"].as_u64().unwrap_or(0) + t["addressed"].as_u64().unwrap_or(0);
@@ -310,13 +310,13 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
         .collect();
     if ready.len() > 1 {
         println!(
-            "\nAll that are ready to sign or merge: yajna review approve {}",
+            "\nAll that are ready to approve: yajna review approve {}",
             ready.join(" ")
         );
     }
     let needed: Vec<&serde_json::Value> = loose.iter().filter(|p| p["needed"] == true).collect();
     if !needed.is_empty() {
-        println!("\nPages waiting for a signature that no open review covers");
+        println!("\nPages waiting for your approval that no open review covers");
         for p in &needed {
             println!(
                 "  {}  {} {}",

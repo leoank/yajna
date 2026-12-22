@@ -1137,7 +1137,7 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     assert!(page.contains("author: agent:claude\n"), "{page}");
     commit("start");
 
-    // the phase's work: an experiment the agent concluded, waiting for a signature
+    // the phase's work: an experiment the agent concluded, waiting for a human
     let out = lab.run_with(
         &[
             "new",
@@ -1231,13 +1231,13 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
         out.stdout
     );
 
-    // the inbox: to sign, with what it signs, its threads and the pre-review
+    // the inbox: to approve, with the pages it approves, its threads and the pre-review
     let out = lab.run(&["review", "inbox"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stdout.starts_with("To sign: ")
+        out.stdout.starts_with("To approve: ")
             && out.stdout.contains(&format!("  {rev}  "))
-            && out.stdout.contains(&format!("signs {exp}\n"))
+            && out.stdout.contains(&format!("approves {exp}\n"))
             && out
                 .stdout
                 .contains("threads: 1 open, 0 addressed, 0 outdated, 1 resolved")
@@ -1415,7 +1415,7 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
             .to_string()
     };
     let phs = id_of(&lab.run(&["new", "phase", "Phase A", "--project", "PRJ-0001"]));
-    // two concluded experiments waiting for a signature
+    // two concluded experiments waiting for a human
     let pending = |title: &str| {
         let out = lab.run_with(
             &["new", "experiment", title, "--project", "PRJ-0001"],
@@ -1927,7 +1927,7 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
         out.stdout
     );
 
-    // a page waiting for a signature, and a phase to review
+    // a page waiting for a human, and a phase to review
     let out = lab.run_with(
         &[
             "new",

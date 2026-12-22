@@ -902,7 +902,7 @@ fn validate_against_keeps_shared_pages_on_main_and_a_branch_on_one_project() {
         out.code == 1
             && out
                 .stdout
-                .contains("PRO-0001 is a shared entity edited on this branch; edit it on main"),
+                .contains("PRO-0001 is a shared page edited on this branch; edit it on main"),
         "{}{}",
         out.stdout,
         out.stderr

@@ -134,10 +134,10 @@ To merge: branches waiting for your approval
       threads: 0 open, 1 addressed, 0 outdated, 3 resolved
       pre-reviewed by agent:claude-reviewer at a1da1b4: 4 threads raised, 3 settled, left for the human: T2
 
-To sign: approving signs the pages listed
+To approve: a yes approves the pages listed too
   REV-20261209-hzcvqd  PHS-20261103-k2m9qa Phase 1: data sources, 2d old
       phase PHS-20261103-k2m9qa c47b190..c57cd7c
-      signs EXP-20261021-b2c00g
+      approves EXP-20261021-b2c00g
       threads: 0 open, 0 addressed, 0 outdated, 2 resolved
       pre-reviewed by agent:claude-reviewer at c57cd7c: 2 threads raised, 2 settled, nothing left for the human
       ready: yajna review approve REV-20261209-hzcvqd
