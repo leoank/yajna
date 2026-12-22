@@ -20,9 +20,11 @@ executable `script`, an experiment with runs has its Question,
 Hypothesis, Plan and Success criteria filled and a concluded one its `outcome` and
 Conclusion, runs and experiments are listed on their parents, a protocol pin
 (`PRO-0012@3`, `@3.s4`) names a version and step that exist, pages sit under their
-project, log lines are `- HH:MM text`, an approved or merged review has no unsettled
+project, dates in the frontmatter are days that exist, log lines are `- HH:MM text`, an approved or merged review has no unsettled
 thread, `results.tsv` is not ignored, `.yajna/author` is not committed, and no page has a
-frontmatter that does not parse. A notebook being backfilled passes with `yajna validate
+frontmatter that does not parse. A `note:` on stderr names what waits to be closed (an active
+phase with every item ticked, an open review of a phase that is done) and fails nothing. A
+notebook being backfilled passes with `yajna validate
 --since YYYY-MM-DD`, which holds only pages created and logs dated from that day to them.
 `yajna new experiment` and `yajna new run` add the page's line to its parent; rewrite the
 line when the outcome is known.
@@ -78,11 +80,10 @@ is set, a new page offers to open in it.
 - Every entity page has an `id` and the filename starts with it:
   `EXP-20261021-0k3m9x-escrt-timing.md`. The slug is decoration; renaming the file never
   breaks a link. IDs are global within the repo, not per project (ADR-0004).
-- Experiments, analyses, runs, artifacts and agent sessions get date IDs (ADR-0022): the UTC
-  date and six characters that sort by time of day, `EXP-20261021-0k3m9x`. Older IDs with a
-  four-character suffix stay valid.
-- Projects, protocols, materials, equipment and builds get counter IDs from
-  `notes/counters.yaml`: `PRJ-0002`, `PRO-0012`, `MAT-0210`.
+- Five types get counter IDs from `notes/counters.yaml`, such as `PRO-0012`: projects
+  (`PRJ`), protocols (`PRO`), materials (`MAT`), equipment (`EQP`) and builds (`BLD`).
+- Every other type gets date IDs (ADR-0022): the UTC date and six characters that sort by
+  time of day, `EXP-20261021-0k3m9x`. Older IDs with a four-character suffix stay valid.
 - Older IDs move over with `yajna migrate-ids`: counter experiments and analyses, and date
   IDs with the 4-character suffix. Every worktree gets the same IDs. A migrated page keeps
   its old ID as `previous_id`, the CLI still accepts the old ID, and validation names the
@@ -358,7 +359,9 @@ A decision an agent records goes in as `Status: proposed`, with its row in the R
 saying `proposed`; only a human accepts it (ADR-0048). `yajna adr list` shows the proposed
 ones in `docs/decisions/` and every code project's, `yajna review inbox` and the app list
 them, and `yajna adr accept <path>` (or *Accept* in the app) sets `Status: accepted (<who>,
-<date>)` and the row's status.
+<date>)` and the row's status. `yajna validate` fails when a record has no row, its row
+starts with another status, or a row's record is gone; what a row says after its first word,
+such as what amended the record, is free.
 
 ### Graduating a project
 

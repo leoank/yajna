@@ -5,14 +5,14 @@
 use clap::{Arg, ArgAction, Command, CommandFactory};
 use serde_json::{json, Value};
 
-use crate::vault::{new_types, ENTITIES};
+use crate::vault::{new_types, Ids, ENTITIES};
 
 pub fn print() {
     let mut root = crate::cli::Cli::command();
     root.build();
     let types: Vec<Value> = ENTITIES
         .iter()
-        .map(|e| json!({ "name": e.name, "prefix": e.prefix, "directory": e.subdir }))
+        .map(|e| json!({ "name": e.name, "prefix": e.prefix, "directory": e.subdir, "counted": e.ids == Ids::Counter }))
         .collect();
     let out = json!({
         "commands": command(&root, &[]),

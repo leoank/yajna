@@ -2,6 +2,7 @@
 
 One architecture decision record per file, `ADR-0001-short-title.md`, numbered in order
 and never renumbered. A decision that changes an earlier one supersedes it; both stay.
+`yajna validate` fails when a record has no row here or its row starts with another status.
 
 | ADR | Decision | Status |
 |-----|----------|--------|

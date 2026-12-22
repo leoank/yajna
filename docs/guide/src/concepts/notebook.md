@@ -128,7 +128,11 @@ its new ID. See [Existing documents](../guides/docs-and-sync.md#existing-documen
 - a project or experiment lists a child with a bare link and no line about it,
 - a run's `script` or a project's `code` directory does not exist,
 - a protocol's steps are not numbered 1 to n, or their attributes do not parse,
-- `counters.yaml` is behind an ID already in use.
+- `counters.yaml` is behind an ID already in use,
+- a decision record has no row in its index, or its row starts with another status.
+
+It also prints notes, which fail nothing, on what waits to be closed: an active phase with
+every item ticked, and an open review of a phase that is done.
 
 Run it before every commit. A notebook repository's flake can run it in `nix flake check`
 so CI does too.

@@ -7,8 +7,8 @@ edited by hand.
 
 ## Two kinds of ID
 
-**Date IDs** for the pages there are many of: experiments, analyses, runs, artifacts, docs
-and agent sessions.
+**Date IDs** for the pages there are many of: experiments, runs, phases, reviews, docs, agent
+sessions and every other type but the five below.
 
 ```text
 EXP-20261022-cwr123
@@ -21,7 +21,7 @@ day's runs in order. Two people, two branches or two agents can create them at t
 moment without colliding, and nothing needs a central counter.
 
 **Counter IDs** for the pages there are few of, which people refer to by name:
-projects, protocols, materials, equipment and builds.
+projects (`PRJ`), protocols (`PRO`), materials (`MAT`), equipment (`EQP`) and builds (`BLD`).
 
 ```text
 PRJ-0002   PRO-0012   MAT-0210   EQP-0007   BLD-0003

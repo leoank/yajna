@@ -27,8 +27,10 @@ PROSE = [
 ]
 # pages that list every page type, by its ID's prefix
 TYPE_LISTS = ["docs/conventions.md", "docs/guide/src/concepts/notebook.md"]
+# pages that say which types have counter IDs, each as its prefix in brackets
+COUNTED = ["docs/conventions.md", "docs/guide/src/concepts/ids-and-links.md", "plugins/yajna/skills/yajna/SKILL.md"]
 SHELL = {"", "sh", "bash", "zsh", "console", "text", "shell", "powershell"}
-SPAN = re.compile(r"`([^`]+)`")
+SPAN = re.compile(r"(?<!`)`((?:[^`\n]|\n(?!\s*\n))+)`(?!`)")  # not across an empty line
 # `yajna` as a word of its own: not a path (`…/yajna`), a flag or `yajna-serve`
 COMMAND = re.compile(r"(?<![/\w.-])yajna((?: [a-z][a-z0-9-]*)+)")
 FLAG = re.compile(r"(?<![\w-])--([a-z][a-z0-9-]*)")
@@ -59,16 +61,29 @@ def wrong_commands(code, tree):
 
 
 def code_of(text):
-    """(line number, code) for every code span and every line of a shell block."""
+    """(line number, code) for every code span, which may run on to the next line, and every
+    command of a shell block, with the lines a backslash continues it on."""
     lang = None  # the language of the block we are in
+    prose, command, first = [], "", 0
     for n, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("```"):
             lang = line.strip().strip("`").strip().lower() if lang is None else None
+            prose.append("")
         elif lang is None:
-            for span in SPAN.findall(line):
-                yield n, span
-        elif lang in SHELL:
-            yield n, re.split(r"(?:^|\s)#\s", line)[0]
+            prose.append(line)
+        else:
+            prose.append("")
+            if lang in SHELL:
+                first = first if command else n
+                command += re.split(r"(?:^|\s)#\s", line)[0]
+                if command.endswith("\\"):
+                    command = command[:-1] + " "
+                    continue
+                yield first, command
+                command = ""
+    flat = "\n".join(prose)
+    for m in SPAN.finditer(flat):
+        yield flat.count("\n", 0, m.start()) + 1, re.sub(r"\s+", " ", m.group(1))
 
 
 def helps(node):
@@ -105,6 +120,11 @@ def check(root, tree):
         for t in tree["types"]:
             if not re.search(rf"`{t['prefix']}\b", text):
                 yield f"{name}: no `{t['prefix']}`, a {t['name']}, in its list of page types"
+    counted = [t["prefix"] for t in tree["types"] if t["counted"]]
+    for name in COUNTED:
+        said = re.findall(r"\(`([A-Z]{3})`\)", (root / name).read_text())
+        if said != counted:
+            yield f"{name}: says {said} have counter IDs, the registry {counted}"
     known = (root / "docs/guide/src/reference/environment.md").read_text()
     sources = [p for p in root.glob("tools/*/src/**/*") if p.suffix in (".rs", ".py")]
     for var in sorted({v for p in sources for v in re.findall(r"\bYAJNA_[A-Z_]+\b", p.read_text())}):

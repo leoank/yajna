@@ -96,9 +96,9 @@ one-line instructions under headings such as *Runs*.
 
 ## Conventions you must follow
 
-- **IDs are allocated by the CLI**: date IDs for experiments, analyses, runs, artifacts and
-  sessions (`EXP-20261021-0k3m9x`), counters for projects, protocols, materials, equipment
-  and builds (`PRO-0012`). An ID from before `yajna migrate-ids` still works in commands;
+- **IDs are allocated by the CLI**: counters (`PRO-0012`) for projects (`PRJ`), protocols
+  (`PRO`), materials (`MAT`), equipment (`EQP`) and builds (`BLD`), date IDs
+  (`EXP-20261021-0k3m9x`) for every other type. An ID from before `yajna migrate-ids` still works in commands;
   write the current one in pages. Never reuse,
   renumber or hand-edit an ID or `notes/counters.yaml`.
 - **Link with `[[ID]]`**, `[[ID|label]]`, `[[PRO-0012@3]]` for a protocol version,
@@ -115,7 +115,8 @@ one-line instructions under headings such as *Runs*.
   `code/<slug>/docs/architecture.md` and `code/<slug>/docs/decisions/` (in a `project`
   repo, `docs/` at the root). Keep the architecture current when the design changes, and
   record each decision, with the alternatives considered, as a new `ADR-xxxx-*.md` there
-  plus a row in its README; never rewrite an accepted one, supersede it. A decision you
+  plus a row in its README (`validate` fails without one, or when it says another status);
+  never rewrite an accepted one, supersede it. A decision you
   record is `Status: proposed` (its row `proposed` too) unless the human made it in this
   conversation; only a human accepts one (`yajna adr accept <path>`, or the app's inbox).
 - **An experiment and a run say their own line**, in their frontmatter: `asks:` (what it

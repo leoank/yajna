@@ -35,8 +35,8 @@ agent. `.yajna/` is never committed.
    project at once. When a project needs parallel work, split it by experiment and let only
    one branch edit the project page.
 2. **Each worktree has its own author**, so log files never collide.
-3. **Allocate counter IDs on `main`.** Experiments, analyses and runs have date IDs and can
-   be created on a branch freely. A new project is created on `main`, committed, and merged
+3. **Allocate counter IDs on `main`.** Every other page has a date ID and can be
+   created on a branch freely. A new project is created on `main`, committed, and merged
    into the branch before work starts.
 4. **Shared things live on `main`.** Protocols, materials, equipment and builds are created
    and edited there; branches link to them.
