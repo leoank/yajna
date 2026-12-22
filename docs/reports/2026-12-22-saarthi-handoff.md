@@ -1,10 +1,10 @@
 # Handoff: what the cleanup changes for saarthi
 
 Status: historical
-As of: 0.68.0
+As of: 0.70.0
 
-Date: 2026-12-22 · for the agent that updates saarthi · written by agent:claude from yajna's work of
-PHS-20261222-hnkqpc (yajna 0.68.0)
+Date: 2026-12-22 · for the agent that updates saarthi · written by agent:claude from yajna's cleanup, phases
+PHS-20261222-hnkpg8 to PHS-20261222-hnkrhf (yajna 0.64.4, which saarthi pins, to 0.70.0)
 
 saarthi uses yajna as in the [handoff of 2026-12-17](2026-12-17-saarthi-handoff.md): the crate's
 `dir_router` in `crates/node`, the binary's `yajna serve --socket` relayed to the app's web view, and the
@@ -13,7 +13,26 @@ gets that it did not get before. The web app that ships with the binary uses the
 needs nothing.
 
 **The crate's surface is unchanged**: `dir_router(roots, render, version)`, `Rendered`, `files::{Root,
-Watch}`. Bump the revision, the `outputHashes` key and the flake input as the last note says.
+Watch}`. `changes.rs` should need no edit.
+
+## 0. What to do
+
+1. **Bump the flake input** to the release: `nix flake update yajna` once `v0.70.0` is on yajna's `main`. The node's
+   machines get the new binary from it. yajna's flake no longer has outputs for `x86_64-darwin`, which nixpkgs dropped; saarthi
+   asks for none.
+2. **Bump `yajna-serve`** in `crates/node/Cargo.toml` from `260f1da` to the commit of `v0.70.0` (`git rev-parse v0.70.0^{commit}`),
+   then `cargo update -p yajna-serve`. It needs `getrandom` 0.3, which saarthi's lock has already. crane fetches the dependency by the
+   revision in `Cargo.lock`, so there is no `outputHashes` key to change any more.
+3. **Refresh the skill**: `.claude/skills/yajna/` is a directory now, a short `SKILL.md` and `references/`. Run `yajna skill` with the
+   new binary and commit all of it; the old single file is rewritten, nothing has to be deleted by hand.
+4. **Validate**: saarthi's notebook passes `yajna validate` of 0.70.0 as it is (321 pages, tried on 2026-12-22), and has no
+   lines left for `migrate-lines`.
+5. **Open the app's web view** on a notebook: a page, a file from *Files*, a review, and an old address (`/<ID>.html`). `Relay.kt`
+   was read against the changes below: it already turns a redirect of the page into one the web view follows, drops
+   `If-*` headers so that no 304 reaches it, and compares no error text. It was not run.
+
+Search saarthi for what sections 1 to 5 name before editing: only code that reads those answers itself is affected, and on
+2026-12-22 the native screens read `/api/notebooks` alone.
 
 ## 1. Errors
 
@@ -59,3 +78,22 @@ Every file under `/assets/` now has a hash of what it holds in its name and is s
 - `/<ID>.html`, `/index.html`, `/log.html` and `/tasks.html` answer 308 to the app's routes, relative.
 - `Config` in the crate lost `site` and `site_page`. saarthi builds no `Config`.
 - A summary has `asks` and `found` besides `note`.
+- A link an author wrote to a file beside the page that reads as one of the app's routes (`files/data.csv`,
+  `reviews/x.md`) comes as `./files/data.csv`: relative to the page's own directory, not to the notebook's address.
+
+## 5. Since 0.68.0
+
+- **An address that names nothing** answers 404 with the app's page, its `<html>` carrying `data-missing`, at a node's or a hub's own
+  root too: `/log` on a node's port is no notebook's log. `GET /` answers 304 to its own `ETag`.
+- **`backlinks`** of a project leave out its experiments, its phases and the runs of its experiments, and an experiment's leave out its
+  runs: they are in the answer's own lists. `backlinks_total` counts what is left.
+- **File names** with `%`, `#` or `?` are encoded part by part in the app's addresses, `files/code/50%25%20done.md`.
+- **A todo is overdue** by the notebook's time zone, not the server's.
+- New in the crate, for whoever wants them: `random_hex(n)`, and `worktrees::{listed, Listed}`, which read `git worktree list
+  --porcelain`.
+
+## 6. If a program runs the `yajna` command
+
+saarthi starts `yajna serve --socket` and nothing else, which is as it was. A script that runs other commands meets, since
+0.67: only the result on stdout, with notes on stderr; exit 2 for a wrong command line, 1 for a failure or problems found;
+lists aligned to their widest cell. `yajna review merge` refuses a branch that changed after it was approved.
