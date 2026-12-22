@@ -18,13 +18,11 @@ use crate::review::verdict::{sign_pages, verdict};
 use crate::sections::section_text;
 use crate::vault::{collect_md, rel, At, Page, Vault};
 
-// --- the viewer (serve --review) -------------------------------------------------------
-
 /// Reviews for `yajna serve` (`docs/review.md` 7.2): the same reading and writing as the CLI,
 /// as JSON, for the `yajna-serve` routes.
 pub struct Served {
     root: PathBuf,
-    /// one write at a time from the viewer
+    /// one write at a time from the app
     lock: std::sync::Mutex<()>,
 }
 
@@ -80,7 +78,7 @@ fn found(vault: &Vault, id: &str) -> Result<Option<(Vault, Page)>, String> {
     }
 }
 
-/// The files changed between two commits in `paths`, as the viewer lists them, without
+/// The files changed between two commits in `paths`, as the app lists them, without
 /// `own` (the review page).
 pub(crate) fn changed(
     root: &Path,
@@ -108,7 +106,7 @@ pub(crate) fn changed(
         .collect()
 }
 
-/// What a page's text is now, to refuse a write over a change the viewer has not seen.
+/// What a page's text is now, to refuse a write over a change its writer has not seen.
 pub(crate) fn version(text: &str) -> String {
     format!("{:016x}", name_of(text))
 }

@@ -297,7 +297,7 @@ pub fn import_project(
             cited.extend(refs::citations(&text));
             if let (Some(id), Some((prefix, n))) = (
                 lab.read(f)?.id(),
-                lab.read(f)?.id().and_then(curated_number),
+                lab.read(f)?.id().and_then(counted_number),
             ) {
                 if !rename.contains_key(id) {
                     let e = highest.entry(prefix).or_insert(0);
@@ -402,8 +402,8 @@ fn replace_path(text: &str, from: &str, to: impl Fn(bool, bool) -> &'static str)
     out
 }
 
-/// `(prefix, number)` of a curated ID such as `EXP-0007`; volume IDs give None.
-fn curated_number(id: &str) -> Option<(String, i64)> {
+/// `(prefix, number)` of a counted ID such as `EXP-0007`; a date ID gives None.
+fn counted_number(id: &str) -> Option<(String, i64)> {
     let (prefix, rest) = id.split_once('-')?;
     let n: i64 = rest.parse().ok()?;
     Some((prefix.to_string(), n))

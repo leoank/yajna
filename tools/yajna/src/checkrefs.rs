@@ -55,8 +55,7 @@ fn norm(s: &str) -> Vec<char> {
 }
 
 /// How alike two titles are, 0 to 1: twice the longest common subsequence of their
-/// normalized characters over their total length (close to Python's SequenceMatcher, which
-/// g2a's threshold of 0.75 was set with).
+/// normalized characters over their total length. The threshold of 0.75 was set with this measure.
 pub fn similarity(a: &str, b: &str) -> f64 {
     let (a, b) = (norm(a), norm(b));
     if a.is_empty() && b.is_empty() {

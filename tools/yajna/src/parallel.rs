@@ -1,5 +1,5 @@
 //! Several agents in several git worktrees of one notebook (ADR-0021): the branch check
-//! behind `validate --against`, `renumber` to resolve a curated-ID collision, and
+//! behind `validate --against`, `renumber` to resolve a collision of counted IDs, and
 //! `worktree` to start a branch with its own author handle.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,8 +34,8 @@ fn lab_wide(prefix: &str) -> bool {
     prefix_to_type(prefix).is_some_and(|t| lives(t, Home::Lab))
 }
 
-/// The curated ID a page path stands for: `EXP-0007-slug.md`, or `PRJ-0002-slug/README.md`.
-fn curated_id(path: &str) -> Option<String> {
+/// The counted ID a page path stands for: `EXP-0007-slug.md`, or `PRJ-0002-slug/README.md`.
+fn counted_id(path: &str) -> Option<String> {
     let mut parts = path.rsplit('/');
     let name = parts.next()?;
     if name == "README.md" {
@@ -54,7 +54,7 @@ fn ids_at(vault: &Vault, commit: &str) -> Res<BTreeMap<String, String>> {
     )?;
     Ok(listing
         .lines()
-        .filter_map(|p| curated_id(p).map(|id| (id, p.to_string())))
+        .filter_map(|p| counted_id(p).map(|id| (id, p.to_string())))
         .collect())
 }
 
@@ -63,7 +63,7 @@ fn ids_here(vault: &Vault) -> Res<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     for page in vault.pages()? {
         let p = rel(&page.path, &vault.root).to_string();
-        if let Some(id) = curated_id(&p) {
+        if let Some(id) = counted_id(&p) {
             out.insert(id, p);
         }
     }
@@ -71,7 +71,7 @@ fn ids_here(vault: &Vault) -> Res<BTreeMap<String, String>> {
 }
 
 /// Problems (which fail validation) and notes (advice) for this branch against
-/// `reference`: a curated ID created on both sides since they diverged is a collision, a
+/// `reference`: a counted ID made on both sides since they diverged is a collision, a
 /// shared entity created or edited on the branch belongs on `reference`, and a branch works
 /// on one project.
 pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)> {
@@ -170,7 +170,7 @@ pub fn against(vault: &Vault, reference: &str) -> Res<(Vec<String>, Vec<String>)
 
 // --- renumber --------------------------------------------------------------------------
 
-/// Give a curated page a new ID: rename its file (or project directory) and sidecar
+/// Give a page with a counted ID a new one: rename its file (or project directory) and sidecar
 /// directory, rewrite every reference in the repo's markdown and the vault's scripts, and
 /// keep the counter at or above the new number.
 pub fn renumber(vault: &Vault, old: &str, new: Option<&str>, dry_run: bool) -> Res<i32> {
@@ -612,26 +612,26 @@ mod tests {
     #[test]
     fn ids_from_paths() {
         assert_eq!(
-            curated_id("notes/projects/PRJ-0002-rc2s2/README.md").as_deref(),
+            counted_id("notes/projects/PRJ-0002-rc2s2/README.md").as_deref(),
             Some("PRJ-0002")
         );
         // experiments take date IDs and never collide, so they are not counter IDs here
         assert_eq!(
-            curated_id("notes/projects/PRJ-0002-x/experiments/EXP-0011-does-it.md"),
+            counted_id("notes/projects/PRJ-0002-x/experiments/EXP-0011-does-it.md"),
             None
         );
         assert_eq!(
-            curated_id("notes/protocols/PRO-0012.md").as_deref(),
+            counted_id("notes/protocols/PRO-0012.md").as_deref(),
             Some("PRO-0012")
         );
         assert_eq!(
-            curated_id("notes/projects/P/experiments/EXP-0001/README.md"),
+            counted_id("notes/projects/P/experiments/EXP-0001/README.md"),
             None
         );
         assert_eq!(
-            curated_id("notes/projects/P/runs/RUN-20261016-k7f3.md"),
+            counted_id("notes/projects/P/runs/RUN-20261016-k7f3.md"),
             None
         );
-        assert_eq!(curated_id("notes/README.md"), None);
+        assert_eq!(counted_id("notes/README.md"), None);
     }
 }

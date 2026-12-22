@@ -323,7 +323,7 @@ fn print_diff(root: &Path, from: &str, to: &str, paths: &[String]) -> Res<bool> 
     git_prints(root, &args)
 }
 
-/// `review show --files`: what the viewers list, for Neovim.
+/// `review show --files`: what the app lists, for Neovim.
 pub(crate) fn show_files(vault: &Vault, id: &str) -> Res<i32> {
     let (home, page) = find(vault, id)?;
     let base = page.field("base").unwrap_or("");

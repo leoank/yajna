@@ -1,6 +1,6 @@
 //! The conventions of `docs/conventions.md` that can be checked mechanically, beyond the form
 //! of each page that `validate` checks: session pages for agents' days, reproducible compute
-//! runs, filled experiments, children listed on their parents, signed curated pages, settled
+//! runs, filled experiments, approved pages, settled
 //! reviews, pinned protocol versions, where pages live, and the shape of log lines.
 //!
 //! `yajna validate` runs both. These stay apart from `validate::validate` because the index,

@@ -1,4 +1,4 @@
-//! Paths, configuration, IDs and frontmatter for the notebook under `lab/`.
+//! A notebook on disk: its configuration, its pages under `notes/`, their IDs and frontmatter.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -500,7 +500,7 @@ pub struct DataConfig {
     pub outputs_min: Option<String>,
 }
 
-/// `[files]` in yajna.toml: what the files viewer of `yajna serve` shows (ADR-0028).
+/// `[files]` in yajna.toml: what the app shows under *Files* (ADR-0028).
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FilesConfig {
@@ -696,7 +696,7 @@ impl Vault {
         })
     }
 
-    /// Every markdown page under the vault, in the order Python's `sorted(Path.rglob())` gives.
+    /// Every markdown page under the vault, ordered by the parts of its path.
     pub fn pages(&self) -> Res<Vec<Page>> {
         let mut paths: Vec<PathBuf> = Vec::new();
         collect_md(&self.notes, &mut paths)?;
@@ -923,7 +923,7 @@ impl Vault {
         }
     }
 
-    /// Fill a template like Python's `string.Template.safe_substitute`: `$name`, `${name}`,
+    /// Fill a template: `$name`, `${name}`,
     /// `$$` for a dollar; unknown placeholders are left as written.
     pub fn render(&self, name: &str, fields: &[(&str, &str)]) -> Res<String> {
         Ok(substitute(&self.template(name)?, fields))

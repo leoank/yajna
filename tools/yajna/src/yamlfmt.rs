@@ -1,6 +1,6 @@
-//! How a string may appear after `key: ` in frontmatter, following PyYAML's (YAML 1.1)
-//! resolution rules so pages written by this CLI and the Python one are byte-identical and
-//! read back the same under either.
+//! The YAML quoting pages are written with: how a string may appear after `key: ` in frontmatter.
+//! By YAML 1.1's rules, PyYAML's, so that what other tools read back is the string; the pages of
+//! every notebook are written so, and it does not change.
 
 use regex::Regex;
 use std::sync::LazyLock;

@@ -70,7 +70,7 @@ fn cell(v: &Value) -> String {
         Value::Bool(true) => "True".into(),
         Value::Bool(false) => "False".into(),
         Value::Null => String::new(),
-        other => crate::result::py_json(other),
+        other => crate::result::cell_json(other),
     }
 }
 

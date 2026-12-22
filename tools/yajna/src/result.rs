@@ -135,7 +135,7 @@ fn with_result(text: &str, result: &serde_json::Map<String, Value>, note: Option
     for (k, v) in result {
         let v = match v {
             Value::String(s) => s.clone(),
-            other => py_json(other),
+            other => cell_json(other),
         };
         table.push_str(&format!("| {k} | {v} |\n"));
     }
@@ -149,7 +149,7 @@ fn with_result(text: &str, result: &serde_json::Map<String, Value>, note: Option
     }
 }
 
-/// Append a row, adding columns as new keys appear, the way Python's csv module writes it.
+/// Append a row, adding columns as new keys appear, ending lines as the files there are do (CRLF).
 pub(crate) fn append_tsv(tsv: &Path, row: &[(String, Value)]) -> Res<()> {
     let at = |e: csv::Error| format!("{}: {e}", tsv.display());
     if let Some(parent) = tsv.parent() {
@@ -200,7 +200,8 @@ pub(crate) fn append_tsv(tsv: &Path, row: &[(String, Value)]) -> Res<()> {
     w.flush().at(tsv)
 }
 
-/// A value as Python's csv module writes `str(value)`, with lists and dicts as JSON.
+/// A value as `results.tsv` holds it: `True` and `False` as the files there are have them, lists and
+/// objects as JSON.
 fn tsv_cell(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
@@ -208,12 +209,12 @@ fn tsv_cell(v: &Value) -> String {
         Value::Bool(false) => "False".into(),
         Value::Number(n) => n.to_string(),
         Value::String(s) => s.clone(),
-        other => py_json(other),
+        other => cell_json(other),
     }
 }
 
-/// `json.dumps(value)` with Python's default separators and ASCII escaping.
-pub fn py_json(v: &Value) -> String {
+/// JSON on one line, a space after `,` and `:`, and ASCII only: what a results table holds.
+pub fn cell_json(v: &Value) -> String {
     match v {
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),
@@ -241,12 +242,12 @@ pub fn py_json(v: &Value) -> String {
         }
         Value::Array(items) => format!(
             "[{}]",
-            items.iter().map(py_json).collect::<Vec<_>>().join(", ")
+            items.iter().map(cell_json).collect::<Vec<_>>().join(", ")
         ),
         Value::Object(m) => format!(
             "{{{}}}",
             m.iter()
-                .map(|(k, v)| format!("{}: {}", py_json(&Value::String(k.clone())), py_json(v)))
+                .map(|(k, v)| format!("{}: {}", cell_json(&Value::String(k.clone())), cell_json(v)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -258,9 +259,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn python_json() {
+    fn json_in_a_cell() {
         assert_eq!(
-            py_json(&serde_json::json!({"a": [1, 2.5, true, null], "b": "é"})),
+            cell_json(&serde_json::json!({"a": [1, 2.5, true, null], "b": "é"})),
             "{\"a\": [1, 2.5, true, null], \"b\": \"\\u00e9\"}"
         );
     }
