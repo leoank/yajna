@@ -1005,9 +1005,10 @@ pub enum ReviewAction {
     Resolve {
         #[arg(add = ArgValueCandidates::new(crate::complete::open_reviews))]
         review: String,
+        /// T<n>
         thread: String,
-        text: Vec<String>,
         /// more threads to resolve, then what you say
+        text: Vec<String>,
         #[arg(long)]
         author: Option<String>,
     },
