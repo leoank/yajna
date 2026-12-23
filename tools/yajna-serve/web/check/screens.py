@@ -262,6 +262,16 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
     await page.get_by_role("button", name="Answer", exact=True).click()
     if not await shows(page, "What the teacher had answered"):
         return ["what a teacher committed to is not shown after the answer"]
+    # what a teacher posts just before the learner sends something is not passed over
+    deaf = await context.new_page()
+    await deaf.route("**/api/events*", lambda r: r.abort())
+    await deaf.goto(f"{at}learn/{nb.lesson_teaching}")
+    await deaf.get_by_text("What the teacher had answered").first.wait_for()
+    nb.teach(nb.lesson_teaching, "say", node="line", text="Said while nobody heard.")
+    await deaf.get_by_label("Say something to the teacher").fill("a note of mine")
+    await deaf.get_by_role("button", name="Send").click()
+    if not await shows(deaf, "a note of mine") or not await shows(deaf, "Said while nobody heard."):
+        return ["a block posted just before the learner's own is not shown"]
     return []
 
 

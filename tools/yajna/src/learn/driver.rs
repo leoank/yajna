@@ -54,6 +54,8 @@ pub(crate) struct Held {
 pub(crate) trait Driver: Send + Sync {
     /// Start a session in `cwd` on `prompt`; its ID.
     fn start(&self, cwd: &Path, prompt: &str, labels: &[(&str, &str)]) -> Result<String, Failed>;
+    /// The session that is there with this label, for a start whose answer was lost.
+    fn find(&self, label: (&str, &str)) -> Result<Option<String>, Failed>;
     /// Say something to a session that is there.
     fn prompt(&self, session: &str, text: &str) -> Result<(), Failed>;
     /// Take up a session that ended, with something to say to it.
@@ -98,10 +100,28 @@ pub(crate) fn config_path() -> PathBuf {
 pub(crate) fn config() -> Res<Config> {
     let path = config_path();
     match std::fs::read_to_string(&path) {
-        Ok(text) => toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display())),
+        Ok(text) => read(&text).map_err(|why| format!("{}:{why}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
+}
+
+/// The settings in `text`; what is wrong is said by its line and its name and not as it stands there: a
+/// token may have been put where its file belongs.
+fn read(text: &str) -> Res<Config> {
+    toml::from_str(text).map_err(|e: toml::de::Error| {
+        let at = e.span().map_or(0, |s| s.start.min(text.len()));
+        let line = text.get(..at).map_or(0, |before| before.matches('\n').count());
+        let said = text.lines().nth(line).unwrap_or("");
+        let key = said.split('=').next().unwrap_or("").trim();
+        let named = said.contains('=') && key.chars().all(|c| c.is_alphanumeric() || c == '_');
+        let key = if named { format!("`{key}`") } else { "this line".to_string() };
+        format!(
+            "{}: {key} is no setting, or its value is not of the right kind; the settings are teacher, hub, \
+             token_file, node, model and wait",
+            line + 1
+        )
+    })
 }
 
 /// The runner the machine's configuration names; `None` for none. With `watch` it follows the
@@ -125,9 +145,34 @@ pub(crate) fn driver(cfg: &Config, watch: bool) -> Res<Option<Arc<dyn Driver>>> 
                     .to_string(),
             )
         }
-        Some(other) => Err(format!(
-            "{}: teacher = {other:?}: \"none\" or \"saarthi\"",
+        Some(_) => Err(format!(
+            "{}: teacher is \"none\" or \"saarthi\"",
             config_path().display()
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_setting_that_is_wrong_is_said_without_its_value() {
+        assert_eq!(read("wait = 5\n").unwrap().wait, Some(5));
+        for (text, says) in [
+            (
+                "teacher = \"saarthi\"\ntoken = \"s3cret\"\n",
+                "2: `token` is no setting",
+            ),
+            (
+                "wait = \"s3cret\"\n",
+                "1: `wait` is no setting, or its value is not of the right kind",
+            ),
+            ("hub = \"x\"\ns3cret\n", "2: this line"),
+            ("token_file = \"s3cret\n", "1: `token_file`"),
+        ] {
+            let why = read(text).unwrap_err();
+            assert!(why.contains(says) && !why.contains("s3cret"), "{why}");
+        }
     }
 }

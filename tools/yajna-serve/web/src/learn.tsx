@@ -66,7 +66,7 @@ function Lists({ all }: { all: LessonSummary[] }) {
 }
 
 function TeacherChip({ l }: { l: LessonSummary }) {
-  const say = { none: 'no teacher', writing: 'writing', waiting: null, asks: 'asks to be allowed', away: null, stopped: 'quiet' }[l.teacher!.state];
+  const say = { none: 'no teacher', starting: 'being started', writing: 'writing', waiting: null, asks: 'asks to be allowed', away: null, stopped: 'quiet' }[l.teacher!.state];
   return say && <span className={`chip${l.teacher!.state === 'asks' ? ' need' : ''}`} title={l.teacher!.why ?? undefined}>{say}</span>;
 }
 

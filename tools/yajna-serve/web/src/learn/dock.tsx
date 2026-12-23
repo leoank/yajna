@@ -7,34 +7,34 @@ import { ApiError, sendToLesson, writeId, type Block, type Lesson, type Teacher 
 import { Command, Field, WriteError } from '../parts';
 import { Md, Option, shuffled } from './blocks';
 
-/** What is being written, kept in this tab: a reload does not lose it. */
-function useDraft<T extends object>(key: string, empty: T): [T, (d: Partial<T>) => void, () => void] {
-  const [draft, setDraft] = useState<T>(() => {
+/** A value kept in this tab: a reload does not lose it. */
+export function useKept<T>(key: string, empty: T): [T, (v: T | ((old: T) => T)) => void] {
+  const [value, setValue] = useState<T>(() => {
     try {
-      return { ...empty, ...JSON.parse(sessionStorage.getItem(key) ?? '{}') };
+      const kept = sessionStorage.getItem(key);
+      return kept === null ? empty : (JSON.parse(kept) as T);
     } catch {
       return empty;
     }
   });
-  const change = (d: Partial<T>) =>
-    setDraft((old) => {
-      const now = { ...old, ...d };
+  const change = (v: T | ((old: T) => T)) =>
+    setValue((old) => {
+      const now = typeof v === 'function' ? (v as (old: T) => T)(old) : v;
       try {
-        sessionStorage.setItem(key, JSON.stringify(now));
+        if (now === empty) sessionStorage.removeItem(key);
+        else sessionStorage.setItem(key, JSON.stringify(now));
       } catch {
         // kept until the page is left
       }
       return now;
     });
-  const forget = () => {
-    try {
-      sessionStorage.removeItem(key);
-    } catch {
-      // nothing was kept
-    }
-    setDraft(empty);
-  };
-  return [draft, change, forget];
+  return [value, change];
+}
+
+/** What is being written, until it is sent. */
+function useDraft<T extends object>(key: string, empty: T): [T, (d: Partial<T>) => void, () => void] {
+  const [draft, setDraft] = useKept<T>(key, empty);
+  return [draft, (d) => setDraft((old) => ({ ...old, ...d })), () => setDraft(empty)];
 }
 
 /** Send something, once: a try after a lost answer carries the same name. */
@@ -72,7 +72,9 @@ function Question({ lesson, b }: { lesson: Lesson; b: Block }) {
   const body = { pick: d.pick || undefined, text: d.text, thinking: d.thinking, reading: d.reading, confidence: d.confidence >= 0 ? d.confidence : undefined };
   const go = () => ready && !busy && void send('answer', { to: b.n, ...body });
   return (
-    <form className="stack wide" onSubmit={(e) => { e.preventDefault(); go(); }}>
+    <form onSubmit={(e) => { e.preventDefault(); go(); }}>
+      {/* what is typed while it is on its way would be lost */}
+      <fieldset className="plain stack wide" disabled={busy}>
       <Md b={b} of="question" />
       {b.options && (
         <fieldset className="options">
@@ -102,9 +104,10 @@ function Question({ lesson, b }: { lesson: Lesson; b: Block }) {
       )}
       <div className="line end">
         <WriteError error={error} />
-        <button type="button" className="btn" disabled={busy} onClick={() => void send('answer', { to: b.n, dont_know: true, thinking: d.thinking, reading: d.reading })}>I don't know</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => void send('answer', { to: b.n, dont_know: true, text: d.text, thinking: d.thinking, reading: d.reading })}>I don't know</button>
         <button type="submit" className="btn primary" disabled={!ready || busy}>Answer</button>
       </div>
+      </fieldset>
     </form>
   );
 }
@@ -114,7 +117,7 @@ function PlanQuestion({ lesson, b }: { lesson: Lesson; b: Block }) {
   const [d, change, forget] = useDraft(`yajna-answer:${lesson.id}:${b.n}`, { text: '' });
   const { send, busy, error } = useSend(lesson.id, forget);
   return (
-    <div className="stack wide">
+    <fieldset className="plain stack wide" disabled={busy}>
       <b>Does this plan fit what you want to understand?</b>
       <Field label="What it should change" placeholder="What it should change, if it does not" rows={2} value={d.text} onChange={(text) => change({ text })} />
       <div className="line end">
@@ -122,7 +125,7 @@ function PlanQuestion({ lesson, b }: { lesson: Lesson; b: Block }) {
         <button type="button" className="btn" disabled={!d.text.trim() || busy} onClick={() => void send('answer', { to: b.n, agree: false, text: d.text })}>Change it</button>
         <button type="button" className="btn primary" disabled={busy} onClick={() => void send('answer', { to: b.n, agree: true, text: d.text })}>It fits</button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -134,22 +137,22 @@ export interface Asking {
 
 /** A question of the learner's own, about something shown. */
 function Side({ lesson, asking, close }: { lesson: Lesson; asking: Asking; close: () => void }) {
-  const [text, setText] = useState('');
-  const { send, busy, error } = useSend(lesson.id, close);
+  const [{ text }, change, forget] = useDraft(`yajna-side:${lesson.id}:${asking.on}:${asking.quote}`, { text: '' });
+  const { send, busy, error } = useSend(lesson.id, () => { forget(); close(); });
   const go = () => text.trim() && !busy && void send('side', { on: asking.on, quote: asking.quote, text });
   return (
-    <div className="stack">
+    <fieldset className="plain stack" disabled={busy}>
       <div className="line">
         <b className="grow">Ask about {asking.quote ? 'this' : 'what is shown'}</b>
         <button type="button" className="icon-btn" onClick={close} aria-label="Do not ask"><X size={16} /></button>
       </div>
       {asking.quote && <blockquote className="cut">{asking.quote}</blockquote>}
-      <Field label="Your question" placeholder="Your question (⌘ or Ctrl with Enter sends)" rows={2} autoFocus value={text} onChange={setText} send={go} />
+      <Field label="Your question" placeholder="Your question (⌘ or Ctrl with Enter sends)" rows={2} autoFocus value={text} onChange={(text) => change({ text })} send={go} />
       <div className="line end">
         <WriteError error={error} />
         <button type="button" className="btn primary" disabled={!text.trim() || busy} onClick={go}>Ask</button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -160,21 +163,22 @@ function Note({ lesson }: { lesson: Lesson }) {
   const go = () => d.text.trim() && !busy && void send('note', { text: d.text });
   return (
     <>
-      <div className="note-box">
+      <fieldset className="plain note-box" disabled={busy}>
         <Field label="Say something to the teacher" placeholder="Slower. I know this already. Show me the test." value={d.text} onChange={(text) => change({ text })} send={go} enterSends />
         <button type="button" className="icon-btn" disabled={!d.text.trim() || busy} onClick={go} aria-label="Send"><Send size={16} /></button>
-      </div>
+      </fieldset>
       <WriteError error={error} />
     </>
   );
 }
 
-/** What a tool would do, in a line: a command as it is typed, else what it was given. */
+/** What a tool would do, whole: what is allowed is all of it. A command as it is typed, then everything
+ * else the tool was given; its `description` is the agent's word for it and says so. */
 function wouldDo(input: string): string {
   try {
-    const given = JSON.parse(input) as Record<string, unknown>;
-    const said = given.command ?? given.file_path ?? given.url;
-    return typeof said === 'string' ? said : input;
+    const { command, ...rest } = JSON.parse(input) as Record<string, unknown>;
+    const more = Object.entries(rest).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v, null, 1)}`);
+    return [...(typeof command === 'string' ? [command] : command === undefined ? [] : [JSON.stringify(command)]), ...more].join('\n');
   } catch {
     return input;
   }
@@ -186,6 +190,7 @@ export function TeacherLine({ lesson, t, canWrite }: { lesson: Lesson; t: Teache
   const hand = t.line !== null;
   const say: Record<Teacher['state'], ReactNode> = {
     none: hand ? 'No teacher yet. In an agent’s session in this notebook, run' : t.why ? 'No teacher' : 'No teacher yet',
+    starting: 'A teacher is being started',
     writing: 'The teacher is writing',
     waiting: 'The teacher waits for you',
     asks: 'The teacher asks to be allowed',

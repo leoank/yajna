@@ -796,6 +796,17 @@ fn a_kind_of_block_nobody_knows_is_kept_and_noted() {
         out.stderr
     );
     assert!(l.v.run(&["learn", "show", &l.id]).stdout.contains("a cat"));
+    // what else it holds may be an answer, and is not shown while the lesson lasts
+    let text = l.v.read(&l.file()).replace(
+        "\"text\":\"a cat\"",
+        "\"text\":\"a cat\",\"solution\":\"SECRET\"",
+    );
+    fs::write(l.file(), text).unwrap();
+    let shown = l.v.run(&["learn", "show", &l.id, "--json"]).stdout;
+    assert!(
+        shown.contains("a cat") && !shown.contains("SECRET"),
+        "{shown}"
+    );
 }
 
 #[test]

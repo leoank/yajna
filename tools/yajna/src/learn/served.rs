@@ -36,6 +36,9 @@ pub(crate) struct Served {
 
 impl Served {
     pub fn new(root: PathBuf, links: Arc<Folders>, project: Option<String>) -> Served {
+        if let Ok(vault) = Vault::open(root.clone()) {
+            Teachers::of_worktrees(vault);
+        }
         Served {
             teachers: Teachers::of(&root),
             root,
@@ -74,6 +77,19 @@ impl Served {
     fn page_of(&self, vault: &Vault, id: &str) -> Option<Page> {
         pages(vault).into_iter().find(|p| p.id() == Some(id))
     }
+}
+
+/// Refuse what is a person's to do when this server runs in an agent's session: the agent could send it
+/// as well as the person, an answer for the learner or a yes to its own request.
+fn a_persons() -> Result<(), WriteError> {
+    if super::in_a_session() {
+        return Err(WriteError::Refused(
+            "this server runs in an agent's session, and this is a person's to send: start yajna serve from a \
+             terminal of your own"
+                .into(),
+        ));
+    }
+    Ok(())
 }
 
 /// The fields of each block that are markdown.
@@ -272,12 +288,14 @@ impl Lessons for Served {
         let by = vault.default_author();
         let lesson = start(&vault, goal, &about, &by)
             .map_err(|e| WriteError::Refused(e.replace(crate::out::USAGE, "")))?;
-        self.teachers.started(&vault, &lesson);
-        self.now(&lesson.id, 0)
+        let id = lesson.id.clone();
+        self.teachers.starting(lesson);
+        self.now(&id, 0)
     }
 
     fn write(&self, id: &str, action: &str, body: &Value) -> Result<Value, WriteError> {
         let refused = WriteError::Refused;
+        a_persons()?;
         let vault = self.written()?;
         let lesson = Lesson::find(&vault, id).map_err(refused)?;
         let mut fields = body.as_object().cloned().unwrap_or_default();
@@ -292,21 +310,7 @@ impl Lessons for Served {
                     )));
                 }
             }
-            "teacher" => {
-                let page = lesson.page(&vault).map_err(refused)?;
-                let done = match fields.get("request").and_then(Value::as_str) {
-                    Some(held) => {
-                        let allow = fields.get("allow").and_then(Value::as_bool);
-                        let allow = allow.ok_or_else(|| {
-                            refused("say whether it may: `allow`, true or false".to_string())
-                        })?;
-                        self.teachers.allow(&page, held, allow)
-                    }
-                    None => self.teachers.call(&vault, &page),
-                };
-                done.map_err(|why| refused(why.why().to_string()))?;
-                return self.now(id, u64::MAX);
-            }
+
             other => return Err(refused(format!("{other}: not something a lesson takes"))),
         }
         let before = lesson.blocks().map_err(refused)?.last().map_or(0, |b| b.n);
@@ -314,6 +318,27 @@ impl Lessons for Served {
         post::learners(&vault, &lesson, action, fields, &by).map_err(refused)?;
         self.teachers.wrote();
         self.now(id, before)
+    }
+
+    fn teacher(&self, id: &str, body: &Value) -> Result<Value, WriteError> {
+        let refused = WriteError::Refused;
+        let vault = self.written()?;
+        let lesson = Lesson::find(&vault, id).map_err(refused)?;
+        let page = lesson.page(&vault).map_err(refused)?;
+        let done = match (&body["request"], &body["allow"]) {
+            (Value::Null, Value::Null) => self.teachers.call(&vault, &page),
+            (Value::String(held), Value::Bool(allow)) => {
+                a_persons()?;
+                self.teachers.allow(&page, held, *allow)
+            }
+            _ => {
+                return Err(refused(
+                    "an answer to what a teacher asks has `request`, its ID, and `allow`, true or false".into(),
+                ))
+            }
+        };
+        done.map_err(|why| refused(why.why().to_string()))?;
+        self.now(id, u64::MAX)
     }
 
     fn states(&self, id: Option<&str>) -> Result<Value, String> {

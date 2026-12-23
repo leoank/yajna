@@ -22,8 +22,9 @@ is what yajna needs to hear of:
 | `Spawn` | sends `node_id`, `cwd` (a notebook's root), `prompt`, `model`, `permission_mode: "auto"`, `labels`; reads `ok`, `error`, `session_id` |
 | `Prompt` | sends `node_id`, `session_id`, `text`, never `queue`; a refusal for a session that is not running is followed by `Resume` |
 | `Resume` | sends `node_id`, `session_id`, `prompt`, `model`; relies on the session keeping its ID |
-| `Watch` | with `launched_by` its own `you`; reads `Session` (`id`, `status`, `ended_ms`), `PendingOnNode` and `PendingClosedOnNode` |
+| `Watch` | with `launched_by` its own `you`; reads `Session` (`id`, `status`, `ended_ms`), `PendingOnNode` and `PendingClosedOnNode`, and `Node` (`connected`), by which it hears that a node is back |
 | `ListSessions`, `ListPending` | once after each connect, with `launched_by` and `include_ended` |
+| `ListSessions` with `labels` | before a lesson's first `Spawn`, for the session of a `Spawn` whose answer was lost: it looks for `yajna.lesson` |
 | `Resolve` | only when the owner clicks *Allow* or *Deny* in a lesson |
 
 Its sessions carry two labels: `yajna.lesson`, the lesson's ID, one lesson's alone; and `yajna.notebook`, the namespace.
@@ -46,6 +47,8 @@ Its sessions carry two labels: `yajna.lesson`, the lesson's ID, one lesson's alo
 
 ## 3. What was seen, and may be of use
 
+- A prompt sent with `queue` to a teacher that waits for its learner is delivered after the lesson: `yajna learn wait` runs inside the
+  turn, for as long as nine minutes, and the session is `Busy` all that while.
 - A hub that is not there is told by yajna in the lesson, with what the client says: `connecting to http://…: …`.
 - After `Spawn` the session's first update may be `Idle` before it is `Busy`. yajna takes a session it just spoke to as busy until
   it hears otherwise.

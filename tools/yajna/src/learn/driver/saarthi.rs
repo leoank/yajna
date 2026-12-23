@@ -102,8 +102,24 @@ impl At {
     /// The hub, and its ID for this machine's node.
     async fn node(&self) -> Result<(Client, String), Failed> {
         let mut hub = self.connect().await?;
-        let id = hub.node_id(&self.node).await?;
-        Ok((hub, id))
+        let nodes = hub
+            .list_nodes(ListNodesRequest {})
+            .await?
+            .into_inner()
+            .nodes;
+        let its = |n: &&Node| n.name == self.node || n.id == self.node;
+        match nodes.iter().find(its) {
+            Some(n) if n.connected => Ok((hub, n.id.clone())),
+            // as while saarthi's node is started again: what is asked of it now is asked later
+            Some(_) => Err(Failed::Unreached(format!(
+                "the node {} is not connected",
+                self.node
+            ))),
+            None => Err(Failed::Refused(format!(
+                "the hub knows no node {}",
+                self.node
+            ))),
+        }
     }
 
     /// Follow the sessions this client launched until the hub is lost.
@@ -143,6 +159,8 @@ impl At {
                     }
                 }
                 Some(Body::Pending(p)) => hold(&mut h, p),
+                // a node that came back may be asked again what it could not be
+                Some(Body::Node(n)) if n.connected => {}
                 Some(Body::PendingClosed(p)) => {
                     let id = p.closed.map(|c| c.pending_id).unwrap_or_default();
                     h.held.retain(|(_, held)| held.id != id);
@@ -274,6 +292,21 @@ impl Driver for Hub {
         })?;
         self.busy(&session);
         Ok(session)
+    }
+
+    fn find(&self, label: (&str, &str)) -> Result<Option<String>, Failed> {
+        let found = self.call(async {
+            let mut hub = self.at.connect().await?;
+            let you = hub.list_nodes(ListNodesRequest {}).await?.into_inner().you;
+            let list = ListSessionsRequest {
+                labels: [(label.0.to_string(), label.1.to_string())].into(),
+                launched_by: you,
+                ..Default::default()
+            };
+            Ok(hub.list_sessions(list).await?.into_inner().sessions)
+        })?;
+        let there = found.into_iter().find(|s| s.ended_ms.is_none());
+        Ok(there.map(|s| s.id))
     }
 
     fn prompt(&self, session: &str, text: &str) -> Result<(), Failed> {
@@ -436,10 +469,8 @@ mod tests {
     /// `answer`, and that is called in one, for what the app sent.
     #[test]
     fn a_request_is_answered_from_one_place() {
-        let own = include_str!("saarthi.rs")
-            .split("#[cfg(test)]")
-            .next()
-            .unwrap();
+        let code = |t: &'static str| t.split("#[cfg(test)]\nmod tests").next().unwrap();
+        let own = code(include_str!("saarthi.rs"));
         assert_eq!(own.matches(".resolve(").count(), 1);
         let rest = [
             include_str!("../teacher.rs"),
@@ -449,13 +480,7 @@ mod tests {
         ];
         let calls: usize = rest
             .iter()
-            .map(|t| {
-                t.split("#[cfg(test)]")
-                    .next()
-                    .unwrap()
-                    .matches(".answer(")
-                    .count()
-            })
+            .map(|t| code(t).matches(".answer(").count())
             .sum();
         assert_eq!(calls, 1);
         assert!(!own.contains("allow_all") && own.contains("permission_mode: \"auto\""));

@@ -14,6 +14,11 @@ pub(crate) fn for_learner(blocks: &[Block], over: bool) -> Vec<Map<String, Value
     let probe = |b: &Block| b.text("role") == "probe";
     let view = |b: &Block| {
         let mut all = b.all.clone();
+        // a kind this yajna does not know may hold what gives an answer away, by any name
+        if !b.known() && !over {
+            const PLAIN: &[&str] = &["n", "at", "by", "kind", "v", "node", "text"];
+            all.retain(|key, _| PLAIN.contains(&key.as_str()));
+        }
         let hidden: &[&str] = match b.kind.as_str() {
             "quiz" | "recall" => {
                 let answered = over || answer_to(blocks, b.n).is_some();

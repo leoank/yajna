@@ -2,13 +2,13 @@
 //! nudged on events, a learner's write or a change of the session's state, and once for what it is
 //! nudged about; what that was is kept in the checkout, so that two servers wake it once.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde_json::{json, Value};
 
@@ -18,10 +18,15 @@ use super::page::{pages, stage_of, Lesson};
 use super::stage::{open_question, Stage};
 use super::Typed;
 use crate::frontmatter::set_fields;
+use crate::review::page::worktree_roots;
 use crate::vault::{At, Page, Res, Vault};
 
 /// How long a teacher nobody can ask may be quiet before it is said to have stopped.
 const QUIET: Duration = Duration::from_secs(60);
+
+/// How often the lessons are looked at though nothing was heard: a learner may answer from a terminal, and
+/// a node that was away may be back.
+const LOOK: Duration = Duration::from_secs(15);
 
 /// What starts teachers here, or why nothing does.
 type Runner = Result<Option<Arc<dyn Driver>>, String>;
@@ -165,6 +170,13 @@ fn nudge(
 
 /// Start a session on a lesson and write it on the lesson's page.
 pub(crate) fn start(vault: &Vault, lesson: &Lesson, driver: &dyn Driver) -> Result<String, Failed> {
+    let page = lesson.page(vault).map_err(Failed::Refused)?;
+    // a start whose answer was lost may have started one all the same
+    if page.field("session_id").is_none() {
+        if let Some(session) = driver.find(("yajna.lesson", &lesson.id))? {
+            return took(lesson, session);
+        }
+    }
     let typed = Typed::of(&lesson.id);
     let notebook = vault.namespace().unwrap_or("");
     let labels = [
@@ -173,6 +185,11 @@ pub(crate) fn start(vault: &Vault, lesson: &Lesson, driver: &dyn Driver) -> Resu
     ];
     let root = vault.root.canonicalize().unwrap_or(vault.root.clone());
     let session = driver.start(&root, &sentence(&typed), &labels)?;
+    took(lesson, session)
+}
+
+/// Write the session a lesson is taught in on its page.
+fn took(lesson: &Lesson, session: String) -> Result<String, Failed> {
     let _held = lesson.hold().map_err(Failed::Refused)?;
     set_fields(&lesson.path, &[("session_id", &session)]).map_err(Failed::Refused)?;
     Ok(session)
@@ -182,8 +199,10 @@ pub(crate) fn start(vault: &Vault, lesson: &Lesson, driver: &dyn Driver) -> Resu
 pub(crate) struct Teachers {
     root: PathBuf,
     runner: Runner,
-    /// lessons whose teacher could not be started or woken, and why
-    failed: Mutex<HashMap<String, String>>,
+    /// lessons whose teacher could not be started or woken: when, and why
+    failed: Mutex<HashMap<String, (SystemTime, String)>>,
+    /// lessons whose teacher is being started or woken now
+    calling: Mutex<BTreeSet<String>>,
     look: Mutex<Option<Sender<()>>>,
 }
 
@@ -193,6 +212,7 @@ impl Teachers {
             root,
             runner,
             failed: Mutex::default(),
+            calling: Mutex::default(),
             look: Mutex::default(),
         }
     }
@@ -227,8 +247,6 @@ impl Teachers {
         };
         let (tx, rx) = channel();
         driver.tell(tx.clone());
-        // sessions may have changed before anybody listened
-        let _ = tx.send(());
         *self.look.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
         std::thread::spawn(move || {
             // by which a command knows that somebody watches
@@ -236,9 +254,24 @@ impl Teachers {
                 f.lock_shared().ok()?;
                 Some(f)
             });
-            while rx.recv().is_ok() && self.root.is_dir() {
-                while rx.try_recv().is_ok() {}
+            while self.root.is_dir() {
                 self.round();
+                if rx.recv_timeout(LOOK) == Err(RecvTimeoutError::Disconnected) {
+                    break;
+                }
+                while rx.try_recv().is_ok() {}
+            }
+        });
+    }
+
+    /// Watch the lessons of every worktree of this notebook, though nobody has opened it yet: one may have
+    /// been answered while no server ran.
+    pub fn of_worktrees(vault: Vault) {
+        std::thread::spawn(move || {
+            if Teachers::of(&vault.root).driver().is_some() {
+                for root in worktree_roots(&vault) {
+                    Teachers::of(&root);
+                }
             }
         });
     }
@@ -254,7 +287,7 @@ impl Teachers {
         self.runner.as_ref().ok()?.as_deref()
     }
 
-    fn failures(&self) -> MutexGuard<'_, HashMap<String, String>> {
+    fn failures(&self) -> MutexGuard<'_, HashMap<String, (SystemTime, String)>> {
         self.failed.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -262,10 +295,33 @@ impl Teachers {
     fn keep<T>(&self, id: &str, done: &Result<T, Failed>) {
         match done {
             Ok(_) => self.failures().remove(id),
-            Err(why) => self
-                .failures()
-                .insert(id.to_string(), why.why().to_string()),
+            Err(why) => {
+                let why = (SystemTime::now(), why.why().to_string());
+                self.failures().insert(id.to_string(), why)
+            }
         };
+    }
+
+    /// Why a lesson has no teacher, unless one took it up since, by hand or from another server.
+    fn lost(&self, vault: &Vault, id: &str) -> Option<String> {
+        let (when, why) = self.failures().get(id).cloned()?;
+        let since = Desk::of(vault, id).last_call().is_some_and(|t| t > when);
+        (!since).then_some(why)
+    }
+
+    /// Start or wake the teacher of one lesson, one at a time.
+    fn alone<T>(&self, id: &str, f: impl FnOnce() -> Result<T, Failed>) -> Result<T, Failed> {
+        if !self.calling().insert(id.to_string()) {
+            return Err(Failed::Refused("a teacher is being called already".into()));
+        }
+        let done = f();
+        self.keep(id, &done);
+        self.calling().remove(id);
+        done
+    }
+
+    fn calling(&self) -> MutexGuard<'_, BTreeSet<String>> {
+        self.calling.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Wake each teacher that is to be.
@@ -288,11 +344,29 @@ impl Teachers {
         }
     }
 
-    /// Start a teacher for a new lesson, when something here does.
-    pub fn started(&self, vault: &Vault, lesson: &Lesson) {
+    /// Start a teacher for a lesson, when something here does.
+    #[cfg(test)]
+    fn started(&self, vault: &Vault, lesson: &Lesson) {
         if let Some(driver) = self.driver() {
-            self.keep(&lesson.id, &start(vault, lesson, driver));
+            let _ = self.alone(&lesson.id, || start(vault, lesson, driver));
         }
+    }
+
+    /// Start a teacher for a new lesson, when something here does; on a thread of its own, since a hub may
+    /// take its time and the lesson is there already.
+    pub fn starting(self: &Arc<Self>, lesson: Lesson) {
+        if self.driver().is_none() {
+            return;
+        }
+        // from here on, so that the lesson is not shown without a teacher first
+        self.calling().insert(lesson.id.clone());
+        let own = self.clone();
+        std::thread::spawn(move || {
+            if let (Ok(vault), Some(driver)) = (Vault::open(own.root.clone()), own.driver()) {
+                own.keep(&lesson.id, &start(&vault, &lesson, driver));
+            }
+            own.calling().remove(&lesson.id);
+        });
     }
 
     /// The owner's click on a lesson's line: start a teacher, or wake the one that is there.
@@ -301,22 +375,25 @@ impl Teachers {
             return Ok(());
         };
         let s = stand(vault, page).map_err(Failed::Refused)?;
+        if s.stage.over() {
+            return Err(Failed::Refused(format!("{} is over", s.id)));
+        }
         let works = s.session.as_deref().and_then(|id| driver.works(id));
-        let lost = self.failures().contains_key(&s.id);
-        let done = match works {
-            Some(Works::Busy) => return Err(Failed::Refused("the teacher is at work".into())),
-            Some(_) if !lost => {
+        let lost = self.lost(vault, &s.id).is_some();
+        match works {
+            Some(Works::Busy) => Err(Failed::Refused("the teacher is at work".into())),
+            Some(_) if !lost => self.alone(&s.id, || {
                 let why = if s.unseen {
                     Why::Answered
                 } else {
                     Why::Stopped
                 };
                 nudge(vault, &s, why, driver, true).map(|_| ())
-            }
-            _ => start(vault, &Lesson::of(page), driver).map(|_| ()),
-        };
-        self.keep(&s.id, &done);
-        done
+            }),
+            _ => self.alone(&s.id, || {
+                start(vault, &Lesson::of(page), driver).map(|_| ())
+            }),
+        }
     }
 
     /// The owner's answer to what a teacher asks to be allowed.
@@ -328,7 +405,7 @@ impl Teachers {
         }
     }
 
-    /// The teacher of a lesson as its line says it. `state` is `none`; `writing`; `waiting` for the
+    /// The teacher of a lesson as its line says it. `state` is `none`; `starting`; `writing`; `waiting` for the
     /// learner; `asks`, for one of `held` to be allowed; `away`, its turn ended while the learner was;
     /// `stopped`. `line` is what to type in a session when nothing here wakes it, `why` what went wrong.
     /// Null for a lesson that is over.
@@ -347,9 +424,11 @@ impl Teachers {
             (_, Some(d)) => d.silent(),
             _ => None,
         };
-        let lost = self.failures().get(&s.id).cloned();
+        let lost = self.lost(vault, &s.id);
+        let calling = self.calling().contains(&s.id);
         let works = self.driver().and_then(|d| d.works(s.session.as_deref()?));
         let state = match works {
+            None if calling => "starting",
             _ if lost.is_some() => {
                 why = lost;
                 "none"
@@ -366,8 +445,10 @@ impl Teachers {
             }
             Some(_) if s.waits => "away",
             // it is about to be woken, or was and stopped again
-            Some(_) if s.stage != Stage::Waiting && !woken(vault, &s, Why::Stopped) => "writing",
-            Some(_) => "stopped",
+            Some(_) => match due(&s, works) {
+                Some(why) if !woken(vault, &s, why) => "writing",
+                _ => "stopped",
+            },
             None => self.guess(vault, &s, by.is_some()),
         };
         // a session nothing here hears of is its owner's to talk to
@@ -434,6 +515,8 @@ mod tests {
         resume: Option<Failed>,
         start: Option<Failed>,
         held: Vec<Held>,
+        /// a session a start left behind
+        there: Option<String>,
     }
 
     impl Script {
@@ -449,6 +532,9 @@ mod tests {
         fn start(&self, _: &Path, prompt: &str, _: &[(&str, &str)]) -> Result<String, Failed> {
             self.say("start", prompt, &self.start)?;
             Ok("s-new".into())
+        }
+        fn find(&self, _: (&str, &str)) -> Result<Option<String>, Failed> {
+            Ok(self.there.clone())
         }
         fn prompt(&self, _: &str, text: &str) -> Result<(), Failed> {
             self.say("prompt", text, &self.prompt)
@@ -509,7 +595,8 @@ mod tests {
         }
         fn blocks(&self, lines: &[&str]) {
             let file = "notes/lessons/LSN-20261021-000001/blocks.jsonl";
-            fs::write(self.dir.path().join(file), lines.join("\n") + "\n").unwrap();
+            let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+            fs::write(self.dir.path().join(file), text).unwrap();
         }
         fn page(&self) -> Page {
             pages(&self.vault()).remove(0)
@@ -543,6 +630,8 @@ mod tests {
             said[0].ends_with(" learn wait LSN-20261021-000001"),
             "{said:?}"
         );
+        // it was woken for this and ended its turn again: that is not writing, and its owner may nudge it
+        assert_eq!(s.state()["state"], "stopped");
         // something new is another reason
         let note =
             r#"{"n":3,"at":"2026-10-21T00:00:02Z","by":"ada","kind":"note","v":1,"text":"and"}"#;
@@ -683,7 +772,41 @@ mod tests {
         );
         // a new lesson says why it has no teacher
         s.teachers.started(&s.vault(), &Lesson::of(&s.page()));
-        assert_eq!(s.state()["why"], "no answer");
+        assert_eq!(
+            (&s.state()["state"], &s.state()["why"]),
+            (&json!("none"), &json!("no answer"))
+        );
+        // until somebody teaches it, however they came to
+        std::thread::sleep(Duration::from_millis(20));
+        Desk::of(&s.vault(), "LSN-20261021-000001")
+            .called(0)
+            .unwrap();
+        assert_ne!(s.state()["state"], "none");
+    }
+
+    #[test]
+    fn a_start_whose_answer_was_lost_is_found_again_and_a_lesson_that_is_over_is_not_started() {
+        let s = scene(
+            Works::Busy,
+            Script {
+                there: Some("s-lost".into()),
+                ..Default::default()
+            },
+        );
+        s.blocks(&[]);
+        let path = s.page().path;
+        fs::write(
+            &path,
+            PAGE.replace("status: open", "status: waiting")
+                .replace("session_id: s-1\n", "session_id: null\n"),
+        )
+        .unwrap();
+        s.teachers.started(&s.vault(), &Lesson::of(&s.page()));
+        assert_eq!(s.page().field("session_id"), Some("s-lost"));
+        assert!(s.said().is_empty(), "no second teacher");
+        fs::write(&path, PAGE.replace("status: open", "status: abandoned")).unwrap();
+        let why = s.teachers.call(&s.vault(), &s.page()).unwrap_err();
+        assert!(why.why().contains("is over") && s.said().is_empty());
     }
 
     #[test]

@@ -2591,7 +2591,13 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
     };
     let (status, made) = post("/api/lessons", json!({"id": "s1", "goal": "Why?"}));
     assert_eq!(status, 200, "{made}");
-    let teacher = &made["teacher"];
+    let id = made["id"].as_str().unwrap();
+    // the lesson is there at once, and says when the start has failed
+    let mut events = Events::query(&addr, &format!("lesson={id}"));
+    let failed = events.until(20, |e| {
+        !e["teacher"]["why"].is_null() && e["teacher"]["state"] == "none"
+    });
+    let teacher = &failed.unwrap()["teacher"];
     assert_eq!(
         (&teacher["state"], &teacher["starts"]),
         (&json!("none"), &json!(true))
@@ -2603,7 +2609,6 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
             .contains("connecting to http://127.0.0.1"),
         "{teacher}"
     );
-    let id = made["id"].as_str().unwrap();
     let (status, why) = post(&format!("/api/lessons/{id}/teacher"), json!({"id": "t1"}));
     assert_eq!(status, 422, "{why}");
     let (status, why) = post(
@@ -2614,6 +2619,18 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
         (status, &why["error"]),
         (422, &json!("that is no longer asked"))
     );
+    // what is not quite an answer is not taken for a start
+    for odd in [
+        json!({"id": "t3", "request": 5, "allow": false}),
+        json!({"id": "t4", "request": "p1"}),
+        json!({"id": "t5", "allow": true}),
+    ] {
+        let (status, why) = post(&format!("/api/lessons/{id}/teacher"), odd);
+        assert!(
+            status == 422 && why["error"].as_str().unwrap().contains("`request`"),
+            "{why}"
+        );
+    }
     assert!(api_json(&addr, "/api/notebook").0.contains("200"));
 
     // the command makes the lesson, and says the same
@@ -2686,14 +2703,24 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
             file.display()
         );
     }
-    // a setting that is wrong is said, by its file, and stops nothing else
-    toml("colour = 1\n");
+    // a setting that is wrong is said, by its file and line and not its value, and stops nobody who
+    // was started by hand
+    toml(&format!("token = \"{secret}\"\n"));
     let out = v.run(&["learn", "doctor"]);
     assert!(
-        out.code == 1 && out.stdout.contains("learn.toml: "),
+        out.code == 1 && out.stdout.contains("learn.toml:5: `token` is no setting"),
         "{}",
         out.stdout
     );
+    let brief = v.run_with(&["learn", "brief", id], None, &env);
+    assert!(
+        brief.code == 0 && brief.stderr.contains("warning: "),
+        "{}",
+        brief.stderr
+    );
+    for said in [&out.stdout, &out.stderr, &brief.stdout, &brief.stderr] {
+        assert!(!said.contains(secret), "{said}");
+    }
     fs::write(config.join("learn.toml"), "teacher = \"none\"\n").unwrap();
     let out = v.run(&["learn", "doctor"]);
     assert!(
@@ -2701,4 +2728,72 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
         "{}",
         out.stdout
     );
+}
+
+/// A server an agent started in its own session takes nothing that is a person's to send: the agent
+/// could send it as well.
+#[test]
+fn a_server_in_an_agents_session_takes_no_answer_and_no_leave() {
+    use serde_json::json;
+    let v = git_lab();
+    let out = v.run(&["learn", "start", "Why?"]);
+    let id = out
+        .stdout
+        .split('/')
+        .find(|p| p.starts_with("LSN-"))
+        .unwrap()[..19]
+        .to_string();
+    let teacher = [("CLAUDE_CODE_SESSION_ID", "s-1"), ("CLAUDECODE", "1")];
+    assert_eq!(v.run_with(&["learn", "teach", &id], None, &teacher).code, 0);
+    let ask = r#"{"question": "What for?"}"#;
+    assert_eq!(
+        v.run_with(&["learn", "post", &id, "ask"], Some(ask), &teacher)
+            .code,
+        0
+    );
+    let mut cmd = v.command();
+    cmd.arg("--root")
+        .arg(&v.root)
+        .args(["serve", "--review", "--port", "0"]);
+    cmd.envs(teacher)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    let mut child = cmd.spawn().unwrap();
+    let url = {
+        use std::io::BufRead;
+        let lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut said = lines.map_while(Result::ok);
+        said.find_map(|l| {
+            l.strip_prefix("reviews, writable: http://")
+                .map(str::to_string)
+        })
+        .unwrap()
+    };
+    let (addr, token) = url.split_once("/?token=").unwrap();
+    let origin = format!("http://{addr}");
+    let ok = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token),
+    ];
+    for (action, body) in [
+        ("answer", json!({"id": "a1", "text": "x"})),
+        ("note", json!({"id": "a2", "text": "x"})),
+        (
+            "teacher",
+            json!({"id": "a3", "request": "p1", "allow": true}),
+        ),
+    ] {
+        let path = format!("/api/lessons/{id}/{action}");
+        let (status, why) = http(addr, "POST", &path, &ok, &body.to_string());
+        assert!(
+            status == 422 && why.contains("runs in an agent's session"),
+            "{action}: {status} {why}"
+        );
+    }
+    // reading is anybody's
+    let (_, l) = api_json(addr, &format!("/api/lessons/{id}"));
+    assert_eq!(l["blocks"].as_array().unwrap().len(), 1);
+    child.kill().unwrap();
+    let _ = child.wait();
 }

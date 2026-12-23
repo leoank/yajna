@@ -35,6 +35,9 @@ pub trait Lessons: Send + Sync {
     fn start(&self, body: &Value) -> Result<Value, WriteError>;
     /// what the learner does in a lesson, `action` with its fields in `body`; the lesson's new blocks
     fn write(&self, id: &str, action: &str, body: &Value) -> Result<Value, WriteError>;
+    /// start or wake a lesson's teacher, or with `{request, allow}` answer what it asks to be allowed; the
+    /// lesson without its blocks. It may take as long as a hub does, and nothing else waits for it
+    fn teacher(&self, id: &str, body: &Value) -> Result<Value, WriteError>;
     /// where each lesson stands, or the one named, for following them: a JSON array of `{id, n,
     /// waits, teacher}`, `n` the number of its last block
     fn states(&self, id: Option<&str>) -> Result<Value, String>;
@@ -118,6 +121,9 @@ pub(crate) async fn write_handler(
     Json(body): Json<Value>,
 ) -> Answer {
     let l = lessons(&app)?;
+    if action == "teacher" {
+        return json(move || l.teacher(&lesson, &body)).await;
+    }
     let what = format!("{lesson}/{action}");
     write(l, what, body, move |l, body| {
         l.write(&lesson, &action, body)

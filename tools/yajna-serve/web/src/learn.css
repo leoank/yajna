@@ -61,6 +61,9 @@
 .reply > svg { flex: none; margin-top: 5px; }
 .reply > .prose { flex: 1; min-width: 0; }
 
+/* a group of fields, switched off while what is in them is on its way */
+.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
+
 /* the dock */
 .dock { position: sticky; z-index: 10; bottom: var(--s3); box-shadow: var(--shadow-pop); }
 .dock-head { display: flex; align-items: center; width: 100%; padding: var(--s3) var(--s4); border: 0; background: none; cursor: pointer; text-align: left; border-radius: var(--r2); }
@@ -77,14 +80,14 @@
 .sure output { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
 .teacher { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--t3); color: var(--text-2); }
 .teacher .dot { width: 7px; height: 7px; border-radius: var(--round); background: var(--text-3); flex: none; }
-.teacher[data-state='writing'] .dot { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
+.teacher:is([data-state='writing'], [data-state='starting']) .dot { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
 .teacher[data-state='waiting'] .dot { background: var(--ok); }
 .teacher:is([data-state='away'], [data-state='stopped']) .dot { background: var(--warn); }
 .teacher[data-state='asks'] .dot { background: var(--warn); }
 .held .btn { order: 2; }
 .held b { flex: 1 1 100%; }
 .held { justify-content: flex-end; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r1); background: var(--warn-tint); }
-.held code { order: 1; flex: 1 1 100%; max-height: 8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.held code { order: 1; flex: 1 1 100%; max-height: 16em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .give-up { justify-content: flex-end; }
 .chip-x { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; padding: 0; border: 0; border-radius: var(--round); background: none; cursor: pointer; }
 .chip-x:hover { background: var(--hover); }

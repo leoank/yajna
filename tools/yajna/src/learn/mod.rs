@@ -73,7 +73,7 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
         LearnAction::Teach { lesson } | LearnAction::Brief { lesson } => {
             let lesson = Lesson::find(vault, lesson)?;
             attach(vault, &lesson, &teacher(vault)?)?;
-            brief::brief(vault, &lesson, &Typed::of(&lesson.id), waits()?)
+            brief::brief(vault, &lesson, &Typed::of(&lesson.id), waits())
         }
         LearnAction::Post { lesson, kind, file } => {
             let lesson = Lesson::find(vault, lesson)?;
@@ -104,7 +104,7 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
                 vault,
                 &lesson,
                 &Typed::of(&lesson.id),
-                timeout.map_or_else(waits, Ok)?,
+                timeout.unwrap_or_else(waits),
             )
         }
         LearnAction::Answer { lesson, kind } => {
@@ -143,8 +143,14 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
 }
 
 /// How long `wait` waits here: what this machine's `learn.toml` says, else [`WAIT`].
-fn waits() -> Res<u64> {
-    Ok(driver::config()?.wait.unwrap_or(WAIT))
+///
+/// A teacher somebody started by hand is not stopped by a setting that is wrong.
+fn waits() -> u64 {
+    let wait = driver::config().map(|cfg| cfg.wait);
+    if let Err(why) = &wait {
+        out::warn(why);
+    }
+    wait.ok().flatten().unwrap_or(WAIT)
 }
 
 /// Get a teacher for a lesson just made, or say how it gets one.
@@ -276,8 +282,7 @@ pub(crate) fn teacher(vault: &Vault) -> Res<String> {
 /// Who learns: a person, at a terminal of their own. An agent that did not name itself is still one.
 fn learner(vault: &Vault) -> Res<String> {
     let by = vault.default_author();
-    let (harness, session, _) = agent_harness();
-    if by.starts_with("agent:") || !harness.is_empty() || !session.is_empty() {
+    if by.starts_with("agent:") || in_a_session() {
         let who = if by.starts_with("agent:") {
             &by
         } else {
@@ -288,6 +293,12 @@ fn learner(vault: &Vault) -> Res<String> {
         ));
     }
     Ok(by)
+}
+
+/// Whether this runs in an agent's session, by what its harness puts in the environment.
+fn in_a_session() -> bool {
+    let (harness, session, _) = agent_harness();
+    !harness.is_empty() || !session.is_empty()
 }
 
 /// Write the calling session on the lesson's page, which starts a lesson that waited; a session that

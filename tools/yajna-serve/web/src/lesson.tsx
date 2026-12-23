@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Map as MapIcon, X } from 'lucide-react';
-import { keys, queryClient, sendToLesson, useInfo, useLesson, type Block, type Lesson } from './api';
+import { keys, queryClient, readUpTo, sendToLesson, useInfo, useLesson, type Block, type Lesson } from './api';
 import { Blocks, labelOf } from './learn/blocks';
-import { Dock, type Asking } from './learn/dock';
+import { Dock, useKept, type Asking } from './learn/dock';
 import { useLessonStream } from './live';
 import { Head, Skeleton, States, WriteError } from './parts';
 import { fileTo, Link } from './router';
@@ -21,7 +21,7 @@ export function LessonView({ id }: { id: string }) {
     if (s.id !== id) return;
     const has = queryClient.getQueryData<Lesson>(keys.lesson(id));
     if (!has) return;
-    if (s.n > (has.blocks.at(-1)?.n ?? 0) || (s.teacher === null) !== (has.teacher === null)) void refetch();
+    if (s.n > readUpTo(has) || (s.teacher === null) !== (has.teacher === null)) void refetch();
     else queryClient.setQueryData<Lesson>(keys.lesson(id), { ...has, teacher: s.teacher });
   });
   return (
@@ -36,7 +36,7 @@ export function LessonView({ id }: { id: string }) {
 function Body({ l }: { l: Lesson }) {
   const { data: info } = useInfo();
   const canWrite = !!info?.write;
-  const [asking, setAsking] = useState<Asking | null>(null);
+  const [asking, setAsking] = useKept<Asking | null>(`yajna-asking:${l.id}`, null);
   const doc = useRef<HTMLDivElement>(null);
   const goal = useMemo(() => beyond(l.goal, l.asks), [l.goal, l.asks]);
   const ask = useCallback((b: Block) => setAsking({ on: b.n, quote: selectedIn(document.getElementById(`b${b.n}`)) }), []);

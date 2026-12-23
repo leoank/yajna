@@ -431,7 +431,7 @@ export interface HubNodes {
 export type Stage = 'waiting' | 'probing' | 'planning' | 'teaching' | 'done' | 'abandoned';
 /** Whether somebody teaches a lesson now, and, when nothing here wakes them, what to type in a session. */
 export interface Teacher {
-  state: 'none' | 'writing' | 'waiting' | 'asks' | 'away' | 'stopped';
+  state: 'none' | 'starting' | 'writing' | 'waiting' | 'asks' | 'away' | 'stopped';
   by: string | null;
   line: string | null;
   /** the server starts and wakes teachers itself */
@@ -597,6 +597,16 @@ export const useReviewFile = (id: string, s: Sides) =>
 
 export const useLessons = () => useWindows<LessonSummary>(keys.lessons, '/api/lessons');
 
+/** The last block before one that is missing. The learner's own may come back before the one a teacher
+ * posted a moment earlier, which has still to be asked for. */
+export function readUpTo(l: Lesson | undefined): number {
+  let n = 0;
+  for (const b of l?.blocks ?? []) {
+    if (b.n !== n + 1) break;
+    n = b.n;
+  }
+  return n;
+}
 /** `now`, what the server gave of a lesson after a block, put to what was there before. */
 export function withBlocks(before: Lesson | undefined, now: Lesson): Lesson {
   const blocks = new Map((before?.id === now.id ? before.blocks : []).map((b) => [b.n, b]));
@@ -609,7 +619,7 @@ export const useLesson = (id: string) =>
     queryKey: keys.lesson(id),
     queryFn: async () => {
       const before = queryClient.getQueryData<Lesson>(keys.lesson(id));
-      return withBlocks(before, await getJson<Lesson>(`/api/lessons/${q(id)}${args({ after: before?.blocks.at(-1)?.n })}`));
+      return withBlocks(before, await getJson<Lesson>(`/api/lessons/${q(id)}${args({ after: readUpTo(before) || undefined })}`));
     },
     // the stream says when there is more
     staleTime: Infinity,
@@ -618,6 +628,8 @@ export const useLesson = (id: string) =>
 export async function sendToLesson(id: string, action: string, body: Record<string, unknown>, write = writeId()): Promise<void> {
   const now = await postJson<Lesson>(`/api/lessons/${q(id)}/${action}`, { id: write, ...body });
   queryClient.setQueryData<Lesson>(keys.lesson(id), (before) => withBlocks(before, now));
+  const has = queryClient.getQueryData<Lesson>(keys.lesson(id));
+  if (readUpTo(has) < (has?.blocks.at(-1)?.n ?? 0)) void queryClient.invalidateQueries({ queryKey: keys.lesson(id) });
   void queryClient.invalidateQueries({ queryKey: keys.lessons });
 }
 
