@@ -2554,3 +2554,151 @@ fn a_lesson_is_started_answered_and_followed_over_http() {
     child.kill().unwrap();
     let _ = child.wait();
 }
+
+/// With a hub nobody answers at, the app serves, and a lesson says why it has no teacher.
+#[test]
+#[cfg(feature = "teacher")]
+fn a_lesson_says_why_no_teacher_could_be_started() {
+    use serde_json::{json, Value};
+    let v = git_lab();
+    let config = v.root.join(".cache/config/yajna");
+    fs::create_dir_all(&config).unwrap();
+    let secret = "secret-token-of-the-app";
+    let token_file = config.join("token");
+    fs::write(&token_file, secret).unwrap();
+    // a port nothing listens on
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let toml = |more: &str| {
+        let file = token_file.display();
+        let text = format!("teacher = \"saarthi\"\nhub = \"http://127.0.0.1:{port}\"\ntoken_file = '{file}'\nnode = \"bench1\"\n{more}");
+        fs::write(config.join("learn.toml"), text).unwrap();
+    };
+    toml("wait = 1\n");
+    let (mut child, addr, token) = serve_writable(&v.root);
+    let origin = format!("http://{addr}");
+    let ok = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
+    let post = |path: &str, body: Value| {
+        let (status, body) = http(&addr, "POST", path, &ok, &body.to_string());
+        (status, serde_json::from_str::<Value>(&body).unwrap())
+    };
+    let (status, made) = post("/api/lessons", json!({"id": "s1", "goal": "Why?"}));
+    assert_eq!(status, 200, "{made}");
+    let teacher = &made["teacher"];
+    assert_eq!(
+        (&teacher["state"], &teacher["starts"]),
+        (&json!("none"), &json!(true))
+    );
+    assert!(
+        teacher["why"]
+            .as_str()
+            .unwrap()
+            .contains("connecting to http://127.0.0.1"),
+        "{teacher}"
+    );
+    let id = made["id"].as_str().unwrap();
+    let (status, why) = post(&format!("/api/lessons/{id}/teacher"), json!({"id": "t1"}));
+    assert_eq!(status, 422, "{why}");
+    let (status, why) = post(
+        &format!("/api/lessons/{id}/teacher"),
+        json!({"id": "t2", "request": "p1", "allow": true}),
+    );
+    assert_eq!(
+        (status, &why["error"]),
+        (422, &json!("that is no longer asked"))
+    );
+    assert!(api_json(&addr, "/api/notebook").0.contains("200"));
+
+    // the command makes the lesson, and says the same
+    let start = v.run(&["learn", "start", "Why not?"]);
+    assert_eq!(start.code, 0);
+    assert!(
+        start.stdout.trim().ends_with("why-not.md"),
+        "{}",
+        start.stdout
+    );
+    assert!(
+        start
+            .stderr
+            .contains("warning: no teacher was started: connecting to"),
+        "{}",
+        start.stderr
+    );
+    assert!(start.stderr.contains("run `yajna learn teach LSN-"));
+    let doctor = v.run(&["learn", "doctor"]);
+    assert_eq!(doctor.code, 1);
+    assert!(
+        doctor.stdout.contains("no  connecting to")
+            && doctor.stdout.contains("ok  a server watches"),
+        "{}",
+        doctor.stdout
+    );
+    #[cfg(unix)]
+    assert!(
+        doctor
+            .stdout
+            .contains("others on this machine can read it: chmod 600"),
+        "{}",
+        doctor.stdout
+    );
+    child.kill().unwrap();
+    let _ = child.wait();
+    let doctor2 = v.run(&["learn", "doctor"]);
+    assert!(
+        doctor2.stdout.contains("no  no server watches"),
+        "{}",
+        doctor2.stdout
+    );
+    // `wait` waits as long as the machine says
+    let env = [("YAJNA_AUTHOR", "agent:claude")];
+    v.run_with(&["learn", "teach", id], None, &env);
+    v.run_with(
+        &["learn", "post", id, "ask"],
+        Some("{\"question\": \"?\"}"),
+        &env,
+    );
+    let out = v.run_with(&["learn", "wait", id], None, &env);
+    assert!(out.stdout.contains("they are away"), "{}", out.stdout);
+
+    // the token is in nothing that was said or written
+    for said in [
+        &start.stdout,
+        &start.stderr,
+        &doctor.stdout,
+        &doctor.stderr,
+        &made.to_string(),
+        &why.to_string(),
+    ] {
+        assert!(!said.contains(secret), "{said}");
+    }
+    for file in walk(&v.root).into_iter().filter(|p| *p != token_file) {
+        let bytes = fs::read(&file).unwrap_or_default();
+        assert!(
+            !String::from_utf8_lossy(&bytes).contains(secret),
+            "{}",
+            file.display()
+        );
+    }
+    // a setting that is wrong is said, by its file, and stops nothing else
+    toml("colour = 1\n");
+    let out = v.run(&["learn", "doctor"]);
+    assert!(
+        out.code == 1 && out.stdout.contains("learn.toml: "),
+        "{}",
+        out.stdout
+    );
+    fs::write(config.join("learn.toml"), "teacher = \"none\"\n").unwrap();
+    let out = v.run(&["learn", "doctor"]);
+    assert!(
+        out.code == 0 && out.stdout.contains("started by hand"),
+        "{}",
+        out.stdout
+    );
+}

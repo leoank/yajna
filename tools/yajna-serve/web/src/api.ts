@@ -429,11 +429,17 @@ export interface HubNodes {
 // --- lessons (ADR-0062) ---------------------------------------------------------------------
 
 export type Stage = 'waiting' | 'probing' | 'planning' | 'teaching' | 'done' | 'abandoned';
-/** Whether somebody teaches a lesson now, and, when not, what to type in a session. */
+/** Whether somebody teaches a lesson now, and, when nothing here wakes them, what to type in a session. */
 export interface Teacher {
-  state: 'none' | 'writing' | 'waiting' | 'away' | 'stopped';
+  state: 'none' | 'writing' | 'waiting' | 'asks' | 'away' | 'stopped';
   by: string | null;
   line: string | null;
+  /** the server starts and wakes teachers itself */
+  starts: boolean;
+  /** what went wrong, when something did */
+  why: string | null;
+  /** what the teacher asks its owner to allow: a tool, and what it would do as JSON */
+  held: { id: string; tool: string; input: string }[];
 }
 export interface LessonSummary {
   id: string;

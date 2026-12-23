@@ -80,6 +80,11 @@
 .teacher[data-state='writing'] .dot { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
 .teacher[data-state='waiting'] .dot { background: var(--ok); }
 .teacher:is([data-state='away'], [data-state='stopped']) .dot { background: var(--warn); }
+.teacher[data-state='asks'] .dot { background: var(--warn); }
+.held .btn { order: 2; }
+.held b { flex: 1 1 100%; }
+.held { justify-content: flex-end; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r1); background: var(--warn-tint); }
+.held code { order: 1; flex: 1 1 100%; max-height: 8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .give-up { justify-content: flex-end; }
 .chip-x { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; padding: 0; border: 0; border-radius: var(--round); background: none; cursor: pointer; }
 .chip-x:hover { background: var(--hover); }

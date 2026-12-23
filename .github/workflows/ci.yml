@@ -31,6 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      # saarthi's client generates its code when it is built (ADR-0063)
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: protoc
       - run: cargo build --locked --manifest-path tools/Cargo.toml -p yajna
       - run: tools/target/debug/yajna.exe --version
       - run: cargo build --locked --release --manifest-path tools/Cargo.toml -p yajna

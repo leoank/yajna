@@ -648,6 +648,14 @@ fn a_session_that_only_teaches_has_no_session_page_and_no_log_line() {
         );
         assert!(out.stderr.contains(&said), "{}", out.stderr);
     }
+    // one that has not said who it is hears the same, and not how to get past it
+    let unnamed = [("CLAUDE_CODE_SESSION_ID", "s-1"), ("CLAUDECODE", "1")];
+    let out = l.v.run_with(&["new", "agent", "Teach it"], None, &unnamed);
+    assert!(
+        out.stderr.contains("this session teaches"),
+        "{}",
+        out.stderr
+    );
     assert!(walk(&l.v.root.join("notes/agents")).is_empty());
     // any other session works as it did
     assert_eq!(as_claude(&["log", "work"], "s-2").code, 0);

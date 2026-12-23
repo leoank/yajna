@@ -33,6 +33,8 @@
             cargoLock = ./tools/Cargo.lock;
             cargoToml = ./tools/Cargo.toml;
             doCheck = false;
+            # saarthi's client generates its code from its protocol (ADR-0063)
+            nativeBuildInputs = [ pkgs.protobuf ];
           };
           deps = craneLib.buildDepsOnly common;
         in {
@@ -51,7 +53,7 @@
             doCheck = true;
             cargoArtifacts = deps;
             cargoTestExtraArgs = "--workspace";
-            nativeBuildInputs = [ pkgs.git pkgs.pandoc pkgs.netcat ];
+            nativeBuildInputs = [ pkgs.protobuf pkgs.git pkgs.pandoc pkgs.netcat ];
           });
           # clippy over the workspace, tests included, on the same dependencies
           clippy = craneLib.cargoClippy (common // {
@@ -184,7 +186,7 @@
               pkgs.neovim
               # the web app (tools/yajna-serve/web, ADR-0041)
               pkgs.nodejs pkgs.esbuild pkgs.typescript
-              # saarthi's client generates its code when it is built (docs/learn-plan.md, 4.6)
+              # what the CLI's build needs beside cargo (ADR-0063)
               pkgs.protobuf ];
             shellHook = ''
               export YAJNA_SRC="$PWD/tools/yajna"
@@ -281,6 +283,7 @@
             stubs = {
               options.launchd.agents = lib.mkOption { type = lib.types.attrsOf lib.types.anything; default = { }; };
               options.systemd.user.services = lib.mkOption { type = lib.types.attrsOf lib.types.anything; default = { }; };
+              options.xdg.configFile = lib.mkOption { type = lib.types.attrsOf lib.types.anything; default = { }; };
               options.home.homeDirectory = lib.mkOption { type = lib.types.str; default = "/home/test"; };
               options.assertions = lib.mkOption { type = lib.types.listOf lib.types.anything; default = [ ]; };
             };
@@ -292,6 +295,10 @@
             node = command (eval self.homeManagerModules.node {
               services.yajna-node = { enable = true; port = 7999; hub.url = "http://h:7465"; hub.tokenFile = "/run/t"; hub.proxyCommand = "sandhi connect %h %p"; };
             }) "yajna-node";
+            # what starts a lesson's teacher (ADR-0063), as the CLI reads it
+            learn = (eval self.homeManagerModules.node {
+              services.yajna-node = { enable = true; learn = { hub = "http://h:7700"; tokenFile = "/run/s"; node = "bench1"; }; };
+            }).config.xdg.configFile."yajna/learn.toml".source;
             hub = command (eval self.homeManagerModules.hub { services.yajna-hub.enable = true; }) "yajna-hub";
           in
           pkgs.runCommand "yajna-node-module" { } ''
@@ -299,6 +306,8 @@
               || { echo "unexpected node: ${node}" >&2; exit 1; }
             echo ${lib.escapeShellArg hub} | grep -q 'bin/yajna.* hub run --listen 127.0.0.1:7465$' \
               || { echo "unexpected hub: ${hub}" >&2; exit 1; }
+            printf '%s\n' 'hub = "http://h:7700"' 'node = "bench1"' 'teacher = "saarthi"' 'token_file = "/run/s"' \
+              | diff - ${learn} || { echo "unexpected learn.toml" >&2; exit 1; }
             touch $out
           '';
         # the review tests drive the CLI and git against a scratch repo

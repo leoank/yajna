@@ -10,6 +10,12 @@ default-run = "yajna"
 name = "yajna"
 path = "src/main.rs"
 
+[features]
+# a lesson's teacher started through saarthi (ADR-0063); its client needs `protoc` to build. Without it
+# teachers are started by hand
+default = ["teacher"]
+teacher = ["dep:saarthi-client", "dep:tokio"]
+
 [dependencies]
 clap = { version = "4", features = ["derive", "string", "wrap_help"] }
 csv = "1"
@@ -35,6 +41,9 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 yajna-serve = { path = "../yajna-serve" }
 yajna-xet = { path = "../yajna-xet" }
 clap_complete = { version = "4", features = ["unstable-dynamic"] }
+# at the commit of the hub; another one is tried against a real hub first (AGENTS.md)
+saarthi-client = { git = "https://github.com/leoank/saarthi", rev = "f4aa6801bf2eee1e1de016526f20a4027281d2cc", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "time"], optional = true }
 
 [dev-dependencies]
 tempfile = "3"

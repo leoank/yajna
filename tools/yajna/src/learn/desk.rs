@@ -62,7 +62,7 @@ impl Desk {
         open.open(&path).at(&path)
     }
 
-    /// Whether a teacher waits for the learner now.
+    /// Whether somebody holds that lock: a teacher waits for the learner now.
     pub fn is_waiting(&self) -> bool {
         File::open(self.file("wait")).is_ok_and(|f| f.try_lock_shared().is_err())
     }

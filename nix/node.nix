@@ -12,6 +12,12 @@ let
     ++ lib.optionals (cfg.hub.url != null && cfg.hub.proxyCommand != null) [ "--hub-proxy-command" cfg.hub.proxyCommand ];
   command = [ (lib.getExe cfg.package) ] ++ args;
   path = lib.makeBinPath cfg.path;
+  # learn.toml, what starts a lesson's teacher on this machine (ADR-0063)
+  learn = lib.filterAttrs (_: v: v != null) {
+    teacher = "saarthi";
+    inherit (cfg.learn) hub node model wait;
+    token_file = cfg.learn.tokenFile;
+  };
 in
 {
   options.services.yajna-node = {
@@ -51,6 +57,36 @@ in
         description = "Reach the hub through this command's stdin and stdout, where its name does not resolve.";
       };
     };
+    learn = {
+      hub = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "http://hub.example:7700";
+        description = "saarthi's hub, through which a lesson's teacher is started; null, and teachers are started by hand. Setting it writes ~/.config/yajna/learn.toml.";
+      };
+      tokenFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "The file with yajna's client token at that hub; a secret, kept out of the store.";
+      };
+      node = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "bench1";
+        description = "That hub's name for this machine; null for the machine's own name.";
+      };
+      model = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "opus";
+        description = "The model a teacher runs on; null for the node's.";
+      };
+      wait = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = null;
+        description = "How long a teacher waits for an answer before its turn ends, in seconds; null for yajna's own.";
+      };
+    };
     path = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       default = [ pkgs.git ];
@@ -66,8 +102,15 @@ in
           assertion = cfg.hub.url == null || cfg.hub.tokenFile != null;
           message = "services.yajna-node.hub.url needs services.yajna-node.hub.tokenFile";
         }
+        {
+          assertion = cfg.learn.hub == null || cfg.learn.tokenFile != null;
+          message = "services.yajna-node.learn.hub needs services.yajna-node.learn.tokenFile";
+        }
       ];
     }
+    (lib.mkIf (cfg.learn.hub != null) {
+      xdg.configFile."yajna/learn.toml".source = (pkgs.formats.toml { }).generate "learn.toml" learn;
+    })
     (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       launchd.agents.yajna-node = {
         enable = true;

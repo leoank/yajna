@@ -109,6 +109,10 @@ pub fn create(
     if script.is_some() && etype != "run" {
         return Err(crate::out::usage("--script only applies to runs"));
     }
+    if etype == "agent_session" {
+        // before who it says it is: the answer to that would lead a teacher past this
+        crate::learn::refuse_teacher(vault)?;
+    }
     let author = vault.default_author();
     if etype == "agent_session" && !author.starts_with("agent:") {
         return Err(crate::out::usage(format!(
@@ -131,9 +135,6 @@ pub fn create(
             "doc" => "note".to_string(),
             _ => String::new(),
         });
-    if etype == "agent_session" {
-        crate::learn::refuse_teacher(vault)?;
-    }
     let ident = vault.allocate(ent.prefix)?;
     let slug = if title.is_empty() {
         String::new()

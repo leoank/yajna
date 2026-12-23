@@ -34,8 +34,8 @@ COUNTED = ["docs/conventions.md", "docs/guide/src/concepts/ids-and-links.md", "p
 PUBLISHED = ["docs/guide/src/**/*.md", "docs/*.md", "plugins/**/*.md", "templates/**/*", "nix/*.nix"]
 # in docs/ and not in the guide: how this repo is worked on
 OURS_TO_READ = {"style.md", "cleanup.md", "cleanup-plan.md", "learn-plan.md"}
-# our network, our programs and our notebooks; our machines are those this repo's runs name
-OURS_ALONE = r"[\w-]+\.ts\.net|\bsandhi\b|\bsaarthi\b|\bmanthan\b|\bneusis\b|\bghost\d+\b|\bl?g?spark\d+\b|\boppy\b"
+# our network, our programs (but saarthi, which a teacher is started through) and our notebooks; our machines are those this repo's runs name
+OURS_ALONE = r"[\w-]+\.ts\.net|\bsandhi\b|\bmanthan\b|\bneusis\b|\bghost\d+\b|\bl?g?spark\d+\b|\boppy\b"
 SHELL = {"", "sh", "bash", "zsh", "console", "text", "shell", "powershell"}
 SPAN = re.compile(r"(?<!`)`((?:[^`\n]|\n(?!\s*\n))+)`(?!`)")  # not across an empty line
 # `yajna` as a word of its own: not a path (`…/yajna`), a flag or `yajna-serve`

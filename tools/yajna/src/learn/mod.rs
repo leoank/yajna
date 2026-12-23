@@ -6,12 +6,14 @@ pub(crate) mod blocks;
 mod brief;
 pub(crate) mod check;
 pub(crate) mod desk;
+pub(crate) mod driver;
 pub(crate) mod method;
 pub(crate) mod page;
 mod post;
 pub(crate) mod served;
 pub(crate) mod show;
 pub(crate) mod stage;
+pub(crate) mod teacher;
 
 use std::io::{IsTerminal, Read};
 use std::path::Path;
@@ -64,17 +66,14 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
         LearnAction::Start { goal, about } => {
             let by = teacher(vault).unwrap_or_else(|_| vault.default_author());
             let lesson = start(vault, &goal.join(" "), about, &by)?;
+            begin(vault, &lesson)?;
             println!("{}", rel(&lesson.path, &vault.root));
-            out::next(format!(
-                "in an agent's session here, run `yajna learn teach {}`",
-                lesson.id
-            ));
             Ok(0)
         }
         LearnAction::Teach { lesson } | LearnAction::Brief { lesson } => {
             let lesson = Lesson::find(vault, lesson)?;
             attach(vault, &lesson, &teacher(vault)?)?;
-            brief::brief(vault, &lesson, &Typed::of(&lesson.id), WAIT)
+            brief::brief(vault, &lesson, &Typed::of(&lesson.id), waits()?)
         }
         LearnAction::Post { lesson, kind, file } => {
             let lesson = Lesson::find(vault, lesson)?;
@@ -105,7 +104,7 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
                 vault,
                 &lesson,
                 &Typed::of(&lesson.id),
-                timeout.unwrap_or(WAIT),
+                timeout.map_or_else(waits, Ok)?,
             )
         }
         LearnAction::Answer { lesson, kind } => {
@@ -129,6 +128,7 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
             list(vault, *open, *json);
             Ok(0)
         }
+        LearnAction::Doctor => doctor(vault),
         LearnAction::Method { stage, sources } => {
             for f in method::method(vault, stage.as_deref())? {
                 if *sources {
@@ -140,6 +140,76 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
             Ok(0)
         }
     }
+}
+
+/// How long `wait` waits here: what this machine's `learn.toml` says, else [`WAIT`].
+fn waits() -> Res<u64> {
+    Ok(driver::config()?.wait.unwrap_or(WAIT))
+}
+
+/// Get a teacher for a lesson just made, or say how it gets one.
+fn begin(vault: &Vault, lesson: &Lesson) -> Res<()> {
+    let by_hand = || {
+        out::next(format!(
+            "in an agent's session here, run `yajna learn teach {}`",
+            lesson.id
+        ))
+    };
+    let runner = driver::config().and_then(|cfg| driver::driver(&cfg, false));
+    let started = match runner {
+        Ok(None) => {
+            by_hand();
+            return Ok(());
+        }
+        Ok(Some(d)) => {
+            teacher::start(vault, lesson, d.as_ref()).map_err(|why| why.why().to_string())
+        }
+        Err(why) => Err(why),
+    };
+    match started {
+        Ok(session) => {
+            out::note(format!("its teacher is session {session}"));
+            if !teacher::watched(vault) {
+                out::next(
+                    "yajna serve: with none running here, nobody wakes the teacher after you were away",
+                );
+            }
+        }
+        Err(why) => {
+            out::warn(format!("no teacher was started: {why}"));
+            by_hand();
+        }
+    }
+    Ok(())
+}
+
+/// `yajna learn doctor`: what a start would meet.
+fn doctor(vault: &Vault) -> Res<i32> {
+    let runner = driver::config().and_then(|cfg| driver::driver(&cfg, false));
+    let mut found: Vec<(bool, String)> = Vec::new();
+    match runner {
+        Err(why) => found.push((false, why)),
+        Ok(None) => found.push((
+            true,
+            format!(
+                "teachers are started by hand, with `yajna learn teach`: {} names none",
+                driver::config_path().display()
+            ),
+        )),
+        Ok(Some(d)) => {
+            let root = vault.root.canonicalize().unwrap_or(vault.root.clone());
+            found.extend(d.check(&root));
+            found.push(if teacher::watched(vault) {
+                (true, "a server watches the lessons here".to_string())
+            } else {
+                (false, "no server watches the lessons here, so a teacher whose learner was away is not woken: yajna serve".to_string())
+            });
+        }
+    }
+    for (ok, what) in &found {
+        println!("{}  {what}", if *ok { "ok" } else { "no" });
+    }
+    Ok(i32::from(found.iter().any(|(ok, _)| !ok)))
 }
 
 /// Every file a command changed, and last the block.
@@ -283,9 +353,9 @@ pub(crate) fn only_teaches(vault: &Vault) -> Option<String> {
         return None;
     }
     let its = |p: &Page| p.field("session_id") == Some(&session);
-    let lesson = pages(vault)
-        .into_iter()
-        .find(|p| p.field("status") == Some("open") && its(p))?;
+    // one a server started has the lesson before it takes it on
+    let open = |p: &Page| matches!(p.field("status"), Some("waiting" | "open"));
+    let lesson = pages(vault).into_iter().find(|p| open(p) && its(p))?;
     let working = crate::session::sessions(vault).iter().any(its);
     (!working).then(|| lesson.id().unwrap_or_default().to_string())
 }

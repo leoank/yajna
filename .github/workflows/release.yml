@@ -64,6 +64,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      # saarthi's client generates its code when it is built (ADR-0063)
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: protoc
       - uses: taiki-e/setup-cross-toolchain-action@v1
         if: runner.os == 'Linux'
         with:

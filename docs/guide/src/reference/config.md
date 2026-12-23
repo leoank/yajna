@@ -129,6 +129,34 @@ outputs_min = "1MB"
 
 See [Data](../guides/data.md).
 
+## `learn.toml`
+
+`~/.config/yajna/learn.toml` says what starts the teacher of a lesson on this machine. Without the file nothing does: a
+lesson says what to type in an agent's session. With it, yajna is a client of a [saarthi](https://github.com/leoank/saarthi)
+hub and starts the teacher as a session on this machine's own saarthi node, wakes it when you answer after you were away,
+and resumes it when it has ended.
+
+```toml
+teacher = "saarthi"
+hub = "http://hub.example:7700"
+token_file = "~/.config/yajna/saarthi-token"
+node = "bench1"
+model = "opus"
+```
+
+| Key | If missing | Meaning |
+|-----|------------|---------|
+| `teacher` | `none` | `none` or `saarthi`. |
+| `hub` | | The hub's address. |
+| `token_file` | | The file with the client token the hub's admin page made for yajna on this machine. The token is a secret of the machine: `chmod 600`, and out of git and of the Nix store. yajna reads it when it uses it and writes it nowhere. |
+| `node` | the machine's name | The hub's name for this machine. The notebook has to be under one of that node's spawn roots. |
+| `model` | the node's | The model a teacher runs on. |
+| `wait` | 540 | How long `yajna learn wait` waits for you, in seconds, before the teacher ends its turn. |
+
+`yajna learn doctor` says whether a teacher can be started from here, and why not. A teacher runs in the `auto` permission
+mode; what that holds back is shown in the lesson, and yajna never allows it by itself. In a home-manager configuration
+`services.yajna-node.learn.{hub, tokenFile, node, model, wait}` write the file.
+
 ## Other files yajna reads and writes
 
 | Path | What |
@@ -143,6 +171,8 @@ See [Data](../guides/data.md).
 | `~/.local/state/yajna/node.token`, `serve.sock` | The [node](../guides/node.md)'s token and socket. A hub keeps its `tokens.json` there too. |
 | `~/.config/yajna/gdoc.json` | The Google refresh token from `yajna sync login`. A secret. |
 | `~/.config/yajna/config.toml` | The user config, below. Never written by yajna. |
+| `~/.config/yajna/learn.toml` | What starts a lesson's teacher on this machine, [above](#learntoml). Never written by yajna. |
+| `.yajna/learn/` | What this checkout knows of its lessons' teachers. Not committed; it ignores itself. |
 | `~/.local/state/yajna/repos.toml` | Every notebook yajna has run in, by namespace and main checkout, except those under the temporary directory. `yajna repos forget <name>` drops one. |
 | `~/.local/state/yajna/tasks.json` | The last `yajna tasks` listing, for `yajna todo done <n>`. |
 

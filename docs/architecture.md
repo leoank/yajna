@@ -75,8 +75,8 @@ flowchart LR
 
 | Part | Where | What it knows |
 |---|---|---|
-| The CLI | `tools/yajna` | Everything about a notebook: its types, templates, schemas, rules, reviews, runs and index. One binary, with the schemas, the templates and the skill inside it |
-| The server | `tools/yajna-serve` | HTTP and files, and nothing of notebooks: what it says of pages and reviews comes from the CLI through three traits |
+| The CLI | `tools/yajna` | Everything about a notebook: its types, templates, schemas, rules, reviews, lessons, runs and index. One binary, with the schemas, the templates and the skill inside it |
+| The server | `tools/yajna-serve` | HTTP and files, and nothing of notebooks: what it says of pages, reviews and lessons comes from the CLI through four traits |
 | The web app | `tools/yajna-serve/web` | How to show and write a notebook in a browser. React, bundled into the binary |
 | Data | `tools/yajna-xet` | The Xet format, byte for byte: chunks, hashes, stores. Nothing of notebooks |
 | Protocols as code | `tools/yajna-protocol` | A protocol as a Python program that renders to a page's steps |
@@ -148,6 +148,10 @@ What an agent does between two of a person's looks at it:
   first; approving stays a person's. An open review holds up nothing but a merge.
 - **A draft** is a conclusion, a decision, or a page an agent wrote that waits for a person: `review: pending`, or
   a decision `proposed`. `yajna review inbox` and the app show all of it in the order it unblocks work.
+- **A lesson** (`LSN`) is how a person catches up with what agents built: an agent's session finds out what they hold and
+  teaches a checked step at a time, and they answer in the app. yajna prints the method and holds the order; it runs no
+  agent, and asks saarthi for the teacher's session where a machine is set up for it. What was established stays on the
+  page, anchored to the code.
 - **A run** (`RUN`) names the commit, the script, the machine and the hashes of what it made, so a conclusion rests
   on something that can be done again ([reproducing runs](reproduce.md)).
 

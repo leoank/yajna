@@ -169,20 +169,50 @@ function Note({ lesson }: { lesson: Lesson }) {
   );
 }
 
-/** What the teacher is doing, and what to do when they are not there. */
-export function TeacherLine({ t, waits }: { t: Teacher; waits: boolean }) {
+/** What a tool would do, in a line: a command as it is typed, else what it was given. */
+function wouldDo(input: string): string {
+  try {
+    const given = JSON.parse(input) as Record<string, unknown>;
+    const said = given.command ?? given.file_path ?? given.url;
+    return typeof said === 'string' ? said : input;
+  } catch {
+    return input;
+  }
+}
+
+/** What the teacher is doing, and what to do when they are not there or ask for something. */
+export function TeacherLine({ lesson, t, canWrite }: { lesson: Lesson; t: Teacher; canWrite: boolean }) {
+  const { send, busy, error } = useSend(lesson.id, () => {});
+  const hand = t.line !== null;
   const say: Record<Teacher['state'], ReactNode> = {
-    none: 'No teacher yet. In an agent’s session in this notebook, run',
+    none: hand ? 'No teacher yet. In an agent’s session in this notebook, run' : t.why ? 'No teacher' : 'No teacher yet',
     writing: 'The teacher is writing',
     waiting: 'The teacher waits for you',
-    away: 'The teacher’s turn has ended. When you have answered, tell its session to run',
-    stopped: waits ? 'The teacher stopped. Tell its session to run' : 'The teacher has been quiet. If it stopped, tell its session to run',
+    asks: 'The teacher asks to be allowed',
+    away: hand ? 'The teacher’s turn has ended. When you have answered, tell its session to run' : 'The teacher is away, and is woken when you answer',
+    stopped: !hand ? 'The teacher stopped' : lesson.waits ? 'The teacher stopped. Tell its session to run' : 'The teacher has been quiet. If it stopped, tell its session to run',
   };
+  const act = t.starts && canWrite && !hand && (t.state === 'none' ? 'Start one' : t.state === 'stopped' ? 'Nudge' : null);
   return (
     <div className="teacher" data-state={t.state} role="status">
       <span className="dot" />
       <span>{say[t.state]}</span>
       {t.line && <Command>{t.line}</Command>}
+      {t.why && <span className="aside">{t.why}</span>}
+      {act && <button type="button" className="btn small" disabled={busy} onClick={() => void send('teacher', {})}>{act}</button>}
+      {t.held.map((h) => (
+        <div key={h.id} className="held">
+          <b>{h.tool}</b>
+          <code className="grow">{wouldDo(h.input)}</code>
+          {canWrite && (
+            <>
+              <button type="button" className="btn small" disabled={busy} onClick={() => void send('teacher', { request: h.id, allow: false })}>Deny</button>
+              <button type="button" className="btn small" disabled={busy} onClick={() => void send('teacher', { request: h.id, allow: true })}>Allow</button>
+            </>
+          )}
+        </div>
+      ))}
+      <WriteError error={error} />
     </div>
   );
 }
@@ -211,7 +241,7 @@ export function Dock({ lesson, asking, setAsking, canWrite }: { lesson: Lesson; 
       )}
       {canWrite && asking && <div className="dock-body"><Side key={`${asking.on}${asking.quote}`} lesson={lesson} asking={asking} close={() => setAsking(null)} /></div>}
       <div className="dock-foot">
-        <TeacherLine t={lesson.teacher} waits={lesson.waits} />
+        <TeacherLine lesson={lesson} t={lesson.teacher} canWrite={canWrite} />
         {canWrite && !asking && lesson.teacher.state !== 'none' && <Note lesson={lesson} />}
         {!canWrite && open && <p className="hint">Answering from here is off: open the address yajna serve --review printed.</p>}
       </div>

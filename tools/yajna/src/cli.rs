@@ -1613,7 +1613,8 @@ pub enum ReviewAction {
 pub enum LearnAction {
     /// make a lesson of what you want to understand
     ///
-    /// Its page is printed last. The lesson waits until an agent's session teaches it.
+    /// Its page is printed last. Where ~/.config/yajna/learn.toml names what starts a teacher, one is started;
+    /// else the lesson waits until an agent's session teaches it.
     #[command(
         after_help = "Examples:\n  yajna learn start \"Why is growth fitted in log space?\" --about code/growth/fit.py"
     )]
@@ -1667,7 +1668,7 @@ pub enum LearnAction {
         /// the lesson, LSN-…
         #[arg(add = crate::complete::by(crate::complete::open_lessons))]
         lesson: String,
-        /// how long to wait, in seconds (default: 540)
+        /// how long to wait, in seconds (default: `wait` in ~/.config/yajna/learn.toml, else 540)
         #[arg(long)]
         timeout: Option<u64>,
     },
@@ -1715,6 +1716,11 @@ pub enum LearnAction {
         #[arg(long)]
         json: bool,
     },
+    /// say whether a teacher can be started from here, and why not
+    ///
+    /// What starts one is named in ~/.config/yajna/learn.toml. Exits 1 when something stands in the way.
+    #[command(after_help = "Examples:\n  yajna learn doctor")]
+    Doctor,
     /// print how a teacher is told to teach
     ///
     /// A file of the same name in notes/lessons/method/ replaces a part, an empty one takes it out, and one with a

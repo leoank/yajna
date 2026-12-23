@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 use yajna_serve::lessons::Lessons;
@@ -13,10 +12,10 @@ use yajna_serve::pages::{Listed as Items, Window};
 use yajna_serve::reviews::WriteError;
 
 use super::blocks::Block;
-use super::desk::Desk;
 use super::page::{pages, stage_of, Lesson};
 use super::show::for_learner;
 use super::stage::{on, open_question, plan, stations};
+use super::teacher::Teachers;
 use super::{all, listed, post, start, summary, Listed};
 use crate::hash::name_of;
 use crate::index::Index;
@@ -27,19 +26,18 @@ use crate::site::{markdown_with_files, url_escape, Folders};
 use crate::user::state_dir;
 use crate::vault::{read_text, Page, Vault};
 
-/// How long a teacher nobody can ask may be quiet before it is said to have stopped.
-const QUIET: Duration = Duration::from_secs(60);
-
 pub(crate) struct Served {
     root: PathBuf,
     links: Arc<Folders>,
     /// the project a scope of the app is for (ADR-0043)
     project: Option<String>,
+    teachers: Arc<Teachers>,
 }
 
 impl Served {
     pub fn new(root: PathBuf, links: Arc<Folders>, project: Option<String>) -> Served {
         Served {
+            teachers: Teachers::of(&root),
             root,
             links,
             project,
@@ -51,6 +49,12 @@ impl Served {
         let mut vault = Vault::open(self.root.clone()).map_err(WriteError::Refused)?;
         vault.given_author = Some(viewer(&vault));
         Ok(vault)
+    }
+
+    fn listed(&self, vault: &Vault, l: &Listed) -> Value {
+        let mut v = summary(vault, l);
+        v["teacher"] = self.teachers.state(vault, &l.page);
+        v
     }
 
     fn in_scope(&self, page: &Page) -> bool {
@@ -70,43 +74,6 @@ impl Served {
     fn page_of(&self, vault: &Vault, id: &str) -> Option<Page> {
         pages(vault).into_iter().find(|p| p.id() == Some(id))
     }
-}
-
-/// The teacher of a lesson as its line says: `none`, with what to type in a session; `writing`;
-/// `waiting` for the learner; `away`, its turn ended while the learner was; `stopped`. Null for a
-/// lesson that is over.
-fn teacher(vault: &Vault, l: &Listed) -> Value {
-    if l.stage.over() {
-        return Value::Null;
-    }
-    let id = l.page.id().unwrap_or("");
-    let desk = Desk::of(vault, id);
-    let quiet = desk.last_call().and_then(|t| t.elapsed().ok());
-    let state = if l.page.field("teacher").is_none() {
-        "none"
-    } else if desk.is_waiting() {
-        "waiting"
-    } else if quiet.is_some_and(|q| q < QUIET) {
-        "writing"
-    } else if l.waits {
-        "away"
-    } else {
-        "stopped"
-    };
-    // what its session, or a new one, is told
-    let line = match state {
-        "none" => Some(format!("yajna learn teach {id}")),
-        "away" => Some(format!("yajna learn wait {id}")),
-        "stopped" => Some(format!("yajna learn brief {id}")),
-        _ => None,
-    };
-    json!({ "state": state, "by": l.page.field("teacher"), "line": line })
-}
-
-fn listed_json(vault: &Vault, l: &Listed) -> Value {
-    let mut v = summary(vault, l);
-    v["teacher"] = teacher(vault, l);
-    v
 }
 
 /// The fields of each block that are markdown.
@@ -221,7 +188,7 @@ impl Lessons for Served {
         Ok(json!(Items {
             items: shown
                 .iter()
-                .map(|l| listed_json(&vault, l))
+                .map(|l| self.listed(&vault, l))
                 .collect::<Vec<Value>>(),
             next: shown.last().filter(|_| more).map(id),
             total: Some(lessons.len()),
@@ -243,7 +210,7 @@ impl Lessons for Served {
             records: crate::adr::files(&vault),
         };
         let l = listed(&vault, page)?;
-        let mut v = listed_json(&vault, &l);
+        let mut v = self.listed(&vault, &l);
         let goal: Vec<&str> = said_under(&l.page.body, "Goal")
             .into_iter()
             .map(|(_, l)| l)
@@ -305,6 +272,7 @@ impl Lessons for Served {
         let by = vault.default_author();
         let lesson = start(&vault, goal, &about, &by)
             .map_err(|e| WriteError::Refused(e.replace(crate::out::USAGE, "")))?;
+        self.teachers.started(&vault, &lesson);
         self.now(&lesson.id, 0)
     }
 
@@ -324,13 +292,27 @@ impl Lessons for Served {
                     )));
                 }
             }
-            // nobody here starts a session: the lesson says what to type in one
-            "teacher" => return self.now(id, u64::MAX),
+            "teacher" => {
+                let page = lesson.page(&vault).map_err(refused)?;
+                let done = match fields.get("request").and_then(Value::as_str) {
+                    Some(held) => {
+                        let allow = fields.get("allow").and_then(Value::as_bool);
+                        let allow = allow.ok_or_else(|| {
+                            refused("say whether it may: `allow`, true or false".to_string())
+                        })?;
+                        self.teachers.allow(&page, held, allow)
+                    }
+                    None => self.teachers.call(&vault, &page),
+                };
+                done.map_err(|why| refused(why.why().to_string()))?;
+                return self.now(id, u64::MAX);
+            }
             other => return Err(refused(format!("{other}: not something a lesson takes"))),
         }
         let before = lesson.blocks().map_err(refused)?.last().map_or(0, |b| b.n);
         let by = vault.default_author();
         post::learners(&vault, &lesson, action, fields, &by).map_err(refused)?;
+        self.teachers.wrote();
         self.now(id, before)
     }
 
@@ -344,7 +326,7 @@ impl Lessons for Served {
                 let project = l.page.field("project");
                 json!({
                     "id": l.page.id(), "title": l.page.field("title"), "project": project, "n": l.n,
-                    "stage": l.stage.name(), "waits": l.waits, "teacher": teacher(&vault, &l),
+                    "stage": l.stage.name(), "waits": l.waits, "teacher": self.teachers.state(&vault, &l.page),
                 })
             });
         Ok(states.collect::<Vec<Value>>().into())
