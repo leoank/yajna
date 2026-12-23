@@ -62,6 +62,10 @@ pub(crate) trait Driver: Send + Sync {
     fn resume(&self, session: &str, text: &str) -> Result<(), Failed>;
     /// Whether a session works, when it is one this started and can be heard of.
     fn works(&self, session: &str) -> Option<Works>;
+    /// The error a session's last turn ended on, as its harness said it: an account's limit, a model that is
+    /// not there. `None` until it is read, which `tell` then says. Never the session's own words: a
+    /// teacher's may be what the learner is not to see yet.
+    fn error(&self, session: &str) -> Option<String>;
     /// What a session waits for its owner to allow.
     fn held(&self, session: &str) -> Vec<Held>;
     /// The owner's answer to something held.

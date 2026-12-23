@@ -425,7 +425,8 @@ impl Teachers {
 
     /// The teacher of a lesson as its line says it. `state` is `none`; `starting`; `writing`; `waiting` for the
     /// learner; `asks`, for one of `held` to be allowed; `away`, its turn ended while the learner was;
-    /// `stopped`. `line` is what to type in a session when nothing here wakes it, `why` what went wrong.
+    /// `stopped`. `line` is what to type in a session when nothing here wakes it, `why` what went wrong:
+    /// for one that stopped, the error its turn ended on.
     /// Null for a lesson that is over.
     pub fn state(&self, vault: &Vault, page: &Page) -> Value {
         let Ok(s) = stand(vault, page) else {
@@ -471,7 +472,10 @@ impl Teachers {
                     why = why.or(late);
                     state
                 }
-                _ => "stopped",
+                _ => {
+                    why = self.driver().and_then(|d| d.error(s.session.as_deref()?));
+                    "stopped"
+                }
             },
             None => self.guess(vault, &s, by.is_some()),
         };
@@ -539,6 +543,7 @@ mod tests {
         resume: Option<Failed>,
         start: Option<Failed>,
         held: Vec<Held>,
+        error: Option<String>,
         /// a session a start left behind
         there: Vec<String>,
     }
@@ -568,6 +573,9 @@ mod tests {
         }
         fn works(&self, session: &str) -> Option<Works> {
             (*self.works.lock().unwrap()).filter(|_| session.starts_with("s-"))
+        }
+        fn error(&self, _: &str) -> Option<String> {
+            self.error.clone()
         }
         fn held(&self, _: &str) -> Vec<Held> {
             self.held.clone()
@@ -713,6 +721,29 @@ mod tests {
         fs::write(&s.page().path, PAGE.replace("status: open", "status: done")).unwrap();
         s.teachers.round();
         assert!(s.said().is_empty() && s.state().is_null());
+    }
+
+    #[test]
+    fn a_teacher_that_stopped_on_an_error_says_which() {
+        let limit = "You've hit your 5-hour limit · resets 5am";
+        let s = scene(
+            Works::Idle,
+            Script {
+                error: Some(limit.into()),
+                ..Default::default()
+            },
+        );
+        s.blocks(&[ASK, ANSWER]);
+        // about to be woken: that may be all it takes
+        assert!(s.state()["why"].is_null());
+        s.teachers.round();
+        let state = s.state();
+        assert_eq!(
+            (&state["state"], &state["why"]),
+            (&json!("stopped"), &json!(limit))
+        );
+        s.works(Works::Busy);
+        assert!(s.state()["why"].is_null());
     }
 
     #[test]

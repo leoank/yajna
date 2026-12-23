@@ -2839,7 +2839,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "yajna"
-version = "0.74.0"
+version = "0.74.1"
 dependencies = [
  "clap",
  "clap_complete",
@@ -2872,7 +2872,7 @@ dependencies = [
 
 [[package]]
 name = "yajna-serve"
-version = "0.74.0"
+version = "0.74.1"
 dependencies = [
  "axum",
  "form_urlencoded",
@@ -2896,7 +2896,7 @@ dependencies = [
 
 [[package]]
 name = "yajna-xet"
-version = "0.74.0"
+version = "0.74.1"
 dependencies = [
  "blake3",
  "lz4_flex",

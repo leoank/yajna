@@ -25,6 +25,7 @@ is what yajna needs to hear of:
 | `Watch` | with `launched_by` its own `you`; reads `Session` (`id`, `status`, `ended_ms`), `PendingOnNode` and `PendingClosedOnNode`, and `Node` (`connected`), by which it hears that a node is back |
 | `ListSessions`, `ListPending` | once after each connect, with `launched_by` and `include_ended` |
 | `ListSessions` with `labels` | before a lesson's first `Spawn`, for the session of a `Spawn` whose answer was lost: it looks for `yajna.lesson` |
+| `StreamSession` | with `tail: 20` and a `before_seq` past every event, a second after a teacher stopped, for the error its turn ended on: reads of each event `source`, `kind` and, in `payload_json`, `isSidechain`, `isApiErrorMessage` and the text of `message.content` |
 | `Resolve` | only when the owner clicks *Allow* or *Deny* in a lesson |
 
 Its sessions carry two labels: `yajna.lesson`, the lesson's ID, one lesson's alone; and `yajna.notebook`, the namespace.

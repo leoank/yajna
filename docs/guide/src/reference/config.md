@@ -154,7 +154,8 @@ model = "opus"
 | `wait` | 540 | How long `yajna learn wait` waits for you, in seconds, before the teacher ends its turn. |
 
 A server that runs reads the file when it starts, so start it again after a change; the commands read it each time. `yajna
-learn doctor` says whether a teacher can be started from here, and why not. A teacher runs in the `auto` permission
+learn doctor` says whether a teacher can be started from here, and why not. When a teacher it started stops on an error,
+such as its account's limit, the lesson says which. A teacher runs in the `auto` permission
 mode; what that holds back is shown in the lesson, and yajna never allows it by itself. Neither can an agent through a server it
 started itself: such a server takes no answer of yours either. A server you run takes both from whoever has its token or your
 socket, which on your machine an agent under your name can read. In a home-manager configuration

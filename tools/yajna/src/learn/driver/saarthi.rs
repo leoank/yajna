@@ -24,6 +24,12 @@ const CALL: Duration = Duration::from_secs(20);
 /// How long to wait before the hub is asked again after it was lost: at first, and at most.
 const AGAIN: Duration = Duration::from_secs(2);
 const AT_MOST: Duration = Duration::from_secs(60);
+/// How long after a turn's end its last line is read: the hub says that a session is idle before it has
+/// that line, and says nothing when it comes, within 250 ms (EXP-20261223-e8g2m9).
+const WRITTEN: Duration = Duration::from_secs(1);
+/// How many of a transcript's last lines are read for the error a turn ended on, and how much of it is shown.
+const TAIL: u32 = 20;
+const SHOWN: usize = 280;
 
 pub(super) struct Hub {
     at: At,
@@ -45,6 +51,8 @@ struct At {
 struct Heard {
     sessions: HashMap<String, Works>,
     held: Vec<(String, Held)>,
+    /// the error the last turn ended on, of each session at rest that was asked about
+    errors: HashMap<String, Option<String>>,
     /// why nothing is heard now; before the first answer, that there is none yet
     silent: Option<String>,
     tell: Vec<Sender<()>>,
@@ -127,6 +135,25 @@ impl At {
         }
     }
 
+    /// The error a session's last turn ended on, if it did.
+    async fn error(&self, session: &str) -> Result<Option<String>, Failed> {
+        let (mut hub, node_id) = self.node().await?;
+        let ask = StreamSessionRequest {
+            node_id,
+            session_id: session.to_string(),
+            tail: TAIL,
+            // a page and its end, not what comes after
+            before_seq: i64::MAX as u64,
+            ..Default::default()
+        };
+        let mut lines = hub.stream_session(ask).await?.into_inner();
+        let mut error = None;
+        while let Some(line) = lines.message().await? {
+            said(&line, &mut error);
+        }
+        Ok(error)
+    }
+
     /// Follow the sessions this client launched until the hub is lost.
     async fn follow(&self, heard: &Mutex<Heard>) -> Result<(), Failed> {
         let mut hub = self.connect().await?;
@@ -148,6 +175,7 @@ impl At {
             let mut h = lock(heard);
             h.sessions = sessions.iter().map(|s| (s.id.clone(), works(s))).collect();
             h.held.clear();
+            h.errors.clear();
             for p in pending.pending {
                 hold(&mut h, p);
             }
@@ -159,6 +187,9 @@ impl At {
             match update.body {
                 Some(Body::Session(s)) => {
                     let now = works(&s);
+                    if now == Works::Busy {
+                        h.errors.remove(&s.id);
+                    }
                     if h.sessions.insert(s.id, now) == Some(now) {
                         continue;
                     }
@@ -185,6 +216,33 @@ fn works(s: &event::Session) -> Works {
         Works::Idle
     } else {
         Works::Busy
+    }
+}
+
+/// What one more line of a transcript makes of the error it ends on: Claude Code writes one as a reply
+/// with `isApiErrorMessage`, and whatever was said after it is no error.
+fn said(line: &event::Event, error: &mut Option<String>) {
+    let spoken = matches!(line.kind.as_str(), "assistant" | "user");
+    if line.source() != event::EventSource::Transcript || !spoken {
+        return;
+    }
+    let v: serde_json::Value = serde_json::from_str(&line.payload_json).unwrap_or_default();
+    if v["isSidechain"] == true {
+        return;
+    }
+    *error = None;
+    if v["isApiErrorMessage"] == true {
+        let parts = v["message"]["content"].as_array().into_iter().flatten();
+        let text: Vec<&str> = parts
+            .filter_map(|p| p["text"].as_str())
+            .flat_map(str::split_whitespace)
+            .collect();
+        let text = text.join(" ");
+        *error = Some(match text.char_indices().nth(SHOWN) {
+            Some((at, _)) => format!("{}…", &text[..at]),
+            None => text,
+        })
+        .filter(|t| !t.is_empty());
     }
 }
 
@@ -283,6 +341,7 @@ impl Hub {
     fn busy(&self, session: &str) {
         let mut h = lock(&self.heard);
         h.sessions.insert(session.to_string(), Works::Busy);
+        h.errors.remove(session);
         h.told();
     }
 }
@@ -360,6 +419,28 @@ impl Driver for Hub {
         h.silent
             .is_none()
             .then(|| h.sessions.get(session).copied())?
+    }
+
+    fn error(&self, session: &str) -> Option<String> {
+        let mut h = lock(&self.heard);
+        if let Some(known) = h.errors.get(session) {
+            return known.clone();
+        }
+        // read once for each time it stops
+        h.errors.insert(session.to_string(), None);
+        let (at, heard, session) = (self.at.clone(), self.heard.clone(), session.to_string());
+        self.runtime.spawn(async move {
+            tokio::time::sleep(WRITTEN).await;
+            let read = tokio::time::timeout(CALL, at.error(&session)).await;
+            let Ok(Ok(Some(error))) = read else { return };
+            let mut h = lock(&heard);
+            // unless it was spoken to since
+            if let Some(known) = h.errors.get_mut(&session) {
+                *known = Some(error);
+                h.told();
+            }
+        });
+        None
     }
 
     fn held(&self, session: &str) -> Vec<Held> {
@@ -479,6 +560,52 @@ fn others_read(_: &std::fs::Metadata) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn a_turn_that_failed_is_told_from_what_a_teacher_said() {
+        let line = |kind: &str, payload: &str| event::Event {
+            source: event::EventSource::Transcript.into(),
+            kind: kind.into(),
+            payload_json: payload.into(),
+            ..Default::default()
+        };
+        let limit = line(
+            "assistant",
+            r#"{"isApiErrorMessage":true,"error":"rate_limit","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your 5-hour limit\n· resets 5am"}]}}"#,
+        );
+        let words = line(
+            "assistant",
+            r#"{"message":{"content":[{"type":"text","text":"It is the second one."}]}}"#,
+        );
+        let prompt = line("user", r#"{"message":{"content":"The learner answered"}}"#);
+        let aside = line(
+            "assistant",
+            r#"{"isSidechain":true,"message":{"content":[]}}"#,
+        );
+        let other = line("system", "{}");
+        let ends = |lines: &[&event::Event]| {
+            let mut error = None;
+            lines.iter().for_each(|l| said(l, &mut error));
+            error
+        };
+        let why = Some("You've hit your 5-hour limit · resets 5am".to_string());
+        assert_eq!(ends(&[&words, &prompt, &limit]), why);
+        assert_eq!(ends(&[&limit, &aside, &other]), why);
+        // its own words are never shown, and an error that was gone past is none
+        assert_eq!(ends(&[&words]), None);
+        assert_eq!(ends(&[&limit, &prompt]), None);
+        assert_eq!(ends(&[&limit, &prompt, &words]), None);
+        let long = format!(
+            r#"{{"isApiErrorMessage":true,"message":{{"content":[{{"type":"text","text":"{}"}}]}}}}"#,
+            "é".repeat(400)
+        );
+        assert_eq!(
+            ends(&[&line("assistant", &long)]).unwrap().chars().count(),
+            SHOWN + 1
+        );
+    }
+
     /// ADR-0063: a permission request is answered by its owner's click. The hub is told so in one place,
     /// `answer`, and that is called in one, for what the app sent.
     #[test]

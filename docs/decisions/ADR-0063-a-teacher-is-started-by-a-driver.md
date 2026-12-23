@@ -21,7 +21,9 @@ a token of its own, on the machine's own saarthi node.
    The token is read when it is used and never printed, logged or written to a page.
 3. **The server nudges, on events and once.** A learner's write, the session going idle or ending, and the server's start each
    ask the same question: is the session idle or gone, and has the learner written what the teacher has not been shown? What
-   was nudged for is kept in the checkout under a lock, so two servers nudge once.
+   was nudged for is kept in the checkout under a lock, so two servers nudge once. A teacher that stops again is said to have
+   stopped, with the error its turn ended on when its harness marks one, and never with its own last words, which may be what
+   the learner is not to see yet (EXP-20261223-e8g2m9).
 4. **A teacher runs in `auto` mode, and yajna answers no permission request by itself.** What the mode holds back is shown in the
    lesson; *Allow* and *Deny* there are the owner's click.
 5. **The driver is behind the cargo feature `teacher`, on by default** (ank, 2026-12-23). A target the client does not build for
