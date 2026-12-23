@@ -33,7 +33,7 @@ COUNTED = ["docs/conventions.md", "docs/guide/src/concepts/ids-and-links.md", "p
 # text that leaves this repo: published, or written into someone's notebook or machine
 PUBLISHED = ["docs/guide/src/**/*.md", "docs/*.md", "plugins/**/*.md", "templates/**/*", "nix/*.nix"]
 # in docs/ and not in the guide: how this repo is worked on
-OURS_TO_READ = {"style.md", "cleanup.md", "cleanup-plan.md"}
+OURS_TO_READ = {"style.md", "cleanup.md", "cleanup-plan.md", "learn-plan.md"}
 # our network, our programs and our notebooks; our machines are those this repo's runs name
 OURS_ALONE = r"[\w-]+\.ts\.net|\bsandhi\b|\bsaarthi\b|\bmanthan\b|\bneusis\b|\bghost\d+\b|\bl?g?spark\d+\b|\boppy\b"
 SHELL = {"", "sh", "bash", "zsh", "console", "text", "shell", "powershell"}

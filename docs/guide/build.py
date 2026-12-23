@@ -105,7 +105,7 @@ for path in sorted((root / "schema").glob("*.json")):
 # Proposals, with a banner made from its status; a historical one stays in the repo.
 design = src / "design"
 (design / "decisions").mkdir(parents=True, exist_ok=True)
-NOT_DESIGN = {"conventions.md", "style.md", "cleanup.md", "cleanup-plan.md"}
+NOT_DESIGN = {"conventions.md", "style.md", "cleanup.md", "cleanup-plan.md", "learn-harness.md", "learn-plan.md"}
 BANNER = {
     "current": "> **As built**, yajna {as_of}.",
     "proposal": "> **A proposal**, as of yajna {as_of}: not how yajna works today, except for what the first paragraph says is built.",
