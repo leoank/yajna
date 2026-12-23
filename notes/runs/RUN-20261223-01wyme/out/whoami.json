@@ -1,0 +1,29 @@
+{
+ "you": "client:yajna-rogue",
+ "nodes": [
+  {
+   "app": "",
+   "connected": true,
+   "default_claude_token": "mrclmb",
+   "id": "660a7bc5bd69476085951ce87e0310da",
+   "name": "rogue",
+   "services": [
+    "changes",
+    "yajna"
+   ],
+   "spawn_roots": [
+    "/Users/ank/workspace"
+   ]
+  },
+  {
+   "app": "client:yajna-rogue",
+   "connected": false,
+   "default_claude_token": "",
+   "id": "890c04cf11424d2b818750e78126605a",
+   "name": "yajna-node-rogue",
+   "services": [],
+   "spawn_roots": []
+  }
+ ],
+ "left_out": "9 other nodes of the hub, taken out before this was committed"
+}

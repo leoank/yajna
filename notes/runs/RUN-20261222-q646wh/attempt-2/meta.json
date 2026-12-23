@@ -1,0 +1,2 @@
+{"goal": "Why is a phase's work a set of commits, and not everything from its start to its end? I want to understand what `yajna phase claim` is for.",
+ "sources": ["docs/decisions/ADR-0047-a-phase-is-its-commits.md", "docs/rules/phases.md", "tools/yajna/src/phase.rs"]}

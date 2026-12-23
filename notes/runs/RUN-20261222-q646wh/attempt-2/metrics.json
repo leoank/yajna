@@ -1,0 +1,68 @@
+{
+ "stage": "teach",
+ "blocks": 20,
+ "kinds": {
+  "quiz:probe": 2,
+  "answer": 8,
+  "recall:probe": 1,
+  "assess": 1,
+  "plan": 1,
+  "recall:predict": 1,
+  "say": 2,
+  "recall:check": 1,
+  "quiz:check": 1,
+  "claim": 1,
+  "quiz:predict": 1
+ },
+ "check_steps": 2,
+ "walks": 0,
+ "claims": 1,
+ "refused": 0,
+ "refused_corrected": 0,
+ "refusals": [],
+ "answer_to_next_block_s": [
+  7.5,
+  10.9,
+  8.1,
+  12.7,
+  16.7,
+  9.7
+ ],
+ "median_s": 10.3,
+ "p90_s": 16.7,
+ "max_s": 16.7,
+ "nudges": [
+  {
+   "how": "prompt",
+   "to_next_block_s": 12.4
+  },
+  {
+   "how": "kill, then resume",
+   "to_next_block_s": null
+  }
+ ],
+ "waits_away": 2,
+ "teacher_turns": 3,
+ "turn_ends": [
+  "stopped",
+  "stopped",
+  "ended"
+ ],
+ "stalled_turns": 0,
+ "permissions_held": 0,
+ "permissions_refused": 0,
+ "quiz_right_answer_positions": [
+  3,
+  2,
+  2,
+  4
+ ],
+ "learner_right": 3,
+ "learner_graded": 4,
+ "reply_chars_per_turn": [
+  158,
+  246,
+  0
+ ],
+ "lesson_minutes": 5.3
+}

@@ -1,0 +1,16 @@
+== the embedded node
+{"claude_dir":"/var/folders/h3/f66lrt2j2nv1bhjhy6n5yx1m0000gn/T/yj-spike-45345/claude","hook_addr":"127.0.0.1:49355","linked_after_s":0.443665833,"node_id":"890c04cf11424d2b818750e78126605a"}
+settings.json == whoami
+client:yajna-rogue ['rogue', 'yajna-node-rogue', and 9 other nodes of the hub, taken out before this was committed]
+== 1. spawn, and its first turn
+== 2. watch, a prompt, and a second prompt held while the first is worked on
+== 3. kill, then resume with a prompt
+== 4. a session in manual mode that asks for a tool
+== a request is held: 03f66136e34c43a397d68ea3fe7edd5c; the app allows it
+{"id":"03f66136e34c43a397d68ea3fe7edd5c","input":"{\"command\":\"python3 -c \\\"print(6*7)\\\"\",\"description\":\"Print 6 times 7 with python3\"}","kind":"Permission","node_id":"890c04cf11424d2b818750e78126605a","session_id":"5c068228-d325-4a0b-9da6-717d9a8554df","tool":"Bash"}
+== 4b. the same in the mode a spawn gets unasked
+requests held for it: 0
+== 5. the node stops, and its sessions with it
+[('yajna-node-rogue', False)]
+== 6. the node started again on its directory, and the first session resumed
+{"claude_dir":"/var/folders/h3/f66lrt2j2nv1bhjhy6n5yx1m0000gn/T/yj-spike-45345/claude","hook_addr":"127.0.0.1:49446","linked_after_s":0.437075125,"node_id":"890c04cf11424d2b818750e78126605a"}

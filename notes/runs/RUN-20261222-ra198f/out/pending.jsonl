@@ -1,0 +1,1 @@
+{"id":"03f66136e34c43a397d68ea3fe7edd5c","input":"{\"command\":\"python3 -c \\\"print(6*7)\\\"\",\"description\":\"Print 6 times 7 with python3\"}","kind":"Permission","node_id":"890c04cf11424d2b818750e78126605a","session_id":"5c068228-d325-4a0b-9da6-717d9a8554df","tool":"Bash"}

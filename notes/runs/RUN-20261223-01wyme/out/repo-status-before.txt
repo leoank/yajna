@@ -1,0 +1,23 @@
+ M docs/guide/build.py
+ M docs/reports/2026-12-17-saarthi-handoff.md
+ M notes/log/2026/2026-12-22.agent-claude.md
+ M notes/reviews/REV-20261222-psyqqs-0-70-0-what-ank-decided-and-how-a-release-is-made.md
+ M notes/tasks.md
+?? docs/cleanup.md
+?? docs/learn-harness.md
+?? docs/learn-plan.md
+?? notes/agents/AGS-20261222-pxjbfy-design-a-learn-feature-for-yajna-learnharness-style-teaching.md
+?? notes/agents/AGS-20261222-r8r7ez-learn-plan-yajna-as-a-saarthi-app-launching-teacher-sessions.md
+?? notes/agents/AGS-20261223-00vmmw-learn-plan-the-teacher-s-driver-client-only-on-the-machine-s.md
+?? notes/experiments/EXP-20261222-q5wbnn-can-a-headless-claude-code-session-teach-through-a-lesson-cl.md
+?? notes/experiments/EXP-20261222-r9v5yp-can-yajna-drive-a-teacher-session-as-a-saarthi-app-through-t.md
+?? notes/experiments/EXP-20261223-01h8ry-does-a-teacher-started-by-the-app-on-the-machine-s-own-saart.md
+?? notes/log/2026/2026-12-23.agent-claude.md
+?? notes/reviews/REV-20261222-q5w87f-design-of-learn-lessons-taught-by-an-agent-session-in-the-ap.md
+?? notes/runs/RUN-20261222-q646wh.md
+?? notes/runs/RUN-20261222-q646wh/
+?? notes/runs/RUN-20261222-ra198f.md
+?? notes/runs/RUN-20261222-ra198f/
+?? notes/runs/RUN-20261223-01wyme-the-app-on-rogue-and-three-teachers.md
+?? notes/runs/RUN-20261223-01wyme/
+?? notes/scratch.md

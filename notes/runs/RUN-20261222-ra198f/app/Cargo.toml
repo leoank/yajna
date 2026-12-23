@@ -1,0 +1,18 @@
+# A stand-in for the driver of docs/learn-plan.md: yajna as an app of saarthi's hub
+# (EXP-20261222-r9v5yp). Not part of the workspace in tools/.
+[package]
+name = "yajna-app-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+saarthi-client = { git = "https://github.com/leoank/saarthi", rev = "f4aa6801bf2eee1e1de016526f20a4027281d2cc" }
+# the node as a library (saarthi's ADR-0080), without its heavy parts (its ADR-0094): what `node`
+# embeds. It needs protoc to build, and neither libtailscale nor libghostty-vt.
+saarthi-node = { git = "https://github.com/leoank/saarthi", rev = "f4aa6801bf2eee1e1de016526f20a4027281d2cc", default-features = false }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "signal"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+serde_json = "1"

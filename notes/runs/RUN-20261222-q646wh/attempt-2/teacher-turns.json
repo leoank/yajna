@@ -1,0 +1,24 @@
+[
+ {
+  "end": "stopped",
+  "seq": 1797963549638700,
+  "t": 1797974450.619,
+  "reply": "The lesson is paused: the learner is away, and I'll carry on when they answer. The step on ranges is taught, and its check question (B13) is waiting for them.",
+  "nudge_t": 1797974511.326,
+  "nudge": "prompt"
+ },
+ {
+  "end": "stopped",
+  "seq": 1797963549638769,
+  "t": 1797974583.268,
+  "reply": "The lesson is paused again while the learner is away. The step on ranges now holds after one repair, and I've recorded it as C1. The next question (B19) is waiting: how well does \"a commit that changed the phase's page\" pick out the phase's work?",
+  "nudge_t": 1797974643.284,
+  "nudge": "kill, then resume"
+ },
+ {
+  "end": "ended",
+  "seq": 1797963549638831,
+  "t": 1797974643.913,
+  "reply": ""
+ }
+]

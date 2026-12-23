@@ -1,0 +1,25 @@
+[
+ {
+  "end": "stopped",
+  "seq": 1797963549639827,
+  "t": 1797974881.775,
+  "reply": "Understood: I'll split slow commands into independent parts, run those in parallel, and keep every check.\n\nThe learner is away. The first step (a phase's work is a set, not a range) is posted along with its check question, and that question is still unanswered. I've stopped here and will pick up from their answer when I'm prompted.",
+  "nudge_t": 1797974938.478,
+  "nudge": "prompt"
+ },
+ {
+  "end": "stopped",
+  "seq": 1797963549640667,
+  "t": 1797975014.136,
+  "reply": "The learner accepted the page rule: a commit that changes a phase's page is in that phase's set by itself. That is now recorded.\n\nThey are away again. The question waiting for them asks where they would write down that a code-only commit belongs to phase A, which leads into `claim`. I've stopped here and will pick up from their answer when I'm prompted.",
+  "nudge_t": 1797975075.008,
+  "nudge": "kill, then resume",
+  "passed": true
+ },
+ {
+  "end": "stopped",
+  "seq": 1797963549641249,
+  "t": 1797975180.391,
+  "reply": "The lesson is finished and closed. The learner started from \"a phase is everything between its start and its done\". By the end they could explain, in their own words, why neither a range nor the page rule is enough and what `yajna phase claim` adds. They answered all five check questions correctly.\n\nI changed no files in the repository. Its git status is the same as when the session began.\n\n**Possible bug, for whoever maintains `phase claim`:** I tested forgotten claims in scratch notebooks with the 0.70.0 debug build.\n- **What happens:** if a phase's review is already approved and you then claim an older commit, the new review opens empty. The commit's files appear in the approved review instead, where nobody has read them.\n- **Cause:** `resolve_phase_page` in `tools/yajna/src/review/resolve.rs` counts every ancestor of the approved head as already covered.\n- **Conflict with the docs:** `docs/rules/phases.md` says of claiming \"late is fine\", which held only while the review was still open.\n- **What the learner was told:** that this is how 0.70.0 behaves, and that I don't know whether it is intended. It is listed as an open point in the lesson.\n\nThe lesson did not cover how a review shows a file that other commits also changed.\n\nThe scratch notebooks are in the system temp directory. I removed one empty one, and the two from the test are still there."
+ }
+]

@@ -1,0 +1,20 @@
+learner 6aba7ad9-e021-4b27-a1ee-104f304fc735 says: {"thinking": "I'm asked to play a learne
+teacher 0197989d-7e98-4fc7-ac6f-4d63fc2da17f
+learner: answered B1 in 2.4 s
+learner: answered B3 in 3.3 s
+learner: answered B5 in 4.4 s
+learner: answered B8 in 2.4 s
+learner: answered B10 in 3.4 s
+learner: away for 100 s before answering B13
+teacher turn 1 ended (stopped); stage teach; its reply: "The lesson is paused: the learner is away, and I'll carry on when they answer. The step on ranges is taught, and its che"
+learner: answered B13 in 7.2 s
+teacher: nudged (prompt)
+learner: answered B16 in 2.7 s
+learner: away for 100 s before answering B19
+teacher turn 2 ended (stopped); stage teach; its reply: "The lesson is paused again while the learner is away. The step on ranges now holds after one repair, and I've recorded i"
+learner: answered B19 in 2.5 s
+teacher: ok 
+teacher: resume -> 0 ok 
+teacher: nudged (kill, then resume)
+teacher turn 3 ended (ended); stage teach; its reply: ''
+===RESULT=== {"stage": "teach", "blocks": 20, "check_steps": 2, "walks": 0, "claims": 1, "refused": 0, "refused_corrected": 0, "median_s": 10.3, "p90_s": 16.7, "max_s": 16.7, "waits_away": 2, "teacher_turns": 3, "stalled_turns": 0, "permissions_held": 0, "permissions_refused": 0, "learner_right": 3, "learner_graded": 4, "lesson_minutes": 5.3}

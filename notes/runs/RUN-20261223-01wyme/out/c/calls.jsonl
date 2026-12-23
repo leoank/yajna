@@ -1,0 +1,9 @@
+{"tool": "Bash", "arg": "./learn brief"}
+{"tool": "Bash", "arg": "cat docs/decisions/ADR-0047*; echo ------; cat docs/rules/phases.md; wc -l tools/yajna/src/phase.rs; git ls-files | head -100; git ls-files | wc -l"}
+{"tool": "Bash", "arg": "head -c 60000 tools/yajna/src/phase.rs"}
+{"tool": "Bash", "arg": "cat learn | head -80; find . -name '*LSN*' -not -path './.git/*' | head; cat .claude/skills/yajna/SKILL.md 2>/dev/null | head -60"}
+{"tool": "Bash", "arg": "sed -n 45,430p tools/yajna/src/phase.rs"}
+{"tool": "Bash", "arg": "sed -n 430,806p tools/yajna/src/phase.rs"}
+{"tool": "Bash", "arg": "grep -n -i -B2 -A12 'phase' docs/architecture.md | head -150; grep -n -i 'phase' .claude/skills/yajna/references/reviews.md; cat docs/decisions/README.md | head -40"}
+{"tool": "Bash", "arg": "./learn post quiz <<'JSON'\n{\"role\": \"probe\",\n \"question\": \"A phase, `PHS-A`, is made from today's template and started with `yajna phase start`. Then these commits land, oldest first:\\n\\n| commit | what it changes |\\n|---|---|\\n| `c1` | code for phase A |\\n| `c2` | code for another phase, B |\\n| `c3` | a CI fix that belongs to no phase |\\n| `c4` | A's phase page: an item ticked, a note on what `c1"}
+{"tool": "Bash", "arg": "./learn post recall <<'JSON'\n{\"role\": \"probe\",\n \"question\": \"Take your guess as the rule: a phase is everything committed between its start and its end, and its review shows exactly that.\\n\\nYou start phase A on Monday and make its last code commit on Wednesday. You want to use the result for a while before you call it finished, so you mark A done three weeks later. In those weeks you work on phas"}

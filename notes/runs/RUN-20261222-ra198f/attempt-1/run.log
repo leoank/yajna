@@ -1,0 +1,10 @@
+== the embedded node
+{"claude_dir":"/var/folders/h3/f66lrt2j2nv1bhjhy6n5yx1m0000gn/T/yj-spike-34949/claude","hook_addr":"127.0.0.1:65446","linked_after_s":0.434366083,"node_id":"890c04cf11424d2b818750e78126605a"}
+settings.json == whoami
+client:yajna-rogue ['rogue', 'yajna-node-rogue', and 9 other nodes of the hub, taken out before this was committed]
+== 1. spawn, and its first turn
+== 2. watch, a prompt, and a second prompt held while the first is worked on
+== 3. kill, then resume with a prompt
+== 4. a session in default mode that asks for a tool
+== no request was held
+== 5. the node stops, and its sessions with it

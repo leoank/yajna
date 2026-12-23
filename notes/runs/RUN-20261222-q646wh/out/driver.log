@@ -1,0 +1,23 @@
+21:25:24 learner 7c8a0850-09a2-44a9-ae11-7522a62ccc38 says: {"thinking": "I'm playing the learner in
+21:25:24 teacher 83d369b2-5a75-4567-bb6e-4817955b4e6d
+21:25:44 learner: answered B1 in 2.9 s
+21:25:57 learner: answered B3 in 4.8 s
+21:26:09 learner: answered B5 in 4.4 s
+21:26:44 learner: answered B8 in 2.9 s
+21:26:58 learner: answered B10 in 2.5 s
+21:27:14 learner: away for 100 s before answering B13
+21:28:01 teacher turn 1 ended (stopped); stage teach; its reply: "Understood: I'll split slow commands into independent parts, run those in parallel, and keep every check.\n\nThe learner i"
+21:28:57 learner: answered B13 in 2.7 s
+21:28:58 teacher: nudged (prompt)
+21:29:19 learner: answered B18 in 2.4 s
+21:29:27 learner: away for 100 s before answering B21
+21:30:14 teacher turn 2 ended (stopped); stage teach; its reply: "The learner accepted the page rule: a commit that changes a phase's page is in that phase's set by itself. That is now r"
+21:31:10 learner: answered B21 in 3.6 s
+21:31:12 teacher: ok 
+21:31:15 teacher: resume -> 0 ok 
+21:31:15 teacher: nudged (kill, then resume)
+21:31:38 learner: answered B25 in 4.7 s
+21:32:17 learner: answered B28 in 3.5 s
+21:32:34 learner: answered B31 in 2.7 s
+21:32:50 learner: answered B35 in 3.6 s
+21:33:00 teacher turn 3 ended (stopped); stage done; its reply: 'The lesson is finished and closed. The learner started from "a phase is everything between its start and its done". By t'

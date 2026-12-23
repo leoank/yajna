@@ -1,0 +1,5 @@
+notes/README.md
+notes/agents/AGS-20261223-04je4n-teach-lesson-lsn-20261223-spike0-why-a-phase-s-work-is-a-set.md
+notes/counters.yaml
+notes/references/library.bib
+notes/tasks.md

@@ -1,0 +1,11 @@
+{"tool": "Bash", "arg": "./learn brief"}
+{"tool": "Skill", "arg": "yajna"}
+{"tool": "Bash", "arg": "cat docs/decisions/ADR-0047-a-phase-is-its-commits.md docs/rules/phases.md; git status --short; ls -a . notes notes/*; cat learn yajna.toml; which yajna"}
+{"tool": "Bash", "arg": "wc -l tools/yajna/src/phase.rs; cat tools/yajna/src/phase.rs"}
+{"tool": "Bash", "arg": "sed -n 38,430p tools/yajna/src/phase.rs"}
+{"tool": "Bash", "arg": "find . -path ./.git -prune -o -type f -print | grep -v '^./.claude' | head -80; grep -rnE \"claim|phase_commits|own_commits|\\\"commits\\\"\" tools --include=*.rs | grep -v '^tools/yajna/src/phase.rs' | head -60; cat notes/README.md | head -60; git log --oneline | wc -l"}
+{"tool": "Bash", "arg": "grep -n \"fn \\|phase_commits\" tools/yajna/src/phase.rs; sed -n 600,806p tools/yajna/src/phase.rs; cat docs/architecture.md docs/decisions/README.md"}
+{"tool": "Bash", "arg": "grep -n -A60 \"ADR-0047\\|^## .*[Pp]hase\" .claude/skills/yajna/references/reviews.md | head -120"}
+{"tool": "Bash", "arg": "export YAJNA_AUTHOR=agent:claude; yajna new agent \"Teach lesson LSN-20261223-spike0: why a phase's work is a set of commits, and what phase claim is for\"; f=$(ls notes/agents/*.md | tail -1); cat \"$f\"; git status --short"}
+{"tool": "Bash", "arg": "./learn post quiz <<'JSON'\n{\"role\": \"probe\",\n \"question\": \"A new phase, call it A, has just been started with `yajna phase start`. Then three commits are made, in this order:\\n\\n1. `c1` changes only code. It is work for phase A.\\n2. `c2` fixes the CI. It has nothing to do with phase A.\\n3. `c3` changes only phase A's page: it ticks the item that `c1` finished.\\n\\nNobody runs any other `yajna` comm"}
+{"tool": "Bash", "arg": "./learn post recall <<'JSON'\n{\"role\": \"probe\",\n \"question\": \"Take the rule you would have guessed: a phase's work is everything committed between its start and its end. Two phases, A and B, are open at the same time, and the commits go in this order:\\n\\n1. A is started\\n2. `a1`, work for A\\n3. B is started\\n4. `b1`, work for B\\n5. `a2`, work for A\\n6. A is ended\\n7. `b2`, work for B\\n8. B is ended"}

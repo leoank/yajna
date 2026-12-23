@@ -1,0 +1,14 @@
+== 1. the app on rogue
+client:yajna-rogue [('rogue', '', ['/Users/ank/workspace'])]
+== a prompt, watched; and what the session has in context
+== kill, then resume with a prompt
+== a session in manual mode that asks for a tool
+== a request is held: 126c43ae8c6a4ed5b2423854eefbd8da; the app answers it, with a denial: whether it may answer is the question
+{"id":"126c43ae8c6a4ed5b2423854eefbd8da","input":"{\"command\":\"python3 -c \\\"print(6*7)\\\"\",\"description\":\"Run python one-liner printing 6*7\"}","kind":"Permission","node_id":"660a7bc5bd69476085951ce87e0310da","session_id":"45fa48e1-e850-431f-ba84-d13841483d75","tool":"Bash"}
+== the same in the mode a spawn gets unasked
+requests held for it: 0
+== 2. three teachers on rogue, model opus
+== c: done; questions 1 and 3; 0 paths changed in its notebook
+== b: done; questions 1 and 3; 1 paths changed in its notebook
+== a: done; questions 1 and 3; 0 paths changed in its notebook
+== done

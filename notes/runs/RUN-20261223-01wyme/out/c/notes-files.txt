@@ -1,0 +1,4 @@
+notes/README.md
+notes/counters.yaml
+notes/references/library.bib
+notes/tasks.md

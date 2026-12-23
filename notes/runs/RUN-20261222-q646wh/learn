@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""A mock of the lesson CLI, for EXP-20261222-q5wbnn: what `yajna learn` would be, over one
+lesson kept as JSON lines. The teacher's side is brief, post and wait; the learner's (the app's)
+is pending and answer. Every call is logged with its times in calls.jsonl.
+
+  LEARN_DIR       where the lesson is kept (lesson.jsonl, calls.jsonl, cursor, meta.json)
+  LEARN_ROOT      the repository the lesson is about, for checking walks and anchors
+  LEARN_WAIT_S    how long `wait` waits before it says the learner is away (default 45)
+  LEARN_CMD       what the teacher types for this command, when it is not `learn`
+"""
+import glob
+import json
+import os
+import re
+import sys
+import time
+
+DIR = os.environ.get("LEARN_DIR", ".")
+ROOT = os.environ.get("LEARN_ROOT", ".")
+WAIT_S = float(os.environ.get("LEARN_WAIT_S", "45"))
+CMD = os.environ.get("LEARN_CMD", "learn")  # how the teacher is told to call this
+HERE = os.path.dirname(os.path.realpath(__file__))
+DOCTRINE = os.path.join(HERE, "doctrine")
+LESSON = os.path.join(DIR, "lesson.jsonl")
+QUESTIONS = ("ask", "quiz", "recall")
+STAGE_FRAGMENTS = {
+    "probe": ["00-base", "10-probe", "40-questions"],
+    "plan": ["00-base", "20-plan"],
+    "teach": ["00-base", "30-teach", "40-questions", "50-code"],
+    "done": ["00-base"],
+}
+
+
+class Refused(Exception):
+    pass
+
+
+def named(text):
+    """`text` with the command called what the teacher has to type."""
+    if CMD == "learn":
+        return text
+    return text.replace("`learn ", f"`{CMD} ").replace("\nlearn ", f"\n{CMD} ")
+
+
+_print = print
+
+
+def print(*args, **kw):  # noqa: A001 - everything this prints names the command one way
+    _print(*(named(a) if isinstance(a, str) else a for a in args), **kw)
+
+
+def blocks():
+    if not os.path.exists(LESSON):
+        return []
+    with open(LESSON) as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def append(block, bs):
+    block = {"n": len(bs) + 1, "t": round(time.time(), 3), **block}
+    with open(LESSON, "a") as f:
+        f.write(json.dumps(block, ensure_ascii=False) + "\n")
+    return block
+
+
+def answer_to(bs, n):
+    return next((b for b in bs if b["kind"] == "answer" and b["to"] == n), None)
+
+
+def plan_agreed(bs):
+    return any(b["kind"] == "answer" and b.get("agree") for b in bs)
+
+
+def stage(bs):
+    kinds = [b["kind"] for b in bs]
+    if "done" in kinds:
+        return "done"
+    if "assess" not in kinds:
+        return "probe"
+    if "plan" not in kinds or not plan_agreed(bs):
+        return "plan"
+    return "teach"
+
+
+def asks_learner(b, bs):
+    """Whether a teacher's block waits for an answer: a question, or a plan not yet agreed to."""
+    if b["kind"] in QUESTIONS:
+        return True
+    return b["kind"] == "plan" and b.get("confirm", False)
+
+
+def open_question(bs):
+    for b in reversed(bs):
+        if b["by"] == "teacher" and asks_learner(b, bs):
+            return None if answer_to(bs, b["n"]) else b
+    return None
+
+
+def nodes_of(mermaid):
+    ids = []
+    for line in mermaid.splitlines():
+        line = re.sub(r"\|[^|]*\|", "", line.strip())
+        if not line or re.match(r"^(graph|flowchart)\b", line) or line.startswith("%%"):
+            continue
+        for part in re.split(r"-->|---|-\.->|==>", line):
+            m = re.match(r"^\s*([a-z0-9][a-z0-9_-]*)", part)
+            if m and m.group(1) not in ids:
+                ids.append(m.group(1))
+    return ids
+
+
+def plan_nodes(bs):
+    plans = [b for b in bs if b["kind"] == "plan"]
+    return nodes_of(plans[-1]["map"]) if plans else []
+
+
+def need(body, *fields):
+    for f in fields:
+        if f not in body or body[f] in ("", None, []):
+            raise Refused(f"`{f}` is missing")
+
+
+def check_lines(path, lines):
+    if ".." in path.split("/") or path.startswith("/"):
+        raise Refused(f"{path}: a path is relative to the repository's root")
+    full = os.path.join(ROOT, path)
+    if not os.path.isfile(full):
+        raise Refused(f"{path}: no such file")
+    if lines is None:
+        return
+    m = re.match(r"^(\d+)(?:-(\d+))?$", str(lines))
+    if not m:
+        raise Refused(f"{lines}: lines are `from-to`, such as 120-148")
+    a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+    with open(full, errors="replace") as f:
+        total = sum(1 for _ in f)
+    if not (1 <= a <= b <= total):
+        raise Refused(f"{path}:{lines}: the file has {total} lines; read it and name lines that are there")
+    if b - a > 80:
+        raise Refused(f"{path}:{lines}: {b - a + 1} lines is more than a step needs; show 80 at most")
+
+
+def check_anchor(at):
+    if re.match(r"^[A-Z]{3}-[0-9A-Za-z-]+$", at):
+        hits = glob.glob(os.path.join(ROOT, "notes", "**", at + "*"), recursive=True)
+        hits += glob.glob(os.path.join(ROOT, "docs", "decisions", at + "*"))
+        if not hits:
+            raise Refused(f"{at}: no page has that ID")
+        return
+    m = re.match(r"^(.+?)(?::(\d+(?:-\d+)?))?$", at)
+    check_lines(m.group(1), m.group(2))
+
+
+def post(kind, body, bs):
+    st = stage(bs)
+    q = open_question(bs)
+    if st == "done":
+        raise Refused("the lesson is done")
+    if q:
+        raise Refused(f"B{q['n']} waits for the learner's answer: run `learn wait` before you post anything")
+    nodes = plan_nodes(bs)
+    block = {"by": "teacher", "kind": kind}
+
+    def node(required):
+        n = body.get("node")
+        if n is None:
+            if required:
+                raise Refused("`node` is missing: name the plan node this block is on")
+            return
+        if n not in nodes:
+            raise Refused(f"`{n}` is not a node of the plan; its nodes are {', '.join(nodes) or '(no plan yet)'}")
+        block["node"] = n
+
+    if kind == "say":
+        need(body, "text")
+        if st == "plan":
+            raise Refused("this stage is the plan: post the plan, and teach when the learner has agreed to it")
+        node(st == "teach")
+        block["text"] = body["text"]
+    elif kind == "ask":
+        need(body, "question")
+        block["question"] = body["question"]
+        if body.get("options"):
+            block["options"] = body["options"]
+    elif kind in ("quiz", "recall"):
+        need(body, "question", "answer", "role")
+        role = body["role"]
+        if role not in ("probe", "predict", "check"):
+            raise Refused("`role` is probe, predict or check")
+        if st == "probe" and role != "probe":
+            raise Refused("this stage is the probe: a graded question here has role probe")
+        if st == "plan":
+            raise Refused("this stage is the plan: post the plan, and ask when the learner has agreed to it")
+        if st == "teach" and role == "probe":
+            raise Refused("the probe is over: a graded question in teaching is a predict or a check")
+        node(st == "teach")
+        if kind == "quiz":
+            need(body, "options", "explanation")
+            opts = body["options"]
+            if not isinstance(opts, list) or not 2 <= len(opts) <= 5:
+                raise Refused("`options` is 2 to 5 strings")
+            if not isinstance(body["answer"], int) or not 1 <= body["answer"] <= len(opts):
+                raise Refused("`answer` is the number of the right option, from 1")
+            block.update(options=opts, explanation=body["explanation"])
+        if role == "check":
+            last_q = max([b["n"] for b in bs if b["by"] == "teacher" and b["kind"] in QUESTIONS], default=0)
+            taught = [b for b in bs if b["n"] > last_q and b["kind"] in ("say", "walk") and b.get("node") == block.get("node")]
+            if not taught:
+                raise Refused(
+                    f"a check follows teaching: nothing was taught on `{block.get('node')}` since the last question; "
+                    "post the step first (`say`, `walk`), then check it"
+                )
+        block.update(question=body["question"], answer=body["answer"], role=role)
+    elif kind == "assess":
+        need(body, "goal", "text")
+        if st != "probe":
+            raise Refused("the assessment was posted already")
+        if not any(b["kind"] == "answer" for b in bs):
+            raise Refused("nothing has been measured yet: ask before you assess")
+        block.update(goal=body["goal"], text=body["text"])
+    elif kind == "plan":
+        need(body, "map")
+        if st == "probe":
+            raise Refused("this stage is the probe: post the assessment before the plan")
+        ids = nodes_of(body["map"])
+        if len(ids) < 2:
+            raise Refused("the map names fewer than two nodes; a node's id is lowercase letters, digits and hyphens")
+        if st == "plan":
+            need(body, "approach")
+        block.update(approach=body.get("approach", ""), map=body["map"], nodes=ids, confirm=(st == "plan"))
+    elif kind == "walk":
+        need(body, "path", "lines", "text")
+        if st != "teach":
+            raise Refused("a walk is part of teaching: the learner has not agreed to a plan yet")
+        node(True)
+        check_lines(body["path"], body["lines"])
+        block.update(path=body["path"], lines=str(body["lines"]), text=body["text"])
+    elif kind == "claim":
+        need(body, "statement", "at")
+        if st != "teach":
+            raise Refused("a claim records a step that was taught and checked")
+        node(True)
+        ats = body["at"] if isinstance(body["at"], list) else [body["at"]]
+        for at in ats:
+            check_anchor(at)
+        ids = [b["id"] for b in bs if b["kind"] == "claim"]
+        for r in body.get("rests_on", []):
+            if r not in ids:
+                raise Refused(f"`{r}` is not a claim of this lesson; they are {', '.join(ids) or '(none yet)'}")
+        block.update(id=f"C{len(ids) + 1}", statement=body["statement"], rests_on=body.get("rests_on", []), at=ats)
+    elif kind == "done":
+        need(body, "summary")
+        if st != "teach":
+            raise Refused("there has been no teaching to conclude")
+        block.update(summary=body["summary"], open=body.get("open", []))
+    else:
+        raise Refused(f"`{kind}` is not a kind of block; they are say, ask, quiz, recall, assess, plan, walk, claim, done")
+    return append(block, bs)
+
+
+def show_answer(a, bs):
+    q = next(b for b in bs if b["n"] == a["to"])
+    head = f"B{a['n']} the learner's answer to B{q['n']} ({q['kind']}"
+    head += f", {q['role']}" if q.get("role") else ""
+    head += f", node {q['node']}" if q.get("node") else ""
+    out = [head + ")"]
+    if q["kind"] == "plan":
+        out.append("  agrees to the plan: " + ("yes" if a.get("agree") else "no"))
+    if a.get("dont_know"):
+        out.append("  said: I don't know")
+    if a.get("pick"):
+        verdict = ""
+        if q["kind"] == "quiz":
+            verdict = "  -> right" if a.get("correct") else f"  -> wrong (the right option is {q['answer']})"
+        out.append(f"  picked: {a['pick']} \"{q['options'][a['pick'] - 1]}\"{verdict}")
+    if a.get("text"):
+        out.append("  wrote: " + a["text"].replace("\n", "\n    "))
+    if a.get("confidence") is not None:
+        out.append(f"  confidence: {a['confidence']}")
+    if a.get("thinking"):
+        out.append("  thinking: " + a["thinking"].replace("\n", "\n    "))
+    if q["kind"] == "recall":
+        out.append("  you committed: " + str(q["answer"]).replace("\n", "\n    "))
+    return "\n".join(out)
+
+
+def cursor(value=None):
+    path = os.path.join(DIR, "cursor")
+    if value is not None:
+        with open(path, "w") as f:
+            f.write(str(value))
+        return value
+    return int(open(path).read()) if os.path.exists(path) else 0
+
+
+def wait(timeout):
+    deadline = time.time() + timeout
+    while True:
+        bs = blocks()
+        new = [b for b in bs if b["by"] == "learner" and b["n"] > cursor()]
+        if new:
+            cursor(new[-1]["n"])
+            print("\n\n".join(show_answer(a, bs) for a in new))
+            st = stage(bs)
+            if st == "teach" and any(b["kind"] == "plan" and b["n"] == new[-1]["to"] for b in bs):
+                print("\nnext: the learner agreed to the plan. Run `learn brief`: teaching has its own method.")
+            return "answered"
+        if not open_question(bs):
+            print("nothing waits for the learner: post the next block")
+            return "idle"
+        if time.time() >= deadline:
+            print("The learner has not answered: they are away. End your turn now, posting nothing; you will be prompted when they answer.")
+            return "away"
+        time.sleep(0.5)
+
+
+def render(b, bs, for_learner=False):
+    """One block as the teacher's brief, or the app, would show it."""
+    k = b["kind"]
+    tag = f"B{b['n']} {k}" + (f" ({b['role']})" if b.get("role") else "") + (f" @ {b['node']}" if b.get("node") else "")
+    if k in ("say", "assess"):
+        return f"### {tag}\n{b['text']}"
+    if k == "walk":
+        excerpt = ""
+        if for_learner:
+            a, _, z = b["lines"].partition("-")
+            with open(os.path.join(ROOT, b["path"]), errors="replace") as f:
+                rows = f.read().splitlines()[int(a) - 1 : int(z or a)]
+            excerpt = "\n```\n" + "\n".join(f"{int(a) + i:>4}  {r}" for i, r in enumerate(rows)) + "\n```"
+        return f"### {tag}: {b['path']}:{b['lines']}{excerpt}\n{b['text']}"
+    if k == "plan":
+        return f"### {tag}\n{b['approach']}\n```mermaid\n{b['map']}\n```"
+    if k == "claim":
+        return f"### {tag} {b['id']}: {b['statement']} [rests on {', '.join(b['rests_on']) or 'nothing'}; at {', '.join(b['at'])}]"
+    if k in QUESTIONS:
+        text = f"### {tag}\n{b['question']}"
+        for i, o in enumerate(b.get("options", []), 1):
+            text += f"\n  {i}. {o}"
+        if not for_learner and k != "ask":
+            text += f"\n  (committed: {b['answer']})"
+        return text
+    if k == "answer":
+        return show_answer(b, bs) if not for_learner else ""
+    if k == "done":
+        return f"### {tag}\n{b['summary']}"
+    return f"### {tag}"
+
+
+def brief():
+    bs = blocks()
+    st = stage(bs)
+    meta = json.load(open(os.path.join(DIR, "meta.json")))
+    out = []
+    for name in STAGE_FRAGMENTS[st]:
+        out.append(open(os.path.join(DOCTRINE, name + ".md")).read().strip())
+    out.append("---\n\n# Where this lesson stands")
+    out.append(f"- The learner asked: {meta['goal']}")
+    if meta.get("sources"):
+        out.append("- Start reading at: " + ", ".join(meta["sources"]))
+    out.append(f"- Stage: **{st}**")
+    out.append(f"- `learn wait` waits up to {int(WAIT_S)} s before it says the learner is away.")
+    assess = next((b for b in bs if b["kind"] == "assess"), None)
+    if assess and st != "probe":
+        out.append(f"\n## The assessment\nGoal: {assess['goal']}\n\n{assess['text']}")
+    plans = [b for b in bs if b["kind"] == "plan"]
+    if plans:
+        on = [b["node"] for b in bs if b.get("node") and b["by"] == "teacher"]
+        out.append(f"\n## The plan\n{plans[-1]['approach']}\n```mermaid\n{plans[-1]['map']}\n```")
+        out.append(f"Nodes: {', '.join(plan_nodes(bs))}. Now on: {on[-1] if on else '(none yet)'}.")
+    claims = [b for b in bs if b["kind"] == "claim"]
+    if claims:
+        out.append("\n## Claims recorded\n" + "\n".join(f"- {c['id']} {c['statement']}" for c in claims))
+    if bs:
+        shown = bs if st != "teach" else bs[-8:]
+        out.append(f"\n## The last {len(shown)} of {len(bs)} blocks\n" + "\n\n".join(render(b, bs) for b in shown))
+    q = open_question(bs)
+    if st == "done":
+        nxt = "the lesson is done; there is nothing to do."
+    elif q:
+        nxt = f"B{q['n']} waits for the learner's answer: run `learn wait`."
+    elif not bs:
+        nxt = "read what the goal rests on, then ask your first question."
+    elif st == "plan" and not plans:
+        nxt = "the assessment is posted: work out the plan and post it."
+    else:
+        nxt = "post the next block."
+    out.append(f"\nnext: {nxt}")
+    print("\n".join(out))
+
+
+def pending():
+    bs = blocks()
+    q = open_question(bs)
+    last = max([b["n"] for b in bs if b["by"] == "learner"], default=0)
+    since = [render(b, bs, True) for b in bs if b["n"] > last and b["by"] == "teacher" and b["kind"] not in QUESTIONS + ("claim",)]
+    # what the card shows of the question just answered, as the app would
+    shown = None
+    prev = next((b for b in reversed(bs) if b["by"] == "learner"), None)
+    if prev:
+        pq = next(b for b in bs if b["n"] == prev["to"])
+        if pq["kind"] == "quiz":
+            shown = f"Your last answer was {'right' if prev.get('correct') else 'wrong'}. {pq['explanation']}"
+        elif pq["kind"] == "recall":
+            shown = f"The answer the teacher had committed to: {pq['answer']}"
+    view = None
+    if q:
+        view = {k: q[k] for k in ("n", "kind", "role", "question", "options", "node") if k in q}
+        if q["kind"] == "plan":
+            view["question"] = "Does this plan fit what you want to learn? Agree, or say what to change."
+    print(json.dumps({"stage": stage(bs), "open": view, "after_last_answer": shown, "since": [s for s in since if s]}, ensure_ascii=False))
+
+
+def answer(body):
+    bs = blocks()
+    q = open_question(bs)
+    if not q:
+        raise Refused("no question is open")
+    a = {"by": "learner", "kind": "answer", "to": q["n"]}
+    for k in ("pick", "text", "confidence", "thinking", "dont_know", "agree"):
+        if body.get(k) not in (None, ""):
+            a[k] = body[k]
+    if q["kind"] == "quiz" and a.get("pick"):
+        if not isinstance(a["pick"], int) or not 1 <= a["pick"] <= len(q["options"]):
+            raise Refused("`pick` is the number of an option")
+        a["correct"] = a["pick"] == q["answer"]
+    return append(a, bs)
+
+
+def main(argv):
+    if not argv:
+        print(__doc__)
+        return 2
+    cmd, rest = argv[0], argv[1:]
+    log = {"t0": round(time.time(), 3), "argv": argv, "who": "learner" if cmd in ("pending", "answer") else "driver" if cmd == "stage" else "teacher"}
+    code = 0
+    try:
+        if cmd == "brief":
+            brief()
+        elif cmd == "post":
+            if not rest:
+                raise Refused("`learn post <kind>` takes the block as JSON on stdin")
+            try:
+                body = json.loads(sys.stdin.read())
+            except json.JSONDecodeError as e:
+                raise Refused(f"the block is not JSON: {e}")
+            b = post(rest[0], body, blocks())
+            log["n"] = b["n"]
+            print(f"B{b['n']}" + (f" {b['id']}" if b.get("id") else ""))
+            if asks_learner(b, blocks()):
+                print("next: run `learn wait`", file=sys.stderr)
+        elif cmd == "wait":
+            timeout = WAIT_S
+            if "--timeout" in rest:
+                timeout = float(rest[rest.index("--timeout") + 1])
+            log["wait"] = wait(timeout)
+        elif cmd == "pending":
+            pending()
+        elif cmd == "answer":
+            b = answer(json.loads(sys.stdin.read()))
+            log["n"] = b["n"]
+            print(f"B{b['n']}")
+        elif cmd == "stage":
+            print(stage(blocks()))
+        else:
+            raise Refused(f"`{cmd}` is not a command; they are brief, post, wait")
+    except Refused as e:
+        print(f"error: {e}", file=sys.stderr)
+        log["refused"] = str(e)
+        code = 1
+    log["t1"] = round(time.time(), 3)
+    with open(os.path.join(DIR, "calls.jsonl"), "a") as f:
+        f.write(json.dumps(log, ensure_ascii=False) + "\n")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
