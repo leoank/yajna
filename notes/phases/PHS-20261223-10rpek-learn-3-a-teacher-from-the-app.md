@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: acc40637f06fc1001bdc07f0244d1c5ce337beee
 until: null               # the commit it finished at: yajna phase done
-commits: [9aff3823388fbb966d5e08a0775f56d336009e34]
+commits: [9aff3823388fbb966d5e08a0775f56d336009e34, 0ebd3ad3cc2d88e4329566e07f2ce6c9b944fbf2, 1fed17635b87f1537fc42b3244f8d688a0e0e147]
 created: 2026-12-23
 author: agent:claude
 tags: []
@@ -79,3 +79,9 @@ done ones. The project page's *Progress* lists this phase on one line.
   - `wait` is in `learn.toml` for the machine, and is read by the teacher's own `yajna`.
 - Not tried on a real one: *Allow* and *Deny*, since nothing was held in five lessons. The hub's `Resolve` was tried by
   [[EXP-20261223-01h8ry]], and the line and its buttons against a stand-in.
+- The driver changed after the experiment, by the two passes of its pre-review (twelve threads on [[REV-20261223-2fcgc3]], all answered, the last five not read again). Its script was run again and met
+  the account's five-hour limit: a start and a nudge were seen with the driver of the first pass, a killed session and an absence were not.
+  **So `AGENTS.md`'s rule for a change of the driver is still to be met**: run it whole, some 18 minutes and three lessons' worth of the
+  account: `nix develop -c notes/runs/RUN-20261223-21xy9x/run.sh`, with `APP_TOKEN_FILE` set.
+- A question for ank: when a teacher stops at its account's limit the lesson says *stopped* and not why. The hub has the session's last
+  reply, which says it. Showing that is small, and it is not in the plan.

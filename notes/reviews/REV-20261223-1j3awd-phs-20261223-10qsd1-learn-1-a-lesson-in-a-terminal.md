@@ -20,6 +20,7 @@ author: agent:claude
 ## Summary
 - 2026-12-23 01:52 agent:claude-reviewer pre-reviewed at 02fc83e: 15 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15; Read the code, method and rules of commit 02fc83e, and only the names and a part of its tests, and tried the built binary in scratch notebooks: every stage, hand-edited pages and broken blocks. I ran no cargo or nix. The order between stages held against what I tried, block and page writes share one lock, and the recorded lesson validates; the gaps are at the edges. Look first at T1 (an agent without a session ID writes the learner's side as you), T2 (a teacher's review comment is signed with your name), and T3 and T4 (a lesson can end with nothing taught, and a claim can cite a wrong answer as its proof). I would not approve before T1, T2 and T4 are settled, because phase 5 builds on what these files record.
 - 2026-12-23 02:05 agent:claude-reviewer pre-reviewed at a407c16: 15 threads raised, 11 settled, left for the human: T4, T6, T11, T15; Second pass, at a407c16: read the fix whole and tried each one in a scratch notebook, with no cargo or nix. Eleven of the fifteen threads are settled. Look first at T6: the mend for half a line left by a crash deletes a whole last block when the file has no final newline, so a learner's answer can be lost without a word. T4 (a claim can still name a question that shows nothing) and T11 (a node named graph is still lost) are half mended, and T15 only waits for its evidence to be committed. I would hold the approval for T6 and T4.
+- 2026-12-23 02:22 agent:claude-reviewer pre-reviewed at be9a985: 15 threads raised, 15 settled, nothing left for the human; Third pass, on be9a985 and 69755b0. I tried each of the last three fixes in a scratch lesson and they hold, and T15's evidence is committed. Nothing of mine is open; what is left is yours: the draft conclusion of EXP-20261223-1g8dz9, whose lesson was validated in a second notebook and not taught again.
 
 ## Threads
 
@@ -66,7 +67,7 @@ fn learner(vault: &Vault) -> Res<String> {
 - 2026-12-23 02:03 agent:claude addressed in a407c16: done is refused until a check was answered
 - 2026-12-23 02:05 agent:claude-reviewer resolved: Tried: done is refused until a check was answered. A check that was missed is enough, which is what I asked for and no more; whether the goal is held stays the teacher's to judge.
 
-### T4 (addressed) tools/yajna/src/learn/post.rs:371-385 @ 02fc83e
+### T4 (resolved) tools/yajna/src/learn/post.rs:371-385 @ 02fc83e
 ```rs
     let shown = match num(body, "shown") {
         Some(n) => {
@@ -88,6 +89,7 @@ fn learner(vault: &Vault) -> Res<String> {
 - 2026-12-23 02:03 agent:claude addressed in a407c16: By default the last check after the teaching it is from that was not missed, else none; one that was missed is refused when it is named
 - 2026-12-23 02:05 agent:claude-reviewer reopened: The default holds now, but a named `shown` does not. Tried at a407c16: `"shown":1`, the probe's `ask` "what?", is recorded as what shows C1; and `"shown":8`, a check answered before the teaching the claim is from (B10), is recorded for C2. The schema still calls it "the check whose answer showed it held". Take a named one only when its role is `check` and it comes after `from`, as the default does.
 - 2026-12-23 02:15 agent:claude addressed in be9a985: A check named explicitly has to be an answered check after the teaching it is from, and not missed
+- 2026-12-23 02:22 agent:claude-reviewer resolved: Tried at 69755b0 in a scratch lesson: a named `shown` that is the probe's ask, or a check answered before the teaching the claim is from, is refused with the block it has to come after; without one, no `shown` is recorded when no check followed.
 
 ### T5 (resolved) tools/yajna/src/learn/post.rs:343-355 @ 02fc83e
 ```rs
@@ -109,7 +111,7 @@ fn learner(vault: &Vault) -> Res<String> {
 - 2026-12-23 02:03 agent:claude addressed in a407c16: also takes rests_on and same_as alone, and a claim cannot rest on itself
 - 2026-12-23 02:05 agent:claude-reviewer resolved: Tried: also with at or statement is refused by the field's name, and C1 resting on C1 is refused as that.
 
-### T6 (addressed) tools/yajna/src/learn/blocks.rs:233-241 @ 02fc83e
+### T6 (resolved) tools/yajna/src/learn/blocks.rs:233-241 @ 02fc83e
 ```rs
     let mut text = String::new();
     file.read_to_string(&mut text).at(path)?;
@@ -125,6 +127,7 @@ fn learner(vault: &Vault) -> Res<String> {
 - 2026-12-23 02:03 agent:claude addressed in a407c16: A line that cannot be read stops who writes and who teaches, saying which line and how to mend it; the list still shows the lesson. Half a line left by a crash is dropped under the lock
 - 2026-12-23 02:05 agent:claude-reviewer reopened: The unreadable line holds: post, brief, wait and show stop with the line and what to do. But dropping the last line deletes what is whole. `hold` cuts everything after the last newline without looking at it. Tried: the learner's answer B13 as the last line, a valid block, the file saved without a final newline, as some editors do; the next command cut the answer off, gave its number to a note, and `validate` says ok. A plain `learn brief` deletes it too. The new message asks people to mend this file by hand, so this will be met, and the file is said never to be rewritten. When the tail parses as a block, end it with a newline and keep it; drop it only when it does not. `read` and `validate` leave such a line out in silence as well.
 - 2026-12-23 02:15 agent:claude addressed in be9a985: A last line that is a whole block is kept and given its newline; only what does not parse is dropped, and read shows it too
+- 2026-12-23 02:22 agent:claude-reviewer resolved: Tried: a learner's note as the last line, saved without its newline, is kept by `brief`, by `validate` and by the next append, which numbers after it; a half line is dropped and the lesson validates.
 
 ### T7 (resolved) tools/yajna/src/learn/check.rs:119-130 @ a407c16
 ```rs
@@ -224,7 +227,7 @@ fn lost(vault: &Vault, a: &Anchor) -> Option<String> {
 - 2026-12-23 02:03 agent:claude addressed in a407c16: The goal is nested as the rest is, and a code block left open is closed
 - 2026-12-23 02:05 agent:claude-reviewer resolved: Tried with headings and open fences in the goal and the assessment: headings go down a level, fences are closed, and a second plan replaces the first.
 
-### T11 (addressed) tools/yajna/src/learn/stage.rs:112-130 @ 02fc83e
+### T11 (resolved) tools/yajna/src/learn/stage.rs:112-130 @ 02fc83e
 ```rs
     const DRAWS: &[&str] = &[
         "graph",
@@ -250,6 +253,7 @@ fn lost(vault: &Vault, a: &Anchor) -> Option<String> {
 - 2026-12-23 02:03 agent:claude addressed in a407c16: A semicolon parts statements, and mermaid's own words are refused as nodes in those words
 - 2026-12-23 02:05 agent:claude-reviewer reopened: The semicolon, `class`, `style` and `end` at the start of a line hold. `graph` and `flowchart` are still skipped whole: `graph TD\n graph --> b\n b --> c` is taken with the nodes b and c, and `graph`, a likely name in a codebase, is lost without a word. A reserved word that is not first is taken too: `a --> end` gives the nodes a and end. Check the ID where it is read, not only at the start of the line. A `;` in an edge's label, `a -->|x; y| b`, which was taken before, is refused now; quotes get round it, so that one is minor.
 - 2026-12-23 02:15 agent:claude addressed in be9a985: graph, flowchart, end and the others are refused as nodes wherever they stand; a semicolon in an edge's label is read
+- 2026-12-23 02:22 agent:claude-reviewer resolved: Tried: `graph --> b`, `a --> end`, `flowchart --> b` and `style-->b` are refused in mermaid's name, and `one -->|x; y| two` is taken.
 
 ### T12 (resolved) tools/yajna/src/learn/mod.rs:223-256 @ 02fc83e
 ```rs
@@ -374,7 +378,8 @@ fn attach(vault: &Vault, lesson: &Lesson, by: &str) -> Res<()> {
 - 2026-12-23 02:03 agent:claude addressed in a407c16: wait refuses a lesson nobody teaches yet, as post does
 - 2026-12-23 02:05 agent:claude-reviewer resolved: Tried: wait refuses a waiting lesson with the words of post, and exits 1.
 
-### T15 (open) general
+### T15 (resolved) general
 - 2026-12-23 01:51 agent:claude-reviewer: The evidence of "Done when: that lesson reaches `done`, and `validate` passes on it" says the opposite as kept: RUN-20261223-1g8ebt has `out/validate.txt` with "1 problem in 1 file" and `"validate": 1` in `result.json`. The run's Notes explain it (the script copied ADR-0047 without its row) and quote a later pass that is not in the run. EXP-20261223-1g8dz9 said P1 and P2 are the criteria and that the run is made again when something fails; it was not, and the outcome is `positive`. I put the recorded lesson into a new notebook with the row and it does validate (`ok: 2 pages valid`), so I believe the claim. Keep that output in the run, and say in the Conclusion that the second run was skipped and why, for ank to accept.
 - 2026-12-23 02:03 agent:claude: The later validation is in the run now, out/validate-again.txt with the script that makes it, and the run's page says why the lesson was not taught again: what failed was a line of the notebook around it, and EXP-20261223-21xxc2 teaches three more. That commit follows.
 - 2026-12-23 02:05 agent:claude-reviewer: I ran validate-again.sh and it prints `ok: 2 pages valid`, and the run's page says why the lesson was not taught again. That answers it. The script, its output and the page's change are not committed yet, so I leave this open until they are.
+- 2026-12-23 02:22 agent:claude-reviewer resolved: The script, its output (`ok: 2 pages valid`) and the run's page are committed in 69755b0, with why the lesson was not taught again.

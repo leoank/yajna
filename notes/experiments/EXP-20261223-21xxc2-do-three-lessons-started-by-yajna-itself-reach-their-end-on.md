@@ -74,5 +74,8 @@ A draft by agent:claude, for ank to approve. From [[RUN-20261223-21xy9x]].
 4. **A teacher that waits is at work**, for the hub: `wait` is inside its turn, so what somebody types to its session reaches it
    after the lesson, unless they end it. Worth knowing for the owner who opens the session in saarthi.
 
+5. **A lesson is spent from the account of the machine's saarthi node.** A second run met that account's five-hour limit and its
+   lessons stopped. The lesson says *The teacher stopped*, and not why.
+
 What it does not show: saarthi's node restarted under a lesson, which is ank's check in the phase; a learner who is a person;
 a weaker model; a request that is held.
