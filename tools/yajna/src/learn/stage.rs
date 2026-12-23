@@ -109,8 +109,9 @@ pub(crate) fn nodes_of(map: &str) -> Res<Vec<String>> {
         Regex::new(&format!(r"^(?:{line}|{said})(?:\s*\|[^|]*\|)?")).unwrap()
     });
     static CLASS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^:::[\w-]+").unwrap());
-    const HEADS: &[&str] = &["graph", "flowchart"];
-    const DRAWS: &[&str] = &[
+    const WORDS: &[&str] = &[
+        "graph",
+        "flowchart",
         "subgraph",
         "end",
         "classDef",
@@ -124,21 +125,16 @@ pub(crate) fn nodes_of(map: &str) -> Res<Vec<String>> {
     for line in map.lines().flat_map(statements) {
         let line = line.trim();
         let first = line.split_whitespace().next().unwrap_or("");
-        if line.is_empty() || line.starts_with("%%") || HEADS.contains(&first) {
+        if line.is_empty() || line.starts_with("%%") {
             continue;
         }
-        let word = line
-            .split(|c: char| !c.is_ascii_alphabetic())
-            .next()
-            .unwrap_or("");
-        if DRAWS.contains(&word) && !line[word.len()..].starts_with(['-', '_']) {
-            let rest = line[word.len()..].trim_start();
-            // `class a big` draws; `class --> b` was meant for a node
-            if rest.starts_with(['[', '(', '{', '&']) || LINK.is_match(rest) {
-                return Err(format!(
-                    "`{word}` is a word of mermaid's own and cannot be a node's id: name that node another way"
-                ));
-            }
+        let taken = |word: &str| {
+            format!("`{word}` is a word of mermaid's own and cannot be a node's id: name that node another way")
+        };
+        let rest = line[first.len()..].trim_start();
+        // `class a big` draws; `class --> b` was meant for a node
+        let on = rest.starts_with(['[', '(', '{', '&']) || LINK.is_match(rest);
+        if WORDS.contains(&first) && !on {
             continue;
         }
         let odd = || {
@@ -150,6 +146,9 @@ pub(crate) fn nodes_of(map: &str) -> Res<Vec<String>> {
         let mut rest = line;
         loop {
             let id = ID.find(rest).ok_or_else(odd)?.as_str();
+            if WORDS.contains(&id) {
+                return Err(taken(id));
+            }
             if !out.iter().any(|n| n == id) {
                 out.push(id.to_string());
             }
@@ -174,7 +173,7 @@ fn statements(line: &str) -> Vec<&str> {
     let (mut out, mut from, mut depth, mut quoted) = (Vec::new(), 0, 0, false);
     for (i, c) in line.char_indices() {
         match c {
-            '"' => quoted = !quoted,
+            '"' | '|' => quoted = !quoted,
             _ if quoted => {}
             '[' | '(' | '{' => depth += 1,
             ']' | ')' | '}' => depth -= 1,
@@ -423,7 +422,14 @@ mod tests {
             nodes_of("graph TD; a[\"x; y\"]-->b; b --> end-of-it;").unwrap(),
             ["a", "b", "end-of-it"]
         );
-        for own in ["class --> b", "a --> b\nend[\"The end\"]"] {
+        assert_eq!(nodes_of("a -->|so; then| b").unwrap(), ["a", "b"]);
+        for own in [
+            "class --> b",
+            "a --> b\nend[\"The end\"]",
+            "graph --> b",
+            "graph TD\n a --> end",
+            "style-->b",
+        ] {
             let e = nodes_of(own).unwrap_err();
             assert!(e.contains("mermaid's own"), "{own}: {e}");
         }

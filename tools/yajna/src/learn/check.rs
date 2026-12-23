@@ -105,6 +105,9 @@ fn of_blocks(blocks: &[Block]) -> (Vec<String>, Vec<String>) {
                 "B{n} has {options} options, and its answer is none of them"
             ));
         }
+        if b.kind == "side" && !blocks[..i].iter().any(|s| Some(s.n) == b.num("on")) {
+            out.push(format!("B{n} asks about a block that is not there"));
+        }
         let to = b.num("to");
         let sent = |l: &Block| Some(l.n) == to && l.is_learners();
         if b.kind == "reply" && !blocks[..i].iter().any(sent) {

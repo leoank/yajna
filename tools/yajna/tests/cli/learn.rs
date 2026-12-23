@@ -1007,6 +1007,12 @@ fn a_claim_names_the_check_that_showed_it_and_no_other() {
         claim(json!({"shown": missed})),
         "was missed, so it shows nothing held",
     );
+    // nor does a question of the probe, or a check of what was taught before
+    l.refused(
+        "claim",
+        claim(json!({"shown": 1})),
+        "`shown` is the number of a check",
+    );
     // after the repair, the check of the repair
     l.posts("say", json!({"text": "smaller", "node": "line"}));
     l.posts("claim", claim(json!({})));

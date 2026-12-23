@@ -386,8 +386,15 @@ fn new_claim(
     };
     let shown = match num(body, "shown") {
         Some(n) => {
-            let check = blocks.iter().find(|b| b.n == n).filter(answered);
-            let check = check.ok_or("`shown` is the number of a question that was answered")?;
+            let check = |b: &&Block| b.text("role") == "check" && b.n > from;
+            let check = blocks
+                .iter()
+                .find(|b| b.n == n)
+                .filter(answered)
+                .filter(check);
+            let check = check.ok_or_else(|| {
+                format!("`shown` is the number of a check that was answered after B{from}, which taught it")
+            })?;
             if missed(&check) {
                 return Err(format!(
                     "B{n} was missed, so it shows nothing held: repair the step and check it again"

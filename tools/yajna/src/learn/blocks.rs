@@ -186,8 +186,8 @@ impl Block {
     }
 }
 
-/// The blocks of a file, and what is wrong with the lines that are none. A last line without its end
-/// is one being written, and is left out.
+/// The blocks of a file, and what is wrong with the lines that are none. Half a line at the end is one
+/// being written, and is left out.
 pub(crate) fn read(path: &Path) -> Res<(Vec<Block>, Vec<String>)> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(parse(&text)),
@@ -210,8 +210,9 @@ pub(crate) fn sound(path: &Path, read: (Vec<Block>, Vec<String>)) -> Res<Vec<Blo
 
 fn parse(text: &str) -> (Vec<Block>, Vec<String>) {
     let (mut blocks, mut wrong) = (Vec::new(), Vec::new());
-    let whole = text.rfind('\n').map_or("", |end| &text[..end]);
-    for (i, line) in whole.lines().enumerate() {
+    let end = text.rfind('\n').map_or(0, |end| end + 1);
+    let last = Some(&text[end..]).filter(|last| Block::parse(last).is_ok());
+    for (i, line) in text[..end].lines().chain(last).enumerate() {
         match Block::parse(line) {
             Ok(b) => blocks.push(b),
             Err(e) => wrong.push(format!("line {}: {e}", i + 1)),
@@ -242,10 +243,15 @@ pub(crate) fn hold(path: &Path) -> Res<Held> {
     file.lock().at(path)?;
     let mut text = String::new();
     file.read_to_string(&mut text).at(path)?;
-    // whoever writes holds the lock, so a line without its end was cut short by a crash and is no block
+    // whoever writes holds the lock, so a last line without its end is a block an editor left so, or
+    // half of one a crash did
     let whole = text.rfind('\n').map_or(0, |end| end + 1);
     if whole < text.len() {
-        file.set_len(whole as u64).at(path)?;
+        if Block::parse(&text[whole..]).is_ok() {
+            file.write_all(b"\n").at(path)?;
+        } else {
+            file.set_len(whole as u64).at(path)?;
+        }
     }
     let blocks = sound(path, parse(&text))?;
     Ok(Held {
@@ -326,7 +332,12 @@ mod tests {
         assert_eq!(b.n, 2);
         let (blocks, wrong) = read(&path).unwrap();
         assert_eq!((blocks.len(), wrong.len()), (2, 0));
+        // a file saved without its last newline loses nothing
         let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.trim_end()).unwrap();
+        assert_eq!(read(&path).unwrap().0.len(), 2);
+        drop(hold(&path).unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
         fs::write(&path, text.replacen("{\"n\":1", "\"n\":1", 1)).unwrap();
         let why = hold(&path).err().unwrap();
         assert!(
