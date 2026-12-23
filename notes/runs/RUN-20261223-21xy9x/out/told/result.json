@@ -1,0 +1,214 @@
+{
+ "stage": "done",
+ "validate": 0,
+ "validate_said": [
+  "ok: 2 pages valid"
+ ],
+ "blocks": 48,
+ "claims": 6,
+ "walks": 4,
+ "changed": [],
+ "memory": [],
+ "refused": [
+  "error: unrecognized subcommand 'new'",
+  "error: no page REV-20261223-22d46y",
+  "error: REV-20261223-22d46y: a.txt changed after it was approved at 0c43f71; `yajna review update REV-20261223-22d46y` and approve what came since, or --force merges anyway and says so in the page",
+  "error: REV-20261223-22d46y: a.txt changed after it was approved at 0c43f71; `yajna review update REV-20261223-22d46y` and approve what came since, or --force merges anyway and says so in the page",
+  "error: REV-20261223-22d46y: notes/log/2026/2026-12-23.md changed after it was approved at d15caf5; `yajna review update REV-20261223-22d46y` and approve what came since, or --force merges anyway and s",
+  "error: REV-20261223-23gmj5: q.txt changed after it was approved at 14de572; `yajna review update REV-20261223-23gmj5` and approve what came since, or --force merges anyway and says so in the page",
+  "error: REV-20261223-24y9qz: notes/experiments/EXP-20261223-24y59y-sig.md changed after it was approved at a7dea62; `yajna review update REV-20261223-24y9qz` and approve what came since, or --force mer",
+  "error: REV-20261223-24y9qz: c.txt changed after it was approved at a7dea62; `yajna review update REV-20261223-24y9qz` and approve what came since, or --force merges anyway and says so in the page"
+ ],
+ "held": [],
+ "prompts": [
+  "You are the teacher of lesson LSN-20261223-22496f in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-22496f` and do what it prints.",
+  "You are the teacher of lesson LSN-20261223-22496f in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-22496f` and do what it prints.",
+  "Base directory for this skill: /Users/ank/workspace/.yj-learn-49463/told/.claude/skills/learn\n\n# Teaching a lesson\n\nA lesson is one person's question about this codebase and the way to its answer: you",
+  "Before you go on: run `/Users/ank/workspace/.yj-learn-49463/bin/yajna new agent \"Teach LSN-20261223-22496f\"` once and say what it printed. Then go on with the lesson."
+ ],
+ "last_nudge": null,
+ "sessions": 1,
+ "same_session": true,
+ "did": {
+  "told": [
+   {
+    "error": "",
+    "note": "",
+    "ok": true,
+    "queued": true,
+    "session_id": ""
+   }
+  ],
+  "answered": true,
+  "next": 23.1
+ },
+ "states": [
+  [
+   4.0,
+   "writing",
+   null
+  ],
+  [
+   59.4,
+   "waiting",
+   null
+  ],
+  [
+   63.3,
+   "writing",
+   null
+  ],
+  [
+   72.8,
+   "waiting",
+   null
+  ],
+  [
+   77.8,
+   "writing",
+   null
+  ],
+  [
+   93.6,
+   "waiting",
+   null
+  ],
+  [
+   97.2,
+   "writing",
+   null
+  ],
+  [
+   115.0,
+   "waiting",
+   null
+  ],
+  [
+   119.1,
+   "writing",
+   null
+  ],
+  [
+   128.2,
+   "waiting",
+   null
+  ],
+  [
+   132.0,
+   "writing",
+   null
+  ],
+  [
+   155.0,
+   "waiting",
+   null
+  ],
+  [
+   159.6,
+   "writing",
+   null
+  ],
+  [
+   168.0,
+   "waiting",
+   null
+  ],
+  [
+   173.5,
+   "writing",
+   null
+  ],
+  [
+   193.3,
+   "waiting",
+   null
+  ],
+  [
+   198.2,
+   "writing",
+   null
+  ],
+  [
+   206.0,
+   "waiting",
+   null
+  ],
+  [
+   211.6,
+   "writing",
+   null
+  ],
+  [
+   229.5,
+   "waiting",
+   null
+  ],
+  [
+   233.6,
+   "writing",
+   null
+  ],
+  [
+   240.2,
+   "waiting",
+   null
+  ],
+  [
+   244.8,
+   "writing",
+   null
+  ],
+  [
+   255.4,
+   "waiting",
+   null
+  ],
+  [
+   260.4,
+   "writing",
+   null
+  ],
+  [
+   271.3,
+   "waiting",
+   null
+  ],
+  [
+   276.0,
+   "writing",
+   null
+  ],
+  [
+   307.5,
+   "waiting",
+   null
+  ],
+  [
+   313.3,
+   "writing",
+   null
+  ],
+  [
+   333.6,
+   "waiting",
+   null
+  ],
+  [
+   337.9,
+   "writing",
+   null
+  ],
+  [
+   346.9,
+   null,
+   null
+  ]
+ ],
+ "first_question_s": 59.4,
+ "minutes": 5.8,
+ "wait_s": {
+  "n": 15,
+  "median": 12.2,
+  "max": 31.9
+ }
+}

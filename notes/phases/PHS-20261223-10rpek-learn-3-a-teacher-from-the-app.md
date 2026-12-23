@@ -4,10 +4,10 @@ type: phase
 schema_version: 1
 title: "Learn 3: a teacher from the app"
 project: PRJ-0001
-status: planned           # planned | active | done | abandoned
-since: null               # the commit it started at: yajna phase start
+status: active
+since: acc40637f06fc1001bdc07f0244d1c5ce337beee
 until: null               # the commit it finished at: yajna phase done
-commits: []               # its work besides commits that change this page: yajna phase claim
+commits: [9aff3823388fbb966d5e08a0775f56d336009e34]
 created: 2026-12-23
 author: agent:claude
 tags: []
@@ -26,21 +26,21 @@ done ones. The project page's *Progress* lists this phase on one line.
       in the flake's package and dev shell and `protoc` on the runners of `ci.yml` and `release.yml`. CI then
       says whether it builds for Windows; where it does not, that target is built without the feature. *Done
       when* `nix flake check` and `ci` pass with a `yajna` that links the client and calls nothing.
-- [ ] `saarthi` is a name the published text may use: it is taken out of `OURS_ALONE` in `docs/guide/prose.py`,
+- [x] `saarthi` is a name the published text may use: it is taken out of `OURS_ALONE` in `docs/guide/prose.py`,
       which refuses it today in the guide, `docs/*.md`, the plugin, the templates and `nix/`. The machines'
       names stay refused, so the guide's hub is `http://hub.example:7700` and its node `bench1`. ank agreed
       to it on 2026-12-23.
-- [ ] `learn/driver.rs`: the trait and `none`; `learn/driver/saarthi.rs` as 4.6 has it, with its runtime;
+- [x] `learn/driver.rs`: the trait and `none`; `learn/driver/saarthi.rs` as 4.6 has it, with its runtime;
       `~/.config/yajna/learn.toml`; `learn doctor`.
-- [ ] `start` and the app's *Start a lesson* ask the driver; the session's ID goes on the page at once.
-- [ ] The rule of 4.6 for a nudge, on the driver's events. Tests with a driver that is a script of events: the
+- [x] `start` and the app's *Start a lesson* ask the driver; the session's ID goes on the page at once.
+- [x] The rule of 4.6 for a nudge, on the driver's events. Tests with a driver that is a script of events: the
       nudge for an unseen answer, none while the session is busy, the one for a teacher that stopped, one nudge
       from two servers, the rule applied once when a server starts, the fall from a prompt to a resume and to
       *no teacher* with what the hub said; and with a hub's address nobody answers at, a server that serves
       and a lesson that says *no teacher* with why.
-- [ ] *Start one*, *Nudge*, and a held request with *Allow* and *Deny*, on the lesson's line. `Resolve` is
+- [x] *Start one*, *Nudge*, and a held request with *Allow* and *Deny*, on the lesson's line. `Resolve` is
       called from that click and from nowhere else: a test reads the module for it.
-- [ ] Experiment, with all of the above built and phase 1's script grown again: three whole lessons, each in a
+- [x] Experiment, with all of the above built and phase 1's script grown again: three whole lessons, each in a
       scratch notebook, started by `yajna learn start` on the machine's node, in `auto`, with the model of
       `learn.toml`, the script as the learner as in phase 1. Predictions to write down first: no request is
       held for `yajna learn`, `git log|show|diff` or reading, and a teacher's scratch commands run or are held,
@@ -49,11 +49,11 @@ done ones. The project page's *Progress* lists this phase on one line.
       tried by prompting one to; the learner waits no longer for a block than section 5's lesson; a lesson goes
       on after `yajna serve` is stopped and started. The script allows no permission request. D9 is settled by
       what is held.
-- [ ] No hub runs in `nix flake check`, so the `saarthi` driver's own check is that experiment's script against a
+- [x] No hub runs in `nix flake check`, so the `saarthi` driver's own check is that experiment's script against a
       real hub. It is run again at every change of the saarthi commit: a line of `AGENTS.md`, **by hand**.
-- [ ] `nix/node.nix`: options for the hub's address, the token's file and the node's name, which write
+- [x] `nix/node.nix`: options for the hub's address, the token's file and the node's name, which write
       `learn.toml`; the guide says the token is a secret of the machine, as the yajna hub's are.
-- [ ] `docs/reports/<date>-saarthi-handoff.md` for the agent that keeps saarthi. What yajna now depends on: the
+- [x] `docs/reports/<date>-saarthi-handoff.md` for the agent that keeps saarthi. What yajna now depends on: the
       calls of 4.6 and the fields it reads, and the labels `yajna.lesson` and `yajna.notebook`. What it asks
       for: the generated code of `saarthi-proto` committed, so that an app builds without `protoc`; a spawn's
       own allowed tools and system prompt (its apps phase, item 12), which would hold a teacher's lane and keep
@@ -64,3 +64,18 @@ done ones. The project page's *Progress* lists this phase on one line.
       saarthi's node on the machine, and it goes on once more.*
 
 ## Notes
+- The first item waits for `ci`: `nix flake check` passes, and nothing is pushed, so nobody knows yet whether the client builds
+  for Windows. The driver was built with it and not after. If it does not build there, that job and that release target get
+  `--no-default-features`, which builds and passes clippy here.
+- The experiment is [[EXP-20261223-21xxc2]], [[RUN-20261223-21xy9x]]: three lessons to `done`, nothing held, one nudge for an
+  absence and one for a killed session.
+- Settled while building:
+  - Without a runner there is no driver object: `none` is its absence, and the lesson's line is made from the checkout alone.
+  - A server that watches a checkout's lessons holds a shared lock in `.yajna/learn/`, by which `learn start` and `learn doctor` know
+    that one does.
+  - A hub that could not be reached leaves no mark that the teacher was woken, so it is tried again when the hub is back; a
+    refusal does, and the lesson says *No teacher*, why, and *Start one*.
+  - `yajna new agent` refuses a teacher before it asks who is calling.
+  - `wait` is in `learn.toml` for the machine, and is read by the teacher's own `yajna`.
+- Not tried on a real one: *Allow* and *Deny*, since nothing was held in five lessons. The hub's `Resolve` was tried by
+  [[EXP-20261223-01h8ry]], and the line and its buttons against a stand-in.

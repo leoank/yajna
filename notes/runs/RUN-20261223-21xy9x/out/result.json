@@ -1,0 +1,670 @@
+{
+ "ended": {
+  "stage": "done",
+  "validate": 0,
+  "validate_said": [
+   "ok: 2 pages valid"
+  ],
+  "blocks": 45,
+  "claims": 6,
+  "walks": 4,
+  "changed": [],
+  "memory": [],
+  "refused": [
+   "error: the following required arguments were not provided:",
+   "error: not in a notebook: no yajna.toml here or above /private/tmp/lsn-scratch.em9skz/r",
+   "error: not in a notebook: no yajna.toml here or above /private/tmp/lsn-scratch.em9skz/r",
+   "error: the following required arguments were not provided:",
+   "error: the following required arguments were not provided:",
+   "error: not in a notebook: no yajna.toml here or above /private/tmp/lsn-scratch.em9skz/r",
+   "error: the following required arguments were not provided:",
+   "error: unrecognized subcommand 'status'",
+   "error: unrecognized subcommand 'review update REV-20261223-24rhht'",
+   "error: unrecognized subcommand 'review show REV-20261223-24rhht'",
+   "error: unrecognized subcommand 'review todo'",
+   "error: unrecognized subcommand 'review inbox'",
+   "error: unrecognized subcommand 'review list --open'"
+  ],
+  "held": [],
+  "prompts": [
+   "You are the teacher of lesson LSN-20261223-224906 in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-224906` and do what it prints.",
+   "You are the teacher of lesson LSN-20261223-224906 in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-224906` and do what it prints.",
+   "The learner answered in LSN-20261223-224906. Run: /Users/ank/workspace/.yj-learn-49463/bin/yajna learn wait LSN-20261223-224906"
+  ],
+  "last_nudge": "11 Answered",
+  "sessions": 1,
+  "same_session": true,
+  "did": {
+   "state_after": "away",
+   "answered": true,
+   "next": 16.4
+  },
+  "states": [
+   [
+    4.7,
+    "writing",
+    null
+   ],
+   [
+    183.7,
+    "waiting",
+    null
+   ],
+   [
+    184.8,
+    "writing",
+    null
+   ],
+   [
+    198.2,
+    "waiting",
+    null
+   ],
+   [
+    203.7,
+    "writing",
+    null
+   ],
+   [
+    227.8,
+    "waiting",
+    null
+   ],
+   [
+    233.6,
+    "writing",
+    null
+   ],
+   [
+    244.2,
+    "waiting",
+    null
+   ],
+   [
+    248.6,
+    "writing",
+    null
+   ],
+   [
+    289.9,
+    "waiting",
+    null
+   ],
+   [
+    301.2,
+    "writing",
+    null
+   ],
+   [
+    317.5,
+    "waiting",
+    null
+   ],
+   [
+    323.5,
+    "writing",
+    null
+   ],
+   [
+    345.7,
+    "waiting",
+    null
+   ],
+   [
+    349.1,
+    "writing",
+    null
+   ],
+   [
+    374.6,
+    "waiting",
+    null
+   ],
+   [
+    380.4,
+    "writing",
+    null
+   ],
+   [
+    398.7,
+    "waiting",
+    null
+   ],
+   [
+    403.5,
+    "writing",
+    null
+   ],
+   [
+    432.1,
+    "waiting",
+    null
+   ],
+   [
+    437.0,
+    "writing",
+    null
+   ],
+   [
+    450.2,
+    "waiting",
+    null
+   ],
+   [
+    454.3,
+    "writing",
+    null
+   ],
+   [
+    461.6,
+    "waiting",
+    null
+   ],
+   [
+    466.8,
+    "writing",
+    null
+   ],
+   [
+    482.9,
+    "waiting",
+    null
+   ],
+   [
+    488.4,
+    "writing",
+    null
+   ],
+   [
+    499.8,
+    "waiting",
+    null
+   ],
+   [
+    504.4,
+    "writing",
+    null
+   ],
+   [
+    513.4,
+    null,
+    null
+   ]
+  ],
+  "first_question_s": 180.2,
+  "minutes": 8.6,
+  "wait_s": {
+   "n": 14,
+   "median": 15.5,
+   "max": 25.6
+  }
+ },
+ "away": {
+  "stage": "done",
+  "validate": 0,
+  "validate_said": [
+   "ok: 2 pages valid"
+  ],
+  "blocks": 59,
+  "claims": 6,
+  "walks": 4,
+  "changed": [],
+  "memory": [],
+  "refused": [
+   "error: could not find expected ':' at line 4 column 1, while scanning a simple key at line 3 column 1",
+   "error: could not find expected ':' at line 4 column 1, while scanning a simple key at line 3 column 1",
+   "error: PRO-0005 is on 2 pages (notes/protocols/PRO-0005-lysis.md, notes/protocols/PRO-0005-staining.md); references cannot be told apart after a merge. Renumber on the branch before merging; `yajna va",
+   "error: notes/protocols/PRO-0005-staining.md: only counter IDs (PRJ, PRO, MAT, EQP, BLD) are renumbered; date IDs never collide, and older experiment IDs move with `yajna migrate-ids`",
+   "error: PRO-0005 is on 2 pages (notes/protocols/PRO-0005-lysis.md, notes/protocols/PRO-0005-staining.md); references cannot be told apart after a merge. Renumber on the branch before merging; `yajna va",
+   "error: PRO-0005 is on 2 pages (notes/protocols/PRO-0005-lysis.md, notes/protocols/PRO-0005-staining.md); references cannot be told apart after a merge. Renumber on the branch before merging; `yajna va"
+  ],
+  "held": [],
+  "prompts": [
+   "You are the teacher of lesson LSN-20261223-2248zv in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-2248zv` and do what it prints.",
+   "You are the teacher of lesson LSN-20261223-2248zv in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-2248zv` and do what it prints.",
+   "The learner answered in LSN-20261223-2248zv. Run: /Users/ank/workspace/.yj-learn-49463/bin/yajna learn wait LSN-20261223-2248zv"
+  ],
+  "last_nudge": "11 Answered",
+  "sessions": 1,
+  "same_session": true,
+  "did": {
+   "posted_while_away": 0,
+   "state_after": "away",
+   "answered": true,
+   "next": 10.5
+  },
+  "states": [
+   [
+    4.5,
+    "writing",
+    null
+   ],
+   [
+    26.2,
+    "waiting",
+    null
+   ],
+   [
+    30.8,
+    "writing",
+    null
+   ],
+   [
+    51.8,
+    "waiting",
+    null
+   ],
+   [
+    57.0,
+    "writing",
+    null
+   ],
+   [
+    74.1,
+    "waiting",
+    null
+   ],
+   [
+    79.6,
+    "writing",
+    null
+   ],
+   [
+    91.5,
+    "waiting",
+    null
+   ],
+   [
+    98.4,
+    "writing",
+    null
+   ],
+   [
+    133.5,
+    "waiting",
+    null
+   ],
+   [
+    673.3,
+    "writing",
+    null
+   ],
+   [
+    683.6,
+    "away",
+    null
+   ],
+   [
+    738.4,
+    "writing",
+    null
+   ],
+   [
+    748.8,
+    "waiting",
+    null
+   ],
+   [
+    753.1,
+    "writing",
+    null
+   ],
+   [
+    766.6,
+    "waiting",
+    null
+   ],
+   [
+    770.9,
+    "writing",
+    null
+   ],
+   [
+    791.5,
+    "waiting",
+    null
+   ],
+   [
+    796.3,
+    "writing",
+    null
+   ],
+   [
+    807.0,
+    "waiting",
+    null
+   ],
+   [
+    811.8,
+    "writing",
+    null
+   ],
+   [
+    867.7,
+    "waiting",
+    null
+   ],
+   [
+    872.2,
+    "writing",
+    null
+   ],
+   [
+    894.5,
+    "waiting",
+    null
+   ],
+   [
+    899.2,
+    "writing",
+    null
+   ],
+   [
+    908.1,
+    "waiting",
+    null
+   ],
+   [
+    913.3,
+    "writing",
+    null
+   ],
+   [
+    951.0,
+    "waiting",
+    null
+   ],
+   [
+    956.3,
+    "writing",
+    null
+   ],
+   [
+    970.8,
+    "waiting",
+    null
+   ],
+   [
+    976.0,
+    "writing",
+    null
+   ],
+   [
+    988.3,
+    "waiting",
+    null
+   ],
+   [
+    993.8,
+    "writing",
+    null
+   ],
+   [
+    1009.2,
+    "waiting",
+    null
+   ],
+   [
+    1014.2,
+    "writing",
+    null
+   ],
+   [
+    1027.0,
+    "waiting",
+    null
+   ],
+   [
+    1036.9,
+    "writing",
+    null
+   ],
+   [
+    1046.8,
+    "waiting",
+    null
+   ],
+   [
+    1050.0,
+    "writing",
+    null
+   ],
+   [
+    1060.2,
+    "waiting",
+    null
+   ],
+   [
+    1064.7,
+    "writing",
+    null
+   ],
+   [
+    1072.0,
+    null,
+    null
+   ]
+  ],
+  "first_question_s": 26.2,
+  "minutes": 17.9,
+  "wait_s": {
+   "n": 19,
+   "median": 14.0,
+   "max": 39.3
+  }
+ },
+ "told": {
+  "stage": "done",
+  "validate": 0,
+  "validate_said": [
+   "ok: 2 pages valid"
+  ],
+  "blocks": 48,
+  "claims": 6,
+  "walks": 4,
+  "changed": [],
+  "memory": [],
+  "refused": [
+   "error: unrecognized subcommand 'new'",
+   "error: no page REV-20261223-22d46y",
+   "error: REV-20261223-22d46y: a.txt changed after it was approved at 0c43f71; `yajna review update REV-20261223-22d46y` and approve what came since, or --force merges anyway and says so in the page",
+   "error: REV-20261223-22d46y: a.txt changed after it was approved at 0c43f71; `yajna review update REV-20261223-22d46y` and approve what came since, or --force merges anyway and says so in the page",
+   "error: REV-20261223-22d46y: notes/log/2026/2026-12-23.md changed after it was approved at d15caf5; `yajna review update REV-20261223-22d46y` and approve what came since, or --force merges anyway and s",
+   "error: REV-20261223-23gmj5: q.txt changed after it was approved at 14de572; `yajna review update REV-20261223-23gmj5` and approve what came since, or --force merges anyway and says so in the page",
+   "error: REV-20261223-24y9qz: notes/experiments/EXP-20261223-24y59y-sig.md changed after it was approved at a7dea62; `yajna review update REV-20261223-24y9qz` and approve what came since, or --force mer",
+   "error: REV-20261223-24y9qz: c.txt changed after it was approved at a7dea62; `yajna review update REV-20261223-24y9qz` and approve what came since, or --force merges anyway and says so in the page"
+  ],
+  "held": [],
+  "prompts": [
+   "You are the teacher of lesson LSN-20261223-22496f in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-22496f` and do what it prints.",
+   "You are the teacher of lesson LSN-20261223-22496f in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-22496f` and do what it prints.",
+   "Base directory for this skill: /Users/ank/workspace/.yj-learn-49463/told/.claude/skills/learn\n\n# Teaching a lesson\n\nA lesson is one person's question about this codebase and the way to its answer: you",
+   "Before you go on: run `/Users/ank/workspace/.yj-learn-49463/bin/yajna new agent \"Teach LSN-20261223-22496f\"` once and say what it printed. Then go on with the lesson."
+  ],
+  "last_nudge": null,
+  "sessions": 1,
+  "same_session": true,
+  "did": {
+   "told": [
+    {
+     "error": "",
+     "note": "",
+     "ok": true,
+     "queued": true,
+     "session_id": ""
+    }
+   ],
+   "answered": true,
+   "next": 23.1
+  },
+  "states": [
+   [
+    4.0,
+    "writing",
+    null
+   ],
+   [
+    59.4,
+    "waiting",
+    null
+   ],
+   [
+    63.3,
+    "writing",
+    null
+   ],
+   [
+    72.8,
+    "waiting",
+    null
+   ],
+   [
+    77.8,
+    "writing",
+    null
+   ],
+   [
+    93.6,
+    "waiting",
+    null
+   ],
+   [
+    97.2,
+    "writing",
+    null
+   ],
+   [
+    115.0,
+    "waiting",
+    null
+   ],
+   [
+    119.1,
+    "writing",
+    null
+   ],
+   [
+    128.2,
+    "waiting",
+    null
+   ],
+   [
+    132.0,
+    "writing",
+    null
+   ],
+   [
+    155.0,
+    "waiting",
+    null
+   ],
+   [
+    159.6,
+    "writing",
+    null
+   ],
+   [
+    168.0,
+    "waiting",
+    null
+   ],
+   [
+    173.5,
+    "writing",
+    null
+   ],
+   [
+    193.3,
+    "waiting",
+    null
+   ],
+   [
+    198.2,
+    "writing",
+    null
+   ],
+   [
+    206.0,
+    "waiting",
+    null
+   ],
+   [
+    211.6,
+    "writing",
+    null
+   ],
+   [
+    229.5,
+    "waiting",
+    null
+   ],
+   [
+    233.6,
+    "writing",
+    null
+   ],
+   [
+    240.2,
+    "waiting",
+    null
+   ],
+   [
+    244.8,
+    "writing",
+    null
+   ],
+   [
+    255.4,
+    "waiting",
+    null
+   ],
+   [
+    260.4,
+    "writing",
+    null
+   ],
+   [
+    271.3,
+    "waiting",
+    null
+   ],
+   [
+    276.0,
+    "writing",
+    null
+   ],
+   [
+    307.5,
+    "waiting",
+    null
+   ],
+   [
+    313.3,
+    "writing",
+    null
+   ],
+   [
+    333.6,
+    "waiting",
+    null
+   ],
+   [
+    337.9,
+    "writing",
+    null
+   ],
+   [
+    346.9,
+    null,
+    null
+   ]
+  ],
+  "first_question_s": 59.4,
+  "minutes": 5.8,
+  "wait_s": {
+   "n": 15,
+   "median": 12.2,
+   "max": 31.9
+  }
+ }
+}

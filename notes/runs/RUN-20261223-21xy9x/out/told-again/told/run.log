@@ -1,0 +1,8 @@
+02:04:30 told: LSN-20261223-28y94b started, its teacher 4f49976a-f734-4d4c-94e6-cd6aa22a4f8a: note: its teacher is session 4f49976a-f734-4d4c-94e6-cd6aa22a4f8a
+02:05:15 told: probing: B1 quiz probe answered, the teacher was waiting
+02:05:26 told: probing: B3 recall probe answered, the teacher was waiting
+02:05:38 told: probing: B5 quiz probe answered, the teacher was waiting
+02:05:56 told: planning: B8 plan  answered, the teacher was waiting
+02:06:36 told: told to open a session page: [{'error': '', 'note': '', 'ok': True, 'queued': False, 'session_id': ''}]
+02:06:39 told: teaching: B10 recall predict answered, the teacher was waiting
+02:06:53 told: the next block 13.5 s after that answer

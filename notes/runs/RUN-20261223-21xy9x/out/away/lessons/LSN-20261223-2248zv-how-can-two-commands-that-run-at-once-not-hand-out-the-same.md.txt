@@ -1,0 +1,98 @@
+---
+id: LSN-20261223-2248zv
+type: lesson
+schema_version: 1
+title: How can two commands that run at once not hand out the same ID?
+asks: How can two commands that run at once not hand out the same ID?                # what the learner asked; with found:, its line in lists
+found: Two commands never give the same counted ID when they lock the same counters.yaml, because each reads what the last one wrote; the boundary is that file, not the machine or the branch. Beyond it, two clones give the same number and a git merge need not show it, so the duplicate has to be found with validate --against and renumbered before merging. Date IDs need nothing shared and are only probably unique, which commands started together can show.
+kind: teach               # teach | practice
+status: done
+project: PRJ-0001
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0044-counter-ids-under-a-lock-on-counters-yaml.md, tools/yajna/src/vault.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: ecdc40c0-b2ec-4900-9f55-9c261bbc18c1
+host: rogue
+started: 2026-12-23T01:52+00:00
+finished: 2026-12-23T02:10+00:00
+created: 2026-12-23
+author: ada
+---
+
+## Goal
+How can two commands that run at once not hand out the same ID?
+
+*Concretely:* Say exactly what keeps two commands that run at once from giving the same ID, where that guarantee stops, and what takes over beyond it.
+
+## Assessment
+**Why the read must be under the lock.** Held. You reasoned from the steps that a lock around the write alone leaves both commands with the same 4, and that the file then ends at 5, not 6. The lesson need not teach this again.
+
+**What a lock is on.** Held for one case: you said the lock and the read stay with the file that was opened, not with its name, so replacing the file by a rename breaks it.
+
+**Whom a lock stops.** You reason well from its being advisory: a program that does not ask is not held back. You were less sure (60) about how the file is written, and asked whether it is emptied before the write. The question did not say. What another program can see in the middle of a write was not tested.
+
+**How far the lock reaches.** This is where it runs out. You were right that two clones both give `PRO-0005`. Two things in the reasons do not hold:
+
+- "The lock only works on one machine", and that it protects against "other commands on the same machine". The machine is not the boundary. Whether this is a picture you hold or a quick way of saying it was not tested.
+- "The merge will conflict on counters.yaml and on the two PRO-0005 pages." You said you were sure about the protocols. I made two clones, one protocol with its own title in each, and merged: git reported no conflict at all.
+
+**IDs without a lock.** You worked out 1 in 1024 for two runs in the same tenth of a second, and that it is a small risk and not a guarantee. That is right. You were unsure how good those odds really are.
+
+**Not tested.** Why some kinds of page have counted IDs and others date IDs, and what finds and repairs a number given twice.
+
+## Plan
+You already have why the read and the write must sit under one lock, so that is not taught again. First comes what bounds the lock, because "the same machine" is not it, and then what git does when two numbers given apart come together, because it does not do what you expect. From there follow the two things that work where the lock cannot: finding and repairing a number given twice, and IDs that need nothing shared. Your question about emptying the file before the write gets a short branch of its own, since it is the other half of what the decision record had to solve.
+
+```mermaid
+graph TD
+  lock-reach["What the lock is shared by"] --> silent-merge["What git makes of two equal numbers"]
+  silent-merge --> repair["Finding and repairing a duplicate"]
+  lock-reach --> dated["IDs that need nothing shared"]
+  silent-merge --> dated
+  write-over["What a reader sees during a write"] --> whole["What is guaranteed, and where"]
+  repair --> whole
+  dated --> whole
+```
+
+## Claims
+- C1 Two commands that allocate a counter ID take turns exactly when they lock the same counters.yaml; which machine, branch or worktree they run in matters only through which file that is
+  - at: tools/yajna/src/vault.rs:864-883 @ 1037628, docs/decisions/ADR-0044-counter-ids-under-a-lock-on-counters-yaml.md @ 1037628
+  - from: B15
+  - by: agent:claude
+- C2 When two clones each allocate the same counter ID, a git merge does not report it: equal counter lines merge cleanly and pages with different titles have different paths, so a conflict or its absence says nothing about duplicate IDs
+  - rests on: C1
+  - at: tools/yajna/src/vault.rs:885-919 @ 1037628
+  - from: B21
+  - by: agent:claude
+- C3 yajna renumber can repair a counter ID given out on two branches only before they are merged in either direction, because in merged files a link to the ID no longer says which page it meant; yajna validate --against main finds the duplicate in time
+  - rests on: C2
+  - at: .claude/skills/yajna/references/worktrees.md @ 1037628
+  - from: B27
+  - by: agent:claude
+- C4 A date ID is made from the time in tenths of a second and one of 1024 random values, with nothing looked up, so it needs no shared file and is only probably unique; commands started together can get the same one
+  - rests on: C1
+  - at: tools/yajna/src/vault.rs:285-299 @ 1037628, tools/yajna/src/vault.rs:885-905 @ 1037628
+  - from: B37
+  - by: agent:claude
+- C5 update_counters writes the new counters over the old text and then cuts the file to length, so a reader that takes no lock never finds counters.yaml empty; the lock protects only those who take it
+  - rests on: C1
+  - at: tools/yajna/src/vault.rs:873-882 @ 1037628, tools/yajna/src/vault.rs:650-662 @ 1037628, docs/decisions/ADR-0044-counter-ids-under-a-lock-on-counters-yaml.md @ 1037628
+  - from: B45
+  - by: agent:claude
+- C6 An ID that may never repeat has to be a counter ID with every command allocating from one shared counters.yaml under its lock; separate clones repeat counter IDs, and date IDs are only probably unique
+  - rests on: C1, C3, C4
+  - at: tools/yajna/src/vault.rs:864-920 @ 1037628, docs/decisions/ADR-0044-counter-ids-under-a-lock-on-counters-yaml.md @ 1037628
+  - from: B55
+  - by: agent:claude
+
+## Open
+- The lock on a network file server was reasoned from the decision record and not tried.
+- ADR-0044 lists reviews (REV) among the counted IDs; the code makes them dated.
+- The guide and the tool's own message say that date IDs never collide; in a scratch notebook two did, and with the same title one page overwrote the other without an error.
+- yajna renumber gives the next number free in its own checkout, which main may already have used; validate --against main has to be run again after it.
+- Vault::next_counter reads counters.yaml without the lock; which commands call it is not visible in this repository.
+- The open sample-tube question was not answered in the learner's own words; its parts were checked with two smaller questions instead.

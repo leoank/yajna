@@ -1,0 +1,53 @@
+---
+id: LSN-20261223-28y94b
+type: lesson
+schema_version: 1
+title: Why does merging a branch refuse what changed after its approval?
+asks: Why does merging a branch refuse what changed after its approval?                # what the learner asked; with found:, its line in lists
+found: null               # what is held now, in one line, written when it is done
+kind: teach               # teach | practice
+status: open
+project: PRJ-0001
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md, tools/yajna/src/review/verdict.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: 4f49976a-f734-4d4c-94e6-cd6aa22a4f8a
+host: rogue
+started: 2026-12-23T02:04+00:00
+finished: null
+created: 2026-12-23
+author: ada
+---
+
+## Goal
+Why does merging a branch refuse what changed after its approval?
+
+*Concretely:* See why `yajna review merge` has to refuse a branch that changed after its approval: what an approval is of, why the review's status cannot show the change, and why the merge is where it is caught.
+
+## Assessment
+**Git: branch names and commit IDs.** Firm; this is the floor. You reason from a branch as a pointer that moves and a commit ID as one fixed snapshot (95% sure, with the right reason), and you know a plain merge brings in everything on the branch.
+
+**What an approval is of.** This is where it runs out. You hold that "an approval is of the branch, so whatever is on the branch when it is merged has been approved". That is wrong. You also reasoned, rightly, that Ada read the diff at 14:00, when only A and B were there, and so said yes to those two. You saw that the two clash and did not know which is the rule. The second one is.
+
+**What the review's page knows of a later commit.** You picked the right answer, that the page stays `approved` and unchanged, at 45%, and partly because it fitted the belief above. So it is not held yet: the page stays as it is for another reason.
+
+**Not tested.** Why the check sits at the merge, and refuses instead of warning; what does not count as a change; what `--force` does; what you do after a refusal.
+
+## Plan
+First the clash you ran into: whether an approval is of the branch or of what was read. That settles what the approval has to write down, and you already have the git for it. Beside it, what happens in the notebook when a commit lands, which is why the status cannot help. Those two together give the place where the change has to be caught, and then why it is a refusal and not a warning. The cases the merge does not count as a change are left out; say so if you want them in.
+
+```mermaid
+graph TD
+  what-was-read["A yes covers what was read"] --> names-commit["An approval names a commit"]
+  nothing-runs["Nothing runs when a commit lands"] --> at-merge["The merge has to look"]
+  names-commit --> at-merge
+  at-merge --> refuses["It refuses, not warns"]
+```
+
+## Claims
+
+## Open

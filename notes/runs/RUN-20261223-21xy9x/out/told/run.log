@@ -1,0 +1,19 @@
+01:52:52 told: LSN-20261223-22496f started, its teacher c9725fe1-ba08-427c-822e-b65dba64f1a8: note: its teacher is session c9725fe1-ba08-427c-822e-b65dba64f1a8
+01:53:54 told: probing: B1 quiz probe answered, the teacher was waiting
+01:54:08 told: probing: B3 recall probe answered, the teacher was waiting
+01:54:28 told: probing: B5 quiz probe answered, the teacher was waiting
+01:54:49 told: planning: B8 plan  answered, the teacher was waiting
+01:55:00 told: told to open a session page: [{'error': '', 'note': '', 'ok': True, 'queued': True, 'session_id': ''}]
+01:55:03 told: teaching: B10 recall predict answered, the teacher was waiting
+01:55:26 told: the next block 23.1 s after that answer
+01:55:30 told: teaching: B14 quiz check answered, the teacher was waiting
+01:55:43 told: teaching: B17 recall predict answered, the teacher was waiting
+01:56:08 told: teaching: B21 quiz check answered, the teacher was waiting
+01:56:22 told: teaching: B24 recall predict answered, the teacher was waiting
+01:56:43 told: teaching: B27 quiz check answered, the teacher was waiting
+01:56:55 told: teaching: B30 recall predict answered, the teacher was waiting
+01:57:10 told: teaching: B34 recall check answered, the teacher was waiting
+01:57:27 told: teaching: B37 recall predict answered, the teacher was waiting
+01:58:03 told: teaching: B41 quiz check answered, the teacher was waiting
+01:58:29 told: teaching: B45 recall check answered, the teacher was waiting
+01:58:38 told: stage done

@@ -1,0 +1,87 @@
+---
+id: LSN-20261223-22496f
+type: lesson
+schema_version: 1
+title: Why does merging a branch refuse what changed after its approval?
+asks: Why does merging a branch refuse what changed after its approval?                # what the learner asked; with found:, its line in lists
+found: An approval covers the commit that was read, not whatever the branch holds later, while a merge takes everything up to the tip. `yajna review merge` therefore compares the commit in the last approval line with the tip, at the one moment yajna is sure to run before the change reaches `main`, and refuses because a warning would be read too late. You can say for a new case whether it refuses, by asking whether the merge would bring in something nobody approved.
+kind: teach               # teach | practice
+status: done
+project: PRJ-0001
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md, tools/yajna/src/review/verdict.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: c9725fe1-ba08-427c-822e-b65dba64f1a8
+host: rogue
+started: 2026-12-23T01:52+00:00
+finished: 2026-12-23T01:58+00:00
+created: 2026-12-23
+author: ada
+---
+
+## Goal
+Why does merging a branch refuse what changed after its approval?
+
+*Concretely:* See why `yajna review merge` has to refuse a branch that changed after its approval, well enough to say for a new case whether it refuses, and why it refuses at the merge and not earlier or with a warning only.
+
+## Assessment
+**What a git merge brings: held.** You reason from "every commit reachable from the tip", and used it without help: A and B both reach `main`. You also saw that work which came from `main` is no change to `main`, with sound reasons (80% sure). The lesson can start from here.
+
+**What an approval is of: this is where it runs out.** You hold that "an approval is of the branch", so that Mira's approval also covers B, which was committed after she approved. That is wrong: it covers what was there when she gave it, A and what came before. You held it tentatively and said you would want it checked. The lesson starts by taking this apart, since the refusal makes no sense while the approval stretches to whatever the branch holds later.
+
+**What happens on the page when a commit lands: right, not firm.** You picked that the status stays `approved` and the approval names A, at 40% and from git habits. Your reason for the status staying was the same belief, that the approval is of the branch. The right reason is another one, and the lesson has to give it.
+
+**Not tested:** what the merge command compares and what it leaves out besides work from `main` (the review's own page, pages the approval signed), what `--force` does, and what happens with an older approval that names no commit.
+
+## Plan
+It starts with what an approval can be of, because "an approval is of the branch" makes the refusal look pointless. Put beside what you already know, that a merge takes everything up to the tip, the corrected picture leaves a gap: commits that get merged and that nobody approved. Then comes where that gap can be noticed, and why noticing it there has to stop the merge and not only warn. Last is what counts as a change, which you should be able to work out from the reason for the rule, including the case with `main` that you already answered.
+
+```mermaid
+graph TD
+  approval["An approval is of what was read"] --> gap["The tip can be past the approval"]
+  gap --> moment["Only the merge can notice"]
+  moment --> refuse["Why it refuses and does not warn"]
+  gap --> counts["What counts as a change"]
+  refuse --> goal["Refused or not, and why"]
+  counts --> goal
+```
+
+## Claims
+- C1 An approval of a review covers the commit the review showed when it was given, its page's `head`, and not what the branch gets later; only `yajna review update` moves `head`
+  - at: tools/yajna/src/review/verdict.rs:77-90 @ 1958f62, docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md @ 1958f62
+  - from: B13
+  - by: agent:claude
+- C2 What a merge would take that nobody approved is what lies between the commit in the last approval line and the branch's tip; `yajna review merge` compares those two, and neither the status nor the review's `head` can stand in for it
+  - rests on: C1
+  - at: tools/yajna/src/review/verdict.rs:442-460 @ 1958f62, tools/yajna/src/review/verdict.rs:367 @ 1958f62, docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md @ 1958f62
+  - from: B20
+  - by: agent:claude
+- C3 The comparison is made when `yajna review merge` runs because nothing of yajna's runs when a commit lands, and the review rightly stays `approved` meanwhile: the approval of what was read is still true
+  - rests on: C1, C2
+  - at: docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md @ 1958f62, tools/yajna/src/review/verdict.rs:442-460 @ 1958f62
+  - from: B26
+  - by: agent:claude
+- C4 `yajna review merge` refuses and does not only warn, because once it has merged the unread change is in the target branch; `--force` lets a person choose it anyway and the page records why it had to be forced
+  - rests on: C2, C3
+  - at: tools/yajna/src/review/verdict.rs:466-471 @ 1958f62, tools/yajna/src/review/verdict.rs:514-522 @ 1958f62, docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md @ 1958f62
+  - from: B33
+  - by: agent:claude
+- C5 After an approval, `yajna review merge` leaves out the review's own page, pages the approval only signed, and what came from the target branch, because none of these brings in anything unapproved; a conflict settled by hand while merging the target in does count as a change
+  - rests on: C2
+  - at: tools/yajna/src/review/verdict.rs:359-409 @ 1958f62, docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md @ 1958f62
+  - from: B40
+  - by: agent:claude
+- C6 `yajna review merge` refuses a branch changed after its approval because the merge takes the tip while the approval covers only the commit it names; the size of the change does not matter, and the way on is to update the review, read what came since and approve again
+  - rests on: C1, C2, C4, C5
+  - at: docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md @ 1958f62, tools/yajna/src/review/verdict.rs:442-471 @ 1958f62
+  - from: B44
+  - by: agent:claude
+
+## Open
+- A change that is made and then reverted after the approval is still refused, though the file ends as it was; ADR-0061 does not say whether that is meant.
+- ADR-0061 says nothing runs when a commit lands, and does not say whether a git hook was considered.
+- Approvals from before 0.67 name no commit and are merged with a note; this was told and not checked with a question.

@@ -1,0 +1,87 @@
+---
+id: LSN-20261223-224906
+type: lesson
+schema_version: 1
+title: Why is a phase's work a set of commits, and not everything from its start to its end?
+asks: Why is a phase's work a set of commits, and not everything from its start to its end?                # what the learner asked; with found:, its line in lists
+found: 'Lying between a start and an end says nothing about whose a commit is, and the history cannot tell either, so it has to be stated. yajna takes the commits that change the phase''s page after its start, and the commits claimed on that page afterwards, since a commit cannot contain its own hash. You hold the trade as well: a range brings in other work and stops at its end mark, which is, as you took it to be, the newest commit when `phase done` runs; a set can lack a commit nobody claimed, and only somebody who knows the work will notice.'
+kind: teach               # teach | practice
+status: done
+project: PRJ-0001
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0047-a-phase-is-its-commits.md, tools/yajna/src/phase.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: 036ee4a6-40b8-425b-a0f5-fda9e1602e21
+host: rogue
+started: 2026-12-23T01:52+00:00
+finished: 2026-12-23T02:01+00:00
+created: 2026-12-23
+author: ada
+---
+
+## Goal
+Why is a phase's work a set of commits, and not everything from its start to its end?
+
+*Concretely:* See why yajna records a phase's work as a set of commits, how that set is made up (commits that change the phase's page, and commits claimed for it), and what this costs: a commit nobody claims.
+
+## Assessment
+**What a start and an end take in.** Held. You worked out that everything between the two marks is read, whoever it was for, and that waiting for a person moves the end mark past the phase's last commit. You already expected this to be the trouble with ranges.
+
+**Whether the history could tell the phases apart.** Held. You tried files, messages, ticks and the range between ticks, and concluded that something has to be recorded. One thing is open: you said the tick commits "only mark the page". You did not say whether they are part of Alpha's work themselves. You also placed the missing record outside the history, or in a tag in each commit message; where yajna puts it has not come up.
+
+**Showing a set whose commits are not next to each other.** Held, by reasoning, at 70 % sure: each commit against the version directly before it.
+
+**What forgetting does.** Mostly held. You prefer a missing commit to a wrongly placed one, and you saw why it matters for whoever signs. Here is where it ran out: you wrote that the missing commit "shows up as a gap in one place", and also that you would want to see how the tool reports it. Whether anything shows that gap is the open point.
+
+**Not tested.** What the page's `commits:` field and `yajna phase claim` do, what the start and end marks are still used for, what approving a review signs, how often ranges went wrong when it was measured, and the other designs that were turned down.
+
+## Plan
+You already hold why a start and an end take in too much, and why the history alone cannot say whose a commit is, so neither is taught again. The lesson starts where your answers stopped: whether a tick commit is itself part of the phase, and where the missing record can be kept, given that a commit cannot contain its own hash. From those two, the way yajna builds the set follows. It ends on the point you left open, what happens to a commit nobody names, tried out with the tool.
+
+```mermaid
+graph TD
+  own-page["A commit that changes the phase's page is the phase's work"] --> the-set["The set: page commits and claimed commits"]
+  own-hash["A commit cannot contain its own hash"] --> claim-later["A commit is claimed afterwards, on the page"]
+  claim-later --> the-set
+  the-set --> unclaimed["What a commit nobody claims costs"]
+```
+
+## Claims
+- C1 Every non-merge commit after a phase's start that changes the phase's page counts as the phase's work, whatever it changes on the page, without anybody naming it
+  - at: tools/yajna/src/phase.rs:717-737 @ ca1019f, docs/decisions/ADR-0047-a-phase-is-its-commits.md @ ca1019f
+  - from: B15
+  - by: agent:claude
+- C2 A code commit's phase is recorded afterwards: its hash is written into commits: on the phase's page, by a later commit, because a commit cannot contain its own hash
+  - at: tools/yajna/src/phase.rs:170-243 @ ca1019f, docs/decisions/ADR-0047-a-phase-is-its-commits.md @ ca1019f
+  - from: B22
+  - by: agent:claude
+- C3 A commit that records a claim needs no claim itself, because it changes the phase's page
+  - rests on: C1, C2
+  - at: tools/yajna/src/phase.rs:223-230 @ ca1019f, docs/decisions/ADR-0047-a-phase-is-its-commits.md @ ca1019f
+  - from: B22
+  - by: agent:claude
+- C4 For a phase page with commits:, the phase's work is the commits that changed its page since it started plus the commits claimed on it whenever they were made; its until mark excludes nothing
+  - rests on: C1, C2
+  - at: tools/yajna/src/phase.rs:705-764 @ ca1019f, docs/decisions/ADR-0047-a-phase-is-its-commits.md @ ca1019f
+  - from: B30
+  - by: agent:claude
+- C5 Reading a phase as start to end takes in other work without anybody's mistake and misses what comes after the end mark, the closing commit included; reading it as a set misses only what nobody claimed
+  - rests on: C4
+  - at: docs/decisions/ADR-0047-a-phase-is-its-commits.md @ ca1019f, tools/yajna/src/phase.rs:115-126 @ ca1019f
+  - from: B40
+  - by: agent:claude
+- C6 The tool cannot know that an unclaimed commit was forgotten, since some commits rightly belong to no phase; a person who knows the work has to notice it in what yajna phase log lists
+  - rests on: C4
+  - at: docs/rules/phases.md:3-6 @ ca1019f, docs/rules/phases.md:19 @ ca1019f, docs/decisions/ADR-0047-a-phase-is-its-commits.md @ ca1019f
+  - from: B40
+  - by: agent:claude
+
+## Open
+- Whether the app shows commits that belong to no phase: only commands were tried, and none of those tried mentioned one
+- The measured figures are quoted from ADR-0047; the experiment behind them, EXP-20261214-cqe8pw, is not in this repository
+- ADR-0047 calls since and until "dates, not bounds", while its amendment and the code use since as a bound for commits that change the page
+- What approving a phase's review signs was not covered

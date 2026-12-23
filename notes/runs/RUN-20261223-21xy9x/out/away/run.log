@@ -1,0 +1,23 @@
+01:52:52 away: LSN-20261223-2248zv started, its teacher ecdc40c0-b2ec-4900-9f55-9c261bbc18c1: note: its teacher is session ecdc40c0-b2ec-4900-9f55-9c261bbc18c1
+01:53:21 away: probing: B1 quiz probe answered, the teacher was waiting
+01:53:47 away: probing: B3 quiz probe answered, the teacher was waiting
+01:54:10 away: probing: B5 quiz probe answered, the teacher was waiting
+01:54:29 away: probing: B7 recall probe answered, the teacher was waiting
+01:55:05 away: away for 600 s before B10
+02:05:10 away: planning: B10 plan  answered, the teacher was waiting
+02:05:20 away: the next block 10.5 s after that answer
+02:05:23 away: teaching: B12 quiz predict answered, the teacher was waiting
+02:05:41 away: teaching: B16 quiz check answered, the teacher was waiting
+02:06:06 away: teaching: B19 recall predict answered, the teacher was waiting
+02:06:22 away: teaching: B22 quiz check answered, the teacher was waiting
+02:07:23 away: teaching: B25 quiz predict answered, the teacher was waiting
+02:07:49 away: teaching: B28 quiz check answered, the teacher was waiting
+02:08:03 away: teaching: B31 quiz predict answered, the teacher was waiting
+02:08:46 away: teaching: B34 quiz predict answered, the teacher was waiting
+02:09:06 away: teaching: B38 quiz check answered, the teacher was waiting
+02:09:24 away: teaching: B41 quiz predict answered, the teacher was waiting
+02:09:44 away: teaching: B46 quiz check answered, the teacher was waiting
+02:10:07 away: teaching: B50 recall check answered, the teacher was waiting
+02:10:21 away: teaching: B53 quiz check answered, the teacher was waiting
+02:10:34 away: teaching: B56 quiz check answered, the teacher was waiting
+02:10:43 away: stage done

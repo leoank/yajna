@@ -1,0 +1,18 @@
+01:52:52 ended: LSN-20261223-224906 started, its teacher 036ee4a6-40b8-425b-a0f5-fda9e1602e21: note: its teacher is session 036ee4a6-40b8-425b-a0f5-fda9e1602e21
+01:55:55 ended: probing: B1 quiz probe answered, the teacher was writing
+01:56:14 ended: probing: B3 recall probe answered, the teacher was waiting
+01:56:44 ended: probing: B5 quiz probe answered, the teacher was waiting
+01:57:00 ended: probing: B7 recall probe answered, the teacher was waiting
+01:57:42 ended: the session killed and the server stopped at B10
+01:57:53 ended: planning: B10 plan  answered, the teacher was waiting
+01:58:09 ended: the next block 16.4 s after that answer
+01:58:14 ended: teaching: B12 recall predict answered, the teacher was waiting
+01:58:40 ended: teaching: B16 quiz check answered, the teacher was waiting
+01:59:11 ended: teaching: B19 recall predict answered, the teacher was waiting
+01:59:34 ended: teaching: B23 recall check answered, the teacher was waiting
+02:00:07 ended: teaching: B27 quiz predict answered, the teacher was waiting
+02:00:24 ended: teaching: B31 quiz check answered, the teacher was waiting
+02:00:37 ended: teaching: B34 recall predict answered, the teacher was waiting
+02:00:58 ended: teaching: B38 recall check answered, the teacher was waiting
+02:01:14 ended: teaching: B41 quiz check answered, the teacher was waiting
+02:01:25 ended: stage done

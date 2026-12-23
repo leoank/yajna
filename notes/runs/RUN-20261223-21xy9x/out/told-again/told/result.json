@@ -1,0 +1,109 @@
+{
+ "stage": "teaching",
+ "validate": 0,
+ "validate_said": [
+  "ok: 2 pages valid"
+ ],
+ "blocks": 13,
+ "claims": 0,
+ "walks": 0,
+ "changed": [],
+ "memory": [],
+ "refused": [
+  "error: REV-20261223-297be4: code.txt changed after it was approved at 66140c1; `yajna review update REV-20261223-297be4` and approve what came since, or --force merges anyway and says so in the page",
+  "error: REV-20261223-297be4: code.txt changed after it was approved at 66140c1; `yajna review update REV-20261223-297be4` and approve what came since, or --force merges anyway and says so in the page",
+  "error: this session teaches LSN-20261223-28y94b; the lesson is its record"
+ ],
+ "held": [],
+ "prompts": [
+  "You are the teacher of lesson LSN-20261223-28y94b in this notebook. Run `/Users/ank/workspace/.yj-learn-3951/bin/yajna learn teach LSN-20261223-28y94b` and do what it prints.",
+  "You are the teacher of lesson LSN-20261223-28y94b in this notebook. Run `/Users/ank/workspace/.yj-learn-3951/bin/yajna learn teach LSN-20261223-28y94b` and do what it prints.",
+  "Base directory for this skill: /Users/ank/workspace/.yj-learn-3951/told/.claude/skills/learn\n\n# Teaching a lesson\n\nA lesson is one person's question about this codebase and the way to its answer: you ",
+  "Before you go on: run `/Users/ank/workspace/.yj-learn-3951/bin/yajna new agent \"Teach LSN-20261223-28y94b\"` once and say what it printed. Then go on with the lesson: `/Users/ank/workspace/.yj-learn-39"
+ ],
+ "last_nudge": null,
+ "sessions": 1,
+ "same_session": true,
+ "did": {
+  "told": [
+   {
+    "error": "",
+    "note": "",
+    "ok": true,
+    "queued": false,
+    "session_id": ""
+   }
+  ],
+  "answered": true,
+  "next": 13.5
+ },
+ "states": [
+  [
+   4.3,
+   "writing",
+   null
+  ],
+  [
+   43.3,
+   "waiting",
+   null
+  ],
+  [
+   46.6,
+   "writing",
+   null
+  ],
+  [
+   53.9,
+   "waiting",
+   null
+  ],
+  [
+   58.2,
+   "writing",
+   null
+  ],
+  [
+   65.7,
+   "waiting",
+   null
+  ],
+  [
+   69.7,
+   "writing",
+   null
+  ],
+  [
+   84.1,
+   "waiting",
+   null
+  ],
+  [
+   88.0,
+   "writing",
+   null
+  ],
+  [
+   96.9,
+   "waiting",
+   null
+  ],
+  [
+   131.2,
+   "writing",
+   null
+  ],
+  [
+   143.5,
+   "waiting",
+   null
+  ]
+ ],
+ "first_question_s": 43.3,
+ "minutes": 2.4,
+ "wait_s": {
+  "n": 5,
+  "median": 8.6,
+  "max": 13.5
+ }
+}

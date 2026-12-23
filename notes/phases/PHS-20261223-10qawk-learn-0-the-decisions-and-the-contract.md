@@ -52,3 +52,5 @@ done ones. The project page's *Progress* lists this phase on one line.
   `yajna learn brief`, which is there from 0.72.0, and says so.
 - The plan's 4.1 gives a claim's block a field `at` and every block a time called `at`. A claim is posted with `at`, and the
   file keeps its places as `anchors`.
+- This repository ignores its own lessons, `notes/lessons/method/` apart: ank's answer before the work (open question 2 of the
+  plan), in [[AGS-20261223-10pjfc]].

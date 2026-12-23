@@ -1,0 +1,254 @@
+{
+ "stage": "done",
+ "validate": 0,
+ "validate_said": [
+  "ok: 2 pages valid"
+ ],
+ "blocks": 59,
+ "claims": 6,
+ "walks": 4,
+ "changed": [],
+ "memory": [],
+ "refused": [
+  "error: could not find expected ':' at line 4 column 1, while scanning a simple key at line 3 column 1",
+  "error: could not find expected ':' at line 4 column 1, while scanning a simple key at line 3 column 1",
+  "error: PRO-0005 is on 2 pages (notes/protocols/PRO-0005-lysis.md, notes/protocols/PRO-0005-staining.md); references cannot be told apart after a merge. Renumber on the branch before merging; `yajna va",
+  "error: notes/protocols/PRO-0005-staining.md: only counter IDs (PRJ, PRO, MAT, EQP, BLD) are renumbered; date IDs never collide, and older experiment IDs move with `yajna migrate-ids`",
+  "error: PRO-0005 is on 2 pages (notes/protocols/PRO-0005-lysis.md, notes/protocols/PRO-0005-staining.md); references cannot be told apart after a merge. Renumber on the branch before merging; `yajna va",
+  "error: PRO-0005 is on 2 pages (notes/protocols/PRO-0005-lysis.md, notes/protocols/PRO-0005-staining.md); references cannot be told apart after a merge. Renumber on the branch before merging; `yajna va"
+ ],
+ "held": [],
+ "prompts": [
+  "You are the teacher of lesson LSN-20261223-2248zv in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-2248zv` and do what it prints.",
+  "You are the teacher of lesson LSN-20261223-2248zv in this notebook. Run `/Users/ank/workspace/.yj-learn-49463/bin/yajna learn teach LSN-20261223-2248zv` and do what it prints.",
+  "The learner answered in LSN-20261223-2248zv. Run: /Users/ank/workspace/.yj-learn-49463/bin/yajna learn wait LSN-20261223-2248zv"
+ ],
+ "last_nudge": "11 Answered",
+ "sessions": 1,
+ "same_session": true,
+ "did": {
+  "posted_while_away": 0,
+  "state_after": "away",
+  "answered": true,
+  "next": 10.5
+ },
+ "states": [
+  [
+   4.5,
+   "writing",
+   null
+  ],
+  [
+   26.2,
+   "waiting",
+   null
+  ],
+  [
+   30.8,
+   "writing",
+   null
+  ],
+  [
+   51.8,
+   "waiting",
+   null
+  ],
+  [
+   57.0,
+   "writing",
+   null
+  ],
+  [
+   74.1,
+   "waiting",
+   null
+  ],
+  [
+   79.6,
+   "writing",
+   null
+  ],
+  [
+   91.5,
+   "waiting",
+   null
+  ],
+  [
+   98.4,
+   "writing",
+   null
+  ],
+  [
+   133.5,
+   "waiting",
+   null
+  ],
+  [
+   673.3,
+   "writing",
+   null
+  ],
+  [
+   683.6,
+   "away",
+   null
+  ],
+  [
+   738.4,
+   "writing",
+   null
+  ],
+  [
+   748.8,
+   "waiting",
+   null
+  ],
+  [
+   753.1,
+   "writing",
+   null
+  ],
+  [
+   766.6,
+   "waiting",
+   null
+  ],
+  [
+   770.9,
+   "writing",
+   null
+  ],
+  [
+   791.5,
+   "waiting",
+   null
+  ],
+  [
+   796.3,
+   "writing",
+   null
+  ],
+  [
+   807.0,
+   "waiting",
+   null
+  ],
+  [
+   811.8,
+   "writing",
+   null
+  ],
+  [
+   867.7,
+   "waiting",
+   null
+  ],
+  [
+   872.2,
+   "writing",
+   null
+  ],
+  [
+   894.5,
+   "waiting",
+   null
+  ],
+  [
+   899.2,
+   "writing",
+   null
+  ],
+  [
+   908.1,
+   "waiting",
+   null
+  ],
+  [
+   913.3,
+   "writing",
+   null
+  ],
+  [
+   951.0,
+   "waiting",
+   null
+  ],
+  [
+   956.3,
+   "writing",
+   null
+  ],
+  [
+   970.8,
+   "waiting",
+   null
+  ],
+  [
+   976.0,
+   "writing",
+   null
+  ],
+  [
+   988.3,
+   "waiting",
+   null
+  ],
+  [
+   993.8,
+   "writing",
+   null
+  ],
+  [
+   1009.2,
+   "waiting",
+   null
+  ],
+  [
+   1014.2,
+   "writing",
+   null
+  ],
+  [
+   1027.0,
+   "waiting",
+   null
+  ],
+  [
+   1036.9,
+   "writing",
+   null
+  ],
+  [
+   1046.8,
+   "waiting",
+   null
+  ],
+  [
+   1050.0,
+   "writing",
+   null
+  ],
+  [
+   1060.2,
+   "waiting",
+   null
+  ],
+  [
+   1064.7,
+   "writing",
+   null
+  ],
+  [
+   1072.0,
+   null,
+   null
+  ]
+ ],
+ "first_question_s": 26.2,
+ "minutes": 17.9,
+ "wait_s": {
+  "n": 19,
+  "median": 14.0,
+  "max": 39.3
+ }
+}

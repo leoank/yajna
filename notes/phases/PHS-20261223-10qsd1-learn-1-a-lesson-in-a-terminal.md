@@ -7,7 +7,7 @@ project: PRJ-0001
 status: done
 since: 60733c075a1c641eeee76f134cdda30b709ea4a1
 until: 02fc83ef9723c03ad6fdb1b32343ad0e194fb2f8
-commits: [02fc83ef9723c03ad6fdb1b32343ad0e194fb2f8]
+commits: [02fc83ef9723c03ad6fdb1b32343ad0e194fb2f8, a407c16cb35745993cbdc67ce98d3021ef79be06, be9a985e2e15d2161b11231259f8d0aaabbc0140]
 created: 2026-12-23
 author: agent:claude
 tags: []
@@ -80,6 +80,7 @@ done ones. The project page's *Progress* lists this phase on one line.
   - A claim on a file that is gone since validates when the commit it was read at still has it. It is old, not wrong.
   - `yajna learn show` shows the learner's view, with what the teacher committed to held back as the app will.
   - `--practice`, `--claims`, `--from`, `evidence`, `map` and `--prose` are not there: they are phases 4 to 6.
+- The pre-review raised fifteen threads on [[REV-20261223-1j3awd]], fourteen of them mended in one commit after phase 2's.
 - Two disagreements the teacher found in this repository are not mended here: the comment at the top of
   `tools/yajna/src/phase.rs` still describes a phase as a range, and ADR-0047's first point does not say that commits before
   the start, and merges, are left out.
