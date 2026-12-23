@@ -1,0 +1,84 @@
+---
+id: LSN-20261223-1gyvwj
+type: lesson
+schema_version: 1
+title: Why is a phase's work a set of commits, and not everything from its start to its end? I want to understand what `yajna phase claim` is for.
+asks: Why is a phase's work a set of commits, and not everything from its start to its end? I want to understand what `yajna phase claim` is for.                # what the learner asked; with found:, its line in lists
+found: 'A range from start to done takes in whatever was committed in between, and with alternating work no choice of ends gets the strangers out. Which phase a commit was made for is known only to its maker, so it has to be said: by changing the phase''s page, or by `yajna phase claim`, which writes the commit''s hash on that page. You can say for a given commit whether it needs a claim and on which phase, and what each definition gets wrong when it fails: the range shows too much, the set leaves out what nobody named.'
+kind: teach               # teach | practice
+status: done
+project: PRJ-0001
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0047-a-phase-is-its-commits.md, docs/rules/phases.md, tools/yajna/src/phase.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: 4179d656-23c5-472c-9654-f68cd7aaedee
+host: rogue
+started: 2026-12-23T01:23+00:00
+finished: 2026-12-23T01:28+00:00
+created: 2026-12-23
+author: ada
+---
+
+## Goal
+Why is a phase's work a set of commits, and not everything from its start to its end? I want to understand what `yajna phase claim` is for.
+
+*Concretely:* Be able to say, for any commit, whether it is in a phase's work and why; to derive from how the work is done why start-to-done was the wrong definition; and to know when `yajna phase claim` is needed and when it is not.
+
+## Assessment
+**Git ranges: solid, and where the lesson starts.** You reason from the rule itself: `Q..T` is what is reachable from T and not from Q, and the files a commit touches do not matter. You were sure (95) and the reasons hold.
+
+**What a phase's work is: you hold the older model.** In your words, "everything committed between its start commit and its done commit". So you expected all four commits to be Gamma's; the tool lists only the one that changed Gamma's page. You were at 50, and suspected yourself that commits of another phase might be treated differently. The model is not invented: it is how the tool defined a phase before ADR-0047, and how it still reads a page that has no `commits:` list.
+
+**Why a range goes wrong: this is where it ran out.** You said you could not tell when a range would show the phase's work and nothing else, and did not guess. You do hold the rule this follows from: you used it on `Q..T`, where S is listed although it is about something else. The two have not been put together yet.
+
+**What claiming does:** you said you do not know how the tool treats commits of another phase or of none. A gap, with nothing wrong in it.
+
+**Not tested:** what a review does with the set and what approving it signs; why the tool does not guess which commits belong; why a commit that changes the page needs no claim, and why work and notes are committed separately.
+
+## Plan
+It starts from the range rule you already use, and puts it beside how work is really committed here, to see what start-to-done takes in and what that costs whoever approves the phase. Then the question is where else the answer to "whose commit is this?" could come from: what can be guessed from the history, what was measured about guessing, and which commits answer for themselves. `phase claim` is what is left over once those are settled, so it comes late, and the last station is using it: which commits need it, which do not, and what happens when one is forgotten.
+
+```mermaid
+graph TD
+  range["Start-to-done takes in whatever lands between"] --> said["Whose a commit is must be said, not guessed"]
+  said --> page["A commit that changes the page says it itself"]
+  said --> claim["Claim says it for the others"]
+  page --> claim
+  claim --> use["When to claim, and what a forgotten one costs"]
+```
+
+## Claims
+- C1 A range from a phase's start to its end holds every commit made in between, so when work on other things alternates with the phase, no choice of the two ends gives only the phase's own commits
+  - at: docs/decisions/ADR-0047-a-phase-is-its-commits.md:8-16 @ b609944
+  - from: B12
+  - by: agent:claude
+- C2 Which phase a commit was made for is not recorded by git, so a tool that picks a phase's commits from the history alone is guessing; only whoever made the commit can say it
+  - rests on: C1
+  - at: docs/decisions/ADR-0047-a-phase-is-its-commits.md:22-23 @ b609944, docs/decisions/ADR-0047-a-phase-is-its-commits.md:63-77 @ b609944
+  - from: B18
+  - by: agent:claude
+- C3 A commit made after a phase started that changes the phase's page is that phase's work without anyone naming it, whatever else the commit changes and whatever its message says
+  - rests on: C2
+  - at: tools/yajna/src/phase.rs:717-735 @ b609944, docs/decisions/ADR-0047-a-phase-is-its-commits.md:29-32 @ b609944, docs/decisions/ADR-0047-a-phase-is-its-commits.md:92-96 @ b609944
+  - from: B25
+  - by: agent:claude
+- C4 A phase's work is the commits that changed its page since it started plus the commits its page names in `commits:`, and `yajna phase claim` is what writes a commit's hash into that field
+  - rests on: C2, C3
+  - at: docs/decisions/ADR-0047-a-phase-is-its-commits.md:29-38 @ b609944, tools/yajna/src/phase.rs:172-246 @ b609944, tools/yajna/src/phase.rs:705-763 @ b609944
+  - from: B32
+  - by: agent:claude
+- C5 A commit of a phase's work needs `yajna phase claim` exactly when it does not change the phase's page; one left unclaimed is missing from the phase's review without a warning, and can still be claimed late
+  - rests on: C1, C4
+  - at: docs/rules/phases.md:4-6 @ b609944, docs/rules/phases.md:10-19 @ b609944, docs/decisions/ADR-0047-a-phase-is-its-commits.md:86-87 @ b609944
+  - from: B38
+  - by: agent:claude
+
+## Open
+- The comment at the top of `tools/yajna/src/phase.rs` (lines 1 to 6) still says that `since` and `until` bound a phase's review. The code below it and ADR-0047 say otherwise for a page with `commits:`; the comment is out of date.
+- Point 1 of ADR-0047's decision says every commit that changes the page is the phase's work. Its amendment and the code count only those after the start, and the code also leaves out merge commits, which the record does not mention.
+- The measured numbers come from ADR-0047; the page of the experiment behind them is not in this notebook, so they were not checked against it.
+- What an approval covers was read in ADR-0047 and not tried. What happens to a commit claimed after its phase's review was approved was not looked at.

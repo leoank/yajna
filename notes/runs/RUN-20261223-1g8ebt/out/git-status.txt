@@ -1,0 +1,2 @@
+?? notes/lessons/LSN-20261223-1gyvwj-why-is-a-phase-s-work-a-set-of-commits-and-not-everything-fr.md
+?? notes/lessons/LSN-20261223-1gyvwj/blocks.jsonl

@@ -1,0 +1,17 @@
+01:23:33 LSN-20261223-1gyvwj made
+01:23:37 teacher 4179d656-23c5-472c-9654-f68cd7aaedee
+01:24:29 probing: B1 quiz probe answered
+01:24:41 probing: B3 recall probe answered
+01:24:54 probing: B5 quiz probe answered
+01:25:13 planning: B8 plan  answered
+01:25:27 teaching: B10 recall predict answered
+01:25:45 teaching: B13 quiz check answered
+01:26:00 teaching: B16 recall predict answered
+01:26:24 teaching: B19 recall check answered
+01:26:45 teaching: B22 recall predict answered
+01:27:01 teaching: B26 quiz check answered
+01:27:14 teaching: B29 recall predict answered
+01:27:51 teaching: B33 quiz check answered
+01:28:10 teaching: B36 recall predict answered
+01:28:31 teaching: B39 recall check answered
+01:28:42 stage done

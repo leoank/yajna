@@ -4,8 +4,8 @@ type: phase
 schema_version: 1
 title: "Learn 2: the lesson in the app"
 project: PRJ-0001
-status: planned           # planned | active | done | abandoned
-since: null               # the commit it started at: yajna phase start
+status: active
+since: 02fc83ef9723c03ad6fdb1b32343ad0e194fb2f8
 until: null               # the commit it finished at: yajna phase done
 commits: []               # its work besides commits that change this page: yajna phase claim
 created: 2026-12-23

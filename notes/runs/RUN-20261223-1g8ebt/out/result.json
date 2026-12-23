@@ -1,0 +1,34 @@
+{
+ "stage": "done",
+ "validate": 1,
+ "blocks": 42,
+ "kinds": {
+  "answer": 14,
+  "assess": 1,
+  "claim": 5,
+  "done": 1,
+  "plan": 1,
+  "quiz": 5,
+  "recall": 8,
+  "say": 5,
+  "walk": 2
+ },
+ "changed": [],
+ "refused": [],
+ "said": [
+  "Checking how `phase claim` really behaves in a scratch notebook, then posting the learner's first probe question.",
+  "The learner agreed to the plan, so I'm moving on to teaching, starting with why a start-to-done range takes in other work.",
+  "Teaching the next step now: commits that change a phase's page count on their own. A check question follows.",
+  "Both failure cases are confirmed in a scratch review. Next I'm posting the last teaching step and a closing check that covers the whole goal.",
+  "Lesson LSN-20261223-1gyvwj is finished and closed. By the final check, the learner could say which commits need `yajna phase claim` and on which phase. They could also explain why the old start-to-done range was the wrong definition.\n\n- **Starting point:** they knew git ranges well, but thought a phase's work was everything between its start and its done.\n- **Route:** the lesson had five steps, and they passed the check on each one the first time. Five claims (C1 to C5) are recorded on the lesson page.\n- **Tried for real:** I ran the main cases in a scratch notebook, since removed. One was a forgotten claim: the commit was missing from the phase's review, and `yajna validate` gave no warning.\n\nI also listed these under *Open* in the lesson:\n- **Outdated comment:** the top of `tools/yajna/src/phase.rs` still says `since` and `until` bound a phase's review. That is no longer true for pages with `commits:`.\n- **Gaps in ADR-0047:** its first decision point counts every commit that changes "
+ ],
+ "held": [],
+ "nudges": 0,
+ "first_question_s": 49.0,
+ "minutes": 5.3,
+ "wait_s": {
+  "n": 14,
+  "median": 11.6,
+  "max": 31.5
+ }
+}

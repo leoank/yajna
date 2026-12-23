@@ -1,0 +1,2 @@
+docs/decisions/ADR-0047-a-phase-is-its-commits.md: no row in docs/decisions/README.md
+1 problem in 1 file, 2 pages checked
