@@ -61,6 +61,10 @@ items with the rest.
 - [x] [[PHS-20261222-hnkrj6]] Cleanup 5: the prose says what is
 - [x] [[PHS-20261222-hnkrhf]] Cleanup 6: the edges
 - [ ] [[PHS-20261222-hppv8z]] Scaling: what the acceptance left open
+- [x] [[PHS-20261223-10qawk]] Learn 0: the decisions and the contract
+- [ ] [[PHS-20261223-10qsd1]] Learn 1: a lesson in a terminal
+- [ ] [[PHS-20261223-10r81m]] Learn 2: the lesson in the app
+- [ ] [[PHS-20261223-10rpek]] Learn 3: a teacher from the app
 
 ## Open questions
 - The experiment tree takes its theme from an experiment's first tag. Is that enough, or

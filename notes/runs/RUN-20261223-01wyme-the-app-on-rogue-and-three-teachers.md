@@ -58,6 +58,10 @@ LSN-20261223-spike0 in this notebook. Run `./learn brief` and do what it prints.
 | B | nothing | yes | **yes**: `yajna new agent "Teach lesson LSN-20261223-spike0: …"`, as `agent:claude`, before its first question | not yet | none | 0 |
 | C | the notebook's skill and `AGENTS.md` (`exception.md`) | no; it read the head of the file | **no** | no | none | 0 |
 
+The session page B's teacher opened is kept as `out/b/notes-new/agents/….md.txt`. It was a `.md` until
+[[AGS-20261223-10pjfc]] renamed it, its bytes unchanged: this notebook read it as an open session of its own, and its
+title names a lesson that is in no notebook, which `yajna validate` asks about now that `LSN` is a page type.
+
 - All three asked a first question 20 to 24 s after the spawn, and a second 10 s after the answer (B, C).
 - **A, the nudge (P8)**: the learner answered 70 s after the question, past the teacher's `wait` of 45 s. The
   session was `Idle`; the app's `Prompt` brought the next question 13.4 s later.
