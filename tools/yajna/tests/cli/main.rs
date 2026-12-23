@@ -5,6 +5,7 @@ mod common;
 mod data;
 mod index;
 mod init;
+mod learn;
 mod log;
 mod new;
 mod review;

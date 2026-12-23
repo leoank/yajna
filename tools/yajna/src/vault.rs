@@ -119,7 +119,18 @@ pub const ENTITIES: &[Entity] = &[
     entity_of("doc", "DOC", "docs", Ids::Dated, Home::Any),
     // opened with `yajna review open`, not `yajna new` (ADR-0030)
     entity_of("review", "REV", "reviews", Ids::Dated, Home::Any),
+    // started with `yajna learn start`, not `yajna new` (ADR-0062)
+    entity_of("lesson", "LSN", "lessons", Ids::Dated, Home::Any),
 ];
+
+/// What makes a page of a type that `yajna new` does not make.
+pub fn made_by(name: &str) -> Option<&'static str> {
+    match name {
+        "review" => Some("a review is opened with yajna review open <branch | A..B | ID>"),
+        "lesson" => Some("a lesson is started with yajna learn start \"<goal>\""),
+        _ => None,
+    }
+}
 
 /// Whether pages of the type `name` live as `home` says.
 pub fn lives(name: &str, home: Home) -> bool {
@@ -158,21 +169,26 @@ pub const PATH_FIELDS: &[&str] = &[
 ];
 
 /// Whether frontmatter field `key` of a page of `page_type` holds a path, not links: the
-/// `PATH_FIELDS`, and a protocol's `source`, its code (`notes/protocols/PRO-0012/protocol.py`).
+/// `PATH_FIELDS`, a protocol's `source`, its code (`notes/protocols/PRO-0012/protocol.py`), and a
+/// lesson's `sources`.
 pub fn is_path_field(page_type: Option<&str>, key: &str) -> bool {
-    PATH_FIELDS.contains(&key) || (page_type == Some("protocol") && key == "source")
+    PATH_FIELDS.contains(&key)
+        || matches!(
+            (page_type, key),
+            (Some("protocol"), "source") | (Some("lesson"), "sources")
+        )
 }
 pub fn entity(name: &str) -> Option<&'static Entity> {
     ENTITIES.iter().find(|e| e.name == name)
 }
 
 /// The types `yajna new` creates, as its help, its errors and the menu name them: every
-/// type but a review, which `yajna review open` opens; a session is `agent`.
+/// type but those another command makes ([`made_by`]); a session is `agent`.
 pub fn new_types() -> Vec<&'static str> {
     ENTITIES
         .iter()
         .map(|e| e.name)
-        .filter(|n| *n != "review")
+        .filter(|n| made_by(n).is_none())
         .map(|n| if n == "agent_session" { "agent" } else { n })
         .collect()
 }
@@ -1147,6 +1163,7 @@ mod tests {
             "ANA-20261021-0k3m9x",
             "DOC-20261021-0k3m9x",
             "REV-20261021-0k3m9x",
+            "LSN-20261021-0k3m9x",
         ] {
             assert!(ID_FULL_RE.is_match(id), "{id}");
         }

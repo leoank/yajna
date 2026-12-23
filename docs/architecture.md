@@ -42,6 +42,7 @@ prose are held to it by tests.
 | The plan | project (`PRJ`), phase (`PHS`) | a project counts, a phase takes the date |
 | The work | experiment (`EXP`), run (`RUN`), analysis (`ANA`), artifact (`ART`) | the date and time, so branches never collide |
 | Who and what checked it | agent session (`AGS`), review (`REV`) | the date and time |
+| What a person was taught of it | lesson (`LSN`) | the date and time |
 | What the bench shares | protocol (`PRO`), material (`MAT`), equipment (`EQP`), build (`BLD`) | counted, few, referred to by name |
 | The rest | doc (`DOC`), reading note (its citation key), a day of the log | |
 

@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/lesson.json",
+  "title": "lesson",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "schema_version",
+    "created",
+    "author",
+    "title",
+    "asks",
+    "kind",
+    "status",
+    "learner"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^LSN-\\d{8}-[0-9a-z]{4}([0-9a-z]{2})?$"
+    },
+    "type": {
+      "const": "lesson"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "created": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "author": {
+      "type": "string",
+      "pattern": "^(agent:)?[a-z][a-z0-9_-]*$"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "title": {
+      "type": "string"
+    },
+    "asks": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the learner asked, in one line: the lesson's line in lists"
+    },
+    "found": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What the learner holds now, in one line; written when the lesson is done"
+    },
+    "kind": {
+      "enum": [
+        "teach",
+        "practice"
+      ]
+    },
+    "status": {
+      "enum": [
+        "waiting",
+        "open",
+        "done",
+        "abandoned"
+      ],
+      "description": "waiting until a teacher's session has attached; which stage an open lesson is in is read from its blocks"
+    },
+    "project": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^([a-z][a-z0-9_-]*/)?PRJ-\\d{4,}$"
+    },
+    "about": {
+      "type": "array",
+      "description": "The pages the lesson is about",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]{3}-\\d{4,8}(-[0-9a-z]{4,6})?$"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "description": "Files the lesson is about, from the repo root: code, a directory, a decision record, a design document",
+      "items": {
+        "type": "string"
+      }
+    },
+    "claims": {
+      "type": "array",
+      "description": "The claims of earlier lessons this one is about",
+      "items": {
+        "type": "string",
+        "pattern": "^LSN-\\d{8}-[0-9a-z]{4}([0-9a-z]{2})?#C\\d+$"
+      }
+    },
+    "range": {
+      "description": "The change a lesson is about: its base and its head",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "base",
+            "head"
+          ],
+          "properties": {
+            "base": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "head": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "learner": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "Who learns: a person, never an agent"
+    },
+    "teacher": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^agent:[a-z][a-z0-9_-]*$",
+      "description": "The agent that teaches, once its session has attached"
+    },
+    "harness": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The harness's own id for the teacher's session, by which the lesson can be sent back to it"
+    },
+    "host": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The machine the teacher's session runs on, without its domain"
+    },
+    "started": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?([+-]\\d{2}:\\d{2}|Z)$"
+        }
+      ]
+    },
+    "finished": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?([+-]\\d{2}:\\d{2}|Z)$"
+        }
+      ]
+    }
+  },
+  "additionalProperties": true
+}

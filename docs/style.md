@@ -18,6 +18,7 @@ reader the rest.
 | session, session page | an agent's task and its `AGS` page | AGS page, agent session |
 | approve, approval | what a human does to a review, a page or a decision | sign, sign off |
 | phase | a `PHS` page | milestone |
+| lesson | an `LSN` page and its blocks; one of kind practice is a practice lesson | session (the agent's), course, tutorial |
 | todo, task | a loose item in `tasks.md`; any open checkbox | to-do |
 
 ## The command line
@@ -52,8 +53,8 @@ reader the rest.
 - Dates are `2026-12-22`, times `14:06`; "3 h ago" only within a day, with the full time in
   its title. A short SHA is seven characters.
 - A tab's title is `<thing> · <notebook>`.
-- A page is listed by its one line (`asks:` for an experiment and a run, the title for the
-  rest), with its ID beside it, never the ID alone.
+- A page is listed by its one line (`asks:` for an experiment, a run and a lesson, the
+  title for the rest), with its ID beside it, never the ID alone.
 - Everything that can be clicked can be reached and used from the keyboard, and has a name
   a screen reader can say.
 - It works at 390 px before it is called done.

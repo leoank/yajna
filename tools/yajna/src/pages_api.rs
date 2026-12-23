@@ -594,7 +594,7 @@ fn log_merged(
 const IN_PAGE: usize = 50;
 
 /// The page types the overview counts, in the order the app lists them.
-const COLLECTIONS: [(&str, &str); 12] = [
+const COLLECTIONS: [(&str, &str); 13] = [
     ("project", "Projects"),
     ("experiment", "Experiments"),
     ("run", "Runs"),
@@ -607,6 +607,7 @@ const COLLECTIONS: [(&str, &str); 12] = [
     ("doc", "Docs"),
     ("review", "Review pages"),
     ("agent_session", "Agent sessions"),
+    ("lesson", "Lessons"),
 ];
 
 /// A page as the API gives it: its summary, fields, body, what links to it, and what its type

@@ -27,10 +27,8 @@ pub fn create(
     dir: Option<&str>,
 ) -> Res<PathBuf> {
     let etype = canonical_type(etype);
-    if etype == "review" {
-        return Err(crate::out::usage(
-            "a review is opened with yajna review open <branch | A..B | ID>",
-        ));
+    if let Some(how) = crate::vault::made_by(&etype) {
+        return Err(crate::out::usage(how));
     }
     let Some(ent) = entity(&etype) else {
         return Err(crate::out::usage(format!(

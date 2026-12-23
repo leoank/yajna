@@ -95,8 +95,8 @@ fn global_first(words: Vec<OsString>) -> Vec<OsString> {
 /// A page type `yajna new` makes, by its name or its ID's prefix.
 fn page_type(s: &str) -> Result<String, String> {
     let t = crate::vault::canonical_type(s);
-    if t == "review" {
-        return Err("a review is opened with `yajna review open`".to_string());
+    if let Some(how) = crate::vault::made_by(&t) {
+        return Err(how.to_string());
     }
     if crate::vault::is_type(&t) {
         return Ok(t);

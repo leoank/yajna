@@ -767,6 +767,7 @@ fn index_page(ix: &Index, site: &Site) -> String {
         ("doc", "Docs"),
         ("review", "Review pages"),
         ("agent_session", "Agent sessions"),
+        ("lesson", "Lessons"),
         ("reference", "Reading notes"),
     ] {
         let items = ix.entities("WHERE type = ?1", &[&etype.to_string()]);

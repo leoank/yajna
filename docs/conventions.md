@@ -50,7 +50,7 @@ goes:
 |------|------|
 | `PRJ` | `notes/projects/PRJ-0001-<slug>/README.md` |
 | `EXP`, `RUN`, `ANA`, `ART` | the project's `experiments/`, `runs/`, `analyses/`, `artifacts/` |
-| `PHS`, `REV` | the project's `phases/` and `reviews/`; a review of no one project's work in `notes/reviews/` |
+| `PHS`, `REV`, `LSN` | the project's `phases/`, `reviews/` and `lessons/`; a review or a lesson of no one project's work in `notes/reviews/` or `notes/lessons/` |
 | `PRO`, `MAT`, `EQP`, `BLD`, `AGS` | `notes/protocols/`, `materials/`, `equipment/`, `builds/`, `agents/` |
 | `DOC` | the `--dir` given, `notes/docs/` without one |
 | the log | `notes/log/<year>/<date>.md`, a file per day per author |

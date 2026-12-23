@@ -5,3 +5,7 @@ result
 .nvim.session
 tools/yajna-serve/web/node_modules/
 /notes/runs/RUN-20261222-mjd72t/screens
+# a lesson records what its learner got wrong, and this repo is public; how lessons are taught
+# here (notes/lessons/method/) is shared
+/notes/lessons/*
+!/notes/lessons/method/

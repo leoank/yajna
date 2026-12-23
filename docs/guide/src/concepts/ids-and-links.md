@@ -7,8 +7,8 @@ edited by hand.
 
 ## Two kinds of ID
 
-**Date IDs** for the pages there are many of: experiments, runs, phases, reviews, docs, agent
-sessions and every other type but the five below.
+**Date IDs** for the pages there are many of: experiments, runs, phases, reviews, lessons, docs,
+agent sessions and every other type but the five below.
 
 ```text
 EXP-20261022-cwr123

@@ -19,7 +19,7 @@ mylab/
     projects/
       PRJ-0001-yeast-heat-shock/
         README.md             the project page
-        phases/  experiments/  runs/  analyses/  artifacts/  reviews/
+        phases/  experiments/  runs/  analyses/  artifacts/  reviews/  lessons/
     protocols/  materials/  equipment/  builds/
     agents/                   one page per session
     docs/                     meeting notes, proposals, admin
@@ -88,6 +88,7 @@ its allowed values.
 | doc | `DOC` | A document for people: meeting notes, a proposal, a report |
 | session | `AGS` | One task an agent was given, and what came of it |
 | review | `REV` | Comments on a set of changes, and what became of them |
+| lesson | `LSN` | What a person asked to understand, and what an agent taught them |
 | log | | One author's lines for one day |
 | reference | | A reading note on one paper, named by its citation key |
 
