@@ -18,4 +18,5 @@ that was said. `yajna learn start "<goal>"`, or *Start a lesson* in the app, mak
   file of the same name in `notes/lessons/method/` replaces one.
 - **Learning gates nothing**: a lesson on a review does not hold up its approval.
 - **Lessons are committed by their owner**, or not at all: a lesson holds what somebody got wrong. A notebook that wants its
-  lessons private ignores `notes/lessons/` in git, and everything still works.
+  lessons private ignores `notes/lessons/` in git, and links them from no page it commits: the link leads nowhere in another
+  checkout.

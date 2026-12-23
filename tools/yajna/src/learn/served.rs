@@ -234,7 +234,7 @@ impl Lessons for Served {
             return Ok(None);
         };
         let lesson = Lesson::of(&page);
-        let blocks = lesson.blocks()?;
+        let blocks = lesson.readable()?;
         let over = stage_of(&page, &blocks).over();
         let render = Render {
             vault: &vault,

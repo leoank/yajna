@@ -19,9 +19,9 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 
 use crate::cli::LearnAction;
-use crate::frontmatter::set_fields;
+use crate::frontmatter::{edit_page, set_fields, set_line};
 use crate::learn::blocks::Block;
-use crate::learn::page::{pages, stage_of, Lesson};
+use crate::learn::page::{nested, pages, stage_of, Lesson};
 use crate::learn::stage::{open_question, Stage};
 use crate::new::agent_harness;
 use crate::out;
@@ -206,7 +206,8 @@ pub(crate) fn teacher(vault: &Vault) -> Res<String> {
 /// Who learns: a person, at a terminal of their own. An agent that did not name itself is still one.
 fn learner(vault: &Vault) -> Res<String> {
     let by = vault.default_author();
-    if by.starts_with("agent:") || !agent_harness().1.is_empty() {
+    let (harness, session, _) = agent_harness();
+    if by.starts_with("agent:") || !harness.is_empty() || !session.is_empty() {
         let who = if by.starts_with("agent:") {
             &by
         } else {
@@ -250,10 +251,20 @@ fn attach(vault: &Vault, lesson: &Lesson, by: &str) -> Res<()> {
             fields.push((key, value));
         }
     }
-    if fields.is_empty() {
-        return Ok(());
+    if !fields.is_empty() {
+        set_fields(&lesson.path, &fields)?;
     }
-    set_fields(&lesson.path, &fields)
+    // a teacher whose harness names no session is not the session that was there
+    if session.is_empty() && page.field("teacher").is_some_and(|t| t != by) {
+        let keys = where_.iter().filter(|(_, value)| value.is_empty());
+        let nulls: Vec<String> = keys.map(|(key, _)| format!("{key}: null")).collect();
+        return edit_page(&lesson.path, |fm| {
+            for line in &nulls {
+                set_line(fm, line, "teacher");
+            }
+        });
+    }
+    Ok(())
 }
 
 /// `attach`, for a lesson a session has begun.
@@ -332,7 +343,7 @@ pub(crate) fn start(vault: &Vault, goal: &str, about: &[String], by: &str) -> Re
             ("learner", learner),
             ("created", &date_of(&vault.now())),
             ("author", by),
-            ("goal", goal),
+            ("goal", &nested(goal)),
         ],
     )?;
     let home = match &project {
@@ -415,7 +426,7 @@ pub(crate) struct Listed {
 }
 
 pub(crate) fn listed(vault: &Vault, page: Page) -> Res<Listed> {
-    let blocks = Lesson::of(&page).blocks()?;
+    let blocks = Lesson::of(&page).readable()?;
     let stage = stage_of(&page, &blocks);
     let waits = !stage.over() && open_question(&blocks).is_some();
     let last = blocks.last().map(|b| b.text("at").to_string());
@@ -505,7 +516,7 @@ fn show(vault: &Vault, lesson: &Lesson, json: bool) -> Res<i32> {
         l.stage.name()
     );
     for b in &seen {
-        println!("\n{}", show::block(b, &seen, true));
+        println!("\n{}", show::block(b, &seen, false));
     }
     Ok(0)
 }

@@ -83,6 +83,34 @@ fn of_blocks(blocks: &[Block]) -> (Vec<String>, Vec<String>) {
             if !asked {
                 out.push(format!("B{n} answers B{to}, which asked nothing"));
             }
+            let before = &blocks[..i];
+            if before
+                .iter()
+                .any(|a| a.kind == "answer" && a.num("to") == Some(to))
+            {
+                out.push(format!("B{n} answers B{to}, which was answered already"));
+            }
+            let quiz = before.iter().find(|q| q.n == to && q.kind == "quiz");
+            if let (Some(q), Some(pick)) = (quiz, b.num("pick")) {
+                if b.is("correct") != (q.num("answer") == Some(pick)) {
+                    out.push(format!(
+                        "B{n} says of its pick what B{to} does not: `correct`"
+                    ));
+                }
+            }
+        }
+        let options = b.list("options").len() as u64;
+        if b.kind == "quiz" && b.num("answer").is_some_and(|a| a > options) {
+            out.push(format!(
+                "B{n} has {options} options, and its answer is none of them"
+            ));
+        }
+        let to = b.num("to");
+        let sent = |l: &Block| Some(l.n) == to && l.is_learners();
+        if b.kind == "reply" && !blocks[..i].iter().any(sent) {
+            out.push(format!(
+                "B{n} replies to something the learner did not send"
+            ));
         }
     }
     (out, notes)
@@ -100,6 +128,25 @@ fn of_page(
     {
         out.push("done without `found:`, what is held now in one line".to_string());
     }
+    // a page can be put back to an older one by hand; the blocks say how the lesson ended
+    let status = page.field("status").unwrap_or("");
+    for (kind, ended) in [("done", "done"), ("abandon", "abandoned")] {
+        match blocks.iter().find(|b| b.kind == kind) {
+            Some(b) if status != ended => {
+                let found = if kind == "done" {
+                    ", with `found:`, what it says is held"
+                } else {
+                    ""
+                };
+                out.push(format!(
+                    "B{} ended the lesson and the page says {status}: set `status: {ended}` and `finished:`{found}",
+                    b.n
+                ));
+            }
+            None if status == ended => out.push(format!("{ended}, and no block says so")),
+            _ => {}
+        }
+    }
     let has = |claims: &[Claim], id: &str| claims.iter().any(|c| c.id == id && !c.also);
     for c in &found {
         for r in c.rests_on.iter().chain(&c.same_as) {
@@ -116,7 +163,18 @@ fn of_page(
                 out.push(format!("{}: B{n} taught nothing", c.id));
             }
         }
+        // where its block quotes a file, the file was there
+        let quoted = |path: &str| {
+            let its = blocks.iter().filter(|b| b.text("id") == c.id);
+            let mut places = its
+                .filter_map(|b| b.all.get("anchors")?.as_array())
+                .flatten();
+            places.any(|p| p["path"] == path)
+        };
         for a in &c.at {
+            if matches!(a, Anchor::File { path, .. } if quoted(path)) {
+                continue;
+            }
             if let Some(wrong) = lost(vault, a) {
                 out.push(format!("{}: {wrong}", c.id));
             }

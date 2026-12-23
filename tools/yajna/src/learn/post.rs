@@ -349,6 +349,17 @@ fn new_claim(
                 "say what `{also}` also rests on, or is the same as"
             ));
         }
+        if rests_on.iter().any(|r| r == also) {
+            return Err(format!("`{also}` cannot rest on itself"));
+        }
+        let more = body
+            .keys()
+            .find(|k| !["also", "rests_on", "same_as"].contains(&k.as_str()));
+        if let Some(more) = more {
+            return Err(format!(
+                "`also` adds `rests_on` and `same_as` to a claim and nothing else: leave `{more}` out"
+            ));
+        }
         claim.id = also.to_string();
         claim.also = true;
         return Ok(claim);
@@ -368,18 +379,27 @@ fn new_claim(
         .ok_or("`from` is the `say` or the `walk` that taught it, and there is none")?
         .n;
     let answered = |b: &&Block| b.is_question() && answer_to(blocks, b.n).is_some();
+    // a check answered wrong, or without an answer, shows the opposite
+    let missed = |b: &&Block| {
+        let a = answer_to(blocks, b.n);
+        a.is_some_and(|a| a.is("dont_know") || a.all.get("correct") == Some(&Value::Bool(false)))
+    };
     let shown = match num(body, "shown") {
         Some(n) => {
             let check = blocks.iter().find(|b| b.n == n).filter(answered);
-            Some(
-                check
-                    .ok_or("`shown` is the number of a question that was answered")?
-                    .n,
-            )
+            let check = check.ok_or("`shown` is the number of a question that was answered")?;
+            if missed(&check) {
+                return Err(format!(
+                    "B{n} was missed, so it shows nothing held: repair the step and check it again"
+                ));
+            }
+            Some(n)
         }
         None => {
-            let mut checks = blocks.iter().rev().filter(on).filter(answered);
-            checks.find(|b| b.text("role") == "check").map(|b| b.n)
+            // of the teaching it is from, not of what was taught before a repair
+            let since = blocks.iter().rev().filter(|b| b.n > from).filter(on);
+            let mut checks = since.filter(|b| b.text("role") == "check").filter(answered);
+            checks.find(|b| !missed(b)).map(|b| b.n)
         }
     };
     // a number is never given twice, though somebody took its line out

@@ -18,5 +18,7 @@ What holds whatever the brief says:
 
 - **The learner is in the app.** Nothing you say in this conversation reaches them; only `yajna learn post` does.
 - **The lesson is this session's record.** Open no session page, write no log line, and change no file but through `yajna
-  learn`. A defect you find in work that is under review you may raise there, with `yajna review comment`.
+  learn`. A defect you find in work that is under review you may raise there, under your own
+  name: `yajna review comment REV-… --at <path>:<lines> --author agent:<name> "…"` (without `--author` it would carry the
+  person's).
 - **You never write the learner's side**, not to test it either.

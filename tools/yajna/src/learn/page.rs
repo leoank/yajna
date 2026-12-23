@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::blocks::{hold, read, Block, Held};
+use super::blocks::{hold, read, sound, Block, Held};
 use super::stage::{stage, Stage};
 use crate::frontmatter::split;
 use crate::sections::{in_code, last_in, section};
@@ -35,6 +35,12 @@ impl Lesson {
     }
 
     pub fn blocks(&self) -> Res<Vec<Block>> {
+        let path = self.blocks_file();
+        sound(&path, read(&path)?)
+    }
+
+    /// The blocks that can be read, for showing where a lesson stands.
+    pub fn readable(&self) -> Res<Vec<Block>> {
         Ok(read(&self.blocks_file())?.0)
     }
 
@@ -75,9 +81,21 @@ pub(crate) fn pages(vault: &Vault) -> Vec<Page> {
         .collect()
 }
 
-/// `text` as it may stand under a `##` heading of the page: its own first two levels one below.
-fn nested(text: &str) -> String {
-    let lines: Vec<&str> = text.trim().lines().collect();
+/// `text` as it may stand under a `##` heading of the page: its own first two levels one below, and a
+/// code block it leaves open closed, which would else take the next sections in.
+pub(crate) fn nested(text: &str) -> String {
+    let mut lines: Vec<&str> = text.trim().lines().collect();
+    let mut open: Option<&str> = None;
+    for line in &lines {
+        let line = line.trim();
+        let mark = &line[..line.len() - line.trim_start_matches(['`', '~']).len()];
+        match open {
+            None if mark.len() >= 3 && !line[mark.len()..].contains('`') => open = Some(mark),
+            Some(fence) if line == mark && mark.starts_with(fence) => open = None,
+            _ => {}
+        }
+    }
+    lines.extend(open);
     let code = in_code(&lines);
     let line = |(l, code): (&&str, bool)| match l.trim_start_matches('#') {
         rest if !code
@@ -219,6 +237,25 @@ impl Claim {
     }
 }
 
+/// The places of an `at:` line, each ended by its commit or a link's brackets: a path may hold a comma.
+fn places(said: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut begun = String::new();
+    for part in said.split(", ") {
+        if !begun.is_empty() {
+            begun.push_str(", ");
+        }
+        begun.push_str(part);
+        if Anchor::parse(begun.trim()).is_some() {
+            out.push(std::mem::take(&mut begun).trim().to_string());
+        }
+    }
+    if !begun.trim().is_empty() {
+        out.push(begun.trim().to_string());
+    }
+    out
+}
+
 /// The claims under *Claims* of a page's body, and what is wrong with the lines there.
 pub(crate) fn claims(body: &str) -> (Vec<Claim>, Vec<String>) {
     static CLAIM_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^- (C\d+) (.+)$").unwrap());
@@ -256,8 +293,12 @@ pub(crate) fn claims(body: &str) -> (Vec<Claim>, Vec<String>) {
             continue;
         };
         let id = c.id.clone();
-        let items = m[2].split(", ").map(str::trim).filter(|i| !i.is_empty());
-        let items: Vec<String> = items.map(str::to_string).collect();
+        let items: Vec<String> = if &m[1] == "at" {
+            places(&m[2])
+        } else {
+            let items = m[2].split(", ").map(str::trim).filter(|i| !i.is_empty());
+            items.map(str::to_string).collect()
+        };
         let bad = |i: &str, form: &str| format!("{id}: `{i}` is not {form}");
         match &m[1] {
             key @ ("rests on" | "same as") => {
@@ -315,7 +356,7 @@ mod tests {
 
     #[test]
     fn claims_are_read_as_they_are_written() {
-        let text = "\n## Claims\n- C1 A phase's work is its commits.\n  - at: tools/a b.rs:7-9 @ 7234d32, docs/x.md @ work, [[EXP-20261214-cqe8pw]]\n  - from: B17\n  - by: agent:claude\n- C2 A range cannot.\n  - rests on: C1, LSN-20261201-ab12cd#C4\n  - same as: LSN-20261130-zz91aa#C2\n  - by: agent:claude\n- C1 also\n  - rests on: LSN-20261201-ab12cd#C2\n  - by: agent:claude-extractor\n\n## Open\n";
+        let text = "\n## Claims\n- C1 A phase's work is its commits.\n  - at: tools/a, b.rs:7-9 @ 7234d32, docs/x.md @ work, [[EXP-20261214-cqe8pw]]\n  - from: B17\n  - by: agent:claude\n- C2 A range cannot.\n  - rests on: C1, LSN-20261201-ab12cd#C4\n  - same as: LSN-20261130-zz91aa#C2\n  - by: agent:claude\n- C1 also\n  - rests on: LSN-20261201-ab12cd#C2\n  - by: agent:claude-extractor\n\n## Open\n";
         let (found, wrong) = claims(text);
         assert!(wrong.is_empty(), "{wrong:?}");
         assert_eq!(found.len(), 3);
@@ -356,6 +397,8 @@ mod tests {
         )
         .unwrap();
         set_section(&p, "Plan", "# Mine\n## Two\n```\n# code\n```\n#tag").unwrap();
+        assert_eq!(nested("a\n~~~~\n~~~\n## B"), "a\n~~~~\n~~~\n## B\n~~~~");
+        assert_eq!(nested("```x``` is code\n# A"), "```x``` is code\n### A");
         add_paragraph(&p, "Goal", "So.").unwrap();
         set_section(&p, "Open", "- x").unwrap();
         assert_eq!(

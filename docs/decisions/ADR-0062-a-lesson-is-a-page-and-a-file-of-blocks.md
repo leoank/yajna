@@ -39,7 +39,7 @@ lessons are pages of the notebook being learned.
 - **Blocks as markdown sections of the page.** A block's text is itself markdown with headings and fences, so its edges need
   escaping, and each new kind of block needs a new way to write it down.
 - **The blocks outside git.** The record is in the repository; a lesson kept elsewhere is lost with the machine. A notebook
-  that wants its lessons private ignores them in git, and everything still works.
+  that wants its lessons private ignores them in git; a committed page that links one then validates only where the lesson is.
 - **The method inside the skill.** One text for every stage, read once and lost at the first compaction, and no place for a
   notebook's own.
 - **Order by instruction alone.** It held in the lesson that was measured, with the strongest model and a short lesson: 38

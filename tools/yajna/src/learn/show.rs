@@ -47,6 +47,12 @@ fn under(text: &str) -> String {
 
 /// What the learner sent, as `wait` and `brief` tell the teacher.
 pub(crate) fn sent(b: &Block, blocks: &[Block]) -> String {
+    said(b, blocks, true)
+}
+
+/// What the learner sent, to the teacher or to the learner themself.
+fn said(b: &Block, blocks: &[Block], to_teacher: bool) -> String {
+    let whose = if to_teacher { "the learner's" } else { "your" };
     let to = b.num("to").or(b.num("on"));
     let on = blocks.iter().find(|q| Some(q.n) == to);
     let mut out = match (b.kind.as_str(), on) {
@@ -61,20 +67,16 @@ pub(crate) fn sent(b: &Block, blocks: &[Block]) -> String {
             if !q.text("node").is_empty() {
                 what.push(format!("node {}", q.text("node")));
             }
-            format!(
-                "B{} the learner's answer to B{} ({})",
-                b.n,
-                q.n,
-                what.join(", ")
-            )
+            format!("B{} {whose} answer to B{} ({})", b.n, q.n, what.join(", "))
         }
-        ("side", Some(q)) => format!(
+        ("side", Some(q)) if to_teacher => format!(
             "B{} a side question about B{} ({}): answer it with a `reply`, `\"to\": {}`",
             b.n, q.n, q.kind, b.n
         ),
-        ("note", _) => format!("B{} a note from the learner", b.n),
-        ("abandon", _) => format!("B{} the learner gave the lesson up", b.n),
-        (kind, _) => format!("B{} {kind} from the learner", b.n),
+        ("side", Some(q)) => format!("B{} your question about B{} ({})", b.n, q.n, q.kind),
+        ("abandon", _) if to_teacher => format!("B{} the learner gave the lesson up", b.n),
+        ("abandon", _) => format!("B{} you gave the lesson up", b.n),
+        (kind, _) => format!("B{} {whose} {kind}", b.n),
     };
     let mut line = |what: &str, text: &str| {
         if !text.trim().is_empty() {
@@ -113,18 +115,19 @@ pub(crate) fn sent(b: &Block, blocks: &[Block]) -> String {
     }
     line("thinking", b.text("thinking"));
     line("while reading", b.text("reading"));
-    if let Some(q) = on.filter(|q| q.kind == "recall" && b.kind == "answer") {
+    if let Some(q) = on.filter(|q| to_teacher && q.kind == "recall" && b.kind == "answer") {
         line("you committed", q.text("answer"));
     }
     out
 }
 
-/// One block as markdown. With `quotes` a walk has its lines, and what a teacher committed to is
-/// shown when it is in the block.
-pub(crate) fn block(b: &Block, blocks: &[Block], quotes: bool) -> String {
+/// One block as markdown, to the teacher or to the learner, who is given a walk's lines too. What a
+/// teacher committed to is shown when it is in the block.
+pub(crate) fn block(b: &Block, blocks: &[Block], to_teacher: bool) -> String {
     if b.is_learners() {
-        return sent(b, blocks);
+        return said(b, blocks, to_teacher);
     }
+    let quotes = !to_teacher;
     let mut tag = format!("### B{} {}", b.n, b.kind);
     for (open, text, close) in [(" (", b.text("role"), ")"), (" @ ", b.text("node"), "")] {
         if !text.is_empty() {
@@ -174,7 +177,12 @@ pub(crate) fn block(b: &Block, blocks: &[Block], quotes: bool) -> String {
                 None => b.text("answer").to_string(),
             };
             if !answer.is_empty() {
-                out.push_str(&format!("\n  (committed: {})", under(&answer)));
+                let whose = if to_teacher {
+                    "committed"
+                } else {
+                    "the teacher's answer"
+                };
+                out.push_str(&format!("\n  ({whose}: {})", under(&answer)));
             }
             out
         }

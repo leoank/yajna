@@ -85,7 +85,7 @@ pub(crate) fn brief(vault: &Vault, lesson: &Lesson, typed: &Typed, wait: u64) ->
     if !blocks.is_empty() {
         let last: Vec<String> = blocks[from..]
             .iter()
-            .map(|b| block(b, &blocks, false))
+            .map(|b| block(b, &blocks, true))
             .collect();
         said.push(format!(
             "## The last {} of {} blocks\n{}",
@@ -119,6 +119,12 @@ pub(crate) fn brief(vault: &Vault, lesson: &Lesson, typed: &Typed, wait: u64) ->
 /// Print what the learner sent since the teacher last looked, waiting for it up to `timeout` while the
 /// lesson waits for the learner.
 pub(crate) fn wait(vault: &Vault, lesson: &Lesson, typed: &Typed, timeout: u64) -> Res<i32> {
+    if lesson.page(vault)?.field("status") == Some("waiting") {
+        return Err(format!(
+            "no session teaches this lesson yet: run `{}` first",
+            typed.run("teach")
+        ));
+    }
     let desk = Desk::of(vault, &lesson.id);
     let until = Instant::now() + Duration::from_secs(timeout);
     let lock = desk.waiting_file()?;

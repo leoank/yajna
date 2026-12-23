@@ -109,9 +109,8 @@ pub(crate) fn nodes_of(map: &str) -> Res<Vec<String>> {
         Regex::new(&format!(r"^(?:{line}|{said})(?:\s*\|[^|]*\|)?")).unwrap()
     });
     static CLASS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^:::[\w-]+").unwrap());
+    const HEADS: &[&str] = &["graph", "flowchart"];
     const DRAWS: &[&str] = &[
-        "graph",
-        "flowchart",
         "subgraph",
         "end",
         "classDef",
@@ -122,10 +121,24 @@ pub(crate) fn nodes_of(map: &str) -> Res<Vec<String>> {
         "direction",
     ];
     let mut out: Vec<String> = Vec::new();
-    for line in map.lines() {
-        let line = line.trim().trim_end_matches(';').trim_end();
+    for line in map.lines().flat_map(statements) {
+        let line = line.trim();
         let first = line.split_whitespace().next().unwrap_or("");
-        if line.is_empty() || line.starts_with("%%") || DRAWS.contains(&first) {
+        if line.is_empty() || line.starts_with("%%") || HEADS.contains(&first) {
+            continue;
+        }
+        let word = line
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .next()
+            .unwrap_or("");
+        if DRAWS.contains(&word) && !line[word.len()..].starts_with(['-', '_']) {
+            let rest = line[word.len()..].trim_start();
+            // `class a big` draws; `class --> b` was meant for a node
+            if rest.starts_with(['[', '(', '{', '&']) || LINK.is_match(rest) {
+                return Err(format!(
+                    "`{word}` is a word of mermaid's own and cannot be a node's id: name that node another way"
+                ));
+            }
             continue;
         }
         let odd = || {
@@ -154,6 +167,26 @@ pub(crate) fn nodes_of(map: &str) -> Res<Vec<String>> {
         }
     }
     Ok(out)
+}
+
+/// The statements of a line, which a `;` outside quotes and labels parts.
+fn statements(line: &str) -> Vec<&str> {
+    let (mut out, mut from, mut depth, mut quoted) = (Vec::new(), 0, 0, false);
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => depth -= 1,
+            ';' if depth <= 0 => {
+                out.push(&line[from..i]);
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&line[from..]);
+    out
 }
 
 /// What follows a node's label, `["…"]`, `("…")` or `{…}`; the text itself when it has none, `None` when
@@ -315,6 +348,10 @@ pub(crate) fn refuse(
             if stage != Stage::Teaching {
                 return Err("there has been no teaching to conclude".into());
             }
+            let shown = |b: &Block| b.text("role") == "check" && answer_to(blocks, b.n).is_some();
+            if !blocks.iter().any(shown) {
+                return Err("nothing was checked yet: a lesson is done when an answered check has shown that its goal is held".into());
+            }
             need(&["summary"])?;
         }
         _ => {}
@@ -381,6 +418,14 @@ mod tests {
         ] {
             let e = nodes_of(odd).unwrap_err();
             assert!(e.contains("cannot be read"), "{odd}: {e}");
+        }
+        assert_eq!(
+            nodes_of("graph TD; a[\"x; y\"]-->b; b --> end-of-it;").unwrap(),
+            ["a", "b", "end-of-it"]
+        );
+        for own in ["class --> b", "a --> b\nend[\"The end\"]"] {
+            let e = nodes_of(own).unwrap_err();
+            assert!(e.contains("mermaid's own"), "{own}: {e}");
         }
     }
 }

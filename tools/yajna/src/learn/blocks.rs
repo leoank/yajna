@@ -196,6 +196,18 @@ pub(crate) fn read(path: &Path) -> Res<(Vec<Block>, Vec<String>)> {
     }
 }
 
+/// The blocks, when every line is one. A lesson with a line nobody can read is not gone on with: what the
+/// line held, an answer or the plan, would be missed without a word.
+pub(crate) fn sound(path: &Path, read: (Vec<Block>, Vec<String>)) -> Res<Vec<Block>> {
+    match read.1.first() {
+        None => Ok(read.0),
+        Some(wrong) => Err(format!(
+            "{}: {wrong}; mend that line by hand, or take the file back from git, before the lesson goes on",
+            path.display()
+        )),
+    }
+}
+
 fn parse(text: &str) -> (Vec<Block>, Vec<String>) {
     let (mut blocks, mut wrong) = (Vec::new(), Vec::new());
     let whole = text.rfind('\n').map_or("", |end| &text[..end]);
@@ -214,8 +226,6 @@ pub(crate) struct Held {
     file: File,
     path: std::path::PathBuf,
     pub blocks: Vec<Block>,
-    /// whether the file ends in the middle of a line, as after a crash
-    cut: bool,
 }
 
 /// Take the lock on the blocks at `path`, making the file when there is none.
@@ -232,11 +242,16 @@ pub(crate) fn hold(path: &Path) -> Res<Held> {
     file.lock().at(path)?;
     let mut text = String::new();
     file.read_to_string(&mut text).at(path)?;
+    // whoever writes holds the lock, so a line without its end was cut short by a crash and is no block
+    let whole = text.rfind('\n').map_or(0, |end| end + 1);
+    if whole < text.len() {
+        file.set_len(whole as u64).at(path)?;
+    }
+    let blocks = sound(path, parse(&text))?;
     Ok(Held {
         file,
         path: path.to_path_buf(),
-        blocks: parse(&text).0,
-        cut: !text.is_empty() && !text.ends_with('\n'),
+        blocks,
     })
 }
 
@@ -251,13 +266,8 @@ impl Held {
         all.extend(body);
         let line = Value::Object(all).to_string();
         let block = Block::parse(&line)?;
-        let start = if std::mem::take(&mut self.cut) {
-            "\n"
-        } else {
-            ""
-        };
         self.file
-            .write_all(format!("{start}{line}\n").as_bytes())
+            .write_all(format!("{line}\n").as_bytes())
             .at(&self.path)?;
         self.blocks.push(block.clone());
         Ok(block)
@@ -297,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn a_block_after_a_line_cut_short_is_a_line_of_its_own() {
+    fn a_line_cut_short_is_no_block_and_one_that_cannot_be_read_stops_the_lesson() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("LSN/blocks.jsonl");
         let say = kind_of("say").unwrap();
@@ -315,6 +325,13 @@ mod tests {
             .unwrap();
         assert_eq!(b.n, 2);
         let (blocks, wrong) = read(&path).unwrap();
-        assert_eq!((blocks.len(), wrong.len()), (2, 1));
+        assert_eq!((blocks.len(), wrong.len()), (2, 0));
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.replacen("{\"n\":1", "\"n\":1", 1)).unwrap();
+        let why = hold(&path).err().unwrap();
+        assert!(
+            why.contains("line 1: ") && why.contains("mend that line"),
+            "{why}"
+        );
     }
 }

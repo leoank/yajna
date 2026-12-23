@@ -359,6 +359,12 @@ fn what_breaks_the_order_is_refused_with_what_to_do() {
         json!({"text": "x"}),
         "no session teaches this lesson yet: run `",
     );
+    let out = l.teacher(&["wait"], None);
+    assert!(
+        out.code == 1 && out.stderr.contains("no session teaches this lesson yet"),
+        "{}",
+        out.stderr
+    );
     assert_eq!(l.teacher(&["teach"], None).code, 0);
     // the probe
     l.refused(
@@ -449,6 +455,7 @@ fn what_breaks_the_order_is_refused_with_what_to_do() {
     l.posts("plan", plan());
     l.answers(json!({"agree": true}));
     // teaching
+    l.refused("done", json!({"summary": "s"}), "nothing was checked yet");
     l.refused("quiz", quiz("probe", Some("line")), "the probe is over");
     l.refused("say", json!({"text": "x"}), "`node` is missing");
     l.refused(
@@ -562,8 +569,10 @@ fn an_agent_never_writes_the_learners_side() {
     let args = ["learn", "answer", &l.id];
     for env in [
         &[("YAJNA_AUTHOR", "agent:claude")][..],
-        // one that did not say who it is
+        // one that did not say who it is, nor which session it is in
         &[("CLAUDE_CODE_SESSION_ID", "s-other")][..],
+        &[("CLAUDECODE", "1")][..],
+        &[("YAJNA_HARNESS", "opencode")][..],
     ] {
         let out = l.v.run_with(&args, Some(&body), env);
         assert_eq!(out.code, 1);
@@ -590,6 +599,20 @@ fn an_agent_never_writes_the_learners_side() {
         0
     );
     for field in ["teacher: agent:open-code", "session_id: s-2"] {
+        assert!(l.page().contains(field), "{field}: {}", l.page());
+    }
+    // and one that cannot say which session it is leaves no other's on the page
+    let named = [("YAJNA_AUTHOR", "agent:third")];
+    assert_eq!(
+        l.v.run_with(&["learn", "brief", &l.id], None, &named).code,
+        0
+    );
+    for field in [
+        "teacher: agent:third",
+        "harness: null",
+        "session_id: null",
+        "host: null",
+    ] {
         assert!(l.page().contains(field), "{field}: {}", l.page());
     }
     // the learner may give it up
@@ -802,6 +825,21 @@ fn validate_reads_the_blocks_and_the_claims() {
             "B1: `quiz` is a teacher's, and tester wrote it",
         ),
         ("\"to\":1", "\"to\":9", "B2 answers B9, which asked nothing"),
+        (
+            "\"to\":4",
+            "\"to\":1",
+            "B5 answers B1, which was answered already",
+        ),
+        (
+            "\"correct\":false",
+            "\"correct\":true",
+            "B2 says of its pick what B1 does not",
+        ),
+        (
+            "\"answer\":2",
+            "\"answer\":3",
+            "B1 has 2 options, and its answer is none of them",
+        ),
         ("{\"n\":2", "\"n\":2", "line 2: "),
     ] {
         let broken = blocks.replacen(from, to, 1);
@@ -809,6 +847,24 @@ fn validate_reads_the_blocks_and_the_claims() {
         fs::write(l.file(), broken).unwrap();
         says(why);
     }
+    let reply = r#"{"n":8,"at":"2026-10-21T00:00:00Z","by":"agent:claude","kind":"reply","v":1,"to":1,"text":"x"}"#;
+    fs::write(l.file(), format!("{blocks}{reply}\n")).unwrap();
+    says("B8 replies to something the learner did not send");
+    let done = reply
+        .replace("reply", "done")
+        .replace("\"text\"", "\"summary\"");
+    fs::write(l.file(), format!("{blocks}{done}\n")).unwrap();
+    says("B8 ended the lesson and the page says open: set `status: done`");
+    // a line nobody can read: the lesson is still listed, and not gone on with
+    fs::write(l.file(), blocks.replacen("{\"n\":2", "\"n\":2", 1)).unwrap();
+    let out = l.teacher(&["post", "say"], Some(json!({"text": "x", "node": "line"})));
+    assert!(
+        out.code == 1 && out.stderr.contains("line 2: ") && out.stderr.contains("mend that line"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(l.teacher(&["brief"], None).code, 1);
+    assert!(l.v.run(&["learn", "list"]).stdout.contains(&l.id));
     fs::write(l.file(), &blocks).unwrap();
     for (from, to, why) in [
         (
@@ -829,6 +885,7 @@ fn validate_reads_the_blocks_and_the_claims() {
         ("from: B6", "from: B2", "C1: B2 taught nothing"),
         (FIT, "code/none.py", "code/none.py is not here, nor at "),
         ("status: open", "status: done", "done without `found:`"),
+        ("status: open", "status: done", "done, and no block says so"),
     ] {
         let broken = page.replace(from, to);
         assert_ne!(broken, page, "{from}");
@@ -871,7 +928,7 @@ fn a_lesson_left_open_is_listed_first_and_then_as_stale() {
     );
     // the learner is shown what was committed to only when it gives nothing away
     let shown = |what: &str| l.v.run(&["learn", "show", &l.id]).stdout.contains(what);
-    assert!(shown("(committed: 2)") && shown("Go on?"));
+    assert!(shown("(the teacher's answer: 2)") && shown("Go on?") && shown("your answer to B1"));
     let _ = l.sends("answer", json!({"text": "yes"}));
     l.posts("quiz", json!({"question": "Q", "options": ["a", "b"], "answer": 1, "explanation": "SECRET", "role": "predict", "node": "line"}));
     let json = l.v.run(&["learn", "show", &l.id, "--json"]).stdout;
@@ -917,4 +974,87 @@ fn in_a_lab_a_lesson_lives_with_its_project() {
         let out = v.run(args);
         assert!(out.code != 0 && out.stderr.contains(why), "{}", out.stderr);
     }
+}
+
+#[test]
+fn a_claim_names_the_check_that_showed_it_and_no_other() {
+    let l = lesson().taught();
+    let shown = |l: &Lesson| l.blocks().last().unwrap()["shown"].clone();
+    let claim = |more: Value| {
+        let mut c = json!({"statement": "One.", "at": FIT, "node": "line"});
+        c.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().cloned().unwrap());
+        c
+    };
+    l.posts("say", json!({"text": "x", "node": "line"}));
+    l.posts("quiz", quiz("check", Some("line")));
+    l.answers(json!({"pick": 1}));
+    let missed = l.blocks().len() - 1;
+    // one answered wrong shows nothing held
+    l.posts("claim", claim(json!({})));
+    assert!(shown(&l).is_null());
+    l.refused(
+        "claim",
+        claim(json!({"shown": missed})),
+        "was missed, so it shows nothing held",
+    );
+    // after the repair, the check of the repair
+    l.posts("say", json!({"text": "smaller", "node": "line"}));
+    l.posts("claim", claim(json!({})));
+    assert!(shown(&l).is_null());
+    l.posts("quiz", quiz("check", Some("line")));
+    let check = l.blocks().len();
+    l.answers(json!({"pick": 2}));
+    l.posts("claim", claim(json!({})));
+    assert_eq!(shown(&l), check);
+    // what is added to a claim is what it rests on or is the same as
+    l.refused(
+        "claim",
+        json!({"also": "C1", "rests_on": ["C1"]}),
+        "`C1` cannot rest on itself",
+    );
+    l.refused(
+        "claim",
+        json!({"also": "C1", "rests_on": ["C2"], "at": FIT}),
+        "leave `at` out",
+    );
+    assert_eq!(l.v.run(&["validate"]).code, 0);
+}
+
+#[test]
+fn what_is_written_under_a_heading_stays_there() {
+    let v = git_lab();
+    fs::write(v.root.join("a, b.py"), "x\n").unwrap();
+    let out = v.run(&["learn", "start", "Why?\n\n## Plan\nmine, from before"]);
+    let id = out.stdout.trim()["notes/lessons/".len()..][.."LSN-20261021-000001".len()].to_string();
+    let l = Lesson { v, id };
+    assert_eq!(l.teacher(&["teach"], None).code, 0);
+    l.posts("ask", json!({"question": "?"}));
+    l.answers(json!({"text": "x"}));
+    l.posts("assess", json!({"goal": "g", "text": "```sh\nls"}));
+    l.posts("plan", plan());
+    let page = l.page();
+    assert!(
+        page.contains("### Plan\nmine, from before")
+            && page.contains("```sh\nls\n```\n\n## Plan\nUp from lines."),
+        "{page}"
+    );
+    assert_eq!(page.matches("\n## Plan\n").count(), 1);
+    l.answers(json!({"agree": true}));
+    l.posts("say", json!({"text": "x", "node": "line"}));
+    // a place whose path has a comma, read at a file nobody committed that is gone since
+    l.posts(
+        "claim",
+        json!({"statement": "One.", "at": ["a, b.py:1", "a, b.py"], "node": "line"}),
+    );
+    assert_eq!(
+        l.v.run(&["validate"]).code,
+        0,
+        "{}",
+        l.v.run(&["validate"]).stdout
+    );
+    fs::remove_file(l.v.root.join("a, b.py")).unwrap();
+    let out = l.v.run(&["validate"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
 }
