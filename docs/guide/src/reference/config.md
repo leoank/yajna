@@ -156,7 +156,8 @@ model = "opus"
 A server that runs reads the file when it starts, so start it again after a change; the commands read it each time. `yajna
 learn doctor` says whether a teacher can be started from here, and why not. A teacher runs in the `auto` permission
 mode; what that holds back is shown in the lesson, and yajna never allows it by itself. Neither can an agent through a server it
-started in its own session: such a server takes no answer of yours either. In a home-manager configuration
+started itself: such a server takes no answer of yours either. A server you run takes both from whoever has its token or your
+socket, which on your machine an agent under your name can read. In a home-manager configuration
 `services.yajna-node.learn.{hub, tokenFile, node, model, wait}` write the file.
 
 ## Other files yajna reads and writes

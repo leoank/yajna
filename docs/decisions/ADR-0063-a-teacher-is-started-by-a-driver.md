@@ -39,6 +39,13 @@ a token of its own, on the machine's own saarthi node.
 - **Off by default in the released binaries.** Smaller, and built without `protoc`; but a teacher could then be started only
   where yajna came from Nix.
 
+## What is not held
+*Allow* is the owner's click as far as yajna can tell. A server that an agent started, by its harness's session or its name,
+refuses the learner's side and an answer to a request. A server its owner runs takes them from whoever brings its token or
+reaches the owner's socket, and an agent that runs as its owner on their machine could do either. That is what ADR-0036 accepts
+for reviews. For a permission request it means that `auto` and saarthi's own rules are the guard, and yajna's line in the lesson
+is a convenience and not one more.
+
 ## Consequences
 - The build needs `protoc`, in the flake and on the runners, and the binary grows by some 3 MB.
 - yajna and saarthi depend on each other's crates, each at a past commit of the other, with no cycle in cargo.

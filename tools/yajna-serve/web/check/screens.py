@@ -249,6 +249,7 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
         return ["what a teacher posts does not arrive, or a probe is not told with the assessment"]
     # a check waits behind its button, and a word of the teaching is asked about
     await page.goto(f"{at}learn/{nb.lesson_teaching}")
+    await page.get_by_role("button", name="Check your understanding").wait_for()
     if await page.get_by_label("Your answer").count():
         return ["a check is open before it is asked for"]
     await page.locator("article[data-kind=say] strong").first.dblclick()

@@ -83,6 +83,11 @@ impl From<tonic::Status> for Failed {
     }
 }
 
+/// Why there is no token, without what `token_file` says: the token itself may have been put there.
+fn unread(e: &std::io::Error) -> String {
+    format!("the file that `token_file` names cannot be read: {e}")
+}
+
 /// A command's answer: the session it names, or why it was refused.
 fn done(r: CommandResponse) -> Result<String, Failed> {
     if r.ok {
@@ -94,8 +99,8 @@ fn done(r: CommandResponse) -> Result<String, Failed> {
 
 impl At {
     async fn connect(&self) -> Result<Client, Failed> {
-        let token = std::fs::read_to_string(&self.token_file)
-            .map_err(|e| Failed::Refused(format!("the token file {}: {e}", self.token_file)))?;
+        let token =
+            std::fs::read_to_string(&self.token_file).map_err(|e| Failed::Refused(unread(&e)))?;
         Ok(Client::connect(&self.hub, &token).await?)
     }
 
@@ -207,9 +212,18 @@ impl Hub {
             };
             what.clone().ok_or_else(missing)
         };
+        let hub = need(&cfg.hub, "hub")?;
+        // anything else may be a token in the wrong place, which a failure to connect would repeat
+        if !hub.starts_with("http://") && !hub.starts_with("https://") {
+            let path = super::config_path();
+            return Err(format!(
+                "{}: `hub` is an address, http://<host>:<port>",
+                path.display()
+            ));
+        }
         let host = crate::run::record::host();
         let at = At {
-            hub: need(&cfg.hub, "hub")?,
+            hub,
             token_file: crate::serve::expand(&need(&cfg.token_file, "token_file")?),
             node: cfg.node.clone().or(host).unwrap_or_default(),
             model: cfg.model.clone().unwrap_or_default(),
@@ -294,7 +308,7 @@ impl Driver for Hub {
         Ok(session)
     }
 
-    fn find(&self, label: (&str, &str)) -> Result<Option<String>, Failed> {
+    fn find(&self, label: (&str, &str)) -> Result<Vec<String>, Failed> {
         let found = self.call(async {
             let mut hub = self.at.connect().await?;
             let you = hub.list_nodes(ListNodesRequest {}).await?.into_inner().you;
@@ -305,8 +319,8 @@ impl Driver for Hub {
             };
             Ok(hub.list_sessions(list).await?.into_inner().sessions)
         })?;
-        let there = found.into_iter().find(|s| s.ended_ms.is_none());
-        Ok(there.map(|s| s.id))
+        let there = found.into_iter().filter(|s| s.ended_ms.is_none());
+        Ok(there.map(|s| s.id).collect())
     }
 
     fn prompt(&self, session: &str, text: &str) -> Result<(), Failed> {
@@ -394,7 +408,7 @@ impl Driver for Hub {
     fn check(&self, root: &Path) -> Vec<(bool, String)> {
         let file = &self.at.token_file;
         let mut out = vec![match std::fs::metadata(file) {
-            Err(e) => (false, format!("the token file {file}: {e}")),
+            Err(e) => (false, unread(&e)),
             Ok(m) if others_read(&m) => (
                 true,
                 format!("the token file {file} is there, and others on this machine can read it: chmod 600 {file}"),

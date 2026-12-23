@@ -79,12 +79,14 @@ impl Served {
     }
 }
 
-/// Refuse what is a person's to do when this server runs in an agent's session: the agent could send it
-/// as well as the person, an answer for the learner or a yes to its own request.
+/// Refuse what is a person's to do when an agent started this server, by its session or its name: the agent
+/// could send it as well as the person, an answer for the learner or a yes to its own request. Not by
+/// `.yajna/author`, which a person's server in an agent's worktree has too.
 fn a_persons() -> Result<(), WriteError> {
-    if super::in_a_session() {
+    let named = std::env::var("YAJNA_AUTHOR").is_ok_and(|a| a.trim().starts_with("agent:"));
+    if named || super::in_a_session() {
         return Err(WriteError::Refused(
-            "this server runs in an agent's session, and this is a person's to send: start yajna serve from a \
+            "an agent started this server, and this is a person's to send: start yajna serve from a \
              terminal of your own"
                 .into(),
         ));

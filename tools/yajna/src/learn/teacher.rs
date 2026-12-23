@@ -54,6 +54,8 @@ struct Stand {
     unseen: bool,
     /// a `yajna learn wait` runs
     listens: bool,
+    /// its teacher has worked in this checkout: another has a copy of the lesson as it was committed
+    here: bool,
 }
 
 fn stand(vault: &Vault, page: &Page) -> Res<Stand> {
@@ -69,6 +71,7 @@ fn stand(vault: &Vault, page: &Page) -> Res<Stand> {
         waits: open_question(&blocks).is_some(),
         unseen: blocks.iter().any(|b| b.is_learners() && b.n > shown),
         listens: desk.is_waiting(),
+        here: desk.last_call().is_some(),
         id: lesson.id,
     })
 }
@@ -77,7 +80,7 @@ fn stand(vault: &Vault, page: &Page) -> Res<Stand> {
 /// was sent at its next `wait`; one that has not taken the lesson yet is its owner's to look at.
 fn due(s: &Stand, works: Option<Works>) -> Option<Why> {
     let at_rest = matches!(works, Some(Works::Idle | Works::Ended));
-    if !at_rest || s.listens || s.stage.over() || s.stage == Stage::Waiting {
+    if !at_rest || !s.here || s.listens || s.stage.over() || s.stage == Stage::Waiting {
         None
     } else if s.unseen {
         Some(Why::Answered)
@@ -171,11 +174,12 @@ fn nudge(
 /// Start a session on a lesson and write it on the lesson's page.
 pub(crate) fn start(vault: &Vault, lesson: &Lesson, driver: &dyn Driver) -> Result<String, Failed> {
     let page = lesson.page(vault).map_err(Failed::Refused)?;
-    // a start whose answer was lost may have started one all the same
-    if page.field("session_id").is_none() {
-        if let Some(session) = driver.find(("yajna.lesson", &lesson.id))? {
-            return took(lesson, session);
-        }
+    // a start whose answer was lost may have started one all the same; the page's own is why another is
+    // asked for
+    let named = page.field("session_id").unwrap_or("");
+    let there = driver.find(("yajna.lesson", &lesson.id))?;
+    if let Some(session) = there.into_iter().find(|s| s != named) {
+        return took(lesson, session);
     }
     let typed = Typed::of(&lesson.id);
     let notebook = vault.namespace().unwrap_or("");
@@ -201,6 +205,8 @@ pub(crate) struct Teachers {
     runner: Runner,
     /// lessons whose teacher could not be started or woken: when, and why
     failed: Mutex<HashMap<String, (SystemTime, String)>>,
+    /// lessons whose teacher is still to be woken, since it could not be asked, and why
+    late: Mutex<HashMap<String, String>>,
     /// lessons whose teacher is being started or woken now
     calling: Mutex<BTreeSet<String>>,
     look: Mutex<Option<Sender<()>>>,
@@ -212,6 +218,7 @@ impl Teachers {
             root,
             runner,
             failed: Mutex::default(),
+            late: Mutex::default(),
             calling: Mutex::default(),
             look: Mutex::default(),
         }
@@ -320,6 +327,10 @@ impl Teachers {
         done
     }
 
+    fn late(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.late.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn calling(&self) -> MutexGuard<'_, BTreeSet<String>> {
         self.calling.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -336,10 +347,17 @@ impl Teachers {
             };
             let works = s.session.as_deref().and_then(|id| driver.works(id));
             let Some(why) = due(&s, works) else { continue };
-            match nudge(&vault, &s, why, driver, false) {
-                // tried again when the hub is back, which is told
-                Ok(false) | Err(Failed::Unreached(_)) => {}
-                done => self.keep(&s.id, &done),
+            let done = nudge(&vault, &s, why, driver, false);
+            match &done {
+                // tried again when the hub or the node is back, which is told
+                Err(Failed::Unreached(why)) => {
+                    self.late().insert(s.id.clone(), why.clone());
+                    continue;
+                }
+                _ => self.late().remove(&s.id),
+            };
+            if !matches!(done, Ok(false)) {
+                self.keep(&s.id, &done);
             }
         }
     }
@@ -446,7 +464,13 @@ impl Teachers {
             Some(_) if s.waits => "away",
             // it is about to be woken, or was and stopped again
             Some(_) => match due(&s, works) {
-                Some(why) if !woken(vault, &s, why) => "writing",
+                Some(cause) if !woken(vault, &s, cause) => {
+                    // about to be woken, or as soon as it can be asked
+                    let late = self.late().get(&s.id).cloned();
+                    let state = if late.is_some() { "away" } else { "writing" };
+                    why = why.or(late);
+                    state
+                }
                 _ => "stopped",
             },
             None => self.guess(vault, &s, by.is_some()),
@@ -516,7 +540,7 @@ mod tests {
         start: Option<Failed>,
         held: Vec<Held>,
         /// a session a start left behind
-        there: Option<String>,
+        there: Vec<String>,
     }
 
     impl Script {
@@ -533,7 +557,7 @@ mod tests {
             self.say("start", prompt, &self.start)?;
             Ok("s-new".into())
         }
-        fn find(&self, _: (&str, &str)) -> Result<Option<String>, Failed> {
+        fn find(&self, _: (&str, &str)) -> Result<Vec<String>, Failed> {
             Ok(self.there.clone())
         }
         fn prompt(&self, _: &str, text: &str) -> Result<(), Failed> {
@@ -581,6 +605,8 @@ mod tests {
         fs::write(root.join("notes/lessons/LSN-20261021-000001-x.md"), PAGE).unwrap();
         *script.works.lock().unwrap() = Some(works);
         let script = Arc::new(script);
+        let vault = Vault::open(root.clone()).unwrap();
+        Desk::of(&vault, "LSN-20261021-000001").called(0).unwrap();
         let teachers = Teachers::new(root, Ok(Some(script.clone())));
         Scene {
             dir,
@@ -770,6 +796,10 @@ mod tests {
             2,
             "nobody was woken, so it is still to be done"
         );
+        assert_eq!(
+            (&s.state()["state"], &s.state()["why"]),
+            (&json!("away"), &json!("no answer"))
+        );
         // a new lesson says why it has no teacher
         s.teachers.started(&s.vault(), &Lesson::of(&s.page()));
         assert_eq!(
@@ -789,7 +819,7 @@ mod tests {
         let s = scene(
             Works::Busy,
             Script {
-                there: Some("s-lost".into()),
+                there: vec!["s-1".into(), "s-lost".into()],
                 ..Default::default()
             },
         );
@@ -802,11 +832,28 @@ mod tests {
         )
         .unwrap();
         s.teachers.started(&s.vault(), &Lesson::of(&s.page()));
-        assert_eq!(s.page().field("session_id"), Some("s-lost"));
+        assert_eq!(s.page().field("session_id"), Some("s-1"));
         assert!(s.said().is_empty(), "no second teacher");
+        // nor when the page names one that is lost and the answer about the next was lost too
+        fs::write(&path, PAGE).unwrap();
+        s.teachers.started(&s.vault(), &Lesson::of(&s.page()));
+        assert_eq!(s.page().field("session_id"), Some("s-lost"));
+        assert!(s.said().is_empty());
         fs::write(&path, PAGE.replace("status: open", "status: abandoned")).unwrap();
         let why = s.teachers.call(&s.vault(), &s.page()).unwrap_err();
         assert!(why.why().contains("is over") && s.said().is_empty());
+    }
+
+    #[test]
+    fn a_copy_of_a_lesson_in_another_worktree_wakes_nobody() {
+        for works in [Works::Idle, Works::Ended] {
+            let s = scene(works, Script::default());
+            s.blocks(&[ASK, ANSWER]);
+            // as a worktree made after the lesson was committed has it
+            fs::remove_dir_all(s.dir.path().join(".yajna")).unwrap();
+            s.teachers.round();
+            assert!(s.said().is_empty());
+        }
     }
 
     #[test]

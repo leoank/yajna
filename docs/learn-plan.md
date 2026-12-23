@@ -7,7 +7,9 @@ Written 2026-12-22 and 23 by agent:claude in answer to ank's brief, `docs/learn-
 `AGS-20261222-pxjbfy`, `AGS-20261222-r8r7ez` and `AGS-20261223-00vmmw`, review `REV-20261222-q5w87f` · measured
 parts `EXP-20261222-q5wbnn` (a lesson taught), `EXP-20261222-r9v5yp` (yajna as an app of saarthi's hub, on a node
 it embeds) and `EXP-20261223-01h8ry` (the same app on the machine's own node, and what keeps a teacher to a
-lesson's rules) · nothing in this document is implemented. An agent with a fresh context read its first version
+lesson's rules) · **phases 0 to 3 are built**,
+in yajna 0.71.0 to 0.74.0 (`PHS-20261223-10qawk`, `-10qsd1`, `-10r81m`, `-10rpek`, whose notes say where they depart from this
+document), and phases 4 to 7 are not. An agent with a fresh context read its first version
 against the code, and what it found is corrected here. The teacher's driver was written three times: with
 `saarthi ctl`; then, when ank asked that yajna use saarthi's API as an app, on a saarthi node inside yajna; then,
 when ank dropped that node, with saarthi's client alone on the machine's own node. This document describes the

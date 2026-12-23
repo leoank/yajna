@@ -589,13 +589,21 @@ pub fn reproducible_lab() -> (Vault, String, PathBuf) {
 
 /// `yajna serve --review` started on `root`: the child and its address and token.
 pub fn serve_writable(root: &Path) -> (std::process::Child, String, String) {
+    // started from an agent's shell: what the owner writes is still the owner's
+    serve_writable_in(root, &[("YAJNA_AUTHOR", "agent:claude")])
+}
+
+/// The same with this environment, a person's shell when it is empty.
+pub fn serve_writable_in(
+    root: &Path,
+    env: &[(&str, &str)],
+) -> (std::process::Child, String, String) {
     use std::io::BufRead;
     let mut child = yajna(&root.join(".cache"))
         .arg("--root")
         .arg(root)
         .args(["serve", "--review", "--port", "0"])
-        // started from an agent's shell: what the owner writes is still the owner's
-        .env("YAJNA_AUTHOR", "agent:claude")
+        .envs(env.iter().copied())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()

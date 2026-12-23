@@ -194,7 +194,7 @@ export function TeacherLine({ lesson, t, canWrite }: { lesson: Lesson; t: Teache
     writing: 'The teacher is writing',
     waiting: 'The teacher waits for you',
     asks: 'The teacher asks to be allowed',
-    away: hand ? 'The teacher’s turn has ended. When you have answered, tell its session to run' : 'The teacher is away, and is woken when you answer',
+    away: hand ? 'The teacher’s turn has ended. When you have answered, tell its session to run' : t.why ? 'The teacher is away, and is woken when it can be reached' : 'The teacher is away, and is woken when you answer',
     stopped: !hand ? 'The teacher stopped' : lesson.waits ? 'The teacher stopped. Tell its session to run' : 'The teacher has been quiet. If it stopped, tell its session to run',
   };
   const act = t.starts && canWrite && !hand && (t.state === 'none' ? 'Start one' : t.state === 'stopped' ? 'Nudge' : null);
@@ -225,8 +225,9 @@ export function TeacherLine({ lesson, t, canWrite }: { lesson: Lesson; t: Teache
 export function Dock({ lesson, asking, setAsking, canWrite }: { lesson: Lesson; asking: Asking | null; setAsking: (a: Asking | null) => void; canWrite: boolean }) {
   const open = lesson.blocks.find((b) => b.n === lesson.open);
   // a check waits behind its button, so that nothing interrupts the reading; the rest arrives open
-  const [shown, setShown] = useState(true);
-  useEffect(() => setShown(open?.role !== 'check'), [open?.n, open?.role]);
+  const [said, setSaid] = useState<{ n?: number; shown: boolean } | null>(null);
+  const shown = said && said.n === open?.n ? said.shown : open?.role !== 'check';
+  const setShown = (shown: boolean) => setSaid({ n: open?.n, shown });
   const box = useRef<HTMLDivElement>(null);
   // on a phone what is opened is at the page's end, which may be out of sight
   const toEnd = () => requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest' }));

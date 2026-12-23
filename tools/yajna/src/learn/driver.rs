@@ -54,8 +54,8 @@ pub(crate) struct Held {
 pub(crate) trait Driver: Send + Sync {
     /// Start a session in `cwd` on `prompt`; its ID.
     fn start(&self, cwd: &Path, prompt: &str, labels: &[(&str, &str)]) -> Result<String, Failed>;
-    /// The session that is there with this label, for a start whose answer was lost.
-    fn find(&self, label: (&str, &str)) -> Result<Option<String>, Failed>;
+    /// The sessions that are there with this label, for a start whose answer was lost.
+    fn find(&self, label: (&str, &str)) -> Result<Vec<String>, Failed>;
     /// Say something to a session that is there.
     fn prompt(&self, session: &str, text: &str) -> Result<(), Failed>;
     /// Take up a session that ended, with something to say to it.
@@ -114,7 +114,9 @@ fn read(text: &str) -> Res<Config> {
         let line = text.get(..at).map_or(0, |before| before.matches('\n').count());
         let said = text.lines().nth(line).unwrap_or("");
         let key = said.split('=').next().unwrap_or("").trim();
-        let named = said.contains('=') && key.chars().all(|c| c.is_alphanumeric() || c == '_');
+        // a word that could be a setting's name, and no token
+        let word = |c: char| c.is_ascii_lowercase() || c == '_';
+        let named = said.contains('=') && key.len() <= 12 && key.chars().all(word);
         let key = if named { format!("`{key}`") } else { "this line".to_string() };
         format!(
             "{}: {key} is no setting, or its value is not of the right kind; the settings are teacher, hub, \
@@ -170,6 +172,7 @@ mod tests {
             ),
             ("hub = \"x\"\ns3cret\n", "2: this line"),
             ("token_file = \"s3cret\n", "1: `token_file`"),
+            ("s3cret = 1\n", "1: this line"),
         ] {
             let why = read(text).unwrap_err();
             assert!(why.contains(says) && !why.contains("s3cret"), "{why}");

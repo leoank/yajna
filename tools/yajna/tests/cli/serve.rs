@@ -2339,7 +2339,7 @@ fn a_lesson_is_started_answered_and_followed_over_http() {
         "| ADR | Status |\n|---|---|\n| [0003](ADR-0003-fit.md) | accepted |\n",
     )
     .unwrap();
-    let (mut child, addr, token) = serve_writable(&v.root);
+    let (mut child, addr, token) = serve_writable_in(&v.root, &[]);
     let origin = format!("http://{addr}");
     let ok = [
         ("Content-Type", "application/json"),
@@ -2578,7 +2578,7 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
         fs::write(config.join("learn.toml"), text).unwrap();
     };
     toml("wait = 1\n");
-    let (mut child, addr, token) = serve_writable(&v.root);
+    let (mut child, addr, token) = serve_writable_in(&v.root, &[]);
     let origin = format!("http://{addr}");
     let ok = [
         ("Content-Type", "application/json"),
@@ -2721,6 +2721,27 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
     for said in [&out.stdout, &out.stderr, &brief.stdout, &brief.stderr] {
         assert!(!said.contains(secret), "{said}");
     }
+    // nor is a token that was put where its file's path or the hub's address belongs
+    for text in [
+        format!("hub = \"http://127.0.0.1:{port}\"\ntoken_file = \"{secret}\""),
+        format!("hub = \"{secret}\"\ntoken_file = \"x\""),
+    ] {
+        fs::write(
+            config.join("learn.toml"),
+            format!("teacher = \"saarthi\"\n{text}\n"),
+        )
+        .unwrap();
+        for args in [&["learn", "doctor"][..], &["learn", "start", "Once more?"]] {
+            let out = v.run(args);
+            let said = format!("{}{}", out.stdout, out.stderr);
+            assert!(
+                !said.contains(secret)
+                    && (said.contains("`token_file` names cannot be read")
+                        || said.contains("`hub` is an address")),
+                "{said}"
+            );
+        }
+    }
     fs::write(config.join("learn.toml"), "teacher = \"none\"\n").unwrap();
     let out = v.run(&["learn", "doctor"]);
     assert!(
@@ -2751,49 +2772,34 @@ fn a_server_in_an_agents_session_takes_no_answer_and_no_leave() {
             .code,
         0
     );
-    let mut cmd = v.command();
-    cmd.arg("--root")
-        .arg(&v.root)
-        .args(["serve", "--review", "--port", "0"]);
-    cmd.envs(teacher)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null());
-    let mut child = cmd.spawn().unwrap();
-    let url = {
-        use std::io::BufRead;
-        let lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
-        let mut said = lines.map_while(Result::ok);
-        said.find_map(|l| {
-            l.strip_prefix("reviews, writable: http://")
-                .map(str::to_string)
-        })
-        .unwrap()
-    };
-    let (addr, token) = url.split_once("/?token=").unwrap();
-    let origin = format!("http://{addr}");
-    let ok = [
-        ("Content-Type", "application/json"),
-        ("Origin", origin.as_str()),
-        ("X-Yajna-Token", token),
-    ];
-    for (action, body) in [
-        ("answer", json!({"id": "a1", "text": "x"})),
-        ("note", json!({"id": "a2", "text": "x"})),
-        (
-            "teacher",
-            json!({"id": "a3", "request": "p1", "allow": true}),
-        ),
-    ] {
-        let path = format!("/api/lessons/{id}/{action}");
-        let (status, why) = http(addr, "POST", &path, &ok, &body.to_string());
-        assert!(
-            status == 422 && why.contains("runs in an agent's session"),
-            "{action}: {status} {why}"
-        );
+    // known by its session, or by its name alone
+    for env in [&teacher[..], &[("YAJNA_AUTHOR", "agent:claude")]] {
+        let (mut child, addr, token) = serve_writable_in(&v.root, env);
+        let origin = format!("http://{addr}");
+        let ok = [
+            ("Content-Type", "application/json"),
+            ("Origin", origin.as_str()),
+            ("X-Yajna-Token", token.as_str()),
+        ];
+        for (action, body) in [
+            ("answer", json!({"id": "a1", "text": "x"})),
+            ("note", json!({"id": "a2", "text": "x"})),
+            (
+                "teacher",
+                json!({"id": "a3", "request": "p1", "allow": true}),
+            ),
+        ] {
+            let path = format!("/api/lessons/{id}/{action}");
+            let (status, why) = http(&addr, "POST", &path, &ok, &body.to_string());
+            assert!(
+                status == 422 && why.contains("an agent started this server"),
+                "{action}: {status} {why}"
+            );
+        }
+        // reading is anybody's
+        let (_, l) = api_json(&addr, &format!("/api/lessons/{id}"));
+        assert_eq!(l["blocks"].as_array().unwrap().len(), 1);
+        child.kill().unwrap();
+        let _ = child.wait();
     }
-    // reading is anybody's
-    let (_, l) = api_json(addr, &format!("/api/lessons/{id}"));
-    assert_eq!(l["blocks"].as_array().unwrap().len(), 1);
-    child.kill().unwrap();
-    let _ = child.wait();
 }
