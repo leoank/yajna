@@ -22,7 +22,7 @@ Phase 3 of `docs/learn-plan.md`, whose section 7 the items are from; the design 
 One item per piece of work, ticked when it lands; add items as the plan grows and keep the
 done ones. The project page's *Progress* lists this phase on one line.
 
-- [ ] The build first, by itself: `saarthi-client` at the hub's commit, the feature `teacher`, `pkgs.protobuf`
+- [x] The build first, by itself: `saarthi-client` at the hub's commit, the feature `teacher`, `pkgs.protobuf`
       in the flake's package and dev shell and `protoc` on the runners of `ci.yml` and `release.yml`. CI then
       says whether it builds for Windows; where it does not, that target is built without the feature. *Done
       when* `nix flake check` and `ci` pass with a `yajna` that links the client and calls nothing.
@@ -65,9 +65,8 @@ done ones. The project page's *Progress* lists this phase on one line.
       saarthi's node on the machine, and it goes on once more.*
 
 ## Notes
-- The first item waits for `ci`: `nix flake check` passes, and nothing is pushed, so nobody knows yet whether the client builds
-  for Windows. The driver was built with it and not after. If it does not build there, that job and that release target get
-  `--no-default-features`, which builds and passes clippy here.
+- The first item was settled last and not first: `ci` on bef5a1f (run 51343307990) builds yajna with the client on Windows, x86-64 and
+  arm64, so no target is built without the feature. The driver was built before that was known.
 - The experiment is [[EXP-20261223-21xxc2]], [[RUN-20261223-21xy9x]]: three lessons to `done`, nothing held, one nudge for an
   absence and one for a killed session.
 - Settled while building:
