@@ -116,6 +116,7 @@ ideas.
 | Who starts it | yajna, through saarthi's API, as an app with a token of its own (`yajna-rogue` on this machine); sessions are kept and resumed there |
 | Where it runs | On the machine's own saarthi node. ank first chose a node embedded in yajna, which `EXP-20261222-r9v5yp` showed to work, and dropped it the next day for saarthi's client crate alone: less to build, and yajna goes on running no agent |
 | What a teacher is told | The repository's `AGENTS.md`, the global one, the skill and the plugin are changed where a teaching session's rules need it (4.4) |
+| Naming saarthi | The published text may name saarthi (phase 3) |
 | Where lessons live | In the notebook being learned, as pages |
 | What carries over | Both: the teacher records what it established as it teaches, and a second agent extracts afterwards |
 | The first build | The core loop with code walks; lessons from a change; practice; the map. Dictation later |
@@ -1014,9 +1015,8 @@ No app.*
       when* `nix flake check` and `ci` pass with a `yajna` that links the client and calls nothing.
 - [ ] `saarthi` is a name the published text may use: it is taken out of `OURS_ALONE` in `docs/guide/prose.py`,
       which refuses it today in the guide, `docs/*.md`, the plugin, the templates and `nix/`. The machines'
-      names stay refused, so the guide's hub is `http://hub.example:7700` and its node `bench1`. ank's to
-      agree to first (section 9); without it the driver's name, its setting and its guide page cannot be
-      written.
+      names stay refused, so the guide's hub is `http://hub.example:7700` and its node `bench1`. ank agreed
+      to it on 2026-12-23.
 - [ ] `learn/driver.rs`: the trait and `none`; `learn/driver/saarthi.rs` as 4.6 has it, with its runtime;
       `~/.config/yajna/learn.toml`; `learn doctor`.
 - [ ] `start` and the app's *Start a lesson* ask the driver; the session's ID goes on the page at once.
@@ -1168,10 +1168,8 @@ For ank, none of which stops phase 0:
 9. **The token.** `~/.config/yajna/saarthi-token` is a plain file, readable by others on the machine; the yajna
    hub's tokens beside it are agenix secrets. The node token made for the embedded node,
    `~/.config/yajna/saarthi-node-token`, has no use now and can be revoked at the hub.
-10. **May the published text name saarthi?** `docs/guide/prose.py` refuses it today, as one of ours alone. A
-    driver called `saarthi` has to be named in the guide, the config's reference and the node's Nix module.
-    saarthi's repository is public; the plan takes the name out of that rule in phase 3, and keeps the
-    machines' names in it.
+10. **May the published text name saarthi?** Settled: yes (ank, 2026-12-23). Phase 3 takes the name out of the
+    rule in `docs/guide/prose.py` and keeps the machines' names in it.
 11. **Is the feature on in the released binaries?** The plan says yes where the client builds. It adds `protoc`
     to every build and about 3 MB to every binary, for those who never start a teacher too.
 
