@@ -378,7 +378,7 @@ feature rests on the one yajna prints:
 | `docs/rules/sessions.md`, its first paragraph, and so the conventions | the same, and people | one sentence: a session that teaches a lesson opens no page, the lesson is its record | assembled |
 | `plugins/yajna/skills/learn/SKILL.md` | a teacher someone starts by hand with the skill | what 4.4 says of it above | the plugin; `yajna skill` |
 | This repository's `AGENTS.md`, *This repo's own notebook* | every session here | one line, as tried: *A session started as the teacher of a lesson is the exception: the lesson is its record, and it opens no session page and writes no log line.* | by hand |
-| The owner's global file, in neusis `modules/homeModules/agent-harness/AGENTS.md`, *Lab Notebook (yajna)* | every session on the owner's machines | after "Open a session page … for each task I hand you": *A session started as a lesson's teacher is not a task: it opens no session page and logs nothing, and does what `yajna learn brief` prints.* | ank's, in neusis, and a rebuild. Not needed for a teacher to behave (the third teacher had the old text); wanted so that the files agree |
+| The owner's global file, in neusis `modules/homeModules/agent-harness/AGENTS.md`, *Lab Notebook (yajna)* | every session on the owner's machines | after "Open a session page … for each task I hand you": *A session started as a lesson's teacher is not a task: it opens no session page and logs nothing, and does what `yajna learn brief` prints.* | a pull request on neusis by the implementing agent (phase 0), which ank merges, and a rebuild. Not needed for a teacher to behave (the third teacher had the old text); wanted so that the files agree |
 
 The rule whole, as `00-base.md` has it after this plan's changes:
 
@@ -906,7 +906,11 @@ core loop; 4 to 6 the rest of the first build, in the order that makes each usef
       open`, so not one of `new`'s types), `schema/lesson.json`, `templates/lesson.md` as in 4.1.
 - [ ] Nothing this phase publishes names a `yajna learn` command in a code span: the command comes in phase 1,
       and `checks.prose-current` refuses one the binary does not have. That holds for `templates/lesson.md` too.
-- [ ] *ank's: the sentence for the global file, in neusis (4.4). Nothing here waits for it.*
+- [ ] A pull request on neusis (github.com/leoank/neusis; its checkout here is
+      `/Users/ank/workspace/hub/leoank/neusis`) with the sentence of 4.4 for the global file,
+      `modules/homeModules/agent-harness/AGENTS.md`, as ank asked on 2026-12-23. Read that repository's
+      `AGENTS.md` first; the sentence names a command that does not exist until phase 1, so it says so or
+      waits for it. Merging and the rebuild are ank's, and nothing here waits for them.
 - [ ] `docs/style.md`: `lesson` among the words (not "session", which is the agent's; a lesson of kind practice
       is "a practice lesson"), and a lesson among the pages listed by `asks:`. `lesson` in every page
       `checks.prose-current` holds to the registry.
@@ -960,7 +964,9 @@ No app.*
       machine's saarthi node by that run's program, told the checkout's binary by its path; and the script as
       the learner. The learner's commands refuse an agent and a harness's session, so the script runs them as a
       made-up person with the harness's variables unset, as the test harness does, and only in a scratch
-      notebook: in this notebook the learner is ank. The script allows no permission request. Its page and
+      notebook: in this notebook the learner is ank. The script allows no permission request. That run's
+      program needs `protoc` to build, which yajna's dev shell lacks: `pkgs.protobuf` goes into the dev shell
+      here, ahead of phase 3. It reads the app's token from `~/.config/yajna/saarthi-token`, which is there. Its page and
       blocks go in the run, with what the teacher did that the method should have prevented, and with what
       `git status` shows beside the lesson's files: no session page, no log line.
 
@@ -1156,7 +1162,7 @@ For ank, none of which stops phase 0:
    among the machine's own sessions, marked by its labels and by who launched it, where it can be watched, and
    typed to, which a lesson does not expect.
 6. **`auto` for a teacher, and yajna answering nothing** (D9).
-7. **The global file.** 4.4 has the sentence for neusis. A teacher behaved without it, once.
+7. **The global file.** Settled: the implementing agent opens the pull request on neusis (phase 0), ank merges.
 8. **Should `yajna new agent` and `yajna log` refuse a teacher** (D10), or is saying it enough? The plan
    refuses.
 9. **The token.** `~/.config/yajna/saarthi-token` is a plain file, readable by others on the machine; the yajna
