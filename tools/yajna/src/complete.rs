@@ -301,6 +301,18 @@ pub fn open_reviews() -> Vec<CompletionCandidate> {
     })
 }
 
+/// Every lesson.
+pub fn lessons() -> Vec<CompletionCandidate> {
+    candidates(&["lesson"], &all)
+}
+
+/// The lessons that are not over.
+pub fn open_lessons() -> Vec<CompletionCandidate> {
+    candidates(&["lesson"], &|_, p| {
+        matches!(p.field("status"), Some("waiting" | "open"))
+    })
+}
+
 /// The ID a command was given, or one picked from every page of `types` on a terminal.
 pub(crate) fn given_or_picked(
     vault: &Vault,

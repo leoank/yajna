@@ -131,6 +131,9 @@ pub fn create(
             "doc" => "note".to_string(),
             _ => String::new(),
         });
+    if etype == "agent_session" {
+        crate::learn::refuse_teacher(vault)?;
+    }
     let ident = vault.allocate(ent.prefix)?;
     let slug = if title.is_empty() {
         String::new()

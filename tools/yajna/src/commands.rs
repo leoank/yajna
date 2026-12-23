@@ -261,6 +261,7 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
             path,
         } => crate::parallel::worktree(vault()?, project, topic, agent, from, path.as_deref()),
         Cmd::Review { action } => crate::review::run(vault()?, action),
+        Cmd::Learn { action } => crate::learn::run(vault()?, action),
         Cmd::Phase { action } => crate::phase::run(vault()?, action, prompter),
         Cmd::Data { action } => crate::data::run(vault()?, action),
         Cmd::Index => crate::query::cmd_index(vault()?),
@@ -367,7 +368,7 @@ pub fn run(at: &Place, cmd: &Cmd, prompter: &mut dyn Prompter) -> Res<i32> {
     }
 }
 
-/// Write the embedded agent skill into the repo, `.claude/skills/yajna/`, its core last.
+/// Write the embedded agent skills into the repo, `.claude/skills/`, the notebook's core last.
 fn cmd_skill(vault: &Vault, print: bool) -> Res<i32> {
     if print {
         print!("{}", skill_file("yajna/SKILL.md")?);
@@ -391,8 +392,10 @@ fn skill_file(name: &str) -> Res<String> {
 pub fn write_skill(root: &Path) -> Res<Vec<String>> {
     const CORE: &str = "yajna/SKILL.md";
     let skills = root.join(".claude").join("skills");
+    // how a lesson is taught is what `yajna learn brief` prints, not files to go stale here
     let mut names: Vec<String> = crate::vault::Skills::iter()
         .map(|n| n.to_string())
+        .filter(|n| !n.starts_with("learn/method/"))
         .collect();
     names.sort_by_key(|n| (n == CORE, n.clone()));
     let mut said = Vec::new();
@@ -468,6 +471,9 @@ fn cmd_validate(vault: &Vault, against: Option<&str>, since: Option<&str>, json:
     let (mut problems, counted) = validate::validate(vault)?;
     problems.extend(crate::conventions::check(vault, since)?);
     problems.extend(crate::adr::problems(vault));
+    let (lessons, odd) = crate::learn::check::problems(vault);
+    problems.extend(lessons);
+    odd.iter().for_each(crate::out::note);
     for n in validate::unclosed(vault)? {
         crate::out::note(n);
     }

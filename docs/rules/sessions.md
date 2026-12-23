@@ -1,7 +1,8 @@
 # Sessions
 
 Each task a person hands an agent has a session page, `AGS-…`: what was asked, what came of it, what was decided without
-asking. A new request in the same conversation is a new session.
+asking. A new request in the same conversation is a new session. A session that teaches a lesson opens no page: the
+lesson is its record.
 
 1. **Open it before the work**: `yajna new agent "<task>"`. Fill `model` and `harness`, and *Task* in a few lines.
 2. **Keep it while you work**: *What happened* as you go, with every choice you made that the person might have made

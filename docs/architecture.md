@@ -80,7 +80,7 @@ flowchart LR
 | The web app | `tools/yajna-serve/web` | How to show and write a notebook in a browser. React, bundled into the binary |
 | Data | `tools/yajna-xet` | The Xet format, byte for byte: chunks, hashes, stores. Nothing of notebooks |
 | Protocols as code | `tools/yajna-protocol` | A protocol as a Python program that renders to a page's steps |
-| Editors and agents | `tools/yajna.nvim`, `plugins/yajna` | Following links and reading reviews in Neovim; the skill and the commands that teach an agent the rules |
+| Editors and agents | `tools/yajna.nvim`, `plugins/yajna` | Following links and reading reviews in Neovim; the skills and the commands that teach an agent the rules |
 | The contract | `schema/`, `templates/` | What a page's frontmatter may hold, and what a new page starts as |
 
 The arrows go one way. The server crate does not depend on the CLI, so another program can mount its files and

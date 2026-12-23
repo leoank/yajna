@@ -1,0 +1,510 @@
+//! Lessons on a codebase (ADR-0062): an `LSN` page and the blocks beside it, written by an agent
+//! session through these commands and answered by the learner. The CLI prints the method, holds the
+//! lesson's order and keeps an agent off the learner's side; it knows no model and starts no session.
+
+pub(crate) mod blocks;
+mod brief;
+pub(crate) mod check;
+pub(crate) mod desk;
+pub(crate) mod method;
+pub(crate) mod page;
+mod post;
+pub(crate) mod show;
+pub(crate) mod stage;
+
+use std::io::{IsTerminal, Read};
+use std::path::Path;
+
+use serde_json::{json, Map, Value};
+
+use crate::cli::LearnAction;
+use crate::frontmatter::set_fields;
+use crate::learn::blocks::Block;
+use crate::learn::page::{pages, stage_of, Lesson};
+use crate::learn::stage::{open_question, Stage};
+use crate::new::agent_harness;
+use crate::out;
+use crate::review::resolve::flow_list;
+use crate::review::update::one_line;
+use crate::session::{instant, STALE_DAYS};
+use crate::vault::{
+    date_of, iso_minutes, rel, slugify, At, Page, Res, Vault, AUTHOR_RE, ID_FULL_RE,
+};
+use crate::yamlfmt::title_scalar;
+
+/// How long `wait` waits, in seconds: under the ten minutes a harness gives one command.
+pub(crate) const WAIT: u64 = 540;
+
+/// This lesson's commands as they are typed: the binary by its path, since the `yajna` a session finds
+/// may be another version.
+pub(crate) struct Typed {
+    pub exe: String,
+    pub id: String,
+}
+
+impl Typed {
+    pub fn of(id: &str) -> Typed {
+        let exe = std::env::current_exe().map(|p| p.display().to_string());
+        let exe = exe.unwrap_or_else(|_| "yajna".to_string());
+        let exe = shlex::try_quote(&exe).map_or(exe.clone(), |q| q.into_owned());
+        Typed {
+            exe,
+            id: id.to_string(),
+        }
+    }
+
+    pub fn run(&self, verb: &str) -> String {
+        format!("{} learn {verb} {}", self.exe, self.id)
+    }
+}
+
+pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
+    match action {
+        LearnAction::Start { goal, about } => {
+            let by = teacher(vault).unwrap_or_else(|_| vault.default_author());
+            let lesson = start(vault, &goal.join(" "), about, &by)?;
+            println!("{}", rel(&lesson.path, &vault.root));
+            out::next(format!(
+                "in an agent's session here, run `yajna learn teach {}`",
+                lesson.id
+            ));
+            Ok(0)
+        }
+        LearnAction::Teach { lesson } | LearnAction::Brief { lesson } => {
+            let lesson = Lesson::find(vault, lesson)?;
+            attach(vault, &lesson, &teacher(vault)?)?;
+            brief::brief(vault, &lesson, &Typed::of(&lesson.id), WAIT)
+        }
+        LearnAction::Post { lesson, kind, file } => {
+            let lesson = Lesson::find(vault, lesson)?;
+            let by = teacher(vault)?;
+            let body = given(file.as_deref())?;
+            attach_again(vault, &lesson, &by)?;
+            let typed = Typed::of(&lesson.id);
+            let run = |verb: &str| typed.run(verb);
+            let (block, page) = post::teachers(vault, &lesson, kind, body, &by, &run)?;
+            let desk = desk::Desk::of(vault, &lesson.id);
+            desk.called(desk.shown())?;
+            said(vault, &lesson, &block, page);
+            let blocks = lesson.blocks()?;
+            if open_question(&blocks).is_some_and(|q| q.n == block.n) {
+                out::next(format!("run `{}`", run("wait")));
+            } else if kind == "assess" {
+                out::next(format!(
+                    "the plan has its own method: run `{}`",
+                    run("brief")
+                ));
+            }
+            Ok(0)
+        }
+        LearnAction::Wait { lesson, timeout } => {
+            let lesson = Lesson::find(vault, lesson)?;
+            attach_again(vault, &lesson, &teacher(vault)?)?;
+            brief::wait(
+                vault,
+                &lesson,
+                &Typed::of(&lesson.id),
+                timeout.unwrap_or(WAIT),
+            )
+        }
+        LearnAction::Answer { lesson, kind } => {
+            let by = learner(vault)?;
+            let lesson = Lesson::find(vault, lesson)?;
+            let (block, page) = post::learners(vault, &lesson, kind, given(None)?, &by)?;
+            said(vault, &lesson, &block, page);
+            Ok(0)
+        }
+        LearnAction::Abandon { lesson, text } => {
+            let by = learner(vault)?;
+            let lesson = Lesson::find(vault, lesson)?;
+            let mut body = Map::new();
+            body.insert("text".into(), text.join(" ").into());
+            let (block, page) = post::learners(vault, &lesson, "abandon", body, &by)?;
+            said(vault, &lesson, &block, page);
+            Ok(0)
+        }
+        LearnAction::Show { lesson, json } => show(vault, &Lesson::find(vault, lesson)?, *json),
+        LearnAction::List { open, json } => {
+            list(vault, *open, *json);
+            Ok(0)
+        }
+        LearnAction::Method { stage, sources } => {
+            for f in method::method(vault, stage.as_deref())? {
+                if *sources {
+                    println!("{}  {}", f.name, f.file.as_deref().unwrap_or("yajna's own"));
+                } else {
+                    println!("{}\n", f.text.trim());
+                }
+            }
+            Ok(0)
+        }
+    }
+}
+
+/// Every file a command changed, and last the block.
+fn said(vault: &Vault, lesson: &Lesson, block: &Block, page: bool) {
+    if page {
+        println!("{}", rel(&lesson.path, &vault.root));
+    }
+    let id = block.text("id");
+    let id = if id.is_empty() {
+        String::new()
+    } else {
+        format!(" {id}")
+    };
+    println!(
+        "{}: B{}{id}",
+        rel(&lesson.blocks_file(), &vault.root),
+        block.n
+    );
+}
+
+/// A block's fields, as JSON on stdin or in a file.
+fn given(file: Option<&Path>) -> Res<Map<String, Value>> {
+    let text = match file {
+        Some(f) => std::fs::read_to_string(f).at(f)?,
+        None if std::io::stdin().is_terminal() => {
+            return Err(out::usage(
+                "the block is read as JSON from stdin, such as {\"text\": \"…\"}",
+            ))
+        }
+        None => {
+            let mut text = String::new();
+            let read = std::io::stdin().read_to_string(&mut text);
+            read.map_err(|e| format!("stdin: {e}"))?;
+            text
+        }
+    };
+    match serde_json::from_str(&text) {
+        Ok(Value::Object(body)) => Ok(body),
+        Ok(_) => Err("the block is not a JSON object".to_string()),
+        Err(e) => Err(format!("the block is not JSON: {e}")),
+    }
+}
+
+// --- who is who --------------------------------------------------------------------------
+
+/// Who teaches: the agent the caller names, else the agent of the harness it runs in, which a session
+/// yajna started has not been told to name.
+pub(crate) fn teacher(vault: &Vault) -> Res<String> {
+    let named = vault.default_author();
+    if named.starts_with("agent:") {
+        return Ok(named);
+    }
+    let harness = match agent_harness().0.as_str() {
+        "" => None,
+        "claude-code" => Some("claude".to_string()),
+        other => Some(slugify(other)),
+    };
+    let by = harness.map(|h| format!("agent:{h}"));
+    by.filter(|by| AUTHOR_RE.is_match(by)).ok_or_else(|| {
+        format!("a lesson is taught by an agent, and you are {named}: --author agent:<name>, or YAJNA_AUTHOR")
+    })
+}
+
+/// Who learns: a person, at a terminal of their own. An agent that did not name itself is still one.
+fn learner(vault: &Vault) -> Res<String> {
+    let by = vault.default_author();
+    if by.starts_with("agent:") || !agent_harness().1.is_empty() {
+        let who = if by.starts_with("agent:") {
+            &by
+        } else {
+            "this is an agent's session"
+        };
+        return Err(format!(
+            "the learner's side of a lesson is a person's to write: {who}"
+        ));
+    }
+    Ok(by)
+}
+
+/// Write the calling session on the lesson's page, which starts a lesson that waited; a session that
+/// comes later takes the lesson over.
+fn attach(vault: &Vault, lesson: &Lesson, by: &str) -> Res<()> {
+    let _held = lesson.hold()?;
+    let page = lesson.page(vault)?;
+    let status = page.field("status").unwrap_or("waiting");
+    if !["waiting", "open"].contains(&status) {
+        return Ok(());
+    }
+    let (harness, session, host) = agent_harness();
+    let now = iso_minutes(&vault.now());
+    let mut fields: Vec<(&str, &str)> = Vec::new();
+    if status == "waiting" {
+        fields.push(("status", "open"));
+    }
+    if page.field("started").is_none() {
+        fields.push(("started", &now));
+    }
+    if page.field("teacher") != Some(by) {
+        fields.push(("teacher", by));
+    }
+    let where_ = [
+        ("harness", &harness),
+        ("session_id", &session),
+        ("host", &host),
+    ];
+    for (key, value) in where_ {
+        if !value.is_empty() && page.field(key) != Some(value) {
+            fields.push((key, value));
+        }
+    }
+    if fields.is_empty() {
+        return Ok(());
+    }
+    set_fields(&lesson.path, &fields)
+}
+
+/// `attach`, for a lesson a session has begun.
+fn attach_again(vault: &Vault, lesson: &Lesson, by: &str) -> Res<()> {
+    match lesson.page(vault)?.field("status") {
+        Some("open") => attach(vault, lesson, by),
+        _ => Ok(()),
+    }
+}
+
+/// The open lesson that this session, by its harness's ID, teaches, when it has no session page of its
+/// own: the lesson is its record (ADR-0062).
+pub(crate) fn only_teaches(vault: &Vault) -> Option<String> {
+    let session = agent_harness().1;
+    if session.is_empty() {
+        return None;
+    }
+    let its = |p: &Page| p.field("session_id") == Some(&session);
+    let lesson = pages(vault)
+        .into_iter()
+        .find(|p| p.field("status") == Some("open") && its(p))?;
+    let working = crate::session::sessions(vault).iter().any(its);
+    (!working).then(|| lesson.id().unwrap_or_default().to_string())
+}
+
+/// Refuse a session page or a log line from a session that only teaches.
+pub(crate) fn refuse_teacher(vault: &Vault) -> Res<()> {
+    match only_teaches(vault) {
+        Some(id) => Err(format!(
+            "this session teaches {id}; the lesson is its record\nnext: run `{}`",
+            Typed::of(&id).run("brief")
+        )),
+        None => Ok(()),
+    }
+}
+
+// --- starting, showing, listing ------------------------------------------------------------
+
+/// Make a lesson's page: what the learner asked, and the pages and files it is about.
+pub(crate) fn start(vault: &Vault, goal: &str, about: &[String], by: &str) -> Res<Lesson> {
+    let goal = goal.trim();
+    let asks = one_sentence(goal);
+    if asks.is_empty() {
+        return Err(out::usage("say what you want to understand"));
+    }
+    let (mut ids, mut sources): (Vec<String>, Vec<String>) = Default::default();
+    for a in about {
+        if ID_FULL_RE.is_match(&a.to_uppercase()) || ID_FULL_RE.is_match(a) {
+            ids.push(a.clone());
+        } else {
+            sources.push(source(vault, a)?);
+        }
+    }
+    let ids = vault.current_ids(&ids)?;
+    let project = project_of(vault, &ids, &sources)?;
+    let id = vault.allocate("LSN")?;
+    let quoted: Vec<String> = sources.iter().map(|s| title_scalar(s)).collect();
+    // the learner is a person: whoever ran this, else the notebook's owner
+    let learner = if by.starts_with("agent:") {
+        &vault.author
+    } else {
+        by
+    };
+    let text = vault.render(
+        "lesson",
+        &[
+            ("id", &id),
+            ("title", &title_scalar(&asks)),
+            ("asks", &title_scalar(&asks)),
+            ("kind", "teach"),
+            ("project", project.as_deref().unwrap_or("null")),
+            ("about", &flow_list(&ids)),
+            ("sources", &flow_list(&quoted)),
+            ("claims", "[]"),
+            ("range", "null"),
+            ("learner", learner),
+            ("created", &date_of(&vault.now())),
+            ("author", by),
+            ("goal", goal),
+        ],
+    )?;
+    let home = match &project {
+        Some(p) => vault.project_dir(p)?,
+        None => vault.notes.clone(),
+    };
+    let path = home
+        .join("lessons")
+        .join(format!("{id}-{}.md", slugify(&asks)));
+    let dir = path.parent().unwrap_or(&home);
+    std::fs::create_dir_all(dir).at(dir)?;
+    std::fs::write(&path, text).at(&path)?;
+    Ok(Lesson { id, path })
+}
+
+/// The line a goal is listed by: its first, or when that is long its first sentence. The page has it
+/// whole.
+fn one_sentence(goal: &str) -> String {
+    let line = one_line(&[goal.lines().next().unwrap_or("").to_string()]);
+    let ends = [". ", "? ", "! "].iter().filter_map(|e| line.find(e));
+    match ends.min() {
+        Some(end) if line.chars().count() > 100 => line[..=end].to_string(),
+        _ => line,
+    }
+}
+
+/// A file or a directory a lesson is about, from the notebook's root.
+fn source(vault: &Vault, given: &str) -> Res<String> {
+    let path = Path::new(given.trim_end_matches('/'));
+    let full = vault.root.join(path);
+    let full = full.canonicalize().map_err(|_| {
+        format!("--about {given}: no such page or file; a path is from the notebook's root")
+    })?;
+    let root = vault.root.canonicalize().unwrap_or(vault.root.clone());
+    match full.strip_prefix(&root) {
+        Ok(p) if p != Path::new("") => Ok(p
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/")),
+        _ => Err(format!("--about {given}: it is not inside the notebook")),
+    }
+}
+
+/// The project whose lesson it is: a project notebook's own; in a lab that of the first page or
+/// `code/<slug>/` it is about, when one has it.
+fn project_of(vault: &Vault, about: &[String], sources: &[String]) -> Res<Option<String>> {
+    if vault.is_project() {
+        return vault.single_project().map(Some);
+    }
+    for id in about {
+        let page = vault.find(id)?;
+        let project = match page.field("type") {
+            Some("project") => page.id(),
+            _ => page.field("project"),
+        };
+        if let Some(p) = project.filter(|p| !p.contains('/')) {
+            return Ok(Some(p.to_string()));
+        }
+    }
+    let slugs = sources.iter().filter_map(|s| s.strip_prefix("code/"));
+    let mut projects = slugs.filter_map(|s| {
+        crate::review::resolve::project_by_slug(vault, s.split('/').next().unwrap_or(s))
+    });
+    Ok(projects.next())
+}
+
+/// A lesson in lists: its line, where it stands, and whether it waits for the learner.
+pub(crate) struct Listed {
+    pub page: Page,
+    pub stage: Stage,
+    /// whether a question is open
+    pub waits: bool,
+    /// something is open and nothing was said for [`STALE_DAYS`]
+    pub stale: bool,
+    /// the number of its last block
+    pub n: u64,
+    /// when something was last said, else when it was made
+    pub active: Option<String>,
+}
+
+pub(crate) fn listed(vault: &Vault, page: Page) -> Res<Listed> {
+    let blocks = Lesson::of(&page).blocks()?;
+    let stage = stage_of(&page, &blocks);
+    let waits = !stage.over() && open_question(&blocks).is_some();
+    let last = blocks.last().map(|b| b.text("at").to_string());
+    let quiet = last.as_deref().and_then(instant).is_some_and(|t| {
+        let quiet = vault.now().timestamp().duration_since(t);
+        quiet > jiff::SignedDuration::from_hours(24 * STALE_DAYS)
+    });
+    Ok(Listed {
+        stage,
+        waits,
+        stale: waits && quiet,
+        n: blocks.last().map_or(0, |b| b.n),
+        active: last.or_else(|| page.field("created").map(str::to_string)),
+        page,
+    })
+}
+
+/// Every lesson, those that wait for the learner first, then those under way, then the newest.
+pub(crate) fn all(vault: &Vault) -> Vec<Listed> {
+    let mut out: Vec<Listed> = pages(vault)
+        .into_iter()
+        .filter_map(|p| listed(vault, p).ok())
+        .collect();
+    out.sort_by(|a, b| {
+        let key = |l: &Listed| (!l.waits, l.stage.over());
+        let newest = b
+            .page
+            .id()
+            .map(|id| id.to_string())
+            .cmp(&a.page.id().map(|id| id.to_string()));
+        key(a).cmp(&key(b)).then(newest)
+    });
+    out
+}
+
+/// A lesson's summary, as the lists of the CLI and of the app give it.
+pub(crate) fn summary(vault: &Vault, l: &Listed) -> Value {
+    let f = |k: &str| l.page.field(k);
+    json!({
+        "id": f("id"), "title": f("title"), "asks": f("asks"), "found": f("found"),
+        "kind": f("kind"), "status": f("status"), "stage": l.stage.name(), "waits": l.waits,
+        "stale": l.stale, "n": l.n, "active": l.active, "project": f("project"),
+        "created": f("created"), "path": rel(&l.page.path, &vault.root),
+    })
+}
+
+fn list(vault: &Vault, open: bool, json: bool) {
+    let lessons = all(vault).into_iter().filter(|l| !open || !l.stage.over());
+    let rows = lessons.map(|l| {
+        let state = match (l.stale, l.waits) {
+            (true, _) => "stale: waits for you",
+            (_, true) => "waits for you",
+            _ => "",
+        };
+        let f = |k: &str| l.page.field(k).unwrap_or("").to_string();
+        let cells = vec![
+            f("id"),
+            l.stage.name().to_string(),
+            state.to_string(),
+            f("asks"),
+        ];
+        (summary(vault, &l), cells)
+    });
+    out::list_columns(json, rows.collect(), "no lessons");
+}
+
+fn show(vault: &Vault, lesson: &Lesson, json: bool) -> Res<i32> {
+    let page = lesson.page(vault)?;
+    let blocks = lesson.blocks()?;
+    let l = listed(vault, page)?;
+    let seen = show::for_learner(&blocks, l.stage.over());
+    if json {
+        let mut v = summary(vault, &l);
+        v["blocks"] = seen.into_iter().map(Value::Object).collect();
+        out::json(&v);
+        return Ok(0);
+    }
+    let seen: Vec<Block> = seen
+        .into_iter()
+        .zip(&blocks)
+        .map(|(all, b)| Block { all, ..b.clone() })
+        .collect();
+    println!(
+        "# {}\n\n{} · {}",
+        l.page.field("asks").unwrap_or(""),
+        lesson.id,
+        l.stage.name()
+    );
+    for b in &seen {
+        println!("\n{}", show::block(b, &seen, true));
+    }
+    Ok(0)
+}

@@ -17,6 +17,7 @@ mod index;
 mod init;
 mod keeper;
 mod large;
+mod learn;
 mod migrate;
 mod mirror;
 mod new;

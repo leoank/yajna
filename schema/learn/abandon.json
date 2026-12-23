@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/abandon.json",
+  "title": "abandon",
+  "description": "The lesson is given up",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "why, if they say"
+    }
+  },
+  "additionalProperties": true
+}

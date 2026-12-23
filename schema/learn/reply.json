@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/reply.json",
+  "title": "reply",
+  "description": "The answer to something the learner said beside the lesson",
+  "type": "object",
+  "required": [
+    "to",
+    "text"
+  ],
+  "properties": {
+    "to": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the learner's block"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "markdown"
+    }
+  },
+  "additionalProperties": true
+}

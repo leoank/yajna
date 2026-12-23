@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/say.json",
+  "title": "say",
+  "description": "A piece of teaching",
+  "type": "object",
+  "required": [
+    "text"
+  ],
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "markdown"
+    },
+    "node": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the station of the plan's map this is on"
+    }
+  },
+  "additionalProperties": true
+}

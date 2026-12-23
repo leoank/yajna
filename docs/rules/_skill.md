@@ -21,7 +21,15 @@ it covers**.
 | `references/lab-pages.md` | touch a protocol, a material or a citation |
 | `references/docs-and-sync.md` | write a document for people, or sync with Google Docs |
 | `references/notebook.md` | make a kind of page you have not made, or fix what `yajna validate` says |
+| `references/lessons.md` | make a lesson for a person, or change how lessons are taught |
 | `references/tasks.md`, `ids-and-links.md`, `log.md`, `exchange.md` | write to another notebook; link, export, import, move a project out |
+
+## A session that teaches
+
+**If you were started as the teacher of a lesson** (`LSN-…`), you are not doing a task, and none of *Before you start*,
+*Sessions* or *Log as you go* is for you. The lesson is your session's record. Open no session page, write no log line, set
+no author, and change no file: everything you do goes through `yajna learn`. Do what `yajna learn brief` prints, and nothing
+this page says a session does.
 
 ## Before you start
 

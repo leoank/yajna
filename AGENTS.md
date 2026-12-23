@@ -53,7 +53,8 @@ fails there. **By hand** marks what a change here must do and no check will miss
 - `plugins/yajna/` is the Claude Code plugin, and `.claude-plugin/marketplace.json` makes
   this repo its marketplace. `skills/yajna/` in it is the agent skill for notebook
   repos, also embedded in the binary and written by `yajna skill` and `yajna init`; this
-  repo's own copy is `.claude/skills/yajna/`. `commands/` are the `/yajna:project` family. `claude plugin
+  repo's own copy is `.claude/skills/yajna/`. `skills/learn/` is a teacher's skill, and its `method/` how a
+  lesson is taught, which `yajna learn brief` prints from the binary (ADR-0062). `commands/` are the `/yajna:project` family. `claude plugin
   validate --strict plugins/yajna` and `claude plugin validate .` must pass (**by hand**:
   `claude` is not in the sandbox).
 - Everything here has one version, bumped every round (the bump **by hand**): `[workspace.package] version` in
@@ -126,6 +127,8 @@ work is recorded the way it records everyone else's; load the `yajna` skill.
 - Spikes and benchmarks the design rests on are experiments with reproducible runs.
 - Decisions stay ADRs in `docs/decisions/` with a row in its README; the architecture is
   `docs/architecture.md`.
+- A session started as the teacher of a lesson is the exception: the lesson is its record, and it opens no session
+  page and writes no log line.
 - `yajna validate` (or `nix flake check`, which runs it as `checks.notes`) must pass.
 
 ## Git

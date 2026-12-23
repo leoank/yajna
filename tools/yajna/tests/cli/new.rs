@@ -626,6 +626,9 @@ fn skill_is_embedded_and_installed() {
     assert_eq!(v.read(&runs), own);
     assert!(!skill.join("references/gone.md").exists(), "{}", out.stderr);
     assert!(skill.join("references/theirs.md").exists());
+    // a teacher's skill is beside it; how to teach is what the binary prints
+    let teaches = v.root.join(".claude/skills/learn");
+    assert!(teaches.join("SKILL.md").is_file() && !teaches.join("method").exists());
     let fresh = empty();
     assert_eq!(
         fresh

@@ -183,7 +183,9 @@
               # the headless tests of tools/yajna.nvim
               pkgs.neovim
               # the web app (tools/yajna-serve/web, ADR-0041)
-              pkgs.nodejs pkgs.esbuild pkgs.typescript ];
+              pkgs.nodejs pkgs.esbuild pkgs.typescript
+              # saarthi's client generates its code when it is built (docs/learn-plan.md, 4.6)
+              pkgs.protobuf ];
             shellHook = ''
               export YAJNA_SRC="$PWD/tools/yajna"
               export YAJNA_PROTOCOL_SRC="$PWD/tools/yajna-protocol/src"
@@ -206,10 +208,11 @@
           yajna --root tools/yajna-protocol/examples/lab validate
           touch $out
         '';
-        # this repo's own copy of the skill (`yajna skill`) is the plugin's, which the CLI embeds
+        # this repo's own copy of the skills (`yajna skill`) is the plugin's, which the CLI embeds
         skill-current = pkgs.runCommand "yajna-skill-current" { } ''
-          diff -r ${./.claude/skills/yajna} ${./plugins/yajna/skills/yajna} \
-            || { echo ".claude/skills/yajna/ is stale: run yajna skill" >&2; exit 1; }
+          # how a lesson is taught is printed by the binary, not written beside the skill
+          diff -r --exclude method ${./.claude/skills} ${./plugins/yajna/skills} \
+            || { echo ".claude/skills/ is stale: run yajna skill" >&2; exit 1; }
           touch $out
         '';
         # the conventions and the skill are what the rules in docs/rules/ assemble to

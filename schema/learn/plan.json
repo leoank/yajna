@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/plan.json",
+  "title": "plan",
+  "description": "The route from what is held to the goal",
+  "type": "object",
+  "required": [
+    "approach",
+    "map"
+  ],
+  "properties": {
+    "approach": {
+      "type": "string",
+      "minLength": 1,
+      "description": "markdown"
+    },
+    "map": {
+      "type": "string",
+      "minLength": 1,
+      "description": "a mermaid graph TD, a node a station"
+    }
+  },
+  "additionalProperties": true
+}

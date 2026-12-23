@@ -428,6 +428,7 @@ fn log(
     if !AUTHOR_RE.is_match(author) {
         return Err(format!("{author:?}: not an author handle"));
     }
+    crate::learn::refuse_teacher(vault)?;
     let now = vault.now();
     let date = date.map(str::to_string).unwrap_or_else(|| date_of(&now));
     let time = time

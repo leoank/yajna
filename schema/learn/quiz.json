@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/quiz.json",
+  "title": "quiz",
+  "description": "A question with one right option",
+  "type": "object",
+  "required": [
+    "question",
+    "options",
+    "answer",
+    "explanation",
+    "role"
+  ],
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "description": "markdown"
+    },
+    "options": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 5,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "answer": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the number of the right option, from 1"
+    },
+    "explanation": {
+      "type": "string",
+      "minLength": 1,
+      "description": "markdown: why it is right"
+    },
+    "role": {
+      "enum": [
+        "probe",
+        "predict",
+        "check"
+      ]
+    },
+    "node": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the station of the plan's map this is on"
+    }
+  },
+  "additionalProperties": true
+}

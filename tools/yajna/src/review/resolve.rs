@@ -44,7 +44,7 @@ fn branch_worktree(vault: &Vault, branch: &str) -> Option<PathBuf> {
 }
 
 /// A project whose directory slug is `slug`, for a branch `<slug>/<topic>`.
-fn project_by_slug(vault: &Vault, slug: &str) -> Option<String> {
+pub(crate) fn project_by_slug(vault: &Vault, slug: &str) -> Option<String> {
     if vault.is_project() {
         return vault.single_project().ok();
     }

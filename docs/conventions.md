@@ -80,7 +80,9 @@ be checked:
 - each day an agent logged has a session of its own open that day, and a finished session has `finished` and a
   `harness`;
 - a page an agent wrote that waits for a human carries `review: pending`, and an approved one says who approved it;
-- an approved or merged review has no unsettled thread, and a decision record agrees with its row.
+- an approved or merged review has no unsettled thread, and a decision record agrees with its row;
+- a lesson's blocks are numbered in order and each is of its kind, the learner's never by an agent, and its claims name
+  claims, blocks and places that are there.
 
 A `note:` names what waits to be closed (a phase with every item ticked, an open review of a phase that is done) and
 fails nothing. A page that breaks a rule is still found, shown and linked. A notebook being filled in from before
@@ -131,7 +133,8 @@ yajna log --time 14:20 "Cells look stressed at 0.2 mM. Halving next time. Note f
 ## Sessions
 
 Each task a person hands an agent has a session page, `AGS-…`: what was asked, what came of it, what was decided without
-asking. A new request in the same conversation is a new session.
+asking. A new request in the same conversation is a new session. A session that teaches a lesson opens no page: the
+lesson is its record.
 
 1. **Open it before the work**: `yajna new agent "<task>"`. Fill `model` and `harness`, and *Task* in a few lines.
 2. **Keep it while you work**: *What happened* as you go, with every choice you made that the person might have made
@@ -255,6 +258,26 @@ and never resolves another's thread, approves, requests changes or merges.
   that changed since it was approved: `yajna review update REV-…`, and approve what came since.
 - An agent never edits a conclusion or a decision a person has approved. A new finding is a new experiment, a changed
   decision a new record.
+
+## Lessons
+
+A lesson, `LSN-…`, is what one person asked to understand about the codebase and how an agent taught them: a page with
+the goal, what they held at the start, the plan and what was established, and beside it `LSN-…/blocks.jsonl`, everything
+that was said. `yajna learn start "<goal>"`, or *Start a lesson* in the app, makes one; an agent's session teaches it.
+
+- **The teacher is an agent, the learner a person.** The teacher writes with `yajna learn post` and never the learner's side,
+  as an agent never approves. The learner answers in the app, or with `yajna learn answer`.
+- **A session that teaches opens no session page and writes no log line.** The lesson is its record, with the session's ID on
+  it. Its rules are what `yajna learn brief` prints.
+- **What was said is never rewritten.** `blocks.jsonl` is appended to by the commands and the app alone.
+- **A claim is a line a person may correct**: `- C1 <one statement, true without the lesson around it>` under *Claims*, with
+  lines for what it `rests on`, where the repository says it (`at`), the block it is `from` and who recorded it (`by`). Its
+  name elsewhere is `LSN-…#C1`. A number is never given twice.
+- **How lessons are taught here is the notebook's to change**: `yajna learn method --sources` lists the parts of the method, and a
+  file of the same name in `notes/lessons/method/` replaces one.
+- **Learning gates nothing**: a lesson on a review does not hold up its approval.
+- **Lessons are committed by their owner**, or not at all: a lesson holds what somebody got wrong. A notebook that wants its
+  lessons private ignores `notes/lessons/` in git, and everything still works.
 
 ## Experiments and conclusions
 

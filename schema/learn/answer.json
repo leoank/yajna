@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/answer.json",
+  "title": "answer",
+  "description": "An answer to the question that was open",
+  "type": "object",
+  "required": [
+    "to"
+  ],
+  "properties": {
+    "to": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the question"
+    },
+    "pick": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the number of an option, from 1"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "in the learner's words"
+    },
+    "confidence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "thinking": {
+      "type": "string",
+      "minLength": 1,
+      "description": "what the learner was thinking about the question"
+    },
+    "reading": {
+      "type": "string",
+      "minLength": 1,
+      "description": "what the learner was thinking while they read the teaching before it"
+    },
+    "dont_know": {
+      "type": "boolean"
+    },
+    "agree": {
+      "type": "boolean",
+      "description": "whether a plan fits"
+    },
+    "correct": {
+      "type": "boolean",
+      "description": "whether a quiz's pick is the right option",
+      "readOnly": true
+    }
+  },
+  "additionalProperties": true
+}

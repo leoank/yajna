@@ -9,6 +9,7 @@ What to do in a notebook, a topic a section, for people and agents alike. Why it
 <!-- include sessions.md -->
 <!-- include phases.md -->
 <!-- include reviews.md -->
+<!-- include lessons.md -->
 <!-- include experiments.md -->
 <!-- include runs.md -->
 <!-- include data.md -->

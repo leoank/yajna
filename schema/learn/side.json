@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/side.json",
+  "title": "side",
+  "description": "A question about something shown",
+  "type": "object",
+  "required": [
+    "on",
+    "text"
+  ],
+  "properties": {
+    "on": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the block it is about"
+    },
+    "quote": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the words it is about"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the question"
+    }
+  },
+  "additionalProperties": true
+}

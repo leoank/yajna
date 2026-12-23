@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/walk.json",
+  "title": "walk",
+  "description": "Lines of a real file, beside words about them",
+  "type": "object",
+  "required": [
+    "path",
+    "lines",
+    "text",
+    "node",
+    "commit",
+    "quote"
+  ],
+  "properties": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "a file, from the repo root"
+    },
+    "lines": {
+      "type": "string",
+      "pattern": "^\\d+(-\\d+)?$",
+      "description": "from-to"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "markdown: what to see in the lines"
+    },
+    "node": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the station of the plan's map this is on"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{7,40}|work)$",
+      "description": "the commit the lines were read at; work when the file was not as committed",
+      "readOnly": true
+    },
+    "quote": {
+      "type": "string",
+      "description": "the lines as they were read",
+      "readOnly": true
+    }
+  },
+  "additionalProperties": true
+}

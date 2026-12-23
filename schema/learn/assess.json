@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yajna.local/schema/v1/learn/assess.json",
+  "title": "assess",
+  "description": "What the probe found",
+  "type": "object",
+  "required": [
+    "goal",
+    "text"
+  ],
+  "properties": {
+    "goal": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the goal, concretely"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "markdown"
+    }
+  },
+  "additionalProperties": true
+}

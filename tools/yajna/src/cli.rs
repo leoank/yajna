@@ -18,7 +18,9 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
     (
         "Working with agents",
-        &["agent", "phase", "review", "approve", "adr", "worktree"],
+        &[
+            "agent", "phase", "review", "approve", "adr", "learn", "worktree",
+        ],
     ),
     ("Runs and data", &["run", "data"]),
     (
@@ -590,6 +592,17 @@ pub enum Cmd {
     Review {
         #[command(subcommand)]
         action: ReviewAction,
+    },
+    /// be taught how the code here works, a checked step at a time
+    ///
+    /// A lesson is a page and what was said beside it. An agent's session teaches it through these commands, and
+    /// you answer in the app or here. It finds out what you know, plans from there, and checks each step.
+    #[command(
+        after_help = "Examples:\n  yajna learn start \"Why is growth fitted in log space?\" --about code/growth/fit.py\n  yajna learn list --open"
+    )]
+    Learn {
+        #[command(subcommand)]
+        action: LearnAction,
     },
     /// approve pages that wait for a human
     ///
@@ -1597,6 +1610,129 @@ pub enum ReviewAction {
 }
 
 #[derive(Subcommand, Debug, Clone)]
+pub enum LearnAction {
+    /// make a lesson of what you want to understand
+    ///
+    /// Its page is printed last. The lesson waits until an agent's session teaches it.
+    #[command(
+        after_help = "Examples:\n  yajna learn start \"Why is growth fitted in log space?\" --about code/growth/fit.py"
+    )]
+    Start {
+        /// what you want to understand, in your words
+        #[arg(required = true)]
+        goal: Vec<String>,
+        /// the pages, by ID, and the files or directories, from the notebook's root, it is about
+        #[arg(long, num_args = 1.., value_name = "ID|PATH")]
+        #[arg(add = crate::complete::by(crate::complete::any))]
+        about: Vec<String>,
+    },
+    /// the teacher: take a lesson on in this session
+    ///
+    /// Writes the session on the lesson's page and prints what `yajna learn brief` does.
+    #[command(after_help = "Examples:\n  yajna learn teach LSN-20261022-cz4k2m")]
+    Teach {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+    },
+    /// the teacher: how to teach at this stage, and where the lesson stands
+    #[command(after_help = "Examples:\n  yajna learn brief LSN-20261022-cz4k2m")]
+    Brief {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+    },
+    /// the teacher: say, show, ask or record one thing
+    ///
+    /// The block's fields are one JSON object on stdin. A block that breaks the lesson's order is refused, with
+    /// what to do instead.
+    #[command(
+        after_help = "Examples:\n  echo '{\"text\": \"…\", \"node\": \"fit\"}' | yajna learn post LSN-20261022-cz4k2m say"
+    )]
+    Post {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+        #[arg(help = format!("the kind of block: {}", crate::learn::blocks::names(crate::learn::blocks::Side::Teacher)))]
+        kind: String,
+        /// read the block from this file, not from stdin
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
+    /// the teacher: wait for what the learner sends
+    ///
+    /// Prints what they sent since it last did, at once when there is some. When the time is up they are away.
+    #[command(after_help = "Examples:\n  yajna learn wait LSN-20261022-cz4k2m")]
+    Wait {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+        /// how long to wait, in seconds (default: 540)
+        #[arg(long)]
+        timeout: Option<u64>,
+    },
+    /// the learner: answer the open question, or ask one
+    ///
+    /// The fields are one JSON object on stdin: pick (an option's number), text, thinking, confidence (0 to
+    /// 100) or dont_know; agree for a plan. An agent cannot run it.
+    #[command(
+        after_help = "Examples:\n  echo '{\"pick\": 2, \"thinking\": \"…\"}' | yajna learn answer LSN-20261022-cz4k2m\n  echo '{\"text\": \"slower\"}' | yajna learn answer LSN-20261022-cz4k2m note"
+    )]
+    Answer {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+        /// answer; side, a question about a block (on, text); or note (text)
+        #[arg(default_value = "answer")]
+        kind: String,
+    },
+    /// the learner: give a lesson up
+    #[command(after_help = "Examples:\n  yajna learn abandon LSN-20261022-cz4k2m")]
+    Abandon {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+        /// why, if you want to say
+        text: Vec<String>,
+    },
+    /// show a lesson as the learner has seen it
+    #[command(after_help = "Examples:\n  yajna learn show LSN-20261022-cz4k2m")]
+    Show {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::lessons))]
+        lesson: String,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// list lessons, those that wait for you first
+    #[command(after_help = "Examples:\n  yajna learn list --open")]
+    List {
+        /// only those not over
+        #[arg(long)]
+        open: bool,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// print how a teacher is told to teach
+    ///
+    /// A file of the same name in notes/lessons/method/ replaces a part, an empty one takes it out, and one with a
+    /// name of its own is added to every stage.
+    #[command(
+        after_help = "Examples:\n  yajna learn method --stage teaching\n  yajna learn method --sources"
+    )]
+    Method {
+        /// only that of one stage
+        #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::learn::method::stages()))]
+        stage: Option<String>,
+        /// the parts and which file each is from
+        #[arg(long)]
+        sources: bool,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone)]
 pub enum TodoAction {
     /// tick a todo
     ///
@@ -1774,6 +1910,8 @@ mod tests {
             "data status",
             "data check",
             "hub token list",
+            "learn show",
+            "learn list",
         ];
         let dry_run = [
             "adopt",
