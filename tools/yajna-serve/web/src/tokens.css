@@ -65,6 +65,6 @@
    (a chip, a circle of the experiment tree). The one table of it. */
 [data-is] { --tone: var(--text-2); --tone-tint: var(--surface-2); }
 :is([data-is='done'], [data-is='complete'], [data-is='completed'], [data-is='supported'], [data-is='positive'], [data-is='approved'], [data-is='merged'], [data-is='resolved'], [data-is='success']) { --tone: var(--ok); --tone-tint: var(--ok-tint); }
-:is([data-is='active'], [data-is='running'], [data-is='in_progress'], [data-is='open'], [data-is='reopened']) { --tone: var(--run); --tone-tint: var(--run-tint); }
-:is([data-is='planned'], [data-is='pending'], [data-is='changes_requested'], [data-is='inconclusive'], [data-is='paused'], [data-is='addressed'], [data-is='draft']) { --tone: var(--warn); --tone-tint: var(--warn-tint); }
+:is([data-is='active'], [data-is='running'], [data-is='in_progress'], [data-is='open'], [data-is='reopened'], [data-is='probing'], [data-is='planning'], [data-is='teaching']) { --tone: var(--run); --tone-tint: var(--run-tint); }
+:is([data-is='planned'], [data-is='pending'], [data-is='waiting'], [data-is='changes_requested'], [data-is='inconclusive'], [data-is='paused'], [data-is='addressed'], [data-is='draft']) { --tone: var(--warn); --tone-tint: var(--warn-tint); }
 :is([data-is='failed'], [data-is='aborted'], [data-is='refuted'], [data-is='negative'], [data-is='abandoned'], [data-is='closed'], [data-is='stale']) { --tone: var(--bad); --tone-tint: var(--bad-tint); }

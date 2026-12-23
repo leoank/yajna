@@ -426,6 +426,78 @@ export interface HubNodes {
   grants: { node: string; notebook: string; access: string }[];
 }
 
+// --- lessons (ADR-0062) ---------------------------------------------------------------------
+
+export type Stage = 'waiting' | 'probing' | 'planning' | 'teaching' | 'done' | 'abandoned';
+/** Whether somebody teaches a lesson now, and, when not, what to type in a session. */
+export interface Teacher {
+  state: 'none' | 'writing' | 'waiting' | 'away' | 'stopped';
+  by: string | null;
+  line: string | null;
+}
+export interface LessonSummary {
+  id: string;
+  title: string;
+  asks: string;
+  found: string | null;
+  kind: string;
+  stage: Stage;
+  /** a question is open */
+  waits: boolean;
+  /** it has been for three days */
+  stale: boolean;
+  n: number;
+  active: string | null;
+  project: string | null;
+  created: string;
+  /** null when the lesson is over */
+  teacher: Teacher | null;
+}
+/** One thing said in a lesson. What it holds goes by its kind (`schema/learn/`); `html` has its markdown
+ * rendered. What would give an answer away is not in it until it does not. */
+export interface Block {
+  n: number;
+  at: string;
+  by: string;
+  kind: string;
+  node?: string;
+  role?: 'probe' | 'predict' | 'check';
+  text?: string;
+  options?: string[];
+  /** a quiz's right option, from 1; a recall's answer is in `html` */
+  answer?: number | string;
+  to?: number;
+  on?: number;
+  quote?: string;
+  pick?: number;
+  correct?: boolean;
+  confidence?: number;
+  thinking?: string;
+  reading?: string;
+  dont_know?: boolean;
+  agree?: boolean;
+  path?: string;
+  lines?: string;
+  /** where the files view has a walk's file, and whether it no longer has those lines */
+  file?: string | null;
+  changed?: boolean;
+  id?: string;
+  also?: string;
+  html: { [field: string]: string | string[] | undefined };
+}
+export interface Lesson extends LessonSummary {
+  learner: string;
+  /** the goal as HTML: the learner's words, then the teacher's */
+  goal: string;
+  about: string[];
+  sources: { path: string; file: string | null }[];
+  /** the number of the block that waits for an answer */
+  open: number | null;
+  plan: { n: number; approach: string; map: string; nodes: string[]; on: string | null; been: string[] } | null;
+  blocks: Block[];
+  version: string;
+}
+
 // --- the queries -----------------------------------------------------------------------
 // Every read of the server is one of these, under the key it is kept and forgotten by.
 
@@ -447,6 +519,8 @@ export const keys = {
   reviews: ['reviews'] as const,
   review: (id: string) => ['review', id] as const,
   inbox: ['inbox'] as const,
+  lessons: ['lessons'] as const,
+  lesson: (id: string) => ['lesson', id] as const,
   worktrees: ['worktrees'] as const,
   projects: ['projects'] as const,
   /** by the address of the worktree asked, as the three below */
@@ -514,6 +588,32 @@ export const useReviewFile = (id: string, s: Sides) =>
     queryFn: () => getJson<{ base: string | null; head: string | null }>(`/api/reviews/${q(id)}/file${args({ path: s.path, old: s.old, work: s.work || undefined, from: s.from && s.to && s.from, to: s.from && s.to && s.to })}`),
     refetchInterval: s.work ? OFTEN : false,
   });
+
+export const useLessons = () => useWindows<LessonSummary>(keys.lessons, '/api/lessons');
+
+/** `now`, what the server gave of a lesson after a block, put to what was there before. */
+export function withBlocks(before: Lesson | undefined, now: Lesson): Lesson {
+  const blocks = new Map((before?.id === now.id ? before.blocks : []).map((b) => [b.n, b]));
+  for (const b of now.blocks) blocks.set(b.n, b);
+  return { ...now, blocks: [...blocks.values()].sort((a, b) => a.n - b.n) };
+}
+/** A lesson: after the first time, only what was said since the last block it has. */
+export const useLesson = (id: string) =>
+  useQuery({
+    queryKey: keys.lesson(id),
+    queryFn: async () => {
+      const before = queryClient.getQueryData<Lesson>(keys.lesson(id));
+      return withBlocks(before, await getJson<Lesson>(`/api/lessons/${q(id)}${args({ after: before?.blocks.at(-1)?.n })}`));
+    },
+    // the stream says when there is more
+    staleTime: Infinity,
+  });
+/** What the learner does in a lesson; its blocks come back as they are after it. */
+export async function sendToLesson(id: string, action: string, body: Record<string, unknown>, write = writeId()): Promise<void> {
+  const now = await postJson<Lesson>(`/api/lessons/${q(id)}/${action}`, { id: write, ...body });
+  queryClient.setQueryData<Lesson>(keys.lesson(id), (before) => withBlocks(before, now));
+  void queryClient.invalidateQueries({ queryKey: keys.lessons });
+}
 
 /** Search as it is typed: nothing for fewer than two characters, the last answer kept while the
  * next one comes. Pages and log lines are two lists (ADR-0053), read together. */

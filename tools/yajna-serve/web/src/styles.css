@@ -2,6 +2,7 @@
    person's own actions; status colours that mean something. Every colour, size, weight, space and
    corner is a token (tokens.css). */
 @import './tokens.css';
+@import './learn.css';
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
@@ -224,6 +225,14 @@ input[type='checkbox'] { accent-color: var(--accent); margin-right: 6px; flex: n
 .prose table { border-collapse: collapse; display: block; overflow: auto; font-size: var(--t3); }
 .prose th, .prose td { border-bottom: 1px solid var(--line); padding: 6px var(--s3); text-align: left; }
 .prose blockquote { margin: 0.8em 0; padding: 2px var(--s4); border-left: 3px solid var(--line-strong); color: var(--text-2); }
+/* `> [!IMPORTANT]` and its kin */
+.prose blockquote[class] { border-left-color: var(--accent); color: inherit; }
+.prose blockquote[class]::before { display: block; font-size: var(--t2); font-weight: var(--strong); color: var(--accent); }
+.prose .markdown-alert-note::before { content: 'Note'; }
+.prose .markdown-alert-tip::before { content: 'Tip'; }
+.prose .markdown-alert-important::before { content: 'Important'; }
+.prose .markdown-alert-warning::before { content: 'Warning'; }
+.prose .markdown-alert-caution::before { content: 'Caution'; }
 .prose img, .prose video { max-width: 100%; border-radius: var(--r1); }
 .prose video { display: block; }
 .prose .mermaid { overflow-x: auto; margin: var(--s3) 0; text-align: center; }

@@ -4,7 +4,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
-import { BookOpen, Boxes, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, House, Info, ListChecks, Menu as MenuIcon, Monitor, Moon, Rows2, Rows3, ScrollText, Layers, Search, Sun } from 'lucide-react';
+import { BookOpen, Boxes, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, GraduationCap, House, Info, ListChecks, Menu as MenuIcon, Monitor, Moon, Rows2, Rows3, ScrollText, Layers, Search, Sun } from 'lucide-react';
 import { ApiError, netState, useInfo, useOverview, useProjects, useWorktrees, type Overview, type ProjectScope, type Worktree } from './api';
 import { at, base, notebookBase, scope, shownWorktree } from './base';
 import { Menu, MenuItem, Segmented } from './parts';
@@ -164,6 +164,7 @@ const ICONS: Record<string, ReactNode> = {
   run: <Layers size={16} />,
   protocol: <ListChecks size={16} />,
   review: <GitPullRequestArrow size={16} />,
+  lesson: <GraduationCap size={16} />,
 };
 
 function Collections({ title, of, close }: { title: string; of: Overview['collections']; close: () => void }) {
@@ -235,6 +236,7 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
           <NavItem to="changes" icon={<GitBranch size={16} />} label="Changes" count={here && dirty(here)} hot="Files not committed" on={route.name === 'changes'} close={close} />
           <NavItem to="files" icon={<FolderTree size={16} />} label="Files" on={route.name === 'files'} close={close} />
           {notebook && <NavItem to="reviews" icon={<GitPullRequestArrow size={16} />} label="Reviews" on={route.name === 'reviews' || route.name === 'review'} close={close} />}
+          {notebook && <NavItem to="learn" icon={<GraduationCap size={16} />} label="Learn" on={route.name === 'learn' || route.name === 'lesson'} close={close} />}
           {ov && !ov.scope && ov.projects.length > 0 && <div className="nav-head">Projects</div>}
           {!ov?.scope &&
             ov?.projects.map((p) => {

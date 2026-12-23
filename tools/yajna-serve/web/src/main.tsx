@@ -4,6 +4,8 @@ import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient, takeToken, useInfo } from './api';
+import { LessonView } from './lesson';
+import { Learn } from './learn';
 import { HubHome, NodeHome } from './home';
 import { RouterProvider, useRoute, type Route } from './router';
 import { Shell } from './Shell';
@@ -63,6 +65,10 @@ function Screen({ r }: { r: Route }) {
       return <Reviews />;
     case 'review':
       return <ReviewView key={r.id} id={r.id} search={r.search} />;
+    case 'learn':
+      return <Learn search={r.search} />;
+    case 'lesson':
+      return <LessonView key={r.id} id={r.id} />;
     case 'changes':
       return <Changes search={r.search} />;
     case 'files':

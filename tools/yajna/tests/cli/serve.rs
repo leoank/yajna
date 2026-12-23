@@ -2320,3 +2320,237 @@ fn reviews_are_listed_for_a_project() {
     assert_eq!(all.len(), 3, "{all:?}");
     assert_eq!(toy, ["Of its branch", "On its page"]);
 }
+
+#[test]
+fn a_lesson_is_started_answered_and_followed_over_http() {
+    use serde_json::{json, Value};
+    let v = git_lab();
+    fs::create_dir_all(v.root.join("code/growth")).unwrap();
+    fs::write(v.root.join("code/growth/fit.py"), "a = 1\nb = 2\n").unwrap();
+    let records = v.root.join("docs/decisions");
+    fs::create_dir_all(&records).unwrap();
+    fs::write(
+        records.join("ADR-0003-fit.md"),
+        "# ADR-0003: Fit\n\nStatus: accepted\n",
+    )
+    .unwrap();
+    fs::write(
+        records.join("README.md"),
+        "| ADR | Status |\n|---|---|\n| [0003](ADR-0003-fit.md) | accepted |\n",
+    )
+    .unwrap();
+    let (mut child, addr, token) = serve_writable(&v.root);
+    let origin = format!("http://{addr}");
+    let ok = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("X-Yajna-Token", token.as_str()),
+    ];
+    let post = |path: &str, body: Value| {
+        let (status, body) = http(&addr, "POST", path, &ok, &body.to_string());
+        (status, serde_json::from_str::<Value>(&body).unwrap())
+    };
+    let teach = |args: &[&str], body: Value| {
+        let env = [("YAJNA_AUTHOR", "agent:claude")];
+        let out = v.run_with(&[&["learn"], args].concat(), Some(&body.to_string()), &env);
+        assert_eq!(out.code, 0, "{args:?}: {}", out.stderr);
+    };
+
+    // who may write is who may write a review, and a write names itself
+    let start = json!({"id": "s1", "goal": "Why log space?", "about": ["EXP-20261021-000001"], "files": ["code/growth"]});
+    let none = [("Content-Type", "application/json")];
+    let (status, _) = http(&addr, "POST", "/api/lessons", &none, &start.to_string());
+    assert_eq!(status, 403);
+    assert_eq!(post("/api/lessons", json!({"goal": "x"})).0, 400);
+    assert_eq!(
+        post("/api/lessons", json!({"id": "s0", "goal": " "})).0,
+        422
+    );
+    assert_eq!(
+        post(
+            "/api/lessons",
+            json!({"id": "s0", "goal": "x", "files": ["nowhere/x"]})
+        )
+        .0,
+        422
+    );
+    let (status, made) = post("/api/lessons", start.clone());
+    assert_eq!(status, 200, "{made}");
+    // once, however often it is sent
+    assert_eq!(post("/api/lessons", start).1, made);
+    let id = made["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        made["learner"], "tester",
+        "the notebook's person, whoever started the server"
+    );
+    assert_eq!(
+        (&made["stage"], &made["teacher"]["state"]),
+        (&json!("waiting"), &json!("none"))
+    );
+    assert_eq!(made["teacher"]["line"], format!("yajna learn teach {id}"));
+    assert_eq!(
+        made["sources"],
+        json!([{"path": "code/growth", "file": "code/growth"}])
+    );
+    let (_, list) = api_json(&addr, "/api/lessons");
+    assert_eq!(
+        (&list["total"], &list["items"][0]["asks"]),
+        (&json!(1), &json!("Why log space?"))
+    );
+    assert_eq!(
+        api_json(&addr, "/api/lessons?project=PRJ-0001").1["total"],
+        1
+    );
+
+    // followed from here on: the teacher comes, asks, and is answered
+    let mut events = Events::query(&addr, &format!("lesson={id}"));
+    let first = events.until(10, |e| e["id"] == id.as_str()).unwrap();
+    assert_eq!((&first["n"], &first["waits"]), (&json!(0), &json!(false)));
+    teach(&["teach", &id], Value::Null);
+    let quiz = |role: &str, node: Option<&str>| {
+        let mut q = json!({"question": "Which of `code/growth/fit.py:2` and *b*?", "options": ["`a`", "b"], "answer": 2, "explanation": "SECRET", "role": role});
+        if let Some(n) = node {
+            q["node"] = n.into();
+        }
+        q
+    };
+    teach(&["post", &id, "quiz"], quiz("probe", None));
+    let asked = events.until(10, |e| e["n"] == 1).unwrap();
+    assert_eq!(
+        (&asked["waits"], &asked["teacher"]["state"]),
+        (&json!(true), &json!("writing"))
+    );
+    let lesson = |after: u64| api_json(&addr, &format!("/api/lessons/{id}?after={after}")).1;
+    let l = lesson(0);
+    assert_eq!((&l["open"], &l["stage"]), (&json!(1), &json!("probing")));
+    // rendered here, a file of the repository a link; what was committed to is not sent
+    let q = &l["blocks"][0];
+    let html = q["html"]["question"].as_str().unwrap();
+    assert!(
+        html.contains("<a href=\"files/code/growth/fit.py\"><code>code/growth/fit.py:2</code></a>"),
+        "{html}"
+    );
+    assert_eq!(q["html"]["options"], json!(["<code>a</code>", "b"]));
+    assert!(
+        q.get("answer").is_none() && !l.to_string().contains("SECRET"),
+        "{l}"
+    );
+
+    let action = |what: &str, body: Value| post(&format!("/api/lessons/{id}/{what}"), body);
+    let answer = json!({"id": "a1", "to": 1, "pick": 1, "thinking": "a guess"});
+    let (status, after) = action("answer", answer.clone());
+    assert_eq!(status, 200, "{after}");
+    // the block that was written, as the notebook's person's; a probe's says not how it went
+    let wrote = &after["blocks"];
+    assert_eq!(
+        (
+            wrote.as_array().unwrap().len(),
+            &wrote[0]["by"],
+            &wrote[0]["thinking"]
+        ),
+        (1, &json!("tester"), &json!("a guess"))
+    );
+    assert!(wrote[0].get("correct").is_none() && !lesson(0).to_string().contains("SECRET"));
+    assert_eq!(action("answer", answer).1, after);
+    assert_eq!(lesson(0)["blocks"].as_array().unwrap().len(), 2);
+    // refused in the words of the command
+    let (status, why) = action("answer", json!({"id": "a2", "pick": 1}));
+    assert_eq!(
+        (status, &why["error"]),
+        (422, &json!("no question is open"))
+    );
+    assert_eq!(action("post", json!({"id": "a3"})).0, 422);
+    assert_eq!(
+        post(
+            "/api/lessons/LSN-20200101-nopage/note",
+            json!({"id": "a4", "text": "x"})
+        )
+        .0,
+        422
+    );
+
+    // with the assessment the probe is told, and a client that has two blocks is given it again
+    teach(
+        &["post", &id, "assess"],
+        json!({"goal": "g", "text": "By ADR-0003, not ADR-0009.\n\n> [!IMPORTANT]\n> so"}),
+    );
+    let l = lesson(2);
+    let n: Vec<u64> = l["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["n"].as_u64().unwrap())
+        .collect();
+    assert_eq!(n, [1, 2, 3], "{l}");
+    assert_eq!(
+        (&l["blocks"][0]["answer"], &l["blocks"][1]["correct"]),
+        (&json!(2), &json!(false))
+    );
+    let html = l["blocks"][2]["html"]["text"].as_str().unwrap();
+    assert!(
+        !html.contains("ADR-0009</a>") && html.contains("markdown-alert-important"),
+        "{html}"
+    );
+    teach(
+        &["post", &id, "plan"],
+        json!({"approach": "Up.", "map": "graph TD\n  one[\"One\"] --> two"}),
+    );
+    assert_eq!(action("answer", json!({"id": "a5", "agree": true})).0, 200);
+    teach(
+        &["post", &id, "walk"],
+        json!({"path": "code/growth/fit.py", "lines": "1-2", "text": "x", "node": "one"}),
+    );
+    teach(&["post", &id, "quiz"], quiz("check", Some("one")));
+    let l = lesson(5);
+    assert!(!l.to_string().contains("SECRET"));
+    assert_eq!(
+        (&l["plan"]["on"], &l["plan"]["nodes"]),
+        (&json!("one"), &json!(["one", "two"]))
+    );
+    let walk = |l: &Value| l["blocks"][0].clone();
+    assert_eq!(
+        (&walk(&l)["quote"], &walk(&l)["changed"], &walk(&l)["file"]),
+        (
+            &json!("a = 1\nb = 2"),
+            &json!(false),
+            &json!("code/growth/fit.py")
+        )
+    );
+    fs::write(v.root.join("code/growth/fit.py"), "a = 1\nc = 2\n").unwrap();
+    assert_eq!(walk(&lesson(5))["changed"], true);
+    let (_, after) = action("answer", json!({"id": "a6", "pick": 2}));
+    assert_eq!(after["blocks"][0]["html"]["explanation"], "<p>SECRET</p>\n");
+    assert_eq!(after["blocks"][1]["correct"], true);
+    assert_eq!(
+        action(
+            "side",
+            json!({"id": "a7", "on": 6, "quote": "a = 1", "text": "why 1?"})
+        )
+        .0,
+        200
+    );
+
+    // given up at the version it was read at
+    let stale = l["version"].clone();
+    let page = first_md(&v.root.join("notes/projects/PRJ-0001-toy/lessons"));
+    fs::write(&page, v.read(&page) + "\nedited\n").unwrap();
+    assert_eq!(
+        action("abandon", json!({"id": "a8", "version": stale})).0,
+        409
+    );
+    let version = lesson(0)["version"].clone();
+    let (status, l) = action(
+        "abandon",
+        json!({"id": "a9", "version": version, "text": "enough"}),
+    );
+    assert_eq!(
+        (status, &l["stage"], &l["teacher"]),
+        (200, &json!("abandoned"), &Value::Null)
+    );
+    assert!(v.read(&page).contains("status: abandoned"));
+    assert!(events.until(10, |e| e["teacher"].is_null()).is_some());
+    let (status, _) = api_json(&addr, "/api/lessons/LSN-20200101-nopage");
+    assert!(status.contains("404"), "{status}");
+    child.kill().unwrap();
+    let _ = child.wait();
+}

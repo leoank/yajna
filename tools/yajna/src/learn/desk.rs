@@ -49,7 +49,6 @@ impl Desk {
     }
 
     /// When the teacher last ran a command.
-    #[allow(dead_code)] // the app's, with the driver that has no session to ask
     pub fn last_call(&self) -> Option<SystemTime> {
         fs::metadata(self.file("shown")).ok()?.modified().ok()
     }
@@ -64,7 +63,6 @@ impl Desk {
     }
 
     /// Whether a teacher waits for the learner now.
-    #[allow(dead_code)] // the app's
     pub fn is_waiting(&self) -> bool {
         File::open(self.file("wait")).is_ok_and(|f| f.try_lock_shared().is_err())
     }

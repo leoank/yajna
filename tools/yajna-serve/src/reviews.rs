@@ -267,6 +267,7 @@ mod tests {
             reviews: Some(Arc::new(Fake)),
             pages: None,
             writes: None,
+            lessons: None,
             token: Arc::new(token.map(str::to_string)),
             local: false,
             worktrees: None,

@@ -71,6 +71,23 @@ fn decision_dirs(vault: &Vault) -> Vec<(Option<String>, PathBuf)> {
     out
 }
 
+/// Each record by its number, `ADR-0007`, and its file from the notebook's root; the first of a number
+/// that several projects have.
+pub(crate) fn files(vault: &Vault) -> std::collections::BTreeMap<String, String> {
+    let mut out = std::collections::BTreeMap::new();
+    for (_, dir) in decision_dirs(vault) {
+        let entries = fs::read_dir(&dir).into_iter().flatten().flatten();
+        for path in entries.map(|e| e.path()).filter(|p| is_adr(p)) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if let Some(number) = name.get(..8) {
+                let file = rel(&path, &vault.root).to_string();
+                out.entry(number.to_string()).or_insert(file);
+            }
+        }
+    }
+    out
+}
+
 /// The value of an ADR's first `Status:` line.
 fn status_of(text: &str) -> Option<&str> {
     text.lines()

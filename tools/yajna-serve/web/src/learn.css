@@ -1,0 +1,108 @@
+/* A lesson (learn.tsx, lesson.tsx, learn/): what was said in one column to read, the plan beside it, and
+   the open question in a dock that stays at the foot. */
+.lesson { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
+.lesson-doc { min-width: 0; display: flex; flex-direction: column; gap: var(--s4); container-type: inline-size; }
+.goal { color: var(--text-2); }
+.goal > :first-child { color: var(--text); }
+.block { position: relative; display: flex; flex-direction: column; gap: var(--s3); scroll-margin-top: 64px; }
+.block > .prose { max-width: 72ch; }
+.station { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); font-size: var(--t2); font-weight: var(--strong); color: var(--text-3); }
+.station::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.block section h3 { margin: var(--s3) 0 var(--s1); font-size: var(--t4); }
+.block section > .section { margin-bottom: var(--s2); }
+.block section > .mine { margin-top: var(--s3); }
+.block section > .goal { margin-bottom: var(--s3); }
+.mine { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--accent-tint); width: fit-content; max-width: 100%; }
+.block[data-kind='note'], .block[data-kind='abandon'] { align-items: flex-end; }
+
+/* the way to ask about a block: there on a touch screen, by the pointer or the focus elsewhere */
+.block .ask { position: absolute; z-index: 1; top: calc(-1 * var(--s3)); right: var(--s2); width: 28px; height: 28px; border-radius: var(--round); background: var(--surface); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.block .ask:hover { background: var(--hover); }
+@media (hover: hover) {
+  .block .ask { opacity: 0; }
+  .block:hover .ask, .block .ask:focus-visible { opacity: 1; }
+}
+.ask-selected { position: fixed; z-index: 30; right: var(--s4); bottom: 45vh; box-shadow: var(--shadow-pop); }
+
+/* the lines of a walk, the words about them beside them where there is room */
+.walk { display: grid; gap: var(--s3); }
+.walk figure { margin: 0; min-width: 0; overflow: hidden; }
+.walk figcaption { padding: var(--s2) var(--s3) var(--s2) var(--s4); border-bottom: 1px solid var(--line); font-size: var(--t3); }
+.walk figcaption code { background: none; padding: 0; }
+.lines { margin: 0; padding: 10px var(--s4); overflow: auto; font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; }
+@container (min-width: 820px) {
+  .walk { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+/* a question's options, asked and answered */
+.options { list-style: none; margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.options > label, .options > li { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r1); }
+.options > label { cursor: pointer; min-height: 40px; align-items: center; }
+.options > label:hover { background: var(--hover); }
+.options > label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.options [data-picked] { border-color: var(--accent); background: var(--accent-tint); }
+.options li[data-right] { border-color: var(--ok); background: var(--ok-tint); }
+.options input[type='radio'] { accent-color: var(--accent); flex: none; margin: 0; }
+.option-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.options .mark { width: 14px; flex: none; padding-top: 2px; color: var(--ok); }
+[data-verdict='wrong'] .options li[data-picked]:not([data-right]) { border-color: var(--bad); background: var(--bad-tint); }
+[data-verdict='wrong'] li[data-picked] .mark, [data-verdict='wrong'] .verdict { color: var(--bad); }
+[data-verdict='right'] .verdict { color: var(--ok); }
+.thinking p { margin: var(--s2) 0 0; color: var(--text-2); font-size: var(--t3); }
+.claim { display: flex; align-items: flex-start; gap: var(--s3); font-size: var(--t3); color: var(--text-2); }
+.claim .prose { flex: 1; min-width: 0; }
+
+/* what was asked beside a block, and the answer */
+.beside { display: flex; flex-direction: column; gap: var(--s2); padding-left: var(--s4); border-left: 2px solid var(--accent-tint); }
+.beside:empty { display: none; }
+.beside blockquote, .dock blockquote { margin: 0; color: var(--text-3); font-size: var(--t3); border-left: 2px solid var(--line-strong); padding-left: var(--s2); }
+.beside .hint { margin: 0; }
+.reply { display: flex; gap: var(--s2); }
+.reply > svg { flex: none; margin-top: 5px; }
+.reply > .prose { flex: 1; min-width: 0; }
+
+/* the dock */
+.dock { position: sticky; z-index: 10; bottom: var(--s3); box-shadow: var(--shadow-pop); }
+.dock-head { display: flex; align-items: center; width: 100%; padding: var(--s3) var(--s4); border: 0; background: none; cursor: pointer; text-align: left; border-radius: var(--r2); }
+.dock-head:hover { background: var(--hover); }
+.dock-body { padding: var(--s1) var(--s4) var(--s4); max-height: 60vh; overflow: auto; overscroll-behavior: contain; }
+.dock > .dock-body:first-child { padding-top: var(--s3); }
+.question + .dock-foot, .dock-body + .dock-foot { border-top: 1px solid var(--line); }
+.dock-foot { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); }
+.dock-foot .hint { margin: 0; }
+.note-box { display: flex; align-items: center; gap: var(--s1); }
+.sure { display: flex; align-items: center; gap: var(--s3); font-size: var(--t3); color: var(--text-2); }
+.sure input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.sure input[data-unset] { opacity: 0.5; }
+.sure output { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.teacher { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--t3); color: var(--text-2); }
+.teacher .dot { width: 7px; height: 7px; border-radius: var(--round); background: var(--text-3); flex: none; }
+.teacher[data-state='writing'] .dot { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
+.teacher[data-state='waiting'] .dot { background: var(--ok); }
+.teacher:is([data-state='away'], [data-state='stopped']) .dot { background: var(--warn); }
+.give-up { justify-content: flex-end; }
+.chip-x { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; padding: 0; border: 0; border-radius: var(--round); background: none; cursor: pointer; }
+.chip-x:hover { background: var(--hover); }
+
+/* the plan: beside the lesson on a desk, a sheet from the foot of a phone */
+.plan .section { flex: 1; }
+.plan .mermaid svg { max-width: 100%; height: auto; }
+.lesson .plan-open, .plan .plan-close, .plan-scrim { display: none; }
+@media (min-width: 1100px) {
+  .lesson.with-plan { grid-template-columns: minmax(0, 1fr) 280px; }
+  .plan { position: sticky; top: var(--s4); max-height: calc(100vh - 2 * var(--s4)); overflow: auto; }
+}
+@media (max-width: 1099px) {
+  .lesson .plan-open { display: inline-flex; order: -1; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .plan { display: none; }
+  .plan.open { display: block; position: fixed; z-index: 45; inset: auto 0 0 0; max-height: 75vh; overflow: auto; border-radius: var(--r2) var(--r2) 0 0; }
+  .plan .plan-close { display: grid; }
+  .plan-scrim { display: block; position: fixed; z-index: 44; inset: 0; background: var(--scrim); }
+}
+@media (max-width: 860px) {
+  .dock { bottom: var(--s2); margin-inline: calc(-1 * var(--s2)); }
+  /* what is being answered is the end of the page, not a box over what it asks about */
+  .dock:has(.dock-body) { position: static; }
+  .dock-body { max-height: none; overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) { .teacher .dot { animation: none; } }

@@ -4,12 +4,12 @@
 
 import { lazy, Suspense, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ChevronRight, Download, File, FileCode2, Film, Folder, ImageIcon, Info } from 'lucide-react';
-import { keys, rawUrl, useDir, useOverview, useProjects, useRendered, useRoots, useStat, type FileEntry, type FileStat } from './api';
+import { ArrowRight, ChevronRight, Download, File, FileCode2, Film, Folder, GraduationCap, ImageIcon, Info } from 'lucide-react';
+import { keys, rawUrl, useDir, useInfo, useOverview, useProjects, useRendered, useRoots, useStat, type FileEntry, type FileStat } from './api';
 import { at, scope } from './base';
 import { useLive } from './live';
 import { Empty, Head, More, Row, Section, Skeleton, States } from './parts';
-import { fileTo, Link } from './router';
+import { fileTo, learnTo, Link } from './router';
 import { dirty, Shell } from './Shell';
 import { Chip, Folders, Html } from './ui';
 import { plural } from './words';
@@ -25,6 +25,7 @@ function size(n?: number) {
 }
 
 export function Files({ path }: { path: string }) {
+  const { data: info } = useInfo();
   const parts = path ? path.split('/') : [];
   const title = parts[parts.length - 1] ?? 'Files';
   const crumbs = path && (
@@ -38,6 +39,7 @@ export function Files({ path }: { path: string }) {
   return (
     <Shell title={title}>
       <Head title={title} crumbs={crumbs} />
+      {path && info?.write && <div className="line"><Link className="btn small" to={learnTo({ file: path })}><GraduationCap size={13} /> Learn this</Link></div>}
       <NewerElsewhere path={path} />
       {path ? <Entry path={path} /> : <Start />}
     </Shell>

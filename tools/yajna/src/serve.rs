@@ -165,6 +165,11 @@ fn notebook_config(vault: &Vault, project: Option<&str>) -> Res<yajna_serve::Con
             vault.root.clone(),
             project.map(str::to_string),
         ))),
+        lessons: Some(Arc::new(crate::learn::served::Served::new(
+            vault.root.clone(),
+            links,
+            project.map(str::to_string),
+        ))),
         token: None,
         // every worktree, each opened on its first request
         worktrees: all_worktrees(vault)?.then(|| yajna_serve::worktrees::WorktreesConfig {

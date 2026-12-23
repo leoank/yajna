@@ -1,6 +1,7 @@
 """The notebook the screens are opened on: a lab with one of everything a screen shows, its text
 as long as real text gets. Made with `yajna` itself, so it is always today's format."""
 
+import json
 import os
 import re
 import subprocess
@@ -50,6 +51,71 @@ class Notebook:
                 text = text.replace("\n---\n", f"\n{key}: {value}\n---\n", 1)
         path.write_text(text)
         return re.search(r"^id: (\S+)", text, re.M)[1], path
+
+    def lesson(self, goal: str, *about: str) -> str:
+        out = self.run("learn", "start", goal, *(["--about", *about] if about else []))
+        return re.search(r"LSN-\d{8}-\w+", out)[0]
+
+    def teach(self, lesson: str, kind: str, **body) -> int:
+        """A teacher's block, and its number."""
+        out = self.run("learn", "post", lesson, kind, stdin=json.dumps(body), agent=True)
+        return int(re.search(r"B(\d+)", out.splitlines()[-1])[1])
+
+    def say(self, lesson: str, kind: str = "answer", **body) -> None:
+        self.run("learn", "answer", lesson, kind, stdin=json.dumps(body))
+
+    def lessons(self) -> None:
+        """A lesson at each of its stages, with every kind of block among them."""
+        fit = "code/fit.py"
+        probe = dict(question="Which points of a growth curve does a **doubling time** come from?", role="probe",
+                     options=["All of them, from the first reading to the last", "The steepest stretch, wherever it is", "The first hour, before anything else happens"],
+                     answer=2, explanation="Growth is exponential only where the curve is steepest in log space.")
+        route = dict(approach="From what a straight line in log space means, to why only a part of the curve is one.",
+                     map='graph TD\n  line["A line in log space"] --> window["The steepest window"]\n  line --> lag["A lag is not growth"]\n  window --> code["How fit.py picks it"]')
+        self.lesson_waiting = self.lesson("How are the wells of a plate found in its image?")
+        # a question of the probe, open
+        self.lesson_probing = self.lesson("Why does the fit leave out the first readings?", fit)
+        self.run("learn", "teach", self.lesson_probing, agent=True)
+        self.teach(self.lesson_probing, "quiz", **{**probe, "options": [*probe["options"], "One long option, as long as they get, which goes on to say why somebody would think so, `code` and all"]})
+        # a plan to agree to
+        self.lesson_planning = self.lesson("What does the heat pulse do to the cells?", self.experiment)
+        self.run("learn", "teach", self.lesson_planning, agent=True)
+        self.teach(self.lesson_planning, "ask", question="What do you want to do with it?", options=["Plan the next experiment", "Read the results"])
+        self.say(self.lesson_planning, pick=1)
+        self.teach(self.lesson_planning, "assess", goal="Say what the pulse changes, and what it does not", text="You read a curve well; the lag is new to you.")
+        self.teach(self.lesson_planning, "plan", **route)
+        # a whole lesson: this one open at a check, the next one done
+        for over in (False, True):
+            l = self.lesson("Why does the fit take the window with the steepest slope, and what would break if it took the whole curve? I want to change it.", fit, self.experiment)
+            self.run("learn", "teach", l, agent=True)
+            self.teach(l, "quiz", **probe)
+            self.say(l, pick=1, confidence=80, thinking="A fit uses its data, so all of it. Perhaps the start is odd.")
+            self.teach(l, "assess", goal="Say which readings the fit uses, and *why*", text="**What a doubling time is**: held.\n\n**Where it comes from**: you take every reading to count, and were sure (80).")
+            self.teach(l, "plan", **route)
+            self.say(l, agree=False, text="I know what log space is; start later.")
+            self.teach(l, "plan", **route)
+            self.say(l, agree=True)
+            self.teach(l, "quiz", node="line", role="predict", question="A culture doubles every hour. What does its curve look like in log space?", options=["A straight line", "A curve that bends up"], answer=1, explanation="Each hour adds the same amount to the logarithm.")
+            self.say(l, pick=2, thinking="Growth bends up.")
+            shown = self.teach(l, "say", node="line", text=f"It bends up in the readings, and is **straight** in their logarithm: each hour adds the same.\n\n> [!IMPORTANT]\n> A straight stretch in log space is growth at one rate.\n\nThat is what [[{self.experiment}]] measures, and `code/fit.py:7` computes; ADR-0001 is about another thing.\n\n```mermaid\ngraph LR\n  od[OD] --> log --> slope\n```")
+            self.say(l, "side", on=shown, quote="each hour adds the same", text="Even when the medium runs out?")
+            side = json.loads(self.run("learn", "show", l, "--json"))["n"]
+            self.teach(l, "reply", to=side, text="No: then the line bends down, and that stretch is not growth at one rate.")
+            self.teach(l, "walk", node="line", path=fit, lines="5-10", text="Line 5 takes the rows as they are read. `step_0` is the first reading, and nothing here has left it out yet.")
+            self.teach(l, "recall", node="line", role="check", question="Why can the lag at the start not be part of the line?", answer="Because the cells do not divide yet: the logarithm does not rise by the same amount each hour.")
+            if not over:
+                self.lesson_teaching = l
+                continue
+            self.say(l, text="They do not grow yet, so it is flat there.", thinking="A flat line has another slope.", reading="I had to look twice at step_0.")
+            self.teach(l, "claim", node="line", statement="A stretch of growth at one rate is a straight line in log space", at=[f"{fit}:5-10", self.experiment])
+            self.say(l, "note", text="slower")
+            self.teach(l, "ask", node="window", question="Shall we look at the lid next?")
+            self.say(l, dont_know=True)
+            self.teach(l, "done", summary="The fit takes the steepest straight stretch in log space, because only there do the cells grow at one rate.", open=["Whether a sealed lid moves the window: `RUN-…` with the lid was not read"])
+            self.lesson_done = l
+        self.lesson_abandoned = self.lesson("What is a plate reader?")
+        self.run("learn", "teach", self.lesson_abandoned, agent=True)
+        self.run("learn", "abandon", self.lesson_abandoned, "I know this already")
 
     def build(self) -> "Notebook":
         self.root.mkdir(parents=True)
@@ -106,6 +172,8 @@ class Notebook:
         self.run("tasks")
         self.run("todo", "done", "clean")
         self.commit("docs(notes): runs, a review and a decision")
+        self.lessons()
+        self.commit("docs(notes): lessons")
         # what is not committed: changed, staged and new files
         code.write_text(code.read_text().replace("third =", "step_3 ="))
         (self.root / "grow.sh").write_text((self.root / "grow.sh").read_text() + "# read twice\n")

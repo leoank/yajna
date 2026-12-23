@@ -7,6 +7,7 @@
 //!   committing (ADR-0038, ADR-0040); it needs only the folders, so it can be served alone;
 //! - `pages`, `reviews`, `writes`: the notebook's pages, its reviews, and new log lines, todos and
 //!   pages (ADR-0045);
+//! - `lessons`: lessons and what the learner sends in them (ADR-0062);
 //! - `worktrees`, `projects`: the same for each worktree and each project (ADR-0039, ADR-0043);
 //! - `node`, `hub`: every notebook of a machine, and every machine (ADR-0049, ADR-0050);
 //! - `auth`, `response`: who may ask, and the one shape of what goes wrong.
@@ -19,6 +20,7 @@ pub(crate) mod auth;
 pub mod files;
 pub mod git;
 pub mod hub;
+pub mod lessons;
 pub mod live;
 pub(crate) mod node;
 pub mod pages;
@@ -78,6 +80,8 @@ pub struct Config {
     pub pages: Option<Arc<dyn pages::Pages>>,
     /// log lines, todos and new pages written over HTTP (ADR-0045)
     pub writes: Option<Arc<dyn writes::Writes>>,
+    /// the notebook's lessons (ADR-0062)
+    pub lessons: Option<Arc<dyn lessons::Lessons>>,
     /// what a write to a review must carry; `None` keeps the server read-only
     pub token: Option<String>,
     /// serve every worktree of the checkout under `/w/<branch>/` (ADR-0039); `None` serves
@@ -96,6 +100,7 @@ pub(crate) struct App {
     reviews: Option<Arc<dyn reviews::Reviews>>,
     pages: Option<Arc<dyn pages::Pages>>,
     writes: Option<Arc<dyn writes::Writes>>,
+    lessons: Option<Arc<dyn lessons::Lessons>>,
     token: Arc<Option<String>>,
     /// served on the owner's unix socket: writes need no token (ADR-0036)
     local: bool,
@@ -136,6 +141,7 @@ impl App {
             reviews: cfg.reviews,
             pages: cfg.pages,
             writes: cfg.writes,
+            lessons: cfg.lessons,
             token: Arc::new(cfg.token),
             local,
         }
@@ -186,6 +192,7 @@ pub fn dir_router(roots: Vec<files::Root>, render: Render, version: &str) -> Rou
             reviews: None,
             pages: None,
             writes: None,
+            lessons: None,
             token: None,
             worktrees: None,
         },
@@ -195,7 +202,7 @@ pub fn dir_router(roots: Vec<files::Root>, render: Render, version: &str) -> Rou
 
 /// The first word of each of the web app's routes; `web/src/router.tsx` reads the rest.
 const SCREENS: &[&str] = &[
-    "p", "c", "log", "tasks", "search", "reviews", "changes", "files",
+    "p", "c", "log", "tasks", "search", "reviews", "learn", "changes", "files",
 ];
 
 fn router(app: App) -> Router {
@@ -246,6 +253,12 @@ fn router(app: App) -> Router {
         .route("/api/reviews/{id}", get(reviews::get_handler))
         .route("/api/reviews/{id}/file", get(reviews::file_handler))
         .route("/api/reviews/{id}/{action}", post(reviews::write_handler))
+        .route(
+            "/api/lessons",
+            get(lessons::list_handler).post(lessons::start_handler),
+        )
+        .route("/api/lessons/{id}", get(lessons::get_handler))
+        .route("/api/lessons/{id}/{action}", post(lessons::write_handler))
         .merge(git::routes())
         .fallback(nowhere)
         .layer(middleware::from_fn(errors_as_json))
@@ -335,6 +348,7 @@ mod tests {
             reviews: None,
             pages: None,
             writes: None,
+            lessons: None,
             token: None,
             worktrees: None,
         }

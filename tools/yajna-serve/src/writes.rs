@@ -26,7 +26,7 @@ use axum::Json;
 use serde_json::Value;
 
 use crate::auth::Owner;
-use crate::response::{bad_request, blocking, not_found, Answer};
+use crate::response::{bad_request, blocking, not_found, Answer, ApiError};
 use crate::reviews::WriteError;
 use crate::App;
 
@@ -124,22 +124,22 @@ pub(crate) fn once(
     Ok((result, false))
 }
 
-async fn handle(app: App, what: &'static str, body: Value) -> Answer {
+/// The client's name for the write in `body`, taken out of it.
+pub(crate) fn taken_id(body: &mut Value) -> Result<String, ApiError> {
+    let id = body.as_object_mut().and_then(|m| m.remove("id"));
+    let id = id.as_ref().and_then(Value::as_str).filter(|i| valid_id(i));
+    id.map(str::to_string).ok_or_else(|| {
+        bad_request("a write needs an id of its own: 1 to 128 letters, digits and ._:-")
+    })
+}
+
+async fn handle(app: App, what: &'static str, mut body: Value) -> Answer {
     let w = app
         .writes
         .clone()
         .ok_or_else(|| not_found("this server does not write to a notebook"))?;
-    let id = body["id"].as_str().filter(|i| valid_id(i));
-    let id = id.map(str::to_string).ok_or_else(|| {
-        bad_request("a write needs an id of its own: 1 to 128 letters, digits and ._:-")
-    })?;
-    let done = blocking(move || {
-        let mut fields = body;
-        if let Some(m) = fields.as_object_mut() {
-            m.remove("id");
-        }
-        once(&w.ledger(), what, &id, &fields, || w.write(what, &fields))
-    });
+    let id = taken_id(&mut body)?;
+    let done = blocking(move || once(&w.ledger(), what, &id, &body, || w.write(what, &body)));
     let (v, replayed) = done.await?;
     let mut res = Json(v).into_response();
     if replayed {

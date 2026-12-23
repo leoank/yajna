@@ -9,6 +9,9 @@
 //! files are also looked at every second, because macOS does not report each write to a
 //! file that stays open. A missed or spurious event therefore costs a little latency,
 //! never a wrong update.
+//!
+//! With `threads=1` the same stream has what happens in reviews, with `lessons=1` or
+//! `lesson=<ID>` what happens in lessons.
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -193,12 +196,25 @@ pub(crate) async fn events_handler(
     if threads && reviews.is_none() {
         return Err(not_found("reviews are not served here"));
     }
+    let given = |key: &str| {
+        let mut pairs = form_urlencoded::parse(query.as_bytes());
+        pairs.find(|(k, _)| k == key).map(|(_, v)| v.into_owned())
+    };
+    let lesson = given("lesson");
+    let every = given("lessons").is_some_and(|v| v != "0");
+    let lessons = app.lessons.clone().filter(|_| every || lesson.is_some());
+    if lessons.is_none() && (every || lesson.is_some()) {
+        return Err(not_found("lessons are not served here"));
+    }
     if paths.len() > MAX_WATCH {
         return Err(bad_request(format!("watch at most {MAX_WATCH} paths")));
     }
     let (tx, rx) = mpsc::unbounded_channel::<Event>();
     if let Some(r) = reviews {
         tokio::spawn(follow_threads(r, tx.clone()));
+    }
+    if let Some(l) = lessons {
+        tokio::spawn(follow_lessons(l, lesson, tx.clone()));
     }
     tokio::spawn(watch(app.roots.clone(), paths, tx));
     let stream = UnboundedReceiverStream::new(rx).map(Ok::<_, Infallible>);
@@ -405,6 +421,52 @@ async fn follow_threads(
     }
 }
 
+/// How often every lesson is looked at, and how often one that is on somebody's screen.
+const LESSONS: Duration = Duration::from_secs(2);
+const LESSON: Duration = Duration::from_millis(500);
+
+/// The states in `now` that differ from the ones last sent, `seen` brought up to date.
+fn lesson_changes(
+    seen: &mut std::collections::BTreeMap<String, serde_json::Value>,
+    now: &serde_json::Value,
+) -> Vec<serde_json::Value> {
+    let states = now.as_array().into_iter().flatten();
+    let new = states.filter(|s| {
+        let Some(id) = s["id"].as_str() else {
+            return false;
+        };
+        seen.insert(id.to_string(), (*s).clone()).as_ref() != Some(*s)
+    });
+    new.cloned().collect()
+}
+
+/// Follow lessons, or the one named: a `lesson` event with where each stands, `{id, n, waits,
+/// teacher}`, at first and whenever its last block or its teacher's state changes.
+async fn follow_lessons(
+    lessons: Arc<dyn crate::lessons::Lessons>,
+    id: Option<String>,
+    tx: mpsc::UnboundedSender<Event>,
+) {
+    let mut seen = std::collections::BTreeMap::new();
+    let mut tick = tokio::time::interval(if id.is_some() { LESSON } else { LESSONS });
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            _ = tx.closed() => return,
+        }
+        let (l, id) = (lessons.clone(), id.clone());
+        // a lesson that cannot be read now is looked at again next time
+        let now = tokio::task::spawn_blocking(move || l.states(id.as_deref())).await;
+        let Ok(Ok(now)) = now else { continue };
+        for s in lesson_changes(&mut seen, &now) {
+            let event = Event::default().event("lesson").data(s.to_string());
+            if tx.send(event).is_err() {
+                return;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,6 +495,18 @@ mod tests {
             thread_changes(&mut seen, &serde_json::json!([t(1, "resolved", 2)]))[0]["change"],
             "state"
         );
+    }
+
+    #[test]
+    fn a_lesson_is_sent_when_its_blocks_or_its_teacher_change() {
+        let l = |id: &str, n: u64, state: &str| serde_json::json!({ "id": id, "n": n, "teacher": { "state": state } });
+        let mut seen = Default::default();
+        let now = serde_json::json!([l("LSN-1", 3, "writing"), l("LSN-2", 0, "none")]);
+        assert_eq!(lesson_changes(&mut seen, &now).len(), 2);
+        assert!(lesson_changes(&mut seen, &now).is_empty());
+        let now = serde_json::json!([l("LSN-1", 3, "waiting"), l("LSN-2", 0, "none")]);
+        let sent = lesson_changes(&mut seen, &now);
+        assert_eq!(sent, [l("LSN-1", 3, "waiting")]);
     }
 
     #[test]

@@ -3,11 +3,11 @@
 
 import { useState, type ReactElement } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, FileCode2, GitBranch, Info } from 'lucide-react';
+import { ArrowRight, Check, FileCode2, GitBranch, GraduationCap, Info } from 'lucide-react';
 import { ApiError, keys, postJson, useInfo, useList, useLog, useOverview, usePage, useProjects, useTasks, writeId, type Overview as OverviewData, type Page, type ProjectScope, type Task } from './api';
 import { at, scope } from './base';
 import { Command, Empty, Field, Head, More, NotFound, Row, Section, Segmented, Sk, Skeleton, States, WriteError } from './parts';
-import { fileTo, Link } from './router';
+import { fileTo, learnTo, Link } from './router';
 import { dirty, Shell, useShown } from './Shell';
 import { Folders, Html, Inline, Log, Meter, PageLink, PageRow, Status } from './ui';
 import { line, plural, typeLabel } from './words';
@@ -277,6 +277,7 @@ export function PageView({ id }: { id: string }) {
 }
 
 function PageBody({ p }: { p: Page }) {
+  const { data: info } = useInfo();
   const [tab, setTab] = useState<'page' | 'tree'>('page');
   // a run has no title of its own: what it tried is its name
   const title = p.title === p.id ? p.asks ?? p.id : p.title;
@@ -299,6 +300,11 @@ function PageBody({ p }: { p: Page }) {
         {!!p.items?.total && <span className="chip">{p.items.done} of {p.items.total} done</span>}
         {p.tags.map((t) => <span key={t} className="chip">#{t}</span>)}
         <span className="aside">{[p.created, p.author].filter(Boolean).join(' · ')}</span>
+        {p.type === 'lesson' ? (
+          <Link className="btn small" to={`learn/${p.id}`}><GraduationCap size={13} /> Open the lesson</Link>
+        ) : (
+          info?.write && <Link className="btn small" to={learnTo({ page: p.id })}><GraduationCap size={13} /> Learn this</Link>
+        )}
       </Head>
       <Approve page={p} />
       <OldCopy page={p} />

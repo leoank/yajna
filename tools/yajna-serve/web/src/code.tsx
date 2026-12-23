@@ -52,6 +52,33 @@ const theme = EditorView.theme({
   '&.cm-focused': { outline: 'none' },
 });
 
+/** Lines quoted from a file, numbered from `from`, in the colours of its language. */
+export function Quote({ text, path, from }: { text: string; path: string; from: number }) {
+  const host = useRef<HTMLDivElement>(null);
+  const { dark } = useAppearance();
+  useEffect(() => {
+    let view: EditorView | undefined;
+    let gone = false;
+    void language(path).then((lang) => {
+      if (gone || !host.current) return;
+      // what stood in while the colours were loaded
+      host.current.replaceChildren();
+      view = new EditorView({
+        parent: host.current,
+        state: EditorState.create({
+          doc: text,
+          extensions: [lineNumbers({ formatNumber: (n) => String(n + from - 1) }), EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping, theme, syntaxHighlighting(dark ? darkStyle : defaultHighlightStyle), ...lang],
+        }),
+      });
+    });
+    return () => {
+      gone = true;
+      view?.destroy();
+    };
+  }, [text, path, from, dark]);
+  return <div ref={host}><pre className="lines">{text}</pre></div>;
+}
+
 const atPageEnd = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
 const toPageEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
 

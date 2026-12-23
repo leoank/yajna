@@ -182,7 +182,7 @@ fn review_files(vault: &Vault) -> Vec<PathBuf> {
 
 /// Who is at the browser: the checkout's author unless that is an agent's (`YAJNA_AUTHOR`, or
 /// `.yajna/author` in an agent's worktree), then the notebook's own.
-fn viewer(vault: &Vault) -> String {
+pub(crate) fn viewer(vault: &Vault) -> String {
     let a = vault.default_author();
     if a.starts_with("agent:") {
         vault.author.clone()

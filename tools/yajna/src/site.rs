@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
+use pulldown_cmark::{html, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde_json::Value;
 
 use crate::index::query::{Entity, LogEntry};
@@ -71,6 +71,9 @@ td:first-child a{white-space:nowrap}
 .prose table{display:block;overflow:auto}
 .prose th,.prose td{padding:6px 10px}
 .prose blockquote{margin:.8em 0;padding:2px 14px;border-left:3px solid var(--line-strong);color:var(--text-2)}
+.prose blockquote[class]::before{display:block;font-size:var(--t2);font-weight:var(--strong)}
+.prose blockquote[class]{border-color:var(--accent);color:inherit}
+.prose .markdown-alert-note::before{content:'Note'}.prose .markdown-alert-tip::before{content:'Tip'}.prose .markdown-alert-important::before{content:'Important'}.prose .markdown-alert-warning::before{content:'Warning'}.prose .markdown-alert-caution::before{content:'Caution'}
 .prose img,.prose video{max-width:100%;height:auto;border-radius:var(--r1)}
 .tree{overflow-x:auto;padding:8px}.tree svg{display:block}
 svg text{font:var(--t1) var(--font);fill:var(--text-2);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
@@ -186,15 +189,29 @@ fn markdown_with(
     to: For,
     img: &dyn Fn(&str) -> Option<String>,
 ) -> String {
-    let mut opts = Options::empty();
-    opts.insert(Options::ENABLE_TABLES);
-    opts.insert(Options::ENABLE_TASKLISTS);
-    opts.insert(Options::ENABLE_STRIKETHROUGH);
     let text = match ix {
         Some(ix) => linkify(ix, md, to),
         None => md.to_string(),
     };
-    let parser = Parser::new_ext(&text, opts).map(|mut ev| {
+    let mut out = String::new();
+    html::push_html(&mut out, events(ix, &text, to, img));
+    videos(&out)
+}
+
+/// Markdown whose links are made, as what is drawn of it.
+fn events<'a>(
+    ix: Option<&'a Index>,
+    text: &'a str,
+    to: For,
+    img: &'a dyn Fn(&str) -> Option<String>,
+) -> impl Iterator<Item = Event<'a>> {
+    let mut opts = Options::empty();
+    opts.insert(Options::ENABLE_TABLES);
+    opts.insert(Options::ENABLE_TASKLISTS);
+    opts.insert(Options::ENABLE_STRIKETHROUGH);
+    // `> [!IMPORTANT]` and its kin
+    opts.insert(Options::ENABLE_GFM);
+    Parser::new_ext(text, opts).map(move |mut ev| {
         match &mut ev {
             Event::Start(Tag::Image { dest_url, .. }) => {
                 if let Some(src) = img(dest_url) {
@@ -212,10 +229,61 @@ fn markdown_with(
             Event::Html(h) | Event::InlineHtml(h) if to == For::App => Event::Text(h),
             ev => ev,
         }
-    });
-    let mut out = String::new();
-    html::push_html(&mut out, parser);
-    videos(&out)
+    })
+}
+
+/// Markdown for the app in which a file of the repository and a decision record are links too: `file`
+/// says where a code span leads, `record` where an `ADR-0007` in the prose does.
+pub(crate) fn markdown_with_files(
+    ix: &Index,
+    md: &str,
+    file: &dyn Fn(&str) -> Option<String>,
+    record: &dyn Fn(&str) -> Option<String>,
+) -> String {
+    static ADR_RE: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"\bADR-\d{4}\b").unwrap());
+    fn link<'a>(to: String, what: Event<'a>) -> [Event<'a>; 3] {
+        let start = Tag::Link {
+            link_type: LinkType::Inline,
+            dest_url: to.into(),
+            title: "".into(),
+            id: "".into(),
+        };
+        [Event::Start(start), what, Event::End(TagEnd::Link)]
+    }
+    let text = linkify(ix, md, For::App);
+    let mut out = Vec::new();
+    // inside a link or a block of code a name is what it is
+    let mut inside = 0;
+    for ev in events(Some(ix), &text, For::App, &|_| None) {
+        match ev {
+            Event::Start(Tag::Link { .. } | Tag::CodeBlock(_)) => inside += 1,
+            Event::End(TagEnd::Link | TagEnd::CodeBlock) => inside -= 1,
+            _ => {}
+        }
+        match ev {
+            Event::Code(ref code) if inside == 0 => match file(code) {
+                Some(to) => out.extend(link(to, ev)),
+                None => out.push(ev),
+            },
+            Event::Text(ref said) if inside == 0 && ADR_RE.is_match(said) => {
+                let mut last = 0;
+                for m in ADR_RE.find_iter(said) {
+                    let Some(to) = record(m.as_str()) else {
+                        continue;
+                    };
+                    out.push(Event::Text(said[last..m.start()].to_string().into()));
+                    out.extend(link(to, Event::Text(m.as_str().to_string().into())));
+                    last = m.end();
+                }
+                out.push(Event::Text(said[last..].to_string().into()));
+            }
+            ev => out.push(ev),
+        }
+    }
+    let mut html = String::new();
+    html::push_html(&mut html, out.into_iter());
+    videos(&html)
 }
 
 /// A line of markdown for the static site, the paragraph around it dropped.
@@ -354,7 +422,7 @@ fn url_unescape(s: &str) -> Option<String> {
 }
 
 /// Percent-escapes for a path in a URL: everything but letters, digits, `-._~/`.
-fn url_escape(s: &str) -> String {
+pub(crate) fn url_escape(s: &str) -> String {
     s.bytes()
         .map(|c| match c {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {

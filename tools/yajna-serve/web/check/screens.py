@@ -101,6 +101,18 @@ def screens(nb: Notebook) -> list[tuple[str, str, str, str]]:
         ("review-threads", "write", f"reviews/{nb.review}?tab=threads", "steepest slope"),
         ("review-files", "write", f"reviews/{nb.review}?tab=files", "fit.py"),
         ("review-file", "write", f"reviews/{nb.review}?tab=files&file=code/fit.py", "Why these two"),
+        ("learn", "write", "learn", "Waiting for you"),
+        ("learn-about", "write", f"learn?page={nb.experiment}", "about EXP-"),
+        ("learn-read-only", "read", "learn", "yajna learn start"),
+        ("lesson-waiting", "write", f"learn/{nb.lesson_waiting}", "yajna learn teach"),
+        ("lesson-probing", "write", f"learn/{nb.lesson_probing}", "How sure you are"),
+        ("lesson-probing-read-only", "read", f"learn/{nb.lesson_probing}", "Answering from here is off"),
+        ("lesson-planning", "write", f"learn/{nb.lesson_planning}", "Does this plan fit"),
+        ("lesson-teaching", "write", f"learn/{nb.lesson_teaching}", "Check your understanding"),
+        ("lesson-done", "write", f"learn/{nb.lesson_done}", "What you hold now"),
+        ("lesson-abandoned", "write", f"learn/{nb.lesson_abandoned}", "I know this already"),
+        ("lesson-page", "write", f"p/{nb.lesson_done}", "Open the lesson"),
+        ("lesson-on-hub", "hub", f"m/bench1/n/mylab/learn/{nb.lesson_done}", "What you hold now"),
         ("changes", "write", "changes?wt=main", "plates.csv"),
         ("changes-file", "write", diff, "step_3"),
         ("files", "write", "files", "notes"),
@@ -118,6 +130,7 @@ def screens(nb: Notebook) -> list[tuple[str, str, str, str]]:
         ("missing-notebook", "node", "n/nobody/", "There is nothing here"),
         ("missing-on-node", "node", "log", "There is nothing here"),
         ("missing-malformed", "write", "p/%E0%A4%A", "There is nothing here"),
+        ("missing-lesson", "write", "learn/LSN-20200101-nopage", "There is nothing here"),
         ("missing-review", "write", "reviews/REV-20200101-nopage", "There is nothing here"),
     ]
 
@@ -138,6 +151,12 @@ async def look(context, name: str, url: str, words: str, shot: Path | None) -> l
         await page.wait_for_function("!document.querySelector('.sk, .boot, .progress-bar')", timeout=10_000)
     except Exception:
         wrong.append("still loading after 10 s")
+    if name in ("lesson-teaching", "lesson-done"):
+        try:
+            # an editor measures its lines when it is in sight
+            await page.locator(".walk .cm-gutterElement", has_text="5").first.scroll_into_view_if_needed(timeout=10_000)
+        except Exception:
+            wrong.append("a walk does not number its lines")
     if await page.locator("#root").count():
         wrong += await page.evaluate(MEASURE)
     if shot:
@@ -188,6 +207,61 @@ async def comment_by_keyboard(context, nb: Notebook, at: str) -> list[str]:
         await page.get_by_text("Said with the keyboard alone.").first.wait_for(timeout=5000)
     except Exception:
         return ["the comment did not arrive"]
+    return []
+
+
+async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
+    """Start a lesson, and answer a question of another: nothing of a probe's answer is shown, a second
+    window hears of it, and a predict's answer shows what was committed to."""
+    page, other = await context.new_page(), await context.new_page()
+
+    async def shows(p, words: str, gone: bool = False) -> bool:
+        try:
+            await p.get_by_text(words).first.wait_for(timeout=8000, state="detached" if gone else "visible")
+            return True
+        except Exception:
+            return False
+
+    await page.goto(f"{at}files/code/fit.py")
+    await page.get_by_role("link", name="Learn this").click()
+    await page.get_by_label("What do you want to understand?").fill("Why these steps?")
+    await page.get_by_role("button", name="Start a lesson").click()
+    if not await shows(page, "yajna learn teach LSN-"):
+        return ["a lesson started from a file does not open"]
+    if not await page.get_by_role("link", name="code/fit.py").count():
+        return ["a lesson started from a file does not say it is about it"]
+    for p in (page, other):
+        await p.goto(f"{at}learn/{nb.lesson_probing}")
+    await page.get_by_label("The steepest stretch, wherever it is").check()
+    await page.get_by_label("What you are thinking").fill("The line is straight there.")
+    await page.reload()
+    if await page.get_by_label("What you are thinking").input_value() != "The line is straight there.":
+        return ["an answer being written is lost by a reload"]
+    await page.get_by_role("button", name="Answer", exact=True).click()
+    for p in (page, other):
+        if not await shows(p, "You are told how it went when"):
+            return ["the answer to a probe is not shown in every window"]
+        if await p.get_by_text("exponential only where").count() or await p.get_by_text("Right.").count():
+            return ["the answer to a probe says how it went"]
+    # the teacher goes on, and it arrives
+    nb.teach(nb.lesson_probing, "assess", goal="Say why", text="You have it.")
+    if not await shows(page, "exponential only where") or not await shows(page, "You have it."):
+        return ["what a teacher posts does not arrive, or a probe is not told with the assessment"]
+    # a check waits behind its button, and a word of the teaching is asked about
+    await page.goto(f"{at}learn/{nb.lesson_teaching}")
+    if await page.get_by_label("Your answer").count():
+        return ["a check is open before it is asked for"]
+    await page.locator("article[data-kind=say] strong").first.dblclick()
+    await page.get_by_role("button", name="Ask about this", exact=True).last.click()
+    await page.get_by_label("Your question").fill("Straight how?")
+    await page.get_by_role("button", name="Ask", exact=True).click()
+    if not await shows(page, "Straight how?") or not await shows(page, "The teacher has it."):
+        return ["a question about selected words does not arrive"]
+    await page.get_by_role("button", name="Check your understanding").click()
+    await page.get_by_label("Your answer").fill("Nothing divides yet.")
+    await page.get_by_role("button", name="Answer", exact=True).click()
+    if not await shows(page, "What the teacher had answered"):
+        return ["what a teacher committed to is not shown after the answer"]
     return []
 
 
@@ -257,7 +331,7 @@ async def main() -> int:
                     held = dict(await page.evaluate("() => Object.entries(sessionStorage)"))
                     await context.add_init_script(f"for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)")
                     at = urls["write"].partition("?")[0]
-                    for w in await comment_by_keyboard(context, nb, at) + await follow_links(context, at):
+                    for w in await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await take_a_lesson(context, nb, at):
                         failed += 1
                         print(f"by hand: {w}")
                 await browser.close()

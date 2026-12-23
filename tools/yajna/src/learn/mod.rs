@@ -9,6 +9,7 @@ pub(crate) mod desk;
 pub(crate) mod method;
 pub(crate) mod page;
 mod post;
+pub(crate) mod served;
 pub(crate) mod show;
 pub(crate) mod stage;
 

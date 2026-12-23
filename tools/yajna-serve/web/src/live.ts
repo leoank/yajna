@@ -2,7 +2,8 @@
 // that grows or a directory that changes shows it without a reload. The server watches,
 // or polls on network disks, and sends each path's state again when the stream reconnects.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Teacher } from './api';
 import { base } from './base';
 
 export interface Change {
@@ -11,6 +12,25 @@ export interface Change {
   exists: boolean;
   size?: number;
   mtime?: number;
+}
+
+/** Where a lesson stands, as the stream says it. */
+export interface LessonState {
+  id: string;
+  n: number;
+  waits: boolean;
+  teacher: Teacher | null;
+}
+
+/** Follow one lesson, or every one without an ID. */
+export function useLessonStream(id: string | null, on: (s: LessonState) => void) {
+  const latest = useRef(on);
+  latest.current = on;
+  useEffect(() => {
+    const es = new EventSource(`${base}/api/events?${id ? `lesson=${encodeURIComponent(id)}` : 'lessons=1'}`);
+    es.addEventListener('lesson', (e) => latest.current(JSON.parse((e as MessageEvent).data) as LessonState));
+    return () => es.close();
+  }, [id]);
 }
 
 export type LiveState = 'live' | 'connecting' | 'off';

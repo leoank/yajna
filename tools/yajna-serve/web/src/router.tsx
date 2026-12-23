@@ -12,6 +12,8 @@ export type Route =
   | { name: 'tasks' }
   | { name: 'reviews' }
   | { name: 'review'; id: string; search: URLSearchParams }
+  | { name: 'learn'; search: URLSearchParams }
+  | { name: 'lesson'; id: string }
   | { name: 'changes'; search: URLSearchParams }
   | { name: 'files'; path: string }
   | { name: 'search'; q: string }
@@ -20,6 +22,9 @@ export type Route =
 /** The address of a file or directory, `<root>/<path>`, in the files view: each part encoded, for a
  * name may hold a `%`, a `#` or a `?`. */
 export const fileTo = (path: string) => `files/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+/** Where a lesson is started about a page, by its ID, or a file or directory, by its path in the files view. */
+export const learnTo = (about: { page: string } | { file: string }) => `learn?${new URLSearchParams(about)}`;
 
 /** The route of a path relative to the base, `p/EXP-…`; one that does not decode names nothing. */
 export function parse(rel: string, search = ''): Route {
@@ -44,6 +49,8 @@ export function parse(rel: string, search = ''): Route {
       return { name: 'tasks' };
     case 'reviews':
       return tail ? { name: 'review', id: tail, search: new URLSearchParams(search) } : { name: 'reviews' };
+    case 'learn':
+      return tail ? { name: 'lesson', id: tail } : { name: 'learn', search: new URLSearchParams(search) };
     case 'changes':
       return { name: 'changes', search: new URLSearchParams(search) };
     case 'files':
@@ -112,4 +119,4 @@ export function Link({ to, onNavigate, ...props }: { to: string; onNavigate?: ()
 
 /** The route a link in HTML the server rendered goes to (`p/EXP-…`, `files/notes/a.md`), relative to
  * the base as every link of the app is; null for one that leaves the app. */
-export const routeOfHref = (href: string): string | null => (/^(p|c|files|reviews)\/./.test(href) ? href : null);
+export const routeOfHref = (href: string): string | null => (/^(p|c|files|reviews|learn)\/./.test(href) ? href : null);
