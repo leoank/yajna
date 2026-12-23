@@ -1,0 +1,17 @@
+13:03:22 away: LSN-20261223-eazyvy started, its teacher ff93009c-25de-4e41-8770-91fa0a9bbc87: note: its teacher is session ff93009c-25de-4e41-8770-91fa0a9bbc87
+13:03:50 away: probing: B1 quiz probe answered, the teacher was waiting
+13:04:09 away: probing: B3 quiz probe answered, the teacher was waiting
+13:04:24 away: probing: B5 recall probe answered, the teacher was waiting
+13:04:57 away: probing: B7 quiz probe answered, the teacher was waiting
+13:05:23 away: away for 600 s before B9
+13:15:32 away: probing: B9 quiz probe answered, the teacher was waiting
+13:15:42 away: the next block 10.4 s after that answer
+13:15:55 away: planning: B12 plan  answered, the teacher was waiting
+13:16:34 away: teaching: B14 quiz predict answered, the teacher was waiting
+13:16:51 away: teaching: B17 quiz check answered, the teacher was waiting
+13:17:05 away: teaching: B20 quiz predict answered, the teacher was waiting
+13:17:23 away: teaching: B24 quiz check answered, the teacher was waiting
+13:17:53 away: teaching: B27 quiz predict answered, the teacher was waiting
+13:18:11 away: teaching: B31 recall check answered, the teacher was waiting
+13:18:26 away: teaching: B34 recall predict answered, the teacher was waiting
+13:18:47 away: teaching: B38 quiz check answered, the teacher was waiting

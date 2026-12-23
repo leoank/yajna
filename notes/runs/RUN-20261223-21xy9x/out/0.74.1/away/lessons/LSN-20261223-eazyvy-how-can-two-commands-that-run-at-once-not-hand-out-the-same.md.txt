@@ -1,0 +1,77 @@
+---
+id: LSN-20261223-eazyvy
+type: lesson
+schema_version: 1
+title: How can two commands that run at once not hand out the same ID?
+asks: How can two commands that run at once not hand out the same ID?                # what the learner asked; with found:, its line in lists
+found: null               # what is held now, in one line, written when it is done
+kind: teach               # teach | practice
+status: open
+project: PRJ-0001
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0044-counter-ids-under-a-lock-on-counters-yaml.md, tools/yajna/src/vault.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: ff93009c-25de-4e41-8770-91fa0a9bbc87
+host: rogue
+started: 2026-12-23T13:03+00:00
+finished: null
+created: 2026-12-23
+author: ada
+---
+
+## Goal
+How can two commands that run at once not hand out the same ID?
+
+*Concretely:* Say, for any two `yajna new` commands that run at once, whether they can hand out the same ID, and name what does or does not keep them apart: the lock on `counters.yaml` for counted IDs, and whatever stands in its place where that lock does not reach.
+
+## Assessment
+Five questions, five right, each with reasoning that holds. Confidence was between 60 and 75 on the four that recorded it, so the reasoning is ahead of the certainty.
+
+**The race.** You reason reliably that two commands can both read 7 before either writes, that the add happens in each command's own memory, and that a lock around the write alone does not help. You mentioned a belief "that a few milliseconds makes this safe" and said you were less sure of it now. That belief is wrong, and it was not tested directly.
+
+**What the lock stops.** You hold that `flock` stops only those who ask for it, and that a plain `echo >` goes straight through. You said you were inferring this from how `flock` usually works.
+
+**Which file the lock is on.** You worked out that a rename changes the name and not the file another command has open, and so gives a duplicate. You had not seen it happen and called it a guess. You also saw that two worktrees have two files and so two locks, with one open doubt: whether the notebook shares its counter some other way.
+
+**Writing without a gap.** You saw that a reader with no lock can find the file empty between the cut and the write. Why the real code's way of writing leaves no such gap was not tested.
+
+**Not tested:** IDs that do not come from the counter at all (`EXP-…`, `RUN-…` with a date in them), what catches a duplicate made on two branches, and what happens to the lock when the command holding it dies. No edge was found in what was tested, so the lesson should start past it, at these.
+
+## Plan
+You already reason well about the race, so the lesson does not build it up again. It first takes on the belief that a gap of a few milliseconds is safe, using the project's own trials, and then reads the real allocation code to see what makes a duplicate impossible and not merely rare. From there it goes to where that lock does not reach: two checkouts have two files. The last part is what stands in its place there: IDs made from the time and chance, and the check that finds a duplicate afterwards.
+
+```mermaid
+graph TD
+  gap["A short gap is still a gap"] --> turn["One command's turn: read to write"]
+  turn --> reach["The lock reaches one file"]
+  reach --> dated["Date IDs: time and chance, no lock"]
+  reach --> caught["Duplicates found afterwards"]
+  dated --> caught
+```
+
+## Claims
+- C1 Reading the counter and then writing it with no lock can give two commands the same ID however short the time between is; a shorter time only makes it rarer
+  - at: docs/decisions/ADR-0044-counter-ids-under-a-lock-on-counters-yaml.md @ 02aaaf2
+  - from: B16
+  - by: agent:claude
+- C2 `update_counters` takes the lock before it reads the counter, writes the new number before it returns it, and gives the lock up when its file is closed, so a killed command can leave a number unused but never one used twice
+  - rests on: C1
+  - at: tools/yajna/src/vault.rs:859-883 @ 02aaaf2
+  - from: B23
+  - by: agent:claude
+- C3 The lock keeps two commands from handing out the same counted ID only when both open the same `counters.yaml` on disk; two worktrees or clones have a file and a lock each
+  - rests on: C2
+  - at: tools/yajna/src/vault.rs:595-604 @ 02aaaf2, tools/yajna/src/vault.rs:859-883 @ 02aaaf2
+  - from: B30
+  - by: agent:claude
+- C4 A date ID takes no lock: it is the time to a tenth of a second and two random characters, so two pages of one type made in the same tenth share an ID about once in 1024 pairs, in one checkout or in two
+  - rests on: C3
+  - at: tools/yajna/src/vault.rs:286-300 @ 02aaaf2, tools/yajna/src/vault.rs:885-905 @ 02aaaf2
+  - from: B37
+  - by: agent:claude
+
+## Open

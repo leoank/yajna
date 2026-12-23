@@ -1,0 +1,84 @@
+---
+id: LSN-20261223-eazykb
+type: lesson
+schema_version: 1
+title: Why does merging a branch refuse what changed after its approval?
+asks: Why does merging a branch refuse what changed after its approval?                # what the learner asked; with found:, its line in lists
+found: null               # what is held now, in one line, written when it is done
+kind: teach               # teach | practice
+status: open
+project: PRJ-0001
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md, tools/yajna/src/review/verdict.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: 1f9d20ba-8122-4cbb-8969-3aab0cff7c38
+host: rogue
+started: 2026-12-23T13:03+00:00
+finished: null
+created: 2026-12-23
+author: ada
+---
+
+## Goal
+Why does merging a branch refuse what changed after its approval?
+
+*Concretely:* Work out why `yajna review merge` refuses a branch that changed after its approval: what an approval is about, why the word `approved` on the page is not enough at the merge, and which later changes the merge lets through, and why.
+
+## Assessment
+**Commits and branches: held.** You reason from what git does and not from memory of commands: a sha names one fixed state, a branch name moves on, `git diff A fit` compares two states, and `A..fit ^main` leaves out what `main` already has. You were right on both questions, at 97 and 85, with reasons that hold. No ceiling was found here, so the lesson can use all of this without teaching it.
+
+**What an approval is about: held wrongly, and this is where the lesson starts.** In your words: "approval attaches to the branch, and whatever is on the branch when it merges counts as approved". It decided two answers: the page would say `approved` at the newest commit, and Ada approved `b.txt` "through the branch". You were not sure of it (45 on the first), and you noticed what does not fit: she read only `a.txt`, so "nobody actually reviewed `b.txt`, even if the approval technically covers it". Those two halves cannot both stand, and the second is the one to build from.
+
+**What the review's page records, and when: a gap.** You expected the status to stay `approved` after a new commit, which is right. You said that you did not know whether the page names the commit that was approved. It does.
+
+**Not tested:** why the check sits at the merge and not at the commit; what the merge does with a merge of `main`, with the review's own page and with pages the approval signs; what `--force` leaves behind; approvals from before they named a commit.
+
+## Plan
+It starts at the two halves of your answer about `b.txt`, that Ada's approval covers it and that nobody reviewed it, and settles which one has to go. From what an approval is about follows what the page has to write down, and from what a new commit does and does not touch follows why the word `approved` can be out of date without being false. Those two together give the check, its place at the merge, and the two other designs the decision record turned down. Last come the changes the merge lets through, which you can work out from the same root. Git is used and not explained, since you hold it.
+
+```mermaid
+graph TD
+  what-was-read["An approval is about what was read"] --> names-commit["So it has to name a commit"]
+  what-was-read --> page-stays["A new commit leaves the page as it was"]
+  names-commit --> merge-compares["The merge compares, and refuses"]
+  page-stays --> merge-compares
+  merge-compares --> let-through["What needs no new approval"]
+  what-was-read --> let-through
+```
+
+## Claims
+- C1 An approval is one person's statement about what they read, so it says nothing about a change made after they read
+  - at: docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md:9-11 @ b1c6d62
+  - from: B14
+  - by: agent:claude
+- C2 `yajna review approve` writes the commit in the review's `head`, where the diff it shows ends, and not the newest commit of the branch; only `yajna review update` moves `head`
+  - rests on: C1
+  - at: tools/yajna/src/review/verdict.rs:77-90 @ b1c6d62, docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md:9-11 @ b1c6d62
+  - from: B21
+  - by: agent:claude
+- C3 A commit made after an approval changes nothing on the review's page: the page says which commit was approved, and only git says where the branch is now
+  - rests on: C1, C2
+  - at: docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md:20-23 @ b1c6d62
+  - from: B27
+  - by: agent:claude
+- C4 `yajna review merge` refuses when a file changed on the branch after the commit in the last approval line, because the merge is the first moment at which the page and the branch can be compared and nothing can come after; `--force` merges and writes on the page what was not approved
+  - rests on: C1, C2, C3
+  - at: tools/yajna/src/review/verdict.rs:442-471 @ b1c6d62, docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md:14-23 @ b1c6d62
+  - from: B34
+  - by: agent:claude
+- C5 What the approval itself writes does not count as a change after it: the review's own page, and the approval lines in pages it signed; any other edit to a signed page counts
+  - rests on: C1, C4
+  - at: tools/yajna/src/review/verdict.rs:358-410 @ b1c6d62, docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md:16-17 @ b1c6d62
+  - from: B40
+  - by: agent:claude
+- C6 Commits the target branch already has do not count as a change after the approval, since the merge does not bring them in; what a merge commit on the branch wrote itself, such as a conflict settled by hand, does count
+  - rests on: C1, C4
+  - at: tools/yajna/src/review/verdict.rs:367-378 @ b1c6d62, docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md:16-17 @ b1c6d62
+  - from: B47
+  - by: agent:claude
+
+## Open

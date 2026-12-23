@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: acc40637f06fc1001bdc07f0244d1c5ce337beee
 until: null               # the commit it finished at: yajna phase done
-commits: [9aff3823388fbb966d5e08a0775f56d336009e34, 0ebd3ad3cc2d88e4329566e07f2ce6c9b944fbf2, 1fed17635b87f1537fc42b3244f8d688a0e0e147]
+commits: [9aff3823388fbb966d5e08a0775f56d336009e34, 0ebd3ad3cc2d88e4329566e07f2ce6c9b944fbf2, 1fed17635b87f1537fc42b3244f8d688a0e0e147, e82c8aefc4aa95423358bb72c1de3bd281fb33fb, 4279ab74f97836642078fd70f3dcc250c42290b2]
 created: 2026-12-23
 author: agent:claude
 tags: []
@@ -59,6 +59,7 @@ done ones. The project page's *Progress* lists this phase on one line.
       own allowed tools and system prompt (its apps phase, item 12), which would hold a teacher's lane and keep
       the owner's instructions for working sessions out of it; and whether the phone should show a lesson's
       question, from yajna's routes and event streams.
+- [x] A lesson says why its teacher stopped, when an error stopped it (ank, 2026-12-23): [[EXP-20261223-e8g2m9]].
 - [ ] *Verified: ank starts a lesson from the phone, leaves it at a question for an hour, answers, and it goes
       on; then ends the session in saarthi, answers the next question, and it goes on again; then restarts
       saarthi's node on the machine, and it goes on once more.*
@@ -81,7 +82,10 @@ done ones. The project page's *Progress* lists this phase on one line.
   [[EXP-20261223-01h8ry]], and the line and its buttons against a stand-in.
 - The driver changed after the experiment, by the two passes of its pre-review (twelve threads on [[REV-20261223-2fcgc3]], all answered, the last five not read again). Its script was run again and met
   the account's five-hour limit: a start and a nudge were seen with the driver of the first pass, a killed session and an absence were not.
-  **So `AGENTS.md`'s rule for a change of the driver is still to be met**: run it whole, some 18 minutes and three lessons' worth of the
-  account: `nix develop -c notes/runs/RUN-20261223-21xy9x/run.sh`, with `APP_TOKEN_FILE` set.
-- A question for ank: when a teacher stops at its account's limit the lesson says *stopped* and not why. The hub has the session's last
-  reply, which says it. Showing that is small, and it is not in the plan.
+  Run a third time with 0.74.1: a killed session, a restarted server, an absence and a refused session page went as they should. One
+  lesson reached `done`; two were cut short by their simulated learners ([[RUN-20261223-21xy9x]]). The change after it (4279ab7) is in how
+  a stopped teacher's error is read, and that was run against the real hub by `lesson.sh` of [[RUN-20261223-e8g4f4]].
+- Why a teacher stopped is read from its transcript's last lines, once for each stop, a second after it. The hub's `last_reply` was
+  the shorter way and is not used: at the moment a session is said to be idle it was the reply before, seven times of seven, and
+  it does not tell an error from the teacher's own words, which may give an answer away. A teacher started by hand is not
+  known to yajna, and its lesson says no reason.

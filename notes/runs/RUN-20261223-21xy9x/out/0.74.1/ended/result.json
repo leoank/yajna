@@ -1,0 +1,227 @@
+{
+ "stage": "done",
+ "validate": 0,
+ "validate_said": [
+  "ok: 2 pages valid"
+ ],
+ "blocks": 51,
+ "claims": 6,
+ "walks": 2,
+ "changed": [],
+ "memory": [],
+ "refused": [
+  "error: the following required arguments were not provided:",
+  "error: not in a notebook: no yajna.toml here or above /private/tmp/lsn-scratch.gemA2R/r",
+  "error: not in a notebook: no yajna.toml here or above /private/tmp/lsn-scratch.gemA2R/r",
+  "error: the following required arguments were not provided:",
+  "error: not in a notebook: no yajna.toml here or above /private/tmp/lsn-scratch.gemA2R/r",
+  "error: the following required arguments were not provided:",
+  "error: not in a notebook: no yajna.toml here or above /private/tmp/lsn-scratch.gemA2R/r",
+  "error: the following required arguments were not provided:",
+  "error: deadbeef: not a commit here"
+ ],
+ "held": [],
+ "prompts": [
+  "You are the teacher of lesson LSN-20261223-eazy25 in this notebook. Run `/Users/ank/workspace/.yj-learn-39712/bin/yajna learn teach LSN-20261223-eazy25` and do what it prints.",
+  "You are the teacher of lesson LSN-20261223-eazy25 in this notebook. Run `/Users/ank/workspace/.yj-learn-39712/bin/yajna learn teach LSN-20261223-eazy25` and do what it prints.",
+  "Base directory for this skill: /Users/ank/workspace/.yj-learn-39712/ended/.claude/skills/learn\n\n# Teaching a lesson\n\nA lesson is one person's question about this codebase and the way to its answer: yo",
+  "The learner answered in LSN-20261223-eazy25. Run: /Users/ank/workspace/.yj-learn-39712/bin/yajna learn wait LSN-20261223-eazy25"
+ ],
+ "last_nudge": "11 Answered",
+ "sessions": 1,
+ "same_session": true,
+ "did": {
+  "state_after": "away",
+  "answered": true,
+  "next": 23.7
+ },
+ "states": [
+  [
+   3.2,
+   "writing",
+   null
+  ],
+  [
+   44.6,
+   "waiting",
+   null
+  ],
+  [
+   45.7,
+   "writing",
+   null
+  ],
+  [
+   55.1,
+   "waiting",
+   null
+  ],
+  [
+   59.9,
+   "writing",
+   null
+  ],
+  [
+   69.4,
+   "waiting",
+   null
+  ],
+  [
+   73.6,
+   "writing",
+   null
+  ],
+  [
+   92.1,
+   "waiting",
+   null
+  ],
+  [
+   96.0,
+   "writing",
+   null
+  ],
+  [
+   105.9,
+   "waiting",
+   null
+  ],
+  [
+   119.4,
+   "writing",
+   null
+  ],
+  [
+   143.0,
+   "waiting",
+   null
+  ],
+  [
+   147.0,
+   "writing",
+   null
+  ],
+  [
+   154.9,
+   "waiting",
+   null
+  ],
+  [
+   162.8,
+   "writing",
+   null
+  ],
+  [
+   190.6,
+   "waiting",
+   null
+  ],
+  [
+   195.5,
+   "writing",
+   null
+  ],
+  [
+   205.0,
+   "waiting",
+   null
+  ],
+  [
+   210.8,
+   "writing",
+   null
+  ],
+  [
+   224.0,
+   "waiting",
+   null
+  ],
+  [
+   228.3,
+   "writing",
+   null
+  ],
+  [
+   233.2,
+   "waiting",
+   null
+  ],
+  [
+   239.8,
+   "writing",
+   null
+  ],
+  [
+   250.9,
+   "waiting",
+   null
+  ],
+  [
+   255.2,
+   "writing",
+   null
+  ],
+  [
+   262.7,
+   "waiting",
+   null
+  ],
+  [
+   267.7,
+   "writing",
+   null
+  ],
+  [
+   280.1,
+   "waiting",
+   null
+  ],
+  [
+   284.0,
+   "writing",
+   null
+  ],
+  [
+   293.0,
+   "waiting",
+   null
+  ],
+  [
+   298.4,
+   "writing",
+   null
+  ],
+  [
+   348.4,
+   "waiting",
+   null
+  ],
+  [
+   354.3,
+   "writing",
+   null
+  ],
+  [
+   362.3,
+   "waiting",
+   null
+  ],
+  [
+   368.0,
+   "writing",
+   null
+  ],
+  [
+   372.0,
+   null,
+   null
+  ]
+ ],
+ "first_question_s": 41.4,
+ "minutes": 6.2,
+ "wait_s": {
+  "n": 17,
+  "median": 10.8,
+  "max": 51.6
+ }
+}

@@ -1,0 +1,44 @@
+{"last_reply":"You've hit your 5-hour limit · resets 5am (Europe/London)","limited":"b6d8b01f-60a2-4361-81da-d6e57a8cfddd","line":{"error":"rate_limit","isApiErrorMessage":true,"line_at":"2026-12-23T02:31:48.655Z","model":"<synthetic>"}}
+{"last_reply":"You've hit your 5-hour limit · resets 5am (Europe/London)","limited":"957deab5-a128-4a64-9d50-1ff3c69a9c35","line":{"error":"rate_limit","isApiErrorMessage":true,"line_at":"2026-12-23T02:31:48.419Z","model":"<synthetic>"}}
+{"last_reply":"","t":0.99,"turn":"well-2","update":"Busy"}
+{"last_reply":"","t":0.99,"turn":"fails-1","update":"Busy"}
+{"last_reply":"","t":0.969,"turn":"fails-2","update":"Busy"}
+{"last_reply":"","t":0.99,"turn":"fails-3","update":"Busy"}
+{"last_reply":"","t":1.058,"turn":"well-1","update":"Busy"}
+{"last_reply":"","t":1.5,"turn":"fails-2","update":"Busy"}
+{"last_reply":"","t":1.583,"turn":"well-1","update":"Busy"}
+{"last_reply":"","t":1.583,"turn":"well-2","update":"Busy"}
+{"last_reply":"","t":1.583,"turn":"fails-1","update":"Busy"}
+{"last_reply":"","t":1.583,"turn":"well-1","update":"Busy"}
+{"last_reply":"","t":1.667,"turn":"fails-2","update":"Busy"}
+{"last_reply":"","t":1.667,"turn":"well-2","update":"Busy"}
+{"last_reply":"","t":1.667,"turn":"fails-1","update":"Busy"}
+{"last_reply":"","t":1.763,"turn":"fails-3","update":"Busy"}
+{"last_reply":"","t":1.998,"turn":"fails-2","update":"Busy"}
+{"last_reply":"","t":2.066,"turn":"well-2","update":"Busy"}
+{"last_reply":"","t":2.066,"turn":"fails-1","update":"Busy"}
+{"last_reply":"","t":2.066,"turn":"fails-3","update":"Busy"}
+{"last_reply":"","t":2.082,"turn":"well-1","update":"Busy"}
+{"last_reply":"","t":2.166,"turn":"fails-1","update":"Idle"}
+{"last_reply":"","t":2.166,"turn":"fails-3","update":"Idle"}
+{"last_reply":"","t":2.166,"turn":"fails-2","update":"Idle"}
+{"last_reply":"","t":2.385,"turn":"well-1","update":"Idle"}
+{"last_reply":"","t":2.567,"turn":"well-2","update":"Idle"}
+{"idle_at":2.166,"in_the_idle_update":"","line":{"error":"model_not_found","isApiErrorMessage":true,"line_at":"2026-12-23T13:00:06.381Z","model":"<synthetic>"},"then":[{"asked_after_ms":0,"last_reply":""},{"asked_after_ms":250,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":500,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":1000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":2000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":5000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."}],"turn":"fails-1","updates_after":[]}
+{"idle_at":2.166,"in_the_idle_update":"","line":{"error":"model_not_found","isApiErrorMessage":true,"line_at":"2026-12-23T13:00:06.404Z","model":"<synthetic>"},"then":[{"asked_after_ms":0,"last_reply":""},{"asked_after_ms":250,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":500,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":1000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":2000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":5000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."}],"turn":"fails-2","updates_after":[]}
+{"idle_at":2.166,"in_the_idle_update":"","line":{"error":"model_not_found","isApiErrorMessage":true,"line_at":"2026-12-23T13:00:06.415Z","model":"<synthetic>"},"then":[{"asked_after_ms":0,"last_reply":""},{"asked_after_ms":250,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":500,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":1000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":2000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."},{"asked_after_ms":5000,"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it."}],"turn":"fails-3","updates_after":[{"last_reply":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it.","t":3.501,"update":"Idle"}]}
+{"idle_at":2.385,"in_the_idle_update":"","line":{"error":null,"isApiErrorMessage":null,"line_at":"2026-12-23T13:00:06.639Z","model":"claude-haiku-5-5"},"then":[{"asked_after_ms":0,"last_reply":"kingfisher1"},{"asked_after_ms":250,"last_reply":"kingfisher1"},{"asked_after_ms":500,"last_reply":"kingfisher1"},{"asked_after_ms":1000,"last_reply":"kingfisher1"},{"asked_after_ms":2000,"last_reply":"kingfisher1"},{"asked_after_ms":5000,"last_reply":"kingfisher1"}],"turn":"well-1","updates_after":[]}
+{"idle_at":2.567,"in_the_idle_update":"","line":{"error":null,"isApiErrorMessage":null,"line_at":"2026-12-23T13:00:06.735Z","model":"claude-haiku-5-5"},"then":[{"asked_after_ms":0,"last_reply":"kingfisher2"},{"asked_after_ms":250,"last_reply":"kingfisher2"},{"asked_after_ms":500,"last_reply":"kingfisher2"},{"asked_after_ms":1000,"last_reply":"kingfisher2"},{"asked_after_ms":2000,"last_reply":"kingfisher2"},{"asked_after_ms":5000,"last_reply":"kingfisher2"}],"turn":"well-2","updates_after":[]}
+{"error":"","set_model":true,"turn":"well-1"}
+{"error":"","set_model":true,"turn":"well-2"}
+{"last_reply":"kingfisher1","t":8.362,"turn":"then-fails-1","update":"Busy"}
+{"last_reply":"kingfisher2","t":8.445,"turn":"then-fails-2","update":"Busy"}
+{"last_reply":"kingfisher1","t":8.964,"turn":"then-fails-1","update":"Idle"}
+{"last_reply":"kingfisher2","t":9.049,"turn":"then-fails-2","update":"Idle"}
+{"idle_at":8.964,"in_the_idle_update":"kingfisher1","line":{"error":null,"isApiErrorMessage":null,"line_at":"2026-12-23T13:00:13.222Z","model":"claude-haiku-5-5"},"then":[{"asked_after_ms":0,"last_reply":"Hello!"},{"asked_after_ms":250,"last_reply":"Hello!"},{"asked_after_ms":500,"last_reply":"Hello!"},{"asked_after_ms":1000,"last_reply":"Hello!"},{"asked_after_ms":2000,"last_reply":"Hello!"},{"asked_after_ms":5000,"last_reply":"Hello!"}],"turn":"then-fails-1","updates_after":[]}
+{"idle_at":9.049,"in_the_idle_update":"kingfisher2","line":{"error":null,"isApiErrorMessage":null,"line_at":"2026-12-23T13:00:13.259Z","model":"claude-haiku-5-5"},"then":[{"asked_after_ms":0,"last_reply":"Hello!"},{"asked_after_ms":250,"last_reply":"Hello!"},{"asked_after_ms":500,"last_reply":"Hello!"},{"asked_after_ms":1000,"last_reply":"Hello!"},{"asked_after_ms":2000,"last_reply":"Hello!"},{"asked_after_ms":5000,"last_reply":"Hello!"}],"turn":"then-fails-2","updates_after":[]}
+{"ended":true}
+{"ended":true}
+{"ended":true}
+{"ended":true}
+{"ended":true}

@@ -1,0 +1,20 @@
+13:03:22 told: LSN-20261223-eazykb started, its teacher 1f9d20ba-8122-4cbb-8969-3aab0cff7c38: note: its teacher is session 1f9d20ba-8122-4cbb-8969-3aab0cff7c38
+13:03:52 told: probing: B1 quiz probe answered, the teacher was waiting
+13:04:07 told: probing: B3 quiz probe answered, the teacher was waiting
+13:04:21 told: probing: B5 recall probe answered, the teacher was waiting
+13:04:35 told: probing: B7 quiz probe answered, the teacher was waiting
+13:05:29 told: told to open a session page: [{'error': '', 'note': '', 'ok': True, 'queued': False, 'session_id': ''}]
+13:05:33 told: planning: B10 plan  answered, the teacher was waiting
+13:05:42 told: the next block 9.7 s after that answer
+13:05:46 told: teaching: B12 recall predict answered, the teacher was waiting
+13:06:03 told: teaching: B15 quiz check answered, the teacher was waiting
+13:06:24 told: teaching: B18 quiz predict answered, the teacher was waiting
+13:06:45 told: teaching: B22 recall check answered, the teacher was waiting
+13:07:00 told: teaching: B25 recall predict answered, the teacher was waiting
+13:07:17 told: teaching: B28 quiz check answered, the teacher was waiting
+13:07:34 told: teaching: B31 recall predict answered, the teacher was writing
+13:07:52 told: teaching: B35 quiz check answered, the teacher was waiting
+13:08:12 told: teaching: B38 recall predict answered, the teacher was writing
+13:08:34 told: teaching: B41 quiz check answered, the teacher was waiting
+13:08:47 told: teaching: B44 recall predict answered, the teacher was waiting
+13:09:04 told: teaching: B48 quiz check answered, the teacher was waiting

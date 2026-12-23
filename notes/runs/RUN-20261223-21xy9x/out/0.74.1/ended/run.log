@@ -1,0 +1,21 @@
+13:03:22 ended: LSN-20261223-eazy25 started, its teacher ab648108-4417-47bc-bf9b-cb1011bb84d1: note: its teacher is session ab648108-4417-47bc-bf9b-cb1011bb84d1
+13:04:05 ended: probing: B1 quiz probe answered, the teacher was writing
+13:04:20 ended: probing: B3 recall probe answered, the teacher was waiting
+13:04:33 ended: probing: B5 quiz probe answered, the teacher was waiting
+13:04:56 ended: planning: B8 plan  answered, the teacher was waiting
+13:05:07 ended: the session killed and the server stopped at B10
+13:05:20 ended: teaching: B10 recall predict answered, the teacher was waiting
+13:05:44 ended: the next block 23.7 s after that answer
+13:05:47 ended: teaching: B13 quiz check answered, the teacher was waiting
+13:06:04 ended: teaching: B16 recall predict answered, the teacher was waiting
+13:06:35 ended: teaching: B20 quiz check answered, the teacher was waiting
+13:06:50 ended: teaching: B23 recall predict answered, the teacher was waiting
+13:07:08 ended: teaching: B26 quiz check answered, the teacher was waiting
+13:07:19 ended: teaching: B29 recall predict answered, the teacher was waiting
+13:07:35 ended: teaching: B32 quiz check answered, the teacher was waiting
+13:07:48 ended: teaching: B35 recall predict answered, the teacher was waiting
+13:08:05 ended: teaching: B39 quiz check answered, the teacher was waiting
+13:08:18 ended: teaching: B42 recall predict answered, the teacher was waiting
+13:09:14 ended: teaching: B45 quiz check answered, the teacher was waiting
+13:09:27 ended: teaching: B49 recall check answered, the teacher was waiting
+13:09:33 ended: stage done

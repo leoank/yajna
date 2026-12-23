@@ -1,0 +1,3 @@
+{"id":"LSN-20261223-ejwe27","title":"Why does the tool exist?","project":"PRJ-0001","n":0,"stage":"waiting","waits":false,"teacher":{"state":"writing","by":null,"line":null,"starts":true,"why":null,"held":[]}}
+{"id":"LSN-20261223-ejwe27","title":"Why does the tool exist?","project":"PRJ-0001","n":0,"stage":"waiting","waits":false,"teacher":{"state":"stopped","by":null,"line":null,"starts":true,"why":null,"held":[]}}
+{"id":"LSN-20261223-ejwe27","title":"Why does the tool exist?","project":"PRJ-0001","n":0,"stage":"waiting","waits":false,"teacher":{"state":"stopped","by":null,"line":null,"starts":true,"why":"There's an issue with the selected model (claude-no-such-model-1). It may not exist or you may not have access to it.","held":[]}}

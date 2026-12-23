@@ -1,0 +1,13 @@
+# The probe of RUN-20261223-e8g4f4. Not part of the workspace in tools/.
+[package]
+name = "why-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+saarthi-client = { git = "https://github.com/leoank/saarthi", rev = "f4aa6801bf2eee1e1de016526f20a4027281d2cc" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+serde_json = "1"

@@ -1,0 +1,99 @@
+---
+id: LSN-20261223-eazy25
+type: lesson
+schema_version: 1
+title: Why is a phase's work a set of commits, and not everything from its start to its end?
+asks: Why is a phase's work a set of commits, and not everything from its start to its end?                # what the learner asked; with found:, its line in lists
+found: 'A start and an end say when a commit was made and not what it was made for, so a range takes in other work as soon as phases alternate, and yajna cannot sort it out afterwards from the order or the files. The one file that does tell is the phase''s own page: a commit that changes it after the start is the phase''s work. Every other commit has to be claimed by someone who knows, which makes the work a set of commits, at the price that a forgotten claim leaves a silent gap.'
+kind: teach               # teach | practice
+status: done
+project: PRJ-0001
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0047-a-phase-is-its-commits.md, tools/yajna/src/phase.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: ab648108-4417-47bc-bf9b-cb1011bb84d1
+host: rogue
+started: 2026-12-23T13:03+00:00
+finished: 2026-12-23T13:09+00:00
+created: 2026-12-23
+author: ada
+---
+
+## Goal
+Why is a phase's work a set of commits, and not everything from its start to its end?
+
+*Concretely:* Be able to derive why a phase's work has to be named commit by commit and cannot be given by a start and an end, and from that say which commits yajna counts as a phase's, how each gets in, and what the rule costs.
+
+## Assessment
+**What a range takes in: held.** You reason reliably from a rule to the commits it covers. From "start to end" you worked out that three weeks of waiting put Beta's commits inside Alpha's range, and that approving Alpha's review then covers Beta's work too.
+
+**Why a tighter range does not help: held.** You picked `A B A B A` at 80 % and gave the reason: the stretch from the first A to the last A takes in the B commits between them. You were left unsure how a range treats commits interleaved within it. That was the only doubt.
+
+**What yajna does today: held wrongly, but not firmly.** In your words, "a phase's work is every commit between the start commit and the done commit". You were 45 % sure and said you were guessing from the range idea alone. That was yajna's rule once, and it still is for phase pages without a `commits:` field. For the phase in the question the answer was commit 4 only.
+
+**How a commit gets into the set: not known.** You said nothing had explained whether `phase log` goes by the phase or by the note on its page. This is where the lesson has most to add.
+
+**One step to look at again.** You wrote that Beta's changes "were never separately reviewed as Beta". The rule as stated does not say that: Beta would have a range and a review of its own, and the same commits could be in both.
+
+**Not tested:** whether you expect a tool to be able to work out by itself which phase a commit serves; what happens to a commit that serves two phases or none; what `since` and `until` still do; how the review shows a file that several phases changed.
+
+## Plan
+You already have the hard half: a range takes in whatever was committed inside it, and no choice of two ends repairs `A B A B A`. So the lesson starts by turning that into one statement about what two ends can and cannot say, which also takes apart the idea that yajna reads a phase from start to done. Then it asks where else the missing fact could come from: first from the phase's own page, then from guessing, then from someone who knows. Each is tried until it fails, with the numbers measured on yajna's own history, and what is left at the end is the rule yajna uses, with its cost.
+
+```mermaid
+graph TD
+  order["Two ends say when, not what for"]
+  page["A phase is a file in the repository"]
+  touches["Changing the page marks a commit"]
+  gap["Code commits leave no mark"]
+  guess["Why yajna does not guess"]
+  claim["The one who knows names it"]
+  cost["The set, and what it costs"]
+  order --> touches
+  page --> touches
+  touches --> gap
+  gap --> guess
+  guess --> claim
+  touches --> cost
+  claim --> cost
+```
+
+## Claims
+- C1 A start and an end only say when a commit was made, so they give a phase's work correctly only when nothing else is committed between them
+  - at: docs/decisions/ADR-0047-a-phase-is-its-commits.md:8-21 @ ee8576f
+  - from: B12
+  - by: agent:claude
+- C2 Every commit, other than a merge, that changes a phase's page after the phase started is that phase's work, whatever else it changes, so one commit can be the work of two phases
+  - rests on: C1
+  - at: tools/yajna/src/phase.rs:719-735 @ ee8576f, docs/decisions/ADR-0047-a-phase-is-its-commits.md:28-36 @ ee8576f
+  - from: B19
+  - by: agent:claude
+- C3 The page rule alone lists only right commits but misses code committed apart from its notes: in yajna's own history it found 45 of every 100 commits of a phase
+  - rests on: C2
+  - at: docs/decisions/ADR-0047-a-phase-is-its-commits.md:15-23 @ ee8576f
+  - from: B25
+  - by: agent:claude
+- C4 yajna does not infer a code commit's phase from its position or its files, because neither says what it was made for and a wrong inclusion would have other work's pages signed
+  - rests on: C1, C3
+  - at: docs/decisions/ADR-0047-a-phase-is-its-commits.md:73-90 @ ee8576f
+  - from: B31
+  - by: agent:claude
+- C5 A phase's work is the commits that change its page since it started plus the commits named in the page's commits field, which phase claim writes; the commit that records a claim is in the set by the page rule
+  - rests on: C2, C4
+  - at: tools/yajna/src/phase.rs:726-744 @ ee8576f, docs/decisions/ADR-0047-a-phase-is-its-commits.md:28-41 @ ee8576f
+  - from: B38
+  - by: agent:claude
+- C6 The set errs only by omission: a phase commit that neither changes the page nor is claimed is missing from the phase's review without a warning, and a later claim adds it whenever it was made
+  - rests on: C5
+  - at: docs/rules/phases.md @ ee8576f, tools/yajna/src/phase.rs:736-765 @ ee8576f
+  - from: B44
+  - by: agent:claude
+
+## Open
+- A commit claimed after the phase's review was approved appeared among the files of that approved review, and an agent's claim opened a new review with no changes in it. ADR-0047 says a review reads the commits no approved review covers yet. Whether this is meant or a defect was not settled: the review code is not in this repository.
+- How a review shows a file that several phases changed was not covered.
+- The measured numbers were taken from ADR-0047; the experiment they come from, EXP-20261214-cqe8pw, is not in this repository and was not read.
