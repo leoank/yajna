@@ -112,8 +112,8 @@ impl At {
         Ok(Client::connect(&self.hub, &token).await?)
     }
 
-    /// The hub, and its ID for this machine's node.
-    async fn node(&self) -> Result<(Client, String), Failed> {
+    /// The hub, and what it says of this machine's node, connected or not.
+    async fn known(&self) -> Result<(Client, Node), Failed> {
         let mut hub = self.connect().await?;
         let nodes = hub
             .list_nodes(ListNodesRequest {})
@@ -122,12 +122,7 @@ impl At {
             .nodes;
         let its = |n: &&Node| n.name == self.node || n.id == self.node;
         match nodes.iter().find(its) {
-            Some(n) if n.connected => Ok((hub, n.id.clone())),
-            // as while saarthi's node is started again: what is asked of it now is asked later
-            Some(_) => Err(Failed::Unreached(format!(
-                "the node {} is not connected",
-                self.node
-            ))),
+            Some(n) => Ok((hub, n.clone())),
             None => Err(Failed::Refused(format!(
                 "the hub knows no node {}",
                 self.node
@@ -135,11 +130,24 @@ impl At {
         }
     }
 
+    /// The hub, and its ID for this machine's node, to ask something of the node.
+    async fn node(&self) -> Result<(Client, String), Failed> {
+        match self.known().await? {
+            (hub, n) if n.connected => Ok((hub, n.id)),
+            // as while saarthi's node is started again: what is asked of it now is asked later
+            _ => Err(Failed::Unreached(format!(
+                "the node {} is not connected",
+                self.node
+            ))),
+        }
+    }
+
     /// The error a session's last turn ended on, if it did.
     async fn error(&self, session: &str) -> Result<Option<String>, Failed> {
-        let (mut hub, node_id) = self.node().await?;
+        // from the hub's own record: the node may be away
+        let (mut hub, node) = self.known().await?;
         let ask = StreamSessionRequest {
-            node_id,
+            node_id: node.id,
             session_id: session.to_string(),
             tail: TAIL,
             // a page and its end, not what comes after
@@ -431,8 +439,13 @@ impl Driver for Hub {
         let (at, heard, session) = (self.at.clone(), self.heard.clone(), session.to_string());
         self.runtime.spawn(async move {
             tokio::time::sleep(WRITTEN).await;
-            let read = tokio::time::timeout(CALL, at.error(&session)).await;
-            let Ok(Ok(Some(error))) = read else { return };
+            let Ok(Ok(read)) = tokio::time::timeout(CALL, at.error(&session)).await else {
+                // not read, which is not that there was none: whoever looks after a while asks again
+                tokio::time::sleep(AT_MOST).await;
+                lock(&heard).errors.remove(&session);
+                return;
+            };
+            let Some(error) = read else { return };
             let mut h = lock(&heard);
             // unless it was spoken to since
             if let Some(known) = h.errors.get_mut(&session) {

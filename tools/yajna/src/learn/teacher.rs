@@ -322,7 +322,6 @@ impl Teachers {
             return Err(Failed::Refused("a teacher is being called already".into()));
         }
         let done = f();
-        self.keep(id, &done);
         self.calling().remove(id);
         done
     }
@@ -366,7 +365,11 @@ impl Teachers {
     #[cfg(test)]
     fn started(&self, vault: &Vault, lesson: &Lesson) {
         if let Some(driver) = self.driver() {
-            let _ = self.alone(&lesson.id, || start(vault, lesson, driver));
+            let _ = self.alone(&lesson.id, || {
+                let done = start(vault, lesson, driver);
+                self.keep(&lesson.id, &done);
+                done
+            });
         }
     }
 
@@ -406,10 +409,18 @@ impl Teachers {
                 } else {
                     Why::Stopped
                 };
-                nudge(vault, &s, why, driver, true).map(|_| ())
+                let done = nudge(vault, &s, why, driver, true);
+                // one that could not be asked is still the lesson's teacher: the click is told, and the next
+                // is a nudge again and not another teacher
+                if !matches!(done, Err(Failed::Unreached(_))) {
+                    self.keep(&s.id, &done);
+                }
+                done.map(|_| ())
             }),
             _ => self.alone(&s.id, || {
-                start(vault, &Lesson::of(page), driver).map(|_| ())
+                let done = start(vault, &Lesson::of(page), driver);
+                self.keep(&s.id, &done);
+                done.map(|_| ())
             }),
         }
     }
@@ -843,6 +854,29 @@ mod tests {
             .called(0)
             .unwrap();
         assert_ne!(s.state()["state"], "none");
+    }
+
+    #[test]
+    fn a_nudge_that_reached_nobody_leaves_the_lesson_its_teacher() {
+        let s = scene(
+            Works::Idle,
+            Script {
+                prompt: Some(Failed::Unreached("the node is not connected".into())),
+                ..Default::default()
+            },
+        );
+        s.blocks(&[ASK, ANSWER]);
+        for _ in 0..2 {
+            let why = s.teachers.call(&s.vault(), &s.page()).unwrap_err();
+            assert_eq!(why.why(), "the node is not connected");
+            assert_ne!(s.state()["state"], "none");
+        }
+        let said = s.said();
+        assert!(
+            said.len() == 2 && said.iter().all(|t| t.starts_with("prompt: ")),
+            "{said:?}"
+        );
+        assert_eq!(s.page().field("session_id"), Some("s-1"));
     }
 
     #[test]
