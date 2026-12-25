@@ -299,6 +299,26 @@ pub fn date_id(prefix: &str, utc: &Zoned, tail: u32) -> String {
     format!("{prefix}-{}-{suffix}", utc.strftime("%Y%m%d"))
 }
 
+/// Take an ID for oneself: no other process that asks here is given it. Where it cannot be asked it is
+/// given all the same.
+fn take_id(dir: &Path, id: &str) -> bool {
+    let made = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dir.join(id));
+    !made.is_err_and(|e| e.kind() == std::io::ErrorKind::AlreadyExists)
+}
+
+/// Write a page that is not there yet; one that is there is left as it is.
+pub(crate) fn write_new(path: &Path, text: &str) -> Res<()> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .at(path)?;
+    file.write_all(text.as_bytes()).at(path)
+}
+
 /// `text` cut into (is_code, piece): fenced blocks and inline code spans are code. A link or
 /// citation inside code is literal text, not a reference.
 fn code_segments(text: &str) -> Vec<(bool, &str)> {
@@ -882,6 +902,35 @@ impl Vault {
         Ok(out)
     }
 
+    /// Where the date IDs given lately are, a file each: in git's own directory of the repository, which
+    /// all its worktrees share and nobody commits, else in the notebook's `.yajna/`. None where nothing can
+    /// be written. What is a day old is taken out: its tenth of a second does not come again.
+    fn taken_ids(&self) -> Option<PathBuf> {
+        let dir = match crate::history::common_dir(&self.root) {
+            Some(git) => git.join("yajna-ids"),
+            None => {
+                let own = self.root.join(".yajna/ids");
+                fs::create_dir_all(&own).ok()?;
+                let ignore = own.join(".gitignore");
+                if !ignore.exists() {
+                    fs::write(ignore, "*\n").ok()?;
+                }
+                own
+            }
+        };
+        fs::create_dir_all(&dir).ok()?;
+        let old = |e: &fs::DirEntry| {
+            let made = e.metadata().and_then(|m| m.modified()).ok()?;
+            made.elapsed().ok().filter(|t| t.as_secs() > 86_400)
+        };
+        for e in fs::read_dir(&dir).ok()?.flatten() {
+            if e.file_name() != ".gitignore" && old(&e).is_some() {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+        Some(dir)
+    }
+
     pub fn allocate(&self, prefix: &str) -> Res<String> {
         if is_dated(prefix) {
             // `YAJNA_FIXED_TIME` makes IDs reproducible (tests, examples): that time, and a
@@ -900,8 +949,15 @@ impl Vault {
                     + 1;
                 return Ok(date_id(prefix, &fixed.to_zoned(TimeZone::UTC), n));
             }
-            let now = clock().to_zoned(TimeZone::UTC);
-            return Ok(date_id(prefix, &now, fastrand::u32(..1024)));
+            // two in one tenth of a second may draw the same two characters
+            let taken = self.taken_ids();
+            loop {
+                let now = clock().to_zoned(TimeZone::UTC);
+                let id = date_id(prefix, &now, fastrand::u32(..1024));
+                if taken.as_deref().is_none_or(|dir| take_id(dir, &id)) {
+                    return Ok(id);
+                }
+            }
         }
         let n = self.update_counters(|counters| {
             match counters.iter_mut().find(|(k, _)| k == prefix) {
@@ -1233,6 +1289,24 @@ mod tests {
             v.read_counters().unwrap(),
             [("EQP".to_string(), 3), ("PRO".to_string(), 200)]
         );
+    }
+
+    #[test]
+    fn no_id_is_given_twice_in_one_tenth_of_a_second() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(CONFIG_NAME), "").unwrap();
+        fs::create_dir(dir.path().join("notes")).unwrap();
+        let v = Vault::open(dir.path().to_path_buf()).unwrap();
+        // some hundreds a tenth, of 1024 there are: without asking, two are the same nearly every time
+        let many = || -> Vec<String> { (0..100).map(|_| v.allocate("EXP").unwrap()).collect() };
+        let ids: Vec<String> = std::thread::scope(|s| {
+            let all: Vec<_> = (0..8).map(|_| s.spawn(many)).collect();
+            all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        let distinct: std::collections::BTreeSet<&String> = ids.iter().collect();
+        assert_eq!(distinct.len(), 800);
+        let kept = dir.path().join(".yajna/ids");
+        assert_eq!(fs::read_to_string(kept.join(".gitignore")).unwrap(), "*\n");
     }
 
     #[test]

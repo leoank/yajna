@@ -600,7 +600,7 @@ pub(crate) fn open_said(
     let slug = slugify(&title);
     let path = dir.join(format!("{id}-{slug}.md"));
     fs::create_dir_all(&dir).at(&dir)?;
-    fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::vault::write_new(&path, &text)?;
     let mut said = shown(vault, &home, &path);
     let mut stat = vec!["diff", "--stat", "--format=", &r.base, &r.head, "--"];
     stat.extend(r.paths.iter().map(String::as_str));

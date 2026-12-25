@@ -511,7 +511,7 @@ fn write_page(
         .join(format!("{id}-{}.md", slugify(&asks)));
     let dir = path.parent().unwrap_or(&home);
     std::fs::create_dir_all(dir).at(dir)?;
-    std::fs::write(&path, text).at(&path)?;
+    crate::vault::write_new(&path, &text)?;
     Ok(Lesson { id, path })
 }
 

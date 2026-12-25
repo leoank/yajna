@@ -75,6 +75,11 @@ fn checkout(root: &Path) -> Option<(PathBuf, PathBuf)> {
     }
 }
 
+/// Git's own directory of the repository `root` is in, the same for every worktree of it.
+pub(crate) fn common_dir(root: &Path) -> Option<PathBuf> {
+    checkout(root).map(|(common, _)| common)
+}
+
 /// A key for `root` within its repository, the same in every worktree of it: the common
 /// directory and `root`'s path inside its checkout. `None` outside git.
 pub(crate) fn repo_key(root: &Path) -> Option<u64> {
