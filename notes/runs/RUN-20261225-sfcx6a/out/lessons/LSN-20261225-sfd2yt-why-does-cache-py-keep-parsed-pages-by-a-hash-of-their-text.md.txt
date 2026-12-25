@@ -1,0 +1,49 @@
+---
+id: LSN-20261225-sfd2yt
+type: lesson
+schema_version: 1
+title: Why does cache.py keep parsed pages by a hash of their text? I know Python well.
+asks: Why does cache.py keep parsed pages by a hash of their text? I know Python well.                # what the learner asked; with found:, its line in lists
+found: null               # what is held now, in one line, written when it is done
+kind: teach               # teach | practice | tangent
+status: open
+project: PRJ-0001
+parent: null           # for a tangent: the lesson it went off from
+from: null               # and the block of it, B12
+about: []             # the pages it is about
+sources: []         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: dbaa64d8-c7e9-4fc7-9ebe-0086515770a7
+host: rogue
+started: 2026-12-25T23:11+00:00
+finished: null
+created: 2026-12-25
+author: ada
+---
+
+## Goal
+Why does cache.py keep parsed pages by a hash of their text? I know Python well.
+
+*Concretely:* Judge whether the SHA-1 of a page's text is a good key for the cache in `cache.py`: what it gets right, what it leaves out, and what it gains or loses against using the text itself.
+
+## Assessment
+**A path against the content.** You reason from this: "the name of a page says nothing of what is in it". That is the reason a path is a poor key. You did not give the sequence of events that was asked for (read, edit, read again, get the old parse), so whether you would trace the stale result through the code is not shown.
+
+**What the result depends on besides the text.** You answered "I don't know" to which case can return a wrong result, and asked to go on to the plan. I take it as a gap to teach, not as a wrong belief: no wrong picture showed.
+
+**The hash against the text itself.** In the tangent it came out that you had taken the hash for the text itself. You have since been told that `KEPT` holds only the digest and the result, so two texts with one SHA-1 would share a parse without an error. No question has checked that. What the digest gains over the text as a key is still open, and the repository records no reason for the choice.
+
+**Not tested.** What happens when a caller changes a returned result, and how `KEPT` grows. Your Python I take from your own word.
+
+## Plan
+Tangents:
+
+- Hash versus the text ([[LSN-20261225-sfpg37]], from B1)
+
+## Claims
+
+## Open

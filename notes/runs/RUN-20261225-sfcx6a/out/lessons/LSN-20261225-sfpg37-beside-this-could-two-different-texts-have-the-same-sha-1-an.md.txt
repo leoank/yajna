@@ -1,0 +1,37 @@
+---
+id: LSN-20261225-sfpg37
+type: lesson
+schema_version: 1
+title: "Beside this: could two different texts have the same SHA-1, and what would cache.py do then?"
+asks: "Beside this: could two different texts have the same SHA-1, and what would cache.py do then?"                # what the learner asked; with found:, its line in lists
+found: null               # what is held now, in one line, written when it is done
+kind: tangent               # teach | practice | tangent
+status: open
+project: PRJ-0001
+parent: LSN-20261225-sfd2yt           # for a tangent: the lesson it went off from
+from: B1               # and the block of it, B12
+about: []             # the pages it is about
+sources: []         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: a9ec6123-30b7-4466-acd4-167533d152db
+host: rogue
+started: 2026-12-25T23:12+00:00
+finished: null
+created: 2026-12-25
+author: ada
+---
+
+## Goal
+Beside this: could two different texts have the same SHA-1, and what would cache.py do then?
+
+## Assessment
+
+## Plan
+
+## Claims
+
+## Open
