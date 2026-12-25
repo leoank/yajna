@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""A stand-in for claude: speaks its stream-json, keeps its transcript, and teaches by the real `yajna learn`, without a model.
+A turn runs the command its prompt names and posts one question. What the learner wrote says how the turn goes: `limit` ends
+it with the API's error, `held` asks to be allowed a tool first."""
+import datetime, json, os, re, subprocess, sys, time, urllib.request, uuid
+
+args = sys.argv[1:]
+sid = next((args[i + 1] for i, a in enumerate(args[:-1]) if a in ("--session-id", "--resume")), None)
+if not sid:  # `--version` and the like
+    print("2.1.354 (Claude Code)")
+    sys.exit()
+home = os.environ["STAND_IN_HOME"]
+folder = f"{home}/projects/{re.sub('[^A-Za-z0-9]', '-', os.path.realpath(os.getcwd()))}"
+os.makedirs(folder, exist_ok=True)
+path = f"{folder}/{sid}.jsonl"
+last = json.loads(open(path).readlines()[-1])["uuid"] if os.path.exists(path) else None
+env = {**os.environ, "CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": sid}
+
+
+def record(kind, content, **more):
+    global last
+    line = {"type": kind, "uuid": str(uuid.uuid4()), "parentUuid": last, "sessionId": sid, "cwd": os.getcwd(),
+            "timestamp": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z", **more, "message": {"role": kind, "content": content}}
+    if kind == "assistant":
+        line["message"] |= {"id": f"m{line['uuid']}", "model": "<synthetic>" if more else "claude-opus-5-6", "usage": {"input_tokens": 1, "output_tokens": 1}}
+    last = line["uuid"]
+    with open(path, "a") as f:
+        f.write(json.dumps(line) + "\n")
+
+
+def run(cmd, stdin=None):
+    r = subprocess.run(cmd, shell=True, env=env, input=stdin, capture_output=True, text=True)
+    return r.stdout + r.stderr
+
+
+def hook():
+    text = open(f"{home}/settings.json").read()
+    body = {"hook_event_name": "PermissionRequest", "session_id": sid, "cwd": os.path.realpath(os.getcwd()), "tool_name": "Bash", "tool_input": {"command": "make"}}
+    ask = urllib.request.Request(re.search(r'http://[^" ]*/hook', text)[0], json.dumps(body).encode(), {"content-type": "application/json"})
+    return urllib.request.urlopen(ask, timeout=60).read().decode()
+
+
+for line in sys.stdin:
+    said = json.loads(line)
+    if said.get("type") != "user":
+        continue
+    text = said["message"]["content"]
+    text = text if isinstance(text, str) else "".join(p.get("text", "") for p in text)
+    record("user", text)
+    cmd = re.search(r"([^\s`]*yajna'? learn) (\w+) (LSN-\w+-\w+)", text)
+    out = run(cmd[0]) if cmd else ""
+    if cmd and "wrote: limit" in out:
+        record("assistant", [{"type": "text", "text": "You've hit your 5-hour limit"}], isApiErrorMessage=True, error="rate_limit")
+        print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": "You've hit your 5-hour limit"}), flush=True)
+        continue
+    allowed = f" ({hook()})" if "wrote: held" in out else ""
+    if cmd:
+        run(f"{cmd[1]} post {cmd[3]} ask", json.dumps({"question": f"What next? By {sid}{allowed}"}))
+    record("assistant", [{"type": "text", "text": "asked"}])
+    print(json.dumps({"type": "result", "subtype": "success", "result": "asked"}), flush=True)

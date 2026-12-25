@@ -1,0 +1,11 @@
+2026-12-25T22:51:17.963000Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-53495/new/wrapper.sock
+2026-12-25T22:51:17.965976Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-53495/new/root"]
+2026-12-25T22:51:17.968214Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:50955 claude_dir=/private/tmp/yj30-53495/new/claude
+2026-12-25T22:51:17.978778Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:50953: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-25T22:51:18.987801Z  INFO saarthi_node::link: registered with the hub node_id=0f717a59fe33433daa5141330f11b46f resending=0
+2026-12-25T22:51:19.139171Z  INFO saarthi_node::spawner: spawned a session session=8cf4e244-74b5-456f-afed-68a830da2a36 pid=53825 cwd=/private/tmp/yj30-53495/new/root/nb profile="" account=""
+2026-12-25T22:51:20.179913Z  INFO saarthi_node::spawner: spawned session exited session=8cf4e244-74b5-456f-afed-68a830da2a36 status="Ok(ExitStatus(unix_wait_status(0)))"
+2026-12-25T22:51:21.265863Z  INFO saarthi_node::spawner: spawned a session session=8cf4e244-74b5-456f-afed-68a830da2a36 pid=54001 cwd=/private/tmp/yj30-53495/new/root/nb profile="" account=""
+2026-12-25T22:51:21.974348Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-25T22:51:22.225788Z  INFO saarthi_node: stopping
+2026-12-25T22:51:22.235343Z  INFO saarthi_node::spawner: spawned session exited session=8cf4e244-74b5-456f-afed-68a830da2a36 status="Ok(ExitStatus(unix_wait_status(0)))"

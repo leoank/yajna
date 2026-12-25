@@ -65,6 +65,7 @@ items with the rest.
 - [x] [[PHS-20261223-10qsd1]] Learn 1: a lesson in a terminal
 - [ ] [[PHS-20261223-10r81m]] Learn 2: the lesson in the app
 - [ ] [[PHS-20261223-10rpek]] Learn 3: a teacher from the app
+- [ ] [[PHS-20261225-rpecqm]] Learn: the teacher's driver on saarthi 0.30
 
 ## Open questions
 - The experiment tree takes its theme from an experiment's first tag. Is that enough, or

@@ -1,0 +1,15 @@
+2026-12-25T22:51:17.952137Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-53495/switch/wrapper.sock
+2026-12-25T22:51:17.956304Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-53495/switch/root"]
+2026-12-25T22:51:17.961814Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:50957 claude_dir=/private/tmp/yj30-53495/switch/claude
+2026-12-25T22:51:17.966483Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:50954: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-25T22:51:18.975334Z  INFO saarthi_node::link: registered with the hub node_id=21d4af61d7d840debe5dbb79287fefa5 resending=0
+2026-12-25T22:51:19.127002Z  INFO saarthi_node::spawner: spawned a session session=03e55b63-c8ac-45b7-b59b-4920555bf6ae pid=53819 cwd=/private/tmp/yj30-53495/switch/root/nb profile="" claude_token=""
+2026-12-25T22:51:19.554352Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-53495/switch/wrapper.sock
+2026-12-25T22:51:19.555811Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-53495/switch/root"]
+2026-12-25T22:51:19.555889Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:50957 claude_dir=/private/tmp/yj30-53495/switch/claude
+2026-12-25T22:51:19.560081Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:50954: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-25T22:51:20.564175Z  INFO saarthi_node::link: registered with the hub node_id=21d4af61d7d840debe5dbb79287fefa5 resending=0
+2026-12-25T22:51:20.760768Z  INFO saarthi_node::spawner: spawned a session session=03e55b63-c8ac-45b7-b59b-4920555bf6ae pid=53969 cwd=/private/tmp/yj30-53495/switch/root/nb profile="" account=""
+2026-12-25T22:51:20.962607Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-25T22:51:20.965307Z  INFO saarthi_node: stopping
+2026-12-25T22:51:20.971326Z  INFO saarthi_node::spawner: spawned session exited session=03e55b63-c8ac-45b7-b59b-4920555bf6ae status="Ok(ExitStatus(unix_wait_status(0)))"
