@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::common::*;
@@ -891,5 +892,113 @@ fn what_is_written_is_named_and_nothing_to_do_is_said() {
     assert_eq!(
         out.stdout.lines().last(),
         Some("notes/references/lee2024.md")
+    );
+}
+
+/// The cache files of a notebook whose name begins so.
+fn caches(v: &Vault, begins: &str) -> Vec<std::path::PathBuf> {
+    let all = walk(&v.root.join(".cache")).into_iter();
+    let its = |p: &std::path::PathBuf| {
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        name.starts_with(begins) && name.ends_with(".sqlite")
+    };
+    let mut all: Vec<_> = all.filter(its).collect();
+    // the one used last is last: before the vault was in git its index had another name
+    all.sort_by_key(|p| fs::metadata(p).unwrap().modified().unwrap());
+    all
+}
+
+/// Write over a page that opening the database does not touch: the root of `table`.
+fn damage(path: &std::path::Path, table: &str) {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+        .unwrap();
+    let size: i64 = conn
+        .query_row("PRAGMA page_size", [], |r| r.get(0))
+        .unwrap();
+    let find = "SELECT rootpage FROM sqlite_master WHERE name = ?1";
+    let root: i64 = conn.query_row(find, [table], |r| r.get(0)).unwrap();
+    drop(conn);
+    let mut f = fs::OpenOptions::new().write(true).open(path).unwrap();
+    f.seek(SeekFrom::Start(((root - 1) * size) as u64)).unwrap();
+    f.write_all(&vec![0xff; size as usize]).unwrap();
+}
+
+#[test]
+fn a_damaged_index_is_started_again_and_one_that_is_locked_is_left() {
+    let v = git_lab();
+    let tree = v.run(&["tree", "PRJ-0001"]).stdout;
+    let index = caches(&v, "index-").pop().unwrap();
+    // by whichever command meets it
+    for (table, args) in [
+        ("manifest", &["tree", "PRJ-0001"][..]),
+        ("manifest", &["index"]),
+        // which an update does not read, so only the command that looks at all of it finds it
+        ("pcitation", &["index"]),
+    ] {
+        damage(&index, table);
+        let out = v.run(args);
+        assert_eq!(out.code, 0, "{table}: {}", out.stderr);
+        assert!(
+            out.stderr.contains("was damaged and is started again"),
+            "{table}: {}",
+            out.stderr
+        );
+        assert_eq!(v.run(&["tree", "PRJ-0001"]).stdout, tree);
+    }
+    fs::write(&index, "this is no database, and is longer than a header of one hundred bytes would be, so that it is read").unwrap();
+    assert_eq!(v.run(&["tree", "PRJ-0001"]).stdout, tree);
+
+    // somebody writes for longer than anybody waits: that is an error, and the file is theirs still
+    let conn = rusqlite::Connection::open(&index).unwrap();
+    conn.execute_batch("CREATE TABLE mine(x); BEGIN IMMEDIATE; INSERT INTO mine VALUES (1);")
+        .unwrap();
+    let page = first_md(&v.root.join("notes/projects/PRJ-0001-toy"));
+    fs::write(&page, v.read(&page) + "\nmore\n").unwrap();
+    let out = v.run(&["tree", "PRJ-0001"]);
+    assert!(
+        out.code == 1 && out.stderr.contains("locked"),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
+    conn.execute_batch("COMMIT").unwrap();
+    let kept: i64 = conn
+        .query_row("SELECT count(*) FROM mine", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(kept, 1);
+    assert_eq!(v.run(&["tree", "PRJ-0001"]).code, 0);
+}
+
+#[test]
+fn a_damaged_history_is_started_again() {
+    let v = git_lab();
+    let phase = v.run(&["new", "phase", "A curve", "--project", "PRJ-0001"]);
+    let name = Path::new(phase.stdout.trim()).file_name().unwrap();
+    let id = name.to_string_lossy()[.."PHS-20261021-000001".len()].to_string();
+    assert_eq!(v.run(&["phase", "start", &id]).code, 0);
+    git(&v.root, &["add", "-A"]);
+    git(&v.root, &["commit", "-q", "-m", "a phase"]);
+    let log = v.run(&["phase", "log", &id]).stdout;
+    assert!(log.contains("a phase"), "{log}");
+    let Some(history) = caches(&v, "git-").pop() else {
+        panic!("no history was kept")
+    };
+    damage(&history, "commit_info");
+    assert_eq!(
+        v.run(&["phase", "log", &id]).stdout,
+        log,
+        "slower, and the same"
+    );
+    let out = v.run(&["index"]);
+    assert!(
+        out.code == 0 && out.stderr.contains("git-"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        out.stderr.contains("was damaged and is started again"),
+        "{}",
+        out.stderr
     );
 }

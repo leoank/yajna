@@ -11,6 +11,7 @@ use crate::site::Folders;
 use crate::vault::{Res, Vault};
 
 pub fn cmd_index(vault: &Vault) -> Res<i32> {
+    crate::index::mend(vault)?;
     let ix = Index::open(vault, true)?;
     println!(
         "{}: {} pages, {} links, {} log lines, {} mentions, {} run results, {} tasks, {} citations",

@@ -36,6 +36,14 @@ pub(crate) struct Change {
 pub(crate) struct History {
     root: PathBuf,
     db: Connection,
+    /// held while the file is open (`index::used`)
+    _used: Option<std::fs::File>,
+}
+
+/// Where the history of the repository `root` is in is kept; none outside git.
+pub(crate) fn path_of(root: &Path) -> Option<PathBuf> {
+    // paths are relative to root; a root deeper in its checkout names other paths
+    repo_key(root).map(|key| crate::index::cache_dir().join(format!("git-{key:016x}.sqlite")))
 }
 
 /// The repository's git common directory and the top of the checkout `root` is in, from the
@@ -81,12 +89,10 @@ impl History {
     /// under the repository's common directory and `root` within it, so every worktree of
     /// one repository shares them; in memory when that file cannot be opened.
     pub(crate) fn open(root: &Path) -> History {
-        // paths are relative to root; a root deeper in its checkout names other paths
-        let db = repo_key(root)
-            .and_then(|key| {
-                let path = crate::index::cache_dir().join(format!("git-{key:016x}.sqlite"));
-                Connection::open(path).ok()
-            })
+        let path = path_of(root);
+        let used = path.as_deref().and_then(crate::index::used);
+        let db = path
+            .and_then(|path| Connection::open(path).ok())
             .filter(|c| {
                 c.busy_timeout(std::time::Duration::from_secs(5)).is_ok()
                     && c.execute_batch(DDL).is_ok()
@@ -99,6 +105,7 @@ impl History {
         History {
             root: root.to_path_buf(),
             db,
+            _used: used,
         }
     }
 
