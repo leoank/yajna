@@ -9,7 +9,9 @@ parts `EXP-20261222-q5wbnn` (a lesson taught), `EXP-20261222-r9v5yp` (yajna as a
 it embeds) and `EXP-20261223-01h8ry` (the same app on the machine's own node, and what keeps a teacher to a
 lesson's rules) · **phases 0 to 3 are built**,
 in yajna 0.71.0 to 0.74.0 (`PHS-20261223-10qawk`, `-10qsd1`, `-10r81m`, `-10rpek`, whose notes say where they depart from this
-document), and phases 4 to 7 are not. An agent with a fresh context read its first version
+document), and phases 4 to 7 are not. After ank's first lesson `PHS-20261225-rn5am7`
+(0.75.0) laid the lesson screen out anew and added **tangents** (ADR-0065): where 4.5 speaks of a dock, of a side question alone and of a
+box for what was thought while reading, `docs/files-viewer.md` 6.5 has what there is now. An agent with a fresh context read its first version
 against the code, and what it found is corrected here. The teacher's driver was written three times: with
 `saarthi ctl`; then, when ank asked that yajna use saarthi's API as an app, on a saarthi node inside yajna; then,
 when ank dropped that node, with saarthi's client alone on the machine's own node. This document describes the

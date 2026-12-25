@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: 1523b1901578d5e456d096380ff7aa50a6a554d7
 until: null               # the commit it finished at: yajna phase done
-commits: [7c8d17a075cb405a7447031789854c6d4c7c8bcc, 30c71e521821c51b27b85d8c18f1b8a1232086c4, fd44105dbed7d0ff41ee40207edcc43387fde15e, 7101437906eb12d4c755a4dd9f2f1665e2f92737]
+commits: [7c8d17a075cb405a7447031789854c6d4c7c8bcc, 30c71e521821c51b27b85d8c18f1b8a1232086c4, fd44105dbed7d0ff41ee40207edcc43387fde15e, 7101437906eb12d4c755a4dd9f2f1665e2f92737, 05bdc65563259ff706b151524403dc60a2aadf49]
 created: 2026-12-25
 author: agent:claude
 tags: []
@@ -36,4 +36,4 @@ teacher who knows the lesson, and to have it on the lesson's map when it grew.
 - The tangent's teacher is a fork of the session, as ank decided. The driver's `fork` keeps the mode of the session it comes from.
 - *Ask about this* offers both: a tangent, or one answer in the lesson, as before. The second is for a word that needs a sentence.
 - On a phone a link outside a lesson opens as it did: there is no hover there, and a tap that did not follow a link would surprise.
-- A tangent is not closed by anybody: it stays listed under the map, and its session rests.
+- Nobody has to end a tangent: it stays listed under the map, and its session rests, unless the learner says that they have what they wanted.
