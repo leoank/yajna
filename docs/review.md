@@ -1,7 +1,7 @@
 # Reviews in the notebook
 
 Status: current
-As of: 0.70.0
+As of: 0.75.0
 
 Decisions: ADR-0030, ADR-0040 (writing from the app), ADR-0042 (drafts), ADR-0046 to ADR-0048 (the inbox, a
 phase by its commits, approving pages). It shares how a commit is resolved with [reproducing runs](reproduce.md).

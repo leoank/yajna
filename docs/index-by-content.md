@@ -1,7 +1,7 @@
 # The index by content
 
 Status: current
-As of: 0.68.0
+As of: 0.75.0
 
 Decision: ADR-0052 (built, and still `proposed`), which supersedes ADR-0019's rebuild when stale. Section 12 says where the build departed
 from the design.

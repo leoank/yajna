@@ -1,7 +1,7 @@
 # The web app and `yajna serve`
 
 Status: current
-As of: 0.74.1
+As of: 0.75.0
 
 Decisions: ADR-0027 (`yajna serve`), ADR-0028 (files, live), ADR-0036 and ADR-0045 (writes), ADR-0038 to
 ADR-0041 (git, worktrees, the app), ADR-0043 (projects), ADR-0049 and ADR-0050 (the node and the hub),

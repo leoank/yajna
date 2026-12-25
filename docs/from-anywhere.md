@@ -1,7 +1,7 @@
 # Todos and log lines from anywhere
 
 Status: current
-As of: 0.68.0
+As of: 0.75.0
 
 Decision: ADR-0032.
 
