@@ -171,10 +171,12 @@ fn repos(action: Option<&ReposAction>, json: bool) -> Res<i32> {
                     }),
                 );
                 if shape == "missing" {
-                    more.push(format!(
-                        "{} is not there any more: yajna repos prune",
-                        k.name
-                    ));
+                    more.push(match k.source {
+                        "config" => {
+                            format!("{} is not where {} says", k.name, config_path().display())
+                        }
+                        _ => format!("{} is not there any more: yajna repos prune", k.name),
+                    });
                 }
             }
             let none = format!(
