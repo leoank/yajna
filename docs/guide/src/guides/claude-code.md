@@ -24,6 +24,12 @@ marketplace update yajna`. In settings that are written for you, by Nix for exam
 }
 ```
 
+## The repository's AGENTS.md
+
+The skill also says how to write and keep `AGENTS.md`, the file every agent reads first: what earns a line there, that each command
+in it is run before it goes in, and that your rules of conduct are yours to change. Ask for one with *write an AGENTS.md for this
+repository*, or have an old one read against the code.
+
 ## What it gives the agent
 
 **The `yajna` skill**, loaded whenever a task touches a notebook: a short page every task needs, and a file for each topic

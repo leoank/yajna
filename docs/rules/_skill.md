@@ -16,6 +16,7 @@ it covers**.
 | `references/experiments.md` | make, run or conclude an experiment |
 | `references/runs.md` | record a run, or run one again |
 | `references/decisions.md` | design something, record a decision, start a project |
+| `references/agents-md.md` | write a repository's `AGENTS.md`, or change what it describes |
 | `references/data.md` | keep a file over a few MB |
 | `references/worktrees.md` | work in a worktree or on a branch |
 | `references/lab-pages.md` | touch a protocol, a material or a citation |
