@@ -1229,6 +1229,12 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
         let out = lab.run_with(&["review", "overview", &rev, "-"], Some(text), &agent);
         assert_eq!(out.code, 0, "{}", out.stderr);
     }
+    let out = lab.run_with(&["review", "overview", &rev, "mine"], None, &reviewer);
+    assert!(
+        out.code == 1 && out.stderr.contains("comment on it instead"),
+        "{}",
+        out.stderr
+    );
     let page = lab.read(&rev_path);
     assert!(
         page.contains("## Summary\nThe fit is faster.\n\n### Look first\n- `fit.py`\n\n## Threads"),
