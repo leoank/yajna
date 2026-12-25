@@ -1167,6 +1167,12 @@ fn a_tangent_is_a_lesson_of_its_own_that_can_be_put_on_the_plan() {
         "{}",
         early.stderr
     );
+    // but the hub's own ID on the page names nobody that asks
+    let hubs = "session_id: s_0123456789abcdef01234567";
+    let page = l.page().replace("session_id: s-teacher", hubs);
+    fs::write(l.page_path(), page).unwrap();
+    assert_eq!(l.teacher(&["wait", "--timeout", "0"], None).code, 0);
+    assert!(l.page().contains("session_id: s-teacher"));
     let stray = in_session(
         &l,
         "s-fork",

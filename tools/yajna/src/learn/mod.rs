@@ -405,9 +405,11 @@ fn attach_again(vault: &Vault, lesson: &Lesson, by: &str) -> Res<()> {
     let session = agent_harness().1;
     // a fork goes on as its transcript suggests, with the lesson it came from, before it has done what it was
     // told; only `teach` and `brief` take a lesson over (ADR-0065)
-    let other = page
+    // saarthi's own ID, which a page has when the harness's was not known yet, says nothing of who asks
+    let named = page
         .field("session_id")
-        .is_some_and(|s| !s.is_empty() && s != session);
+        .filter(|s| !s.is_empty() && !s.starts_with("s_"));
+    let other = named.is_some_and(|s| s != session);
     if !session.is_empty() && other && page.field("status") == Some("open") {
         one_lesson(vault, &page, &session)?;
         return Err(format!(
