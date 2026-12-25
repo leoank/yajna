@@ -3,9 +3,11 @@
 // so those of the learner's blocks that belong to another are not drawn on their own.
 
 import { lazy, Suspense, type ReactNode } from 'react';
-import { ArrowRight, Check, CornerDownRight, MessageCircleQuestion, X } from 'lucide-react';
-import type { Block, Lesson } from '../api';
+import { ArrowRight, Check, CornerDownRight, GitBranch, MessageCircleQuestion, X } from 'lucide-react';
+import type { Block, Lesson, Tangent } from '../api';
+import { beside } from '../panel';
 import { fileTo, Link } from '../router';
+import { keep, kept } from '../theme';
 import { Html } from '../ui';
 
 const Quote = lazy(() => import('../code').then((m) => ({ default: m.Quote })));
@@ -55,7 +57,7 @@ function Thinking({ a }: { a: Block }) {
 
 /** A question that was answered: what was picked or said, and, once it gives nothing away, whether it
  * was right and what the teacher had committed to. */
-function Answered({ b, around }: { b: Block; around: Around }) {
+export function Answered({ b, around }: { b: Block; around: Around }) {
   const a = answerTo(around.lesson, b.n);
   if (!a) return null;
   const told = b.html.explanation !== undefined || b.html.answer !== undefined;
@@ -84,7 +86,7 @@ function Answered({ b, around }: { b: Block; around: Around }) {
           <Md b={b} of="answer" />
         </div>
       )}
-      {b.role === 'probe' && !told && <p className="hint">You are told how it went when the teacher has found where to start.</p>}
+      {b.role === 'probe' && !told && <p className="hint">You see how you did when these first questions are over.</p>}
       <Thinking a={a} />
     </div>
   );
@@ -115,12 +117,15 @@ const KINDS: Record<string, (b: Block, around: Around) => ReactNode> = {
   ask: (b, around) => <Answered b={b} around={around} />,
   quiz: (b, around) => <Answered b={b} around={around} />,
   recall: (b, around) => <Answered b={b} around={around} />,
-  assess: (b) => (
-    <section className="card pad">
-      <h2 className="section">Where you start</h2>
-      <Md b={b} of="goal" className="prose goal" />
-      <Md b={b} />
-    </section>
+  assess: (b, around) => (
+    <>
+      <Recap around={around} />
+      <section className="card pad">
+        <h2 className="section">Where you start</h2>
+        <Md b={b} of="goal" className="prose goal" />
+        <Md b={b} />
+      </section>
+    </>
   ),
   plan: (b, { lesson }) => (
     <section className="card pad">
@@ -155,6 +160,56 @@ const KINDS: Record<string, (b: Block, around: Around) => ReactNode> = {
   abandon: (b) => <p className="said mine">{b.text || 'You gave this lesson up.'}</p>,
 };
 
+/** The probe's questions, told together when it is over: until then an answer would have taught. */
+export const probed = (l: Lesson) => (l.blocks.some((b) => b.kind === 'assess') ? l.blocks.filter((b) => b.role === 'probe' && answerTo(l, b.n)) : []);
+function Recap({ around }: { around: Around }) {
+  const all = probed(around.lesson);
+  if (!all.length) return null;
+  const right = all.filter((b) => answerTo(around.lesson, b.n)?.correct).length;
+  return (
+    <section className="card recap">
+      <div className="section-head pad"><h2 className="section">How the first questions went</h2><span className="aside">{right} of {all.length} right</span></div>
+      {all.map((b) => {
+        const a = answerTo(around.lesson, b.n)!;
+        const is = a.correct ? 'right' : a.dont_know ? 'unknown' : a.correct === false ? 'wrong' : 'said';
+        return (
+          <details key={b.n} data-verdict={is} open={is !== 'right'}>
+            <summary className="row">
+              <Verdict is={is} />
+              <span className="grow cut">{plain(b)}</span>
+              <span className="aside">{{ right: 'right', wrong: 'wrong', unknown: 'you did not know', said: 'answered' }[is]}</span>
+            </summary>
+            <Answered b={b} around={around} />
+          </details>
+        );
+      })}
+    </section>
+  );
+}
+export const Verdict = ({ is }: { is: 'right' | 'wrong' | 'unknown' | 'said' }) => <span className="verdict-dot" data-is={is}>{is === 'right' ? <Check size={11} /> : is === 'wrong' ? <X size={11} /> : null}</span>;
+/** A question's last line as text: the lines before it set the scene. */
+function plain(b: Block): string {
+  const t = document.createElement('template');
+  t.innerHTML = (b.html.question as string | undefined) ?? '';
+  return [...t.content.children].at(-1)?.textContent ?? '';
+}
+
+/** Whether something was said in a tangent since it was last looked at here. */
+const READ = (id: string) => `yajna-read:${id}`;
+export const readTangent = (id: string, n: number) => keep(READ(id), String(n));
+export const isNews = (t: Tangent) => t.waits && t.n > Number(kept(READ(t.id)) ?? 0);
+
+/** The way into a tangent, where it went off. */
+export function TangentLink({ t, lesson }: { t: Tangent; lesson: Lesson }) {
+  return (
+    <button type="button" className="tangent-link" data-news={isNews(t) || undefined} onClick={() => beside({ of: 'tangent', lesson: lesson.id, id: t.id })}>
+      <GitBranch size={14} />
+      <span className="grow cut">{t.label ?? t.asks}</span>
+      {isNews(t) && <span className="chip" data-is="open">answered</span>}
+    </button>
+  );
+}
+
 /** What the learner asked or said beside a block, and what the teacher answered. */
 function Beside({ b, lesson }: { b: Block; lesson: Lesson }) {
   const replies = lesson.blocks.filter((r) => r.kind === 'reply' && r.to === b.n);
@@ -174,12 +229,6 @@ function Beside({ b, lesson }: { b: Block; lesson: Lesson }) {
   );
 }
 
-/** Where on the plan a block begins, when the one before it was elsewhere. */
-function Station({ b, before, lesson }: { b: Block; before?: Block; lesson: Lesson }) {
-  if (!b.node || b.node === before?.node) return null;
-  return <div className="station">{labelOf(lesson, b.node)}</div>;
-}
-
 /** What the plan calls a station: its label in the map, else its name. */
 export function labelOf(l: Lesson, node: string): string {
   const id = node.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -187,26 +236,32 @@ export function labelOf(l: Lesson, node: string): string {
   return m?.[1].trim() ?? node;
 }
 
-/** Whether a block is drawn where it stands: an answer and a reply are drawn with what they answer, the
- * open question in the dock. */
-const own = (b: Block, l: Lesson) => !['answer', 'side', 'reply'].includes(b.kind) && b.n !== l.open && !(b.kind === 'claim' && b.also);
+/** Whether a block is drawn where it stands: an answer and a reply are drawn with what they answer, the probe's
+ * questions with the assessment, a tangent with what it went off from, the open question at the end. */
+const own = (b: Block, l: Lesson) => !['answer', 'side', 'reply', 'tangent'].includes(b.kind) && b.n !== l.open && !(b.kind === 'claim' && b.also);
 
-/** The lesson as it has grown. */
-export function Blocks({ lesson, ask }: Around) {
-  const shown = lesson.blocks.filter((b) => own(b, lesson) || (b.kind === 'plan' && b.n === lesson.open));
+/** The blocks that are drawn on their own, in order. */
+export function drawn(l: Lesson): Block[] {
+  const told = new Set(probed(l).map((b) => b.n));
+  return l.blocks.filter((b) => !told.has(b.n) && (own(b, l) || (b.kind === 'plan' && b.n === l.open)));
+}
+
+/** Some of a lesson's blocks, each with what was asked beside it. */
+export function Blocks({ blocks, lesson, ask }: Around & { blocks: Block[] }) {
   return (
     <>
-      {shown.map((b, i) => {
+      {blocks.map((b) => {
         const draw = KINDS[b.kind] ?? ((x: Block) => <Md b={x} />);
         const asked = lesson.blocks.filter((s) => s.kind === 'side' && s.on === b.n);
+        const off = (lesson.tangents ?? []).filter((t) => t.on === b.n);
         // what can be asked about is what a teacher showed
         const canAsk = ask && b.by.startsWith('agent:') && b.kind !== 'claim';
         return (
           <article key={b.n} className="block" data-kind={b.kind} data-n={b.n} id={`b${b.n}`}>
-            <Station b={b} before={shown[i - 1]} lesson={lesson} />
             {draw(b, { lesson, ask })}
             {b.kind === 'note' && <Beside b={b} lesson={lesson} />}
             {asked.map((s) => <Beside key={s.n} b={s} lesson={lesson} />)}
+            {off.length > 0 && <div className="offs">{off.map((t) => <TangentLink key={t.id} t={t} lesson={lesson} />)}</div>}
             {canAsk && (
               <button type="button" className="icon-btn ask" onClick={() => ask(b)} aria-label="Ask about this" title="Ask about this, or select words of it first">
                 <MessageCircleQuestion size={16} />

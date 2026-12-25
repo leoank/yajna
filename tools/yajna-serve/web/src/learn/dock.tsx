@@ -1,11 +1,12 @@
-// The foot of a lesson: the question that is open, a question of the learner's own, and the line that
-// says what the teacher is doing. What is being written is kept in this tab until it is sent.
+// What the learner writes in a lesson: the answer to the question that is open, a word to the teacher, and
+// the line that says what the teacher is doing. What is being written is kept in this tab until it is sent.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Send, X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowDown, MessageSquare, Send, X } from 'lucide-react';
 import { ApiError, sendToLesson, writeId, type Block, type Lesson, type Teacher } from '../api';
 import { Command, Field, WriteError } from '../parts';
 import { Md, Option, shuffled } from './blocks';
+import { Sure } from './slider';
 
 /** A value kept in this tab: a reload does not lose it. */
 export function useKept<T>(key: string, empty: T): [T, (v: T | ((old: T) => T)) => void] {
@@ -32,13 +33,13 @@ export function useKept<T>(key: string, empty: T): [T, (v: T | ((old: T) => T)) 
 }
 
 /** What is being written, until it is sent. */
-function useDraft<T extends object>(key: string, empty: T): [T, (d: Partial<T>) => void, () => void] {
+export function useDraft<T extends object>(key: string, empty: T): [T, (d: Partial<T>) => void, () => void] {
   const [draft, setDraft] = useKept<T>(key, empty);
   return [draft, (d) => setDraft((old) => ({ ...old, ...d })), () => setDraft(empty)];
 }
 
 /** Send something, once: a try after a lost answer carries the same name. */
-function useSend(id: string, sent: () => void) {
+export function useSend(id: string, sent: (now: Lesson & { made?: string }) => void) {
   const [name, setName] = useState(writeId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -46,9 +47,9 @@ function useSend(id: string, sent: () => void) {
     setBusy(true);
     setError(null);
     try {
-      await sendToLesson(id, action, body, name);
+      const now = await sendToLesson(id, action, body, name);
       setName(writeId());
-      sent();
+      sent(now);
     } catch (e) {
       // refused, nothing was written, and what is sent next is another write; one that got no answer may
       // have been, and is sent again by its name
@@ -61,7 +62,7 @@ function useSend(id: string, sent: () => void) {
   return { send, busy, error };
 }
 
-const EMPTY = { pick: 0, text: '', thinking: '', reading: '', confidence: -1 };
+const EMPTY = { pick: 0, text: '', thinking: '', confidence: -1 };
 
 /** The open question: its options in an order of its own, the learner's thinking, how sure they are. */
 function Question({ lesson, b }: { lesson: Lesson; b: Block }) {
@@ -69,7 +70,7 @@ function Question({ lesson, b }: { lesson: Lesson; b: Block }) {
   const { send, busy, error } = useSend(lesson.id, forget);
   const quiz = b.kind === 'quiz';
   const ready = quiz ? d.pick > 0 : d.pick > 0 || !!d.text.trim();
-  const body = { pick: d.pick || undefined, text: d.text, thinking: d.thinking, reading: d.reading, confidence: d.confidence >= 0 ? d.confidence : undefined };
+  const body = { pick: d.pick || undefined, text: d.text, thinking: d.thinking, confidence: d.confidence >= 0 ? d.confidence : undefined };
   const go = () => ready && !busy && void send('answer', { to: b.n, ...body });
   return (
     <form onSubmit={(e) => { e.preventDefault(); go(); }}>
@@ -88,23 +89,12 @@ function Question({ lesson, b }: { lesson: Lesson; b: Block }) {
         </fieldset>
       )}
       {!quiz && <Field showLabel label={b.options ? 'Or in your words' : 'Your answer'} rows={b.options ? 1 : 3} value={d.text} onChange={(text) => change({ text })} send={go} />}
-      <Field showLabel label="What you are thinking" placeholder="Think out loud: the teacher goes by this more than by the answer" rows={2} value={d.thinking} onChange={(thinking) => change({ thinking })} send={go} />
-      {b.role === 'check' && (
-        <details open={!!d.reading || undefined}>
-          <summary>What you were thinking while you read</summary>
-          <Field label="What you were thinking while you read" rows={2} value={d.reading} onChange={(reading) => change({ reading })} send={go} />
-        </details>
-      )}
-      {quiz && (
-        <label className="sure">
-          <span>How sure you are</span>
-          <input type="range" min={0} max={100} step={5} value={d.confidence < 0 ? 50 : d.confidence} data-unset={d.confidence < 0 || undefined} onChange={(e) => change({ confidence: Number(e.target.value) })} onPointerUp={(e) => change({ confidence: Number(e.currentTarget.value) })} />
-          <output>{d.confidence < 0 ? 'not said' : `${d.confidence}%`}</output>
-        </label>
-      )}
+      <Field showLabel label="What you are thinking" placeholder={b.role === 'check' ? 'Think out loud, about the question or about what you just read' : 'Think out loud: the teacher goes by this more than by the answer'} rows={2} value={d.thinking} onChange={(thinking) => change({ thinking })} send={go} />
+      {quiz && <Sure value={d.confidence} onChange={(confidence) => change({ confidence })} />}
+      {b.role === 'probe' && <p className="hint">This finds out where to start, so you are told how you did when it is over, with the teacher's notes.</p>}
       <div className="line end">
         <WriteError error={error} />
-        <button type="button" className="btn" disabled={busy} onClick={() => void send('answer', { to: b.n, dont_know: true, text: d.text, thinking: d.thinking, reading: d.reading })}>I don't know</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => void send('answer', { to: b.n, dont_know: true, text: d.text, thinking: d.thinking })}>I don't know</button>
         <button type="submit" className="btn primary" disabled={!ready || busy}>Answer</button>
       </div>
       </fieldset>
@@ -129,42 +119,15 @@ function PlanQuestion({ lesson, b }: { lesson: Lesson; b: Block }) {
   );
 }
 
-/** What is asked about: a block, and the words of it that were selected. */
-export interface Asking {
-  on: number;
-  quote: string;
-}
-
-/** A question of the learner's own, about something shown. */
-function Side({ lesson, asking, close }: { lesson: Lesson; asking: Asking; close: () => void }) {
-  const [{ text }, change, forget] = useDraft(`yajna-side:${lesson.id}:${asking.on}:${asking.quote}`, { text: '' });
-  const { send, busy, error } = useSend(lesson.id, () => { forget(); close(); });
-  const go = () => text.trim() && !busy && void send('side', { on: asking.on, quote: asking.quote, text });
-  return (
-    <fieldset className="plain stack" disabled={busy}>
-      <div className="line">
-        <b className="grow">Ask about {asking.quote ? 'this' : 'what is shown'}</b>
-        <button type="button" className="icon-btn" onClick={close} aria-label="Do not ask"><X size={16} /></button>
-      </div>
-      {asking.quote && <blockquote className="cut">{asking.quote}</blockquote>}
-      <Field label="Your question" placeholder="Your question (⌘ or Ctrl with Enter sends)" rows={2} autoFocus value={text} onChange={(text) => change({ text })} send={go} />
-      <div className="line end">
-        <WriteError error={error} />
-        <button type="button" className="btn primary" disabled={!text.trim() || busy} onClick={go}>Ask</button>
-      </div>
-    </fieldset>
-  );
-}
-
 /** Anything else: "slower", "I know this already". */
-function Note({ lesson }: { lesson: Lesson }) {
+function Note({ lesson, done }: { lesson: Lesson; done: () => void }) {
   const [d, change, forget] = useDraft(`yajna-note:${lesson.id}`, { text: '' });
-  const { send, busy, error } = useSend(lesson.id, forget);
+  const { send, busy, error } = useSend(lesson.id, () => { forget(); done(); });
   const go = () => d.text.trim() && !busy && void send('note', { text: d.text });
   return (
     <>
       <fieldset className="plain note-box" disabled={busy}>
-        <Field label="Say something to the teacher" placeholder="Slower. I know this already. Show me the test." value={d.text} onChange={(text) => change({ text })} send={go} enterSends />
+        <Field label="Say something to the teacher" placeholder="Slower. I know this already. Show me the test." value={d.text} onChange={(text) => change({ text })} send={go} enterSends autoFocus />
         <button type="button" className="icon-btn" disabled={!d.text.trim() || busy} onClick={go} aria-label="Send"><Send size={16} /></button>
       </fieldset>
       <WriteError error={error} />
@@ -222,35 +185,56 @@ export function TeacherLine({ lesson, t, canWrite }: { lesson: Lesson; t: Teache
   );
 }
 
-export function Dock({ lesson, asking, setAsking, canWrite }: { lesson: Lesson; asking: Asking | null; setAsking: (a: Asking | null) => void; canWrite: boolean }) {
-  const open = lesson.blocks.find((b) => b.n === lesson.open);
-  // a check waits behind its button, so that nothing interrupts the reading; the rest arrives open
-  const [said, setSaid] = useState<{ n?: number; shown: boolean } | null>(null);
-  const shown = said && said.n === open?.n ? said.shown : open?.role !== 'check';
-  const setShown = (shown: boolean) => setSaid({ n: open?.n, shown });
-  const box = useRef<HTMLDivElement>(null);
-  // on a phone what is opened is at the page's end, which may be out of sight
-  const toEnd = () => requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest' }));
-  useEffect(() => void (asking && toEnd()), [asking]);
-  const title = open?.kind === 'plan' ? 'The plan' : open?.role === 'check' ? 'Check your understanding' : open?.role === 'predict' ? 'Before you read on' : 'A question for you';
-  if (!lesson.teacher) return null;
+const titleOf = (b: Block) => (b.kind === 'plan' ? 'The plan' : b.role === 'check' ? 'Check your understanding' : b.role === 'predict' ? 'Before you read on' : 'A question for you');
+
+/** The question that is open, where the lesson has got to. */
+export function Open({ lesson, b }: { lesson: Lesson; b: Block }) {
   return (
-    <div className="dock card" ref={box}>
-      {canWrite && open && !asking && (
-        <section className="question" aria-label={title}>
-          <button type="button" className="dock-head" onClick={() => { setShown(!shown); if (!shown) toEnd(); }} aria-expanded={shown}>
-            <b className="grow">{title}</b>
-            {shown ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-          </button>
-          {shown && <div className="dock-body">{open.kind === 'plan' ? <PlanQuestion key={open.n} lesson={lesson} b={open} /> : <Question key={open.n} lesson={lesson} b={open} />}</div>}
-        </section>
-      )}
-      {canWrite && asking && <div className="dock-body"><Side key={`${asking.on}${asking.quote}`} lesson={lesson} asking={asking} close={() => setAsking(null)} /></div>}
-      <div className="dock-foot">
+    <section className="card pad question" id="open" aria-label={titleOf(b)}>
+      <h2 className="section">{titleOf(b)}</h2>
+      {b.kind === 'plan' ? <PlanQuestion key={b.n} lesson={lesson} b={b} /> : <Question key={b.n} lesson={lesson} b={b} />}
+    </section>
+  );
+}
+
+/** Whether `id` is on the screen. */
+function useInSight(id: string, again: unknown): boolean {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const el = document.getElementById(id);
+    if (!el) return setOn(true);
+    const look = new IntersectionObserver(([e]) => setOn(e.isIntersecting), { rootMargin: '0px 0px -80px 0px' });
+    look.observe(el);
+    return () => look.disconnect();
+  }, [id, again]);
+  return on;
+}
+
+/** The line at the foot of the screen: what the teacher is doing, the way to the question when it is out of
+ * sight, and a word to the teacher. */
+export function Foot({ lesson, canWrite }: { lesson: Lesson; canWrite: boolean }) {
+  const [saying, setSaying] = useState(false);
+  const open = lesson.blocks.find((b) => b.n === lesson.open);
+  const inSight = useInSight('open', open?.n);
+  if (!lesson.teacher) return null;
+  const canSay = canWrite && lesson.teacher.state !== 'none';
+  return (
+    <div className="foot card" data-near={(open && inSight) || undefined}>
+      <div className="foot-line">
         <TeacherLine lesson={lesson} t={lesson.teacher} canWrite={canWrite} />
-        {canWrite && !asking && lesson.teacher.state !== 'none' && <Note lesson={lesson} />}
-        {!canWrite && open && <p className="hint">Answering from here is off: open the address yajna serve --review printed.</p>}
+        {open && !inSight && (
+          <button type="button" className="btn small primary" onClick={() => document.getElementById('open')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
+            <ArrowDown size={13} /> The question
+          </button>
+        )}
+        {canSay && (
+          <button type="button" className="icon-btn" aria-expanded={saying} onClick={() => setSaying(!saying)} aria-label={saying ? 'Close' : 'Say something to the teacher'} title="Say something to the teacher">
+            {saying ? <X size={17} /> : <MessageSquare size={17} />}
+          </button>
+        )}
       </div>
+      {canSay && saying && <Note lesson={lesson} done={() => setSaying(false)} />}
+      {!canWrite && open && <p className="hint">Answering from here is off: open the address yajna serve --review printed.</p>}
     </div>
   );
 }

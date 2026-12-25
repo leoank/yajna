@@ -2427,7 +2427,9 @@ fn a_lesson_is_started_answered_and_followed_over_http() {
     let q = &l["blocks"][0];
     let html = q["html"]["question"].as_str().unwrap();
     assert!(
-        html.contains("<a href=\"files/code/growth/fit.py\"><code>code/growth/fit.py:2</code></a>"),
+        html.contains(
+            "<a href=\"files/code/growth/fit.py#L2\"><code>code/growth/fit.py:2</code></a>"
+        ),
         "{html}"
     );
     assert_eq!(q["html"]["options"], json!(["<code>a</code>", "b"]));

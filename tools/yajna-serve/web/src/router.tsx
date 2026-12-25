@@ -117,6 +117,21 @@ export function Link({ to, onNavigate, ...props }: { to: string; onNavigate?: ()
   return <a {...props} href={`${base}/${to}`} onClick={click} />;
 }
 
+/** Lines of a file, from and to, both in it. */
+export type Lines = [number, number];
+/** The lines an address names at its end, `#L12` or `#L12-20`. */
+export function linesOf(address: string): Lines | undefined {
+  const m = /#L(\d+)(?:-(\d+))?$/.exec(address);
+  return m ? [Number(m[1]), Number(m[2] ?? m[1])] : undefined;
+}
+
+/** Where in the app a link goes, relative to the base; null for one that leaves it. */
+export function placeOf(a: HTMLAnchorElement): string | null {
+  const at = new URL(a.href, document.baseURI);
+  if (at.origin !== location.origin || !at.pathname.startsWith(`${base}/`)) return null;
+  return routeOfHref(at.pathname.slice(base.length + 1) + at.hash);
+}
+
 /** The route a link in HTML the server rendered goes to (`p/EXP-…`, `files/notes/a.md`), relative to
  * the base as every link of the app is; null for one that leaves the app. */
 export const routeOfHref = (href: string): string | null => (/^(p|c|files|reviews|learn)\/./.test(href) ? href : null);

@@ -1,15 +1,18 @@
-// One lesson (ADR-0062): a document that grows as the teacher writes it, the plan beside it with where
-// the lesson is, and at the foot the question that is open. The stream of the lesson says when there is
-// more; only what is new is read.
+// One lesson (ADR-0062): a document that grows as the teacher writes it, a part for each station of its plan, the
+// question that is open where the lesson has got to, and the plan beside it. What is behind is folded. The
+// stream of the lesson says when there is more; only what is new is read.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Map as MapIcon, X } from 'lucide-react';
+import { ChevronRight, Map as MapIcon } from 'lucide-react';
 import { keys, queryClient, readUpTo, sendToLesson, useInfo, useLesson, type Block, type Lesson } from './api';
-import { Blocks, labelOf } from './learn/blocks';
-import { Dock, useKept, type Asking } from './learn/dock';
+import { answerTo, Blocks, drawn, labelOf, Verdict } from './learn/blocks';
+import { Foot, Open } from './learn/dock';
+import { goTo, Plan } from './learn/plan';
 import { useLessonStream } from './live';
+import { beside, useBeside } from './panel';
 import { Head, Skeleton, States, WriteError } from './parts';
+import { peekOn } from './peek';
 import { fileTo, Link } from './router';
 import { Shell } from './Shell';
 import { Chip, Html, Inline, PageLink } from './ui';
@@ -21,7 +24,8 @@ export function LessonView({ id }: { id: string }) {
     if (s.id !== id) return;
     const has = queryClient.getQueryData<Lesson>(keys.lesson(id));
     if (!has) return;
-    if (s.n > readUpTo(has) || (s.teacher === null) !== (has.teacher === null)) void refetch();
+    const said = has.tangents.reduce((n, t) => n + t.n + 1, 0);
+    if (s.n > readUpTo(has) || s.beside !== said || (s.teacher === null) !== (has.teacher === null)) void refetch();
     else queryClient.setQueryData<Lesson>(keys.lesson(id), { ...has, teacher: s.teacher });
   });
   return (
@@ -33,32 +37,113 @@ export function LessonView({ id }: { id: string }) {
   );
 }
 
+/** A stretch of the lesson on one station, or before the first and after the last. */
+interface Part {
+  key: string;
+  node?: string;
+  title: string | null;
+  blocks: Block[];
+}
+function partsOf(l: Lesson): Part[] {
+  const out: Part[] = [];
+  let taught = false;
+  for (const b of drawn(l)) {
+    const last = out.at(-1);
+    const ends = ['done', 'abandon'].includes(b.kind);
+    taught ||= !!b.node;
+    if (last && !ends && (!b.node || b.node === last.node)) last.blocks.push(b);
+    else out.push({ key: `${out.length}`, node: b.node, title: ends ? null : b.node ? labelOf(l, b.node) : taught ? 'Then' : 'Where you start', blocks: [b] });
+  }
+  return out;
+}
+
 function Body({ l }: { l: Lesson }) {
   const { data: info } = useInfo();
   const canWrite = !!info?.write;
-  const [asking, setAsking] = useKept<Asking | null>(`yajna-asking:${l.id}`, null);
   const doc = useRef<HTMLDivElement>(null);
   const goal = useMemo(() => beyond(l.goal, l.asks), [l.goal, l.asks]);
-  const ask = useCallback((b: Block) => setAsking({ on: b.n, quote: selectedIn(document.getElementById(`b${b.n}`)) }), []);
+  const parts = useMemo(() => partsOf(l), [l]);
+  const openOne = l.blocks.find((b) => b.n === l.open);
+  const ask = useCallback((b: Block) => beside({ of: 'ask', lesson: l.id, on: b.n, quote: selectedIn(document.getElementById(`b${b.n}`)) }), [l.id]);
+
+  // where the reader left off: the first thing said since they last spoke, else what is open
+  const since = useMemo(() => {
+    const mine = l.blocks.filter((b) => !b.by.startsWith('agent:')).at(-1)?.n ?? 0;
+    return drawn(l).find((b) => b.n > mine && b.n !== l.open)?.n;
+  }, []);
+  const [folded, setFolded] = useState<Record<string, boolean>>(() => {
+    const at = parts.findIndex((p) => p.blocks.some((b) => b.n === since));
+    const from = at < 0 ? parts.length - 1 : at;
+    return Object.fromEntries(parts.slice(0, Math.max(0, from)).map((p) => [p.key, true]));
+  });
+  useEffect(() => {
+    if (!l.teacher || !l.blocks.some((b) => b.kind === 'answer')) return;
+    // the part is unfolded, and its diagrams take their room, a moment after it is drawn
+    const go = () => document.getElementById(since ? `b${since}` : 'open')?.scrollIntoView({ block: 'start' });
+    go();
+    const t = setTimeout(go, 400);
+    const stop = () => clearTimeout(t);
+    addEventListener('wheel', stop, { once: true });
+    addEventListener('touchstart', stop, { once: true });
+    return () => { stop(); removeEventListener('wheel', stop); removeEventListener('touchstart', stop); };
+  }, []);
+  useEffect(() => {
+    const go = (e: Event) => {
+      const p = parts.filter((p) => p.node === (e as CustomEvent<string>).detail).at(-1);
+      if (!p) return;
+      setFolded((f) => ({ ...f, [p.key]: false }));
+      requestAnimationFrame(() => document.getElementById(`part-${p.key}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    };
+    addEventListener('yajna-station', go);
+    return () => removeEventListener('yajna-station', go);
+  }, [parts]);
+
+  const canAsk = canWrite && l.stage !== 'abandoned' && l.stage !== 'waiting';
   return (
-    <>
+    <div className="lesson">
       <Head title={<Inline>{l.asks}</Inline>} crumbs={<><Link to="learn">Learn</Link> <span>/</span> <PageLink id={l.id} className="id" /></>}>
         <Chip is={l.stage} dot />
         {l.about.map((a) => <PageLink key={a} id={a} className="chip" />)}
         {l.sources.map((s) => (s.file ? <Link key={s.path} to={fileTo(s.file)} className="chip wraps">{s.path}</Link> : <span key={s.path} className="chip wraps">{s.path}</span>))}
+        {l.plan && <button type="button" className="btn small plan-open" onClick={() => beside({ of: 'plan', lesson: l.id })}><MapIcon size={13} /> The plan</button>}
+        {l.teacher && canWrite && <GiveUp l={l} />}
       </Head>
-      <div className={`lesson${l.plan ? ' with-plan' : ''}`}>
-        <div className="lesson-doc" ref={doc}>
+      <div className="lesson-body">
+        <div className="lesson-doc" ref={doc} onClickCapture={(e: MouseEvent) => void peekOn(e)}>
           {goal && <Html html={goal} className="prose goal" />}
-          <Blocks lesson={l} ask={canWrite && l.teacher && l.teacher.state !== 'none' ? ask : undefined} />
+          {parts.map((p) => (
+            <PartView key={p.key} p={p} l={l} folded={!!folded[p.key]} fold={(v) => setFolded((f) => ({ ...f, [p.key]: v }))}>
+              <Blocks blocks={p.blocks} lesson={l} ask={canAsk ? ask : undefined} />
+            </PartView>
+          ))}
           {l.stage === 'done' && <p className="hint">This lesson is done. What it established is on <PageLink id={l.id}>its page</PageLink>.</p>}
-          {l.teacher && canWrite && <GiveUp l={l} />}
-          <Dock lesson={l} asking={asking} setAsking={setAsking} canWrite={canWrite} />
+          {openOne && canWrite && <Open lesson={l} b={openOne} />}
+          {openOne && !canWrite && openOne.kind !== 'plan' && <div className="card pad question" id="open"><Html html={(openOne.html.question as string) ?? ''} /></div>}
+          <Foot lesson={l} canWrite={canWrite} />
         </div>
-        {l.plan && <Plan l={l} />}
+        {l.plan && <aside className="plan card pad" aria-label="The plan"><h2 className="section">The plan</h2><Plan l={l} go={goTo} /></aside>}
       </div>
-      <Selected doc={doc} off={!canWrite || !l.teacher || l.teacher.state === 'none' || !!asking} ask={setAsking} />
-    </>
+      <Selected doc={doc} off={!canAsk} lesson={l.id} />
+    </div>
+  );
+}
+
+/** A part under its heading, which folds it. The heading says how its questions went. */
+function PartView({ p, l, folded, fold, children }: { p: Part; l: Lesson; folded: boolean; fold: (v: boolean) => void; children: React.ReactNode }) {
+  if (!p.title) return <section className="part">{children}</section>;
+  const graded = p.blocks.flatMap((b) => {
+    const a = answerTo(l, b.n);
+    return a?.correct === undefined ? [] : [{ n: b.n, right: a.correct }];
+  });
+  return (
+    <section className="part" id={`part-${p.key}`}>
+      <button type="button" className="part-head" aria-expanded={!folded} onClick={() => fold(!folded)}>
+        <ChevronRight size={15} className="twist" />
+        <span className="grow">{p.title}</span>
+        {graded.map((g) => <Verdict key={g.n} is={g.right ? 'right' : 'wrong'} />)}
+      </button>
+      {!folded && children}
+    </section>
   );
 }
 
@@ -71,10 +156,6 @@ function beyond(html: string, asks: string): string {
   return t.innerHTML.trim();
 }
 
-/** Whether there is room for the plan beside the lesson; learn.css has the same width. */
-const DESK = matchMedia('(min-width: 1100px)');
-const useDesk = () => useSyncExternalStore((f) => (DESK.addEventListener('change', f), () => DESK.removeEventListener('change', f)), () => DESK.matches);
-
 /** The words selected inside `el`, on one line. */
 function selectedIn(el: Element | null): string {
   const s = document.getSelection();
@@ -82,55 +163,27 @@ function selectedIn(el: Element | null): string {
   return s.toString().trim().replace(/\s+/g, ' ').slice(0, 500);
 }
 
-/** While words of a teacher's block are selected, a button that asks about them. */
-function Selected({ doc, off, ask }: { doc: React.RefObject<HTMLDivElement | null>; off: boolean; ask: (a: Asking) => void }) {
-  const [on, setOn] = useState<Asking | null>(null);
+/** While words of a teacher's block are selected, a button under them that asks about them. */
+function Selected({ doc, off, lesson }: { doc: React.RefObject<HTMLDivElement | null>; off: boolean; lesson: string }) {
+  const [on, setOn] = useState<{ on: number; quote: string; top: number; left: number } | null>(null);
+  const asking = useBeside().at(-1)?.of === 'ask';
   useEffect(() => {
     const look = () => {
-      const node = document.getSelection()?.anchorNode;
+      const s = document.getSelection();
+      const node = s?.anchorNode;
       const el = (node instanceof Element ? node : node?.parentElement)?.closest('[data-n]') ?? null;
       const quote = el && doc.current?.contains(el) && el.querySelector('.ask') ? selectedIn(el) : '';
-      setOn(quote ? { on: Number((el as HTMLElement).dataset.n), quote } : null);
+      const box = quote && s?.rangeCount ? s.getRangeAt(0).getBoundingClientRect() : null;
+      setOn(box ? { on: Number((el as HTMLElement).dataset.n), quote, top: Math.min(box.bottom + 8, innerHeight - 100), left: Math.max(8, Math.min(box.left, innerWidth - 150)) } : null);
     };
     document.addEventListener('selectionchange', look);
-    return () => document.removeEventListener('selectionchange', look);
+    document.addEventListener('scroll', look, { passive: true });
+    return () => { document.removeEventListener('selectionchange', look); document.removeEventListener('scroll', look); };
   }, [doc]);
-  if (off || !on) return null;
+  if (off || !on || asking) return null;
+  const { top, left, ...what } = on;
   // the press must not take the selection away before it is read
-  return <button type="button" className="btn primary ask-selected" onPointerDown={(e) => e.preventDefault()} onClick={() => ask(on)}>Ask about this</button>;
-}
-
-/** The map of the lesson, with where it is and has been: beside it on a desk, a sheet on a phone. */
-function Plan({ l }: { l: Lesson }) {
-  const [open, setOpen] = useState(false);
-  const desk = useDesk();
-  const plan = l.plan!;
-  const html = useMemo(() => {
-    const ahead = plan.nodes.filter((n) => n !== plan.on && !plan.been.includes(n));
-    const marks = ['classDef on stroke-width:3px', 'classDef ahead opacity:0.55', plan.on && plan.nodes.includes(plan.on) && l.teacher && `class ${plan.on} on`, ahead.length && l.teacher && `class ${ahead.join(',')} ahead`];
-    const source = `${plan.map}\n${marks.filter(Boolean).join('\n')}`;
-    return `<pre><code class="language-mermaid">${source.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</code></pre>`;
-  }, [plan, l.teacher === null]);
-  useEffect(() => {
-    if (!open) return;
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, [open]);
-  return (
-    <>
-      <button type="button" className="btn plan-open" onClick={() => setOpen(true)} aria-expanded={open}><MapIcon size={14} /> {plan.on ? labelOf(l, plan.on) : 'The plan'}</button>
-      <aside className={`plan card pad${open ? ' open' : ''}`} aria-label="The plan">
-        <div className="line">
-          <h2 className="section">The plan</h2>
-          <button type="button" className="icon-btn plan-close" onClick={() => setOpen(false)} aria-label="Close the plan"><X size={18} /></button>
-        </div>
-        {plan.on && l.teacher && <p className="aside">Now on: {labelOf(l, plan.on)}</p>}
-        {(desk || open) && <Html html={html} />}
-      </aside>
-      {open && <div className="plan-scrim" onClick={() => setOpen(false)} />}
-    </>
-  );
+  return <button type="button" className="btn primary ask-selected" style={{ top, left }} onPointerDown={(e) => e.preventDefault()} onClick={() => { beside({ of: 'ask', lesson, ...what }); document.getSelection()?.removeAllRanges(); }}>Ask about this</button>;
 }
 
 /** Give the lesson up, asked twice. */

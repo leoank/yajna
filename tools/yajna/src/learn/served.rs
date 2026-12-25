@@ -14,7 +14,7 @@ use yajna_serve::reviews::WriteError;
 use super::blocks::Block;
 use super::page::{pages, parent, stage_of, tangents, Lesson};
 use super::show::for_learner;
-use super::stage::{on, plan, stations, still_open};
+use super::stage::{on, plan, stations, still_open, taught};
 use super::teacher::Teachers;
 use super::{all, listed, post, start, summary, tangent, Listed};
 use crate::hash::name_of;
@@ -118,16 +118,16 @@ impl Render<'_> {
     /// Where the files view has a file or a directory of the repository, `path` or `path:line`.
     fn file(&self, said: &str) -> Option<String> {
         let lines = |l: &str| l.starts_with(|c: char| c.is_ascii_digit());
-        let path = match said.rsplit_once(':') {
-            Some((path, at)) if lines(at) => path,
-            _ => said,
+        let (path, at) = match said.rsplit_once(':') {
+            Some((path, at)) if lines(at) => (path, format!("#L{at}")),
+            _ => (said, String::new()),
         };
         let odd = path.is_empty() || path.starts_with(['/', '.', '~']) || path.contains("..");
         // a word that happens to be a directory's name is a word
         if odd || !path.contains(['/', '.']) || !self.vault.root.join(path).exists() {
             return None;
         }
-        Some(format!("files/{}", url_escape(&self.links.at(path)?)))
+        Some(format!("files/{}{at}", url_escape(&self.links.at(path)?)))
     }
 
     fn html(&self, md: &str) -> String {
@@ -252,11 +252,7 @@ impl Lessons for Served {
         v["plan"] = match plan(&blocks) {
             Some(p) => {
                 let mut been: Vec<&str> = Vec::new();
-                for node in blocks
-                    .iter()
-                    .map(|b| b.text("node"))
-                    .filter(|n| !n.is_empty())
-                {
+                for node in taught(&blocks).into_iter().filter(|n| !n.is_empty()) {
                     if !been.contains(&node) {
                         been.push(node);
                     }

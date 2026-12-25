@@ -428,7 +428,7 @@ export interface HubNodes {
 
 // --- lessons (ADR-0062) ---------------------------------------------------------------------
 
-export type Stage = 'waiting' | 'probing' | 'planning' | 'teaching' | 'done' | 'abandoned';
+export type Stage = 'waiting' | 'probing' | 'planning' | 'teaching' | 'tangent' | 'done' | 'abandoned';
 /** Whether somebody teaches a lesson now, and, when nothing here wakes them, what to type in a session. */
 export interface Teacher {
   state: 'none' | 'starting' | 'writing' | 'waiting' | 'asks' | 'away' | 'stopped';
@@ -455,6 +455,9 @@ export interface LessonSummary {
   n: number;
   active: string | null;
   project: string | null;
+  /** for a tangent: its lesson, and the block it went off from */
+  parent: string | null;
+  on: number | null;
   created: string;
   /** null when the lesson is over */
   teacher: Teacher | null;
@@ -489,9 +492,16 @@ export interface Block {
   changed?: boolean;
   id?: string;
   also?: string;
+  /** a tangent that was put on the plan */
+  tangent?: string;
   html: { [field: string]: string | string[] | undefined };
 }
+/** A tangent as its lesson has it; `label` is what the plan calls it, when it was put there. */
+export interface Tangent extends LessonSummary {
+  label: string | null;
+}
 export interface Lesson extends LessonSummary {
+  tangents: Tangent[];
   learner: string;
   /** the goal as HTML: the learner's words, then the teacher's */
   goal: string;
@@ -625,12 +635,13 @@ export const useLesson = (id: string) =>
     staleTime: Infinity,
   });
 /** What the learner does in a lesson; its blocks come back as they are after it. */
-export async function sendToLesson(id: string, action: string, body: Record<string, unknown>, write = writeId()): Promise<void> {
-  const now = await postJson<Lesson>(`/api/lessons/${q(id)}/${action}`, { id: write, ...body });
+export async function sendToLesson(id: string, action: string, body: Record<string, unknown>, write = writeId()): Promise<Lesson & { made?: string }> {
+  const now = await postJson<Lesson & { made?: string }>(`/api/lessons/${q(id)}/${action}`, { id: write, ...body });
   queryClient.setQueryData<Lesson>(keys.lesson(id), (before) => withBlocks(before, now));
   const has = queryClient.getQueryData<Lesson>(keys.lesson(id));
   if (readUpTo(has) < (has?.blocks.at(-1)?.n ?? 0)) void queryClient.invalidateQueries({ queryKey: keys.lesson(id) });
   void queryClient.invalidateQueries({ queryKey: keys.lessons });
+  return now;
 }
 
 /** Search as it is typed: nothing for fewer than two characters, the last answer kept while the

@@ -110,9 +110,15 @@ pub(crate) fn stations(blocks: &[Block]) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The station of each block, in order; a tangent that was put on the plan is on none.
+pub(crate) fn taught(blocks: &[Block]) -> Vec<&str> {
+    let own = blocks.iter().filter(|b| b.kind != "tangent");
+    own.map(|b| b.text("node")).collect()
+}
+
 /// The station the lesson is on.
 pub(crate) fn on(blocks: &[Block]) -> Option<&str> {
-    let mut nodes = blocks.iter().rev().map(|b| b.text("node"));
+    let mut nodes = taught(blocks).into_iter().rev();
     nodes.find(|n| !n.is_empty())
 }
 

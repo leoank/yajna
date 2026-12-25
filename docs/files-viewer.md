@@ -140,11 +140,11 @@ The dependency stays one way: the CLI knows the notebook, the server knows HTTP 
 | `GET /`, `/p/<ID>`, `/c/<type>`, `/log`, `/tasks`, `/search?q=`, `/reviews`, `/changes`, `/files/…`; `/assets/*` | the web app (ADR-0041) and its files; the server tells the page which address below the notebook it answers, and its base is what comes before that. Without notebook pages (`dir_router`) `/` is not served. `/<ID>.html`, `/index.html`, `/log.html` and `/tasks.html`, the pages this server rendered before the app, redirect to it (ADR-0059) |
 | `GET /api/notebook` | the overview: `{namespace, shape, projects: [summary + experiments, runs, phases: {done, total, active}, needs, worktree?], collections: [{type, label, count}], recent, tasks_open}`; a project worked on in a worktree of its own is counted there (`worktree`), and its lines are merged into `recent` (ADR-0043) |
 | `GET /api/pages?type=&project=&experiment=`, `GET /api/pages/<ID>` | a window of pages newest first, each a summary (`id, type, title, status, outcome, kind, project, experiment, created, author, tags`, its own line `asks` and `found` (ADR-0056), and `draft`, whether its conclusion waits for approval); one page with `path`, `html` (yajna's renderer, raw HTML as text), `fields` (`{key, value, ids, file}`), a project's `phases`, `experiments` and `tree`, an experiment's `runs: {columns, rows}`, `backlinks` and `log` |
-| `GET /api/lessons?open=&project=` | a window of lessons (ADR-0062), those that wait for the learner first: `{id, title, asks, found, kind, status, stage, waits, stale, n, active, project, created, path, teacher}`, `waits` whether a question is open, `n` the number of the last block, `teacher` `{state, by, line, starts, why, held}`: `state` `none`, `starting`, `writing`, `waiting` (for the learner), `asks` (for one of `held` to be allowed), `away` or `stopped`; `line` what to type in a session when nothing here wakes it; `starts` whether this server starts teachers (ADR-0063); `why` what went wrong, for one that `stopped` the error its turn ended on; `held` `[{id, tool, input}]`. Null for a lesson that is over |
-| `GET /api/lessons/<ID>?after=<n>` | one lesson: that, with `learner`, `goal` (HTML), `about`, `sources` (`{path, file}`), `open` (the block that waits), `plan` (`{n, approach, map, nodes, on, been}`), `version`, and `blocks`: those after `n`, and those before it that show more than they did. A block is its line in `blocks.jsonl` with `html`, its markdown rendered; a `walk` has `file` and `changed`. A question's `answer` and `explanation` are left out until it is answered, a probe's until the assessment, as is a probe's `correct` |
+| `GET /api/lessons?open=&project=` | a window of lessons (ADR-0062), those that wait for the learner first: `{id, title, asks, found, kind, status, stage, waits, stale, n, active, project, parent, on, created, path, teacher}`, a tangent (ADR-0065) only in its lesson, `waits` whether the next word is the learner's, `n` the number of the last block, `teacher` `{state, by, line, starts, why, held}`: `state` `none`, `starting`, `writing`, `waiting` (for the learner), `asks` (for one of `held` to be allowed), `away` or `stopped`; `line` what to type in a session when nothing here wakes it; `starts` whether this server starts teachers (ADR-0063); `why` what went wrong, for one that `stopped` the error its turn ended on; `held` `[{id, tool, input}]`. Null for a lesson that is over |
+| `GET /api/lessons/<ID>?after=<n>` | one lesson: that, with `learner`, `goal` (HTML), `about`, `sources` (`{path, file}`), `open` (the block that waits), `plan` (`{n, approach, map, nodes, on, been}`), `tangents` (each as in the list, with `label`, what the plan calls it, null when it is not on it), `version`, and `blocks`: those after `n`, and those before it that show more than they did. A block is its line in `blocks.jsonl` with `html`, its markdown rendered; a `walk` has `file` and `changed`. A question's `answer` and `explanation` are left out until it is answered, a probe's until the assessment, as is a probe's `correct` |
 | `POST /api/lessons` `{id, goal, about?, files?}` | start one, `about` page IDs and paths from the notebook's root, `files` paths in the files view; the lesson |
-| `POST /api/lessons/<ID>/<action>` `{id, …}` | what the learner does: `answer` (`to?, pick?, text?, confidence?, thinking?, reading?, dont_know?, agree?`), `side` (`on, quote?, text`), `note` (`text`), `abandon` (`version, text?`); the lesson with its new blocks. `teacher` starts one or wakes the one there is, and with `{request, allow}` answers what it asks to be allowed; it is not in the ledger, and nothing waits for the hub behind it. A server that an agent started, by its session or its name, refuses all of these but `teacher` without a `request` (422): they are a person's. The log's rules: the client's `id`, applied once, the author the notebook's human |
-| `GET /api/events?lesson=<ID>`, `GET /api/events?lessons=1` | SSE: a `lesson` event `{id, title, project, n, stage, waits, teacher}` at first and whenever a lesson's last block or its teacher's state changes, for one lesson looked at twice a second, for all every two seconds |
+| `POST /api/lessons/<ID>/<action>` `{id, …}` | what the learner does: `answer` (`to?, pick?, text?, confidence?, thinking?, reading?, dont_know?, agree?`), `side` (`on, quote?, text`), `note` (`text`), `tangent` (`on, quote?, text`: go off on one, whose ID is `made` in the answer), `link` (`label?, text?`, of a tangent: put it on its lesson's plan), `abandon` (`version, text?`); the lesson with its new blocks. `teacher` starts one or wakes the one there is, and with `{request, allow}` answers what it asks to be allowed; it is not in the ledger, and nothing waits for the hub behind it. A server that an agent started, by its session or its name, refuses all of these but `teacher` without a `request` (422): they are a person's. The log's rules: the client's `id`, applied once, the author the notebook's human |
+| `GET /api/events?lesson=<ID>`, `GET /api/events?lessons=1` | SSE: a `lesson` event `{id, title, project, parent, n, beside, stage, waits, teacher}` at first and whenever a lesson's last block or its teacher's state changes, for one lesson looked at twice a second, for all every two seconds; `beside`, for the one, changes when something is said in one of its tangents |
 | `GET /api/log`, `GET /api/tasks?done=` | windows; the log newest first, with each project's lines from its own worktree merged in, those marked `scope` and `worktree` (ADR-0043); the checkboxes with their page |
 | `POST /api/log` `{id, text, project?, author?}`, `POST /api/tasks` `{id, text, project?, due?, priority?}`, `POST /api/pages` `{id, type, title, project?, experiment?, kind?, author?}` | ADR-0045: a log line (each line of `text` one entry, tagged `[[project]]`), todos into `notes/tasks.md` (under the project's section in a lab; `due` as `yajna todo --due` takes it, `priority` 1 to 3), a new page as `yajna new` makes it: `{path, date, time, author, lines}`, `{path, items, project}`, `{id, type, title, path}`. The review writes' check; never committed; the author is the notebook's human unless `author` names one. `id` is the client's: a write whose `id` was applied before gets its first answer again with `X-Yajna-Replayed: true` and is not applied again (409 when the same `id` comes with a different write); refused writes (422) are not remembered. Under `/project/<slug>/` the project is the scope's unless the write names one. `GET /api/info` says `write` |
 | `GET /api/search?q=&in=&order=` | the pages with every word of `q` in their ID, title, tags or body, ignoring case, newest first (`order=rank`: the best first), as summaries with `snippet`, the passage with the first word as plain text; with `in=log` the log lines with every word. A window with `exact` (false when the count stopped at a cap) and, in a project's scope, `outside`, how many more there are |
@@ -309,14 +309,33 @@ functions, each with the page's `version`. [Reviews in the notebook](review.md) 
 
 ### 6.5 Lessons
 
-`lesson.tsx` is a document that grows and a dock at its foot; `learn.tsx` is the list and the box that starts one.
-`learn/blocks.tsx` draws a block by its kind, from one table: a kind without a renderer shows its text, so a newer
-notebook is still read. The screen holds the lesson's event stream and asks for the blocks after the last it has. The
-open question is in the dock: a `predict` arrives open, a `check` waits behind a button so that nothing interrupts the
-reading, and what is being written is kept in the tab until it is sent. On a phone the dock is the end of the page while
-it is open, and the plan a sheet.
+`lesson.tsx` is a document that grows, a part for each station of the plan, with the question that is open at its end;
+`learn.tsx` is the list and the box that starts one. `learn/blocks.tsx` draws a block by its kind, from one table: a kind
+without a renderer shows its text, so a newer notebook is still read. The screen holds the lesson's event stream and
+asks for the blocks after the last it has.
 
-### 6.6 Building it
+- **It opens where the reader left off**: at the first thing said since they last spoke, the parts before it folded under
+  headings that say how their questions went.
+- **The probe is told when it is over**: the assessment opens with each question, what was picked, what was right and what the
+  teacher had committed to. Until then an answer says that this will come.
+- **The line at the foot** says what the teacher is doing, takes a word to them, and leads to the open question when it is out of
+  sight. It stands over nothing else. What is being written is kept in the tab until it is sent.
+- **The plan** (`learn/plan.tsx`) is drawn by `diagram.tsx`, which keeps the last drawing until the next is there. A station leads to
+  its part, a tangent on the plan to its talk.
+- **A tangent** (`learn/tangent.tsx`) is talked through beside the lesson, which stays where it is.
+
+### 6.6 What is beside a screen
+
+`panel.tsx` holds one thing beside whatever screen is open: a column of its own from 1100 px, a sheet from the foot below
+that. A link looked at there is `peek.tsx`'s, which shows a page or a file, at the lines its address names (`#L12-20`). A card
+with the same shows over a link in text while the pointer rests on it, and is kept open from there. In a lesson a click on
+a link opens it beside the lesson, since leaving would lose the place; elsewhere a click goes where the link does. What
+is a lesson's own, its plan, a question about it, a tangent, closes when the lesson is left.
+
+HTML that the server rendered is given to React as one object for as long as it is the same (`Html` in `ui.tsx`): React sets
+the inner HTML again for another object, and the diagrams drawn in it would be their sources again.
+
+### 6.7 Building it
 
 - Source is TypeScript and React under `tools/yajna-serve/web/src`, with `package.json`
   and `package-lock.json` pinning React, TanStack Query, lucide icons and CodeMirror:

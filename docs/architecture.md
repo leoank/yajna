@@ -151,7 +151,7 @@ What an agent does between two of a person's looks at it:
 - **A lesson** (`LSN`) is how a person catches up with what agents built: an agent's session finds out what they hold and
   teaches a checked step at a time, and they answer in the app. yajna prints the method and holds the order; it runs no
   agent, and asks saarthi for the teacher's session where a machine is set up for it. What was established stays on the
-  page, anchored to the code.
+  page, anchored to the code. What they go off to ask is a tangent, a lesson forked from the lesson (ADR-0065).
 - **A run** (`RUN`) names the commit, the script, the machine and the hashes of what it made, so a conclusion rests
   on something that can be done again ([reproducing runs](reproduce.md)).
 
