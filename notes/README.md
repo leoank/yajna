@@ -65,6 +65,8 @@ items with the rest.
 - [x] [[PHS-20261223-10qsd1]] Learn 1: a lesson in a terminal
 - [ ] [[PHS-20261223-10r81m]] Learn 2: the lesson in the app
 - [ ] [[PHS-20261223-10rpek]] Learn 3: a teacher from the app
+- [ ] [[PHS-20261225-rn5am7]] Learn 3b: what ank found in their first lesson: tangents, the graph, the layout, peeking
+- [ ] [[PHS-20261225-rn6dvd]] 0.75: a damaged index, several checkouts, IDs made at once, and what agents leave unsaid
 
 ## Open questions
 - The experiment tree takes its theme from an experiment's first tag. Is that enough, or
