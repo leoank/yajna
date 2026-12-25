@@ -1801,6 +1801,18 @@ pub enum ReposAction {
         #[arg(add = crate::complete::by(crate::complete::notebooks))]
         name: String,
     },
+    /// choose which checkout of a notebook is used
+    ///
+    /// For a notebook with several clones on this machine, or one whose default branch is checked out nowhere. What
+    /// is written from elsewhere goes to this directory, whatever branch it is on.
+    #[command(after_help = "Examples:\n  yajna repos use ~/work/mylab")]
+    Use {
+        /// the checkout
+        path: PathBuf,
+    },
+    /// forget the notebooks that are not where they were
+    #[command(after_help = "Examples:\n  yajna repos prune")]
+    Prune,
 }
 
 #[derive(Subcommand, Debug, Clone)]
