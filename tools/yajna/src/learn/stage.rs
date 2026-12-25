@@ -15,6 +15,8 @@ pub(crate) enum Stage {
     Probing,
     Planning,
     Teaching,
+    /// a tangent, which has no probe and no plan of its own (ADR-0065)
+    Tangent,
     Done,
     Abandoned,
 }
@@ -26,6 +28,7 @@ impl Stage {
             Stage::Probing => "probing",
             Stage::Planning => "planning",
             Stage::Teaching => "teaching",
+            Stage::Tangent => "tangent",
             Stage::Done => "done",
             Stage::Abandoned => "abandoned",
         }
@@ -38,7 +41,7 @@ impl Stage {
 
 /// The stage of a lesson whose page has this `status`: the page says only whether a session has
 /// attached and whether it is over, the blocks the rest.
-pub(crate) fn stage(status: &str, blocks: &[Block]) -> Stage {
+pub(crate) fn stage(status: &str, tangent: bool, blocks: &[Block]) -> Stage {
     let has = |kind: &str| blocks.iter().any(|b| b.kind == kind);
     if status == "abandoned" || has("abandon") {
         Stage::Abandoned
@@ -46,6 +49,8 @@ pub(crate) fn stage(status: &str, blocks: &[Block]) -> Stage {
         Stage::Done
     } else if status == "waiting" {
         Stage::Waiting
+    } else if tangent {
+        Stage::Tangent
     } else if !has("assess") {
         Stage::Probing
     } else if !agreed(blocks) {
@@ -77,6 +82,20 @@ pub(crate) fn open_question(blocks: &[Block]) -> Option<&Block> {
     let last = (0..blocks.len()).rev().find(|&i| asks(blocks, i))?;
     let b = &blocks[last];
     answer_to(blocks, b.n).is_none().then_some(b)
+}
+
+/// Whether the next word is the learner's: a question is open, or, in a tangent, the teacher spoke last.
+pub(crate) fn waits(stage: Stage, blocks: &[Block]) -> bool {
+    match stage {
+        Stage::Tangent => blocks.last().is_some_and(|b| !b.is_learners()),
+        _ => !stage.over() && open_question(blocks).is_some(),
+    }
+}
+
+/// The question that is open. In a tangent anything the learner said after one has answered it.
+pub(crate) fn still_open(stage: Stage, blocks: &[Block]) -> Option<&Block> {
+    let spoke = |q: &Block| blocks.iter().any(|b| b.n > q.n && b.is_learners());
+    open_question(blocks).filter(|q| !stage.over() && !(stage == Stage::Tangent && spoke(q)))
 }
 
 /// The plan as it stands: the last one posted.
@@ -256,10 +275,22 @@ pub(crate) fn refuse(
                 run("teach")
             ))
         }
+        Stage::Tangent if !k.stages.contains(&stage) => {
+            let has = |k: &&super::blocks::Kind| k.stages.contains(&Stage::Tangent);
+            let own: Vec<&str> = super::blocks::KINDS
+                .iter()
+                .filter(has)
+                .map(|k| k.name)
+                .collect();
+            return Err(format!(
+                "a tangent has no `{kind}`; post one of {}",
+                own.join(", ")
+            ));
+        }
         _ => {}
     }
     if kind != "reply" {
-        if let Some(q) = open_question(blocks) {
+        if let Some(q) = still_open(stage, blocks) {
             return Err(format!(
                 "B{} waits for the learner's answer: run `{}` before you post anything but a `reply`",
                 q.n,
@@ -319,7 +350,7 @@ pub(crate) fn refuse(
             }
         }
         "walk" => {
-            if stage != Stage::Teaching {
+            if !matches!(stage, Stage::Teaching | Stage::Tangent) {
                 return Err(
                     "a walk is part of teaching: the learner has not agreed to a plan yet".into(),
                 );
@@ -327,7 +358,7 @@ pub(crate) fn refuse(
             need(&["path", "lines", "text"])?;
         }
         "claim" => {
-            if !matches!(stage, Stage::Teaching | Stage::Done) {
+            if !matches!(stage, Stage::Teaching | Stage::Tangent | Stage::Done) {
                 return Err("a claim records a step that was taught and checked".into());
             }
             need(if has("also") {
@@ -344,11 +375,11 @@ pub(crate) fn refuse(
             }
         }
         "done" => {
-            if stage != Stage::Teaching {
+            if !matches!(stage, Stage::Teaching | Stage::Tangent) {
                 return Err("there has been no teaching to conclude".into());
             }
             let shown = |b: &Block| b.text("role") == "check" && answer_to(blocks, b.n).is_some();
-            if !blocks.iter().any(shown) {
+            if stage != Stage::Tangent && !blocks.iter().any(shown) {
                 return Err("nothing was checked yet: a lesson is done when an answered check has shown that its goal is held".into());
             }
             need(&["summary"])?;

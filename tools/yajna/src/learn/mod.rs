@@ -23,8 +23,8 @@ use serde_json::{json, Map, Value};
 use crate::cli::LearnAction;
 use crate::frontmatter::{edit_page, set_fields, set_line};
 use crate::learn::blocks::Block;
-use crate::learn::page::{nested, pages, stage_of, Lesson};
-use crate::learn::stage::{open_question, Stage};
+use crate::learn::page::{nested, pages, parent, stage_of, went_off, Lesson};
+use crate::learn::stage::{open_question, waits as rests, Stage};
 use crate::new::agent_harness;
 use crate::out;
 use crate::review::resolve::flow_list;
@@ -70,6 +70,26 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
             println!("{}", rel(&lesson.path, &vault.root));
             Ok(0)
         }
+        LearnAction::Tangent {
+            lesson,
+            question,
+            on,
+        } => {
+            let by = learner(vault)?;
+            let lesson = Lesson::find(vault, lesson)?;
+            let tangent = tangent(vault, &lesson, *on, None, &question.join(" "), &by)?;
+            begin(vault, &tangent)?;
+            println!("{}", rel(&tangent.path, &vault.root));
+            Ok(0)
+        }
+        LearnAction::Link { lesson, file } => {
+            let tangent = Lesson::find(vault, lesson)?;
+            let by = teacher(vault)?;
+            attach_again(vault, &tangent, &by)?;
+            let (lesson, block) = post::link(vault, &tangent, given(file.as_deref())?, &by)?;
+            said(vault, &lesson, &block, true);
+            Ok(0)
+        }
         LearnAction::Teach { lesson } | LearnAction::Brief { lesson } => {
             let lesson = Lesson::find(vault, lesson)?;
             attach(vault, &lesson, &teacher(vault)?)?;
@@ -89,6 +109,8 @@ pub fn run(vault: &Vault, action: &LearnAction) -> Res<i32> {
             let blocks = lesson.blocks()?;
             if open_question(&blocks).is_some_and(|q| q.n == block.n) {
                 out::next(format!("run `{}`", run("wait")));
+            } else if stage_of(&lesson.page(vault)?, &blocks) == Stage::Tangent {
+                out::next(format!("when you have said it all, run `{}`", run("wait")));
             } else if kind == "assess" {
                 out::next(format!(
                     "the plan has its own method: run `{}`",
@@ -311,6 +333,7 @@ fn attach(vault: &Vault, lesson: &Lesson, by: &str) -> Res<()> {
         return Ok(());
     }
     let (harness, session, host) = agent_harness();
+    one_lesson(vault, &page, &session)?;
     let now = iso_minutes(&vault.now());
     let mut fields: Vec<(&str, &str)> = Vec::new();
     if status == "waiting" {
@@ -346,6 +369,34 @@ fn attach(vault: &Vault, lesson: &Lesson, by: &str) -> Res<()> {
         });
     }
     Ok(())
+}
+
+/// Refuse a fork that goes on with the lesson it came from, which would take it from its teacher, and a
+/// teacher that takes a tangent of its own lesson on in the same session (ADR-0065).
+fn one_lesson(vault: &Vault, page: &Page, session: &str) -> Res<()> {
+    if session.is_empty() {
+        return Ok(());
+    }
+    let id = page.id().unwrap_or_default();
+    let its = |p: &Page| p.field("session_id") == Some(session);
+    if let Some(from) = parent(page) {
+        return match vault.find_a("lesson", from) {
+            Ok(p) if its(&p) => Err(format!(
+                "this session teaches {from}, and {id} is a tangent of it: a fork of this session teaches that\n\
+                 next: in a terminal of its own, `claude --resume {session} --fork-session`, and there `{}`",
+                Typed::of(id).run("teach")
+            )),
+            _ => Ok(()),
+        };
+    }
+    let off = page::tangents(vault, id).into_iter().find(its);
+    off.map_or(Ok(()), |t| {
+        let tangent = t.id().unwrap_or_default();
+        Err(format!(
+            "this session teaches {tangent}, a tangent of {id}, which goes on with its own teacher\nnext: run `{}`",
+            Typed::of(tangent).run("brief")
+        ))
+    })
 }
 
 /// `attach`, for a lesson a session has begun.
@@ -401,33 +452,57 @@ pub(crate) fn start(vault: &Vault, goal: &str, about: &[String], by: &str) -> Re
     }
     let ids = vault.current_ids(&ids)?;
     let project = project_of(vault, &ids, &sources)?;
-    let id = vault.allocate("LSN")?;
     let quoted: Vec<String> = sources.iter().map(|s| title_scalar(s)).collect();
+    write_page(
+        vault,
+        goal,
+        by,
+        project.as_deref(),
+        &[
+            ("kind", "teach"),
+            ("about", &flow_list(&ids)),
+            ("sources", &flow_list(&quoted)),
+        ],
+    )
+}
+
+/// Write a new lesson's page, its fields those of `more` where they are not a lesson's usual ones.
+fn write_page(
+    vault: &Vault,
+    goal: &str,
+    by: &str,
+    project: Option<&str>,
+    more: &[(&str, &str)],
+) -> Res<Lesson> {
+    let asks = one_sentence(goal);
+    let id = vault.allocate("LSN")?;
     // the learner is a person: whoever ran this, else the notebook's owner
     let learner = if by.starts_with("agent:") {
         &vault.author
     } else {
         by
     };
-    let text = vault.render(
-        "lesson",
-        &[
-            ("id", &id),
-            ("title", &title_scalar(&asks)),
-            ("asks", &title_scalar(&asks)),
-            ("kind", "teach"),
-            ("project", project.as_deref().unwrap_or("null")),
-            ("about", &flow_list(&ids)),
-            ("sources", &flow_list(&quoted)),
-            ("claims", "[]"),
-            ("range", "null"),
-            ("learner", learner),
-            ("created", &date_of(&vault.now())),
-            ("author", by),
-            ("goal", &nested(goal)),
-        ],
-    )?;
-    let home = match &project {
+    let (line, goal, created) = (title_scalar(&asks), nested(goal), date_of(&vault.now()));
+    let mut fields = vec![
+        ("id", id.as_str()),
+        ("title", &line),
+        ("asks", &line),
+        ("project", project.unwrap_or("null")),
+        ("parent", "null"),
+        ("from", "null"),
+        ("about", "[]"),
+        ("sources", "[]"),
+        ("claims", "[]"),
+        ("range", "null"),
+        ("learner", learner),
+        ("created", &created),
+        ("author", by),
+        ("goal", &goal),
+    ];
+    fields.retain(|(key, _)| !more.iter().any(|(k, _)| k == key));
+    fields.extend(more);
+    let text = vault.render("lesson", &fields)?;
+    let home = match project {
         Some(p) => vault.project_dir(p)?,
         None => vault.notes.clone(),
     };
@@ -438,6 +513,52 @@ pub(crate) fn start(vault: &Vault, goal: &str, about: &[String], by: &str) -> Re
     std::fs::create_dir_all(dir).at(dir)?;
     std::fs::write(&path, text).at(&path)?;
     Ok(Lesson { id, path })
+}
+
+/// Make a tangent of a lesson: a lesson of its own, about the block `on` of the other, whose first words are the
+/// learner's question (ADR-0065).
+pub(crate) fn tangent(
+    vault: &Vault,
+    lesson: &Lesson,
+    on: u64,
+    quote: Option<&str>,
+    question: &str,
+    by: &str,
+) -> Res<Lesson> {
+    let question = question.trim();
+    let asks = one_sentence(question);
+    if asks.is_empty() {
+        return Err(out::usage("say what you want to ask"));
+    }
+    let page = lesson.page(vault)?;
+    if let Some(from) = parent(&page) {
+        return Err(format!(
+            "{} is a tangent already: ask in it, or go off from {from} again",
+            lesson.id
+        ));
+    }
+    let shown = |b: &Block| b.n == on && !b.is_learners();
+    if !lesson.blocks()?.iter().any(shown) {
+        return Err(format!(
+            "B{on} is nothing a teacher showed in {}",
+            lesson.id
+        ));
+    }
+    let from = format!("B{on}");
+    let made = write_page(
+        vault,
+        question,
+        by,
+        page.field("project"),
+        &[("kind", "tangent"), ("parent", &lesson.id), ("from", &from)],
+    )?;
+    let mut body = Map::new();
+    body.insert("text".into(), question.into());
+    if let Some(quote) = quote {
+        body.insert("quote".into(), quote.into());
+    }
+    post::learners(vault, &made, "note", body, by)?;
+    Ok(made)
 }
 
 /// The line a goal is listed by: its first, or when that is long its first sentence. The page has it
@@ -509,7 +630,7 @@ pub(crate) struct Listed {
 pub(crate) fn listed(vault: &Vault, page: Page) -> Res<Listed> {
     let blocks = Lesson::of(&page).readable()?;
     let stage = stage_of(&page, &blocks);
-    let waits = !stage.over() && open_question(&blocks).is_some();
+    let waits = rests(stage, &blocks);
     let last = blocks.last().map(|b| b.text("at").to_string());
     let quiet = last.as_deref().and_then(instant).is_some_and(|t| {
         let quiet = vault.now().timestamp().duration_since(t);
@@ -550,6 +671,7 @@ pub(crate) fn summary(vault: &Vault, l: &Listed) -> Value {
         "id": f("id"), "title": f("title"), "asks": f("asks"), "found": f("found"),
         "kind": f("kind"), "status": f("status"), "stage": l.stage.name(), "waits": l.waits,
         "stale": l.stale, "n": l.n, "active": l.active, "project": f("project"),
+        "parent": parent(&l.page), "on": parent(&l.page).and(went_off(&l.page)),
         "created": f("created"), "path": rel(&l.page.path, &vault.root),
     })
 }
@@ -563,11 +685,12 @@ fn list(vault: &Vault, open: bool, json: bool) {
             _ => "",
         };
         let f = |k: &str| l.page.field(k).unwrap_or("").to_string();
+        let of = parent(&l.page).map_or(String::new(), |p| format!(" (of {p})"));
         let cells = vec![
             f("id"),
             l.stage.name().to_string(),
             state.to_string(),
-            f("asks"),
+            f("asks") + &of,
         ];
         (summary(vault, &l), cells)
     });

@@ -12,11 +12,11 @@ use yajna_serve::pages::{Listed as Items, Window};
 use yajna_serve::reviews::WriteError;
 
 use super::blocks::Block;
-use super::page::{pages, stage_of, Lesson};
+use super::page::{pages, parent, stage_of, tangents, Lesson};
 use super::show::for_learner;
-use super::stage::{on, open_question, plan, stations};
+use super::stage::{on, plan, stations, still_open};
 use super::teacher::Teachers;
-use super::{all, listed, post, start, summary, Listed};
+use super::{all, listed, post, start, summary, tangent, Listed};
 use crate::hash::name_of;
 use crate::index::Index;
 use crate::review::page::strings;
@@ -190,7 +190,13 @@ impl Lessons for Served {
         let of = |l: &Listed| project.is_none() || l.page.field("project") == project.as_deref();
         let lessons: Vec<Listed> = all(&vault)
             .into_iter()
-            .filter(|l| (!open || !l.stage.over()) && of(l) && self.in_scope(&l.page))
+            .filter(|l| {
+                // a tangent is listed in its lesson
+                parent(&l.page).is_none()
+                    && (!open || !l.stage.over())
+                    && of(l)
+                    && self.in_scope(&l.page)
+            })
             .collect();
         let id = |l: &Listed| l.page.id().unwrap_or("").to_string();
         // the cursor is the last lesson shown
@@ -220,7 +226,8 @@ impl Lessons for Served {
         };
         let lesson = Lesson::of(&page);
         let blocks = lesson.readable()?;
-        let over = stage_of(&page, &blocks).over();
+        let stage = stage_of(&page, &blocks);
+        let over = stage.over();
         let render = Render {
             vault: &vault,
             ix: Index::open(&vault, false)?,
@@ -241,7 +248,7 @@ impl Lessons for Served {
             .map(|s| json!({ "path": s, "file": self.links.at(s) }));
         v["sources"] = sources.collect::<Vec<Value>>().into();
         v["learner"] = json!(l.page.field("learner"));
-        v["open"] = json!(open_question(&blocks).filter(|_| !over).map(|q| q.n));
+        v["open"] = json!(still_open(stage, &blocks).map(|q| q.n));
         v["plan"] = match plan(&blocks) {
             Some(p) => {
                 let mut been: Vec<&str> = Vec::new();
@@ -261,6 +268,19 @@ impl Lessons for Served {
             }
             None => Value::Null,
         };
+        let put = |t: &str| {
+            let its = |b: &&Block| b.kind == "tangent" && b.text("tangent") == t;
+            blocks.iter().find(its).map(|b| b.text("label"))
+        };
+        v["tangents"] = tangents(&vault, id)
+            .into_iter()
+            .filter_map(|p| listed(&vault, p).ok())
+            .map(|t| {
+                let mut v = self.listed(&vault, &t);
+                v["label"] = json!(put(t.page.id().unwrap_or_default()));
+                v
+            })
+            .collect();
         v["blocks"] = seen(&blocks, after, over)
             .into_iter()
             .map(|(b, all)| render.block(all, b.is_learners()))
@@ -302,7 +322,7 @@ impl Lessons for Served {
         let lesson = Lesson::find(&vault, id).map_err(refused)?;
         let mut fields = body.as_object().cloned().unwrap_or_default();
         match action {
-            "answer" | "side" | "note" => {}
+            "answer" | "side" | "note" | "tangent" | "link" => {}
             "abandon" => {
                 let read = fields.remove("version");
                 let text = read_text(&lesson.path).map_err(|e| refused(e.to_string()))?;
@@ -317,6 +337,27 @@ impl Lessons for Served {
         }
         let before = lesson.blocks().map_err(refused)?.last().map_or(0, |b| b.n);
         let by = vault.default_author();
+        if action == "tangent" {
+            let on = body["on"].as_u64().unwrap_or(0);
+            let quote = body["quote"]
+                .as_str()
+                .map(str::trim)
+                .filter(|q| !q.is_empty());
+            let text = body["text"].as_str().unwrap_or("");
+            let made = tangent(&vault, &lesson, on, quote, text, &by)
+                .map_err(|e| refused(e.replace(crate::out::USAGE, "")))?;
+            let id_made = made.id.clone();
+            self.teachers.starting(made);
+            let mut v = self.now(id, before)?;
+            v["made"] = id_made.into();
+            return Ok(v);
+        }
+        if action == "link" {
+            let own = ["label", "text"];
+            fields.retain(|k, _| own.contains(&k.as_str()));
+            post::link(&vault, &lesson, fields, &by).map_err(refused)?;
+            return self.now(id, before);
+        }
         post::learners(&vault, &lesson, action, fields, &by).map_err(refused)?;
         self.teachers.wrote();
         self.now(id, before)
@@ -351,7 +392,12 @@ impl Lessons for Served {
             .filter_map(|p| listed(&vault, p).ok())
             .map(|l| {
                 let project = l.page.field("project");
+                // what is said in its tangents changes the lesson on the screen too
+                let its = id.map_or(Vec::new(), |id| tangents(&vault, id));
+                let beside = its.into_iter().filter_map(|t| listed(&vault, t).ok());
+                let beside: u64 = beside.map(|t| t.n + 1).sum();
                 json!({
+                    "beside": beside, "parent": parent(&l.page),
                     "id": l.page.id(), "title": l.page.field("title"), "project": project, "n": l.n,
                     "stage": l.stage.name(), "waits": l.waits, "teacher": self.teachers.state(&vault, &l.page),
                 })

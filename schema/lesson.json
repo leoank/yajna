@@ -59,7 +59,8 @@
     "kind": {
       "enum": [
         "teach",
-        "practice"
+        "practice",
+        "tangent"
       ]
     },
     "status": {
@@ -77,6 +78,22 @@
         "null"
       ],
       "pattern": "^([a-z][a-z0-9_-]*/)?PRJ-\\d{4,}$"
+    },
+    "parent": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^LSN-\\d{8}-[0-9a-z]{4}([0-9a-z]{2})?$",
+      "description": "The lesson a tangent went off from"
+    },
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^B[1-9]\\d*$",
+      "description": "The block of that lesson a tangent went off from"
     },
     "about": {
       "type": "array",

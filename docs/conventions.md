@@ -269,6 +269,9 @@ that was said. `yajna learn start "<goal>"`, or *Start a lesson* in the app, mak
   as an agent never approves. The learner answers in the app, or with `yajna learn answer`.
 - **A session that teaches opens no session page and writes no log line.** The lesson is its record, with the session's ID on
   it. Its rules are what `yajna learn brief` prints.
+- **A tangent is a lesson of its own** (`kind: tangent`, with its `parent:` and the block it went off `from:`): what the learner went off
+  to ask, with a teacher of its own, while the lesson goes on. `yajna learn tangent LSN-… --on <N> "<question>"`, or *Go off on a tangent* in the
+  app. One that grew is put on the lesson's plan with `yajna learn link`. A session teaches a lesson or its tangent, never both.
 - **What was said is never rewritten.** `blocks.jsonl` is appended to by the commands and the app alone.
 - **A claim is a line a person may correct**: `- C1 <one statement, true without the lesson around it>` under *Claims*, with
   lines for what it `rests on`, where the repository says it (`at`), the block it is `from` and who recorded it (`by`). Its

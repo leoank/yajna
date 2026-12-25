@@ -14,8 +14,8 @@ use serde_json::{json, Value};
 
 use super::desk::Desk;
 use super::driver::{config, driver, Driver, Failed, Works};
-use super::page::{pages, stage_of, Lesson};
-use super::stage::{open_question, Stage};
+use super::page::{pages, parent, stage_of, Lesson};
+use super::stage::{waits, Stage};
 use super::Typed;
 use crate::frontmatter::set_fields;
 use crate::review::page::worktree_roots;
@@ -48,7 +48,7 @@ struct Stand {
     stage: Stage,
     /// the number of the last block
     n: u64,
-    /// a question is open
+    /// the next word is the learner's
     waits: bool,
     /// the learner sent something the teacher has not been shown
     unseen: bool,
@@ -64,12 +64,13 @@ fn stand(vault: &Vault, page: &Page) -> Res<Stand> {
     let desk = Desk::of(vault, &lesson.id);
     let shown = desk.shown();
     let session = page.field("session_id").filter(|s| !s.is_empty());
+    let stage = stage_of(page, &blocks);
     Ok(Stand {
         session: session.map(str::to_string),
-        stage: stage_of(page, &blocks),
+        stage,
         n: blocks.last().map_or(0, |b| b.n),
-        waits: open_question(&blocks).is_some(),
-        unseen: blocks.iter().any(|b| b.is_learners() && b.n > shown),
+        waits: waits(stage, &blocks),
+        unseen: blocks.iter().any(|b| b.is_sent() && b.n > shown),
         listens: desk.is_waiting(),
         here: desk.last_call().is_some(),
         id: lesson.id,
@@ -178,7 +179,14 @@ pub(crate) fn start(vault: &Vault, lesson: &Lesson, driver: &dyn Driver) -> Resu
     // asked for
     let named = page.field("session_id").unwrap_or("");
     let there = driver.find(("yajna.lesson", &lesson.id))?;
-    if let Some(session) = there.into_iter().find(|s| s != named) {
+    // a fork has the label of the lesson it came from until it is given its own
+    let others: Vec<Page> = pages(vault);
+    let others: Vec<&str> = others
+        .iter()
+        .filter_map(|p| p.field("session_id"))
+        .collect();
+    let other = |s: &String| s != named && !others.contains(&s.as_str());
+    if let Some(session) = there.into_iter().find(other) {
         return took(lesson, session);
     }
     let typed = Typed::of(&lesson.id);
@@ -188,8 +196,43 @@ pub(crate) fn start(vault: &Vault, lesson: &Lesson, driver: &dyn Driver) -> Resu
         ("yajna.notebook", notebook),
     ];
     let root = vault.root.canonicalize().unwrap_or(vault.root.clone());
-    let session = driver.start(&root, &sentence(&typed), &labels)?;
+    let session = match forked(vault, &page, driver, &root, &labels)? {
+        Some(session) => session,
+        None => driver.start(&root, &sentence(&typed), &labels)?,
+    };
     took(lesson, session)
+}
+
+/// The teacher of a tangent: a fork of the lesson's own, which knows all that was said (ADR-0065). None for a
+/// lesson, and where there is nothing to fork: the brief tells a new session what it needs.
+fn forked(
+    vault: &Vault,
+    page: &Page,
+    driver: &dyn Driver,
+    root: &Path,
+    labels: &[(&str, &str)],
+) -> Result<Option<String>, Failed> {
+    let Some(from) = parent(page) else {
+        return Ok(None);
+    };
+    let lesson = Lesson::find(vault, from).and_then(|l| l.page(vault));
+    let lesson = lesson.map_err(Failed::Refused)?;
+    let Some(session) = lesson.field("session_id").filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let typed = Typed::of(page.id().unwrap_or_default());
+    let text = format!(
+        "You are now a fork of the teacher of {from}, who goes on with that lesson without you: from here on, \
+         do nothing more on {from}. The learner went off on a tangent, {}, and you are its teacher. Run `{}` and do \
+         what it prints.",
+        typed.id,
+        typed.run("teach")
+    );
+    match driver.fork(session, root, &text, labels) {
+        Ok(session) => Ok(Some(session)),
+        Err(Failed::Refused(_)) => Ok(None),
+        Err(why) => Err(why),
+    }
 }
 
 /// Write the session a lesson is taught in on its page.
@@ -553,6 +596,7 @@ mod tests {
         prompt: Option<Failed>,
         resume: Option<Failed>,
         start: Option<Failed>,
+        fork: Option<Failed>,
         held: Vec<Held>,
         error: Option<String>,
         /// a session a start left behind
@@ -572,6 +616,16 @@ mod tests {
         fn start(&self, _: &Path, prompt: &str, _: &[(&str, &str)]) -> Result<String, Failed> {
             self.say("start", prompt, &self.start)?;
             Ok("s-new".into())
+        }
+        fn fork(
+            &self,
+            of: &str,
+            _: &Path,
+            prompt: &str,
+            _: &[(&str, &str)],
+        ) -> Result<String, Failed> {
+            self.say(&format!("fork {of}"), prompt, &self.fork)?;
+            Ok("s-fork".into())
         }
         fn find(&self, _: (&str, &str)) -> Result<Vec<String>, Failed> {
             Ok(self.there.clone())
@@ -907,6 +961,67 @@ mod tests {
         fs::write(&path, PAGE.replace("status: open", "status: abandoned")).unwrap();
         let why = s.teachers.call(&s.vault(), &s.page()).unwrap_err();
         assert!(why.why().contains("is over") && s.said().is_empty());
+    }
+
+    #[test]
+    fn the_teacher_of_a_tangent_is_a_fork_of_the_lessons() {
+        let page = PAGE
+            .replace("LSN-20261021-000001", "LSN-20261021-000002")
+            .replace(
+                "kind: teach",
+                "kind: tangent\nparent: LSN-20261021-000001\nfrom: B1",
+            )
+            .replace("status: open", "status: waiting")
+            .replace("session_id: s-1", "session_id: null");
+        let went = |s: &Scene| {
+            let path = s.page().path.with_file_name("LSN-20261021-000002-x.md");
+            fs::write(&path, &page).unwrap();
+            let tangent = Lesson::find(&s.vault(), "LSN-20261021-000002").unwrap();
+            s.teachers.started(&s.vault(), &tangent);
+            (s.said(), fs::read_to_string(&path).unwrap())
+        };
+        // the hub still has the lesson's label on another tangent's fork, and that is no lost start
+        let s = scene(
+            Works::Idle,
+            Script {
+                there: vec!["s-1".into()],
+                ..Default::default()
+            },
+        );
+        let (said, page_now) = went(&s);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0]
+            .starts_with("fork s-1: You are now a fork of the teacher of LSN-20261021-000001"));
+        assert!(
+            said[0].contains(" learn teach LSN-20261021-000002`"),
+            "{said:?}"
+        );
+        assert!(page_now.contains("session_id: s-fork"), "{page_now}");
+        // one that cannot be forked has a new session, which the brief tells what it needs
+        let no = Some(Failed::Refused("the hub holds no conversation".into()));
+        let s = scene(
+            Works::Idle,
+            Script {
+                fork: no,
+                ..Default::default()
+            },
+        );
+        let (said, page_now) = went(&s);
+        assert!(
+            said[1].starts_with("start: You are the teacher of lesson LSN-20261021-000002"),
+            "{said:?}"
+        );
+        assert!(page_now.contains("session_id: s-new"), "{page_now}");
+        // and a hub that is away is no reason for one
+        let away = Some(Failed::Unreached("away".into()));
+        let s = scene(
+            Works::Idle,
+            Script {
+                fork: away,
+                ..Default::default()
+            },
+        );
+        assert_eq!(went(&s).0.len(), 1);
     }
 
     #[test]

@@ -54,6 +54,15 @@ pub(crate) struct Held {
 pub(crate) trait Driver: Send + Sync {
     /// Start a session in `cwd` on `prompt`; its ID.
     fn start(&self, cwd: &Path, prompt: &str, labels: &[(&str, &str)]) -> Result<String, Failed>;
+    /// Start a session in `cwd` that has all that was said in `session` so far, on `prompt`; its ID. `session`
+    /// goes on as if nothing had been asked.
+    fn fork(
+        &self,
+        session: &str,
+        cwd: &Path,
+        prompt: &str,
+        labels: &[(&str, &str)],
+    ) -> Result<String, Failed>;
     /// The sessions that are there with this label, for a start whose answer was lost.
     fn find(&self, label: (&str, &str)) -> Result<Vec<String>, Failed>;
     /// Say something to a session that is there.

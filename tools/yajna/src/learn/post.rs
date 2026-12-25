@@ -8,8 +8,11 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use super::blocks::{against, fields, kind_of, names, Block, Kind, Side};
-use super::page::{add_claim, add_paragraph, claims, set_section, stage_of, Anchor, Claim, Lesson};
-use super::stage::{answer_to, open_question, refuse, teaches, Stage};
+use super::page::{
+    add_claim, add_paragraph, claims, parent, set_section, stage_of, went_off, Anchor, Claim,
+    Lesson,
+};
+use super::stage::{answer_to, open_question, plan, refuse, teaches, Stage};
 use crate::frontmatter::set_fields;
 use crate::git::{git_bytes, head, short};
 use crate::review::update::one_line;
@@ -52,14 +55,7 @@ pub(crate) fn teachers(
             )?;
             set_section(path, "Assessment", block.text("text"))?;
         }
-        "plan" => {
-            let map = block.text("map").trim_end();
-            let plan = format!(
-                "{}\n\n```mermaid\n{map}\n```",
-                block.text("approach").trim()
-            );
-            set_section(path, "Plan", &plan)?;
-        }
+        "plan" => set_section(path, "Plan", &plan_section(&held.blocks))?,
         "claim" => add_claim(path, &claim.unwrap_or_default())?,
         "done" => {
             let open = block.list("open").into_iter();
@@ -76,6 +72,78 @@ pub(crate) fn teachers(
         _ => return Ok((block, false)),
     }
     Ok((block, true))
+}
+
+/// The page's *Plan*: the last one posted, and the tangents that were put on it.
+fn plan_section(blocks: &[Block]) -> String {
+    let mut out = plan(blocks).map_or(String::new(), |p| {
+        let map = p.text("map").trim_end();
+        format!("{}\n\n```mermaid\n{map}\n```", p.text("approach").trim())
+    });
+    let linked = blocks.iter().filter(|b| b.kind == "tangent");
+    let linked: Vec<String> = linked
+        .map(|b| {
+            let from = match b.text("node") {
+                "" => format!("B{}", b.num("on").unwrap_or(0)),
+                node => format!("`{node}`"),
+            };
+            format!(
+                "- {} ([[{}]], from {from})",
+                one(b.text("label")),
+                b.text("tangent")
+            )
+        })
+        .collect();
+    if !linked.is_empty() {
+        out.push_str(&format!("\n\nTangents:\n\n{}", linked.join("\n")));
+    }
+    out
+}
+
+/// Put a tangent on the plan of the lesson it went off from: a block there, which its teacher is told of
+/// with the next thing it is told, and a line of its page.
+pub(crate) fn link(
+    vault: &Vault,
+    tangent: &Lesson,
+    mut body: Map<String, Value>,
+    by: &str,
+) -> Res<(Lesson, Block)> {
+    let page = tangent.page(vault)?;
+    let Some(from) = parent(&page) else {
+        return Err(format!("{} is no tangent of another lesson", tangent.id));
+    };
+    let lesson = Lesson::find(vault, from)?;
+    let k = kind_of("tangent").ok_or("not a kind of block")?;
+    body.retain(|_, v| v.as_str().is_none_or(|s| !s.trim().is_empty()));
+    takes(k, &body)?;
+    if !body.contains_key("label") {
+        let asks = page.field("asks").unwrap_or(&tangent.id);
+        body.insert("label".into(), asks.into());
+    }
+    let mut held = lesson.hold()?;
+    let there = |b: &&Block| b.kind == "tangent" && b.text("tangent") == tangent.id;
+    if let Some(b) = held.blocks.iter().find(there) {
+        return Err(format!(
+            "it is on the plan already, as B{} of {}",
+            b.n, lesson.id
+        ));
+    }
+    body.insert("tangent".into(), tangent.id.as_str().into());
+    if let Some(on) = went_off(&page) {
+        body.insert("on".into(), on.into());
+        let node = held
+            .blocks
+            .iter()
+            .find(|b| b.n == on)
+            .map(|b| b.text("node"));
+        if let Some(node) = node.filter(|n| !n.is_empty()).map(str::to_string) {
+            body.insert("node".into(), node.into());
+        }
+    }
+    fits(k, &body)?;
+    let block = held.append(k, by, body)?;
+    set_section(&lesson.path, "Plan", &plan_section(&held.blocks))?;
+    Ok((lesson, block))
 }
 
 /// A learner's block; whether the page changed too, which only giving the lesson up does.
@@ -97,6 +165,9 @@ pub(crate) fn learners(
     match stage_of(&page, &held.blocks) {
         Stage::Done => return Err(format!("{} is done", lesson.id)),
         Stage::Abandoned => return Err(format!("{} was given up", lesson.id)),
+        Stage::Tangent if kind == "side" => {
+            return Err("in a tangent what you say is a `note`".into());
+        }
         _ => {}
     }
     // a form sends what was left empty too

@@ -129,6 +129,9 @@ fn said(b: &Block, blocks: &[Block], to_teacher: bool) -> String {
 /// One block as markdown, to the teacher or to the learner, who is given a walk's lines too. What a
 /// teacher committed to is shown when it is in the block.
 pub(crate) fn block(b: &Block, blocks: &[Block], to_teacher: bool) -> String {
+    if b.kind == "tangent" {
+        return linked(b);
+    }
     if b.is_learners() {
         return said(b, blocks, to_teacher);
     }
@@ -196,6 +199,24 @@ pub(crate) fn block(b: &Block, blocks: &[Block], to_teacher: bool) -> String {
         "assess" => format!("{tag}\nGoal: {}\n\n{}", b.text("goal"), b.text("text")),
         _ => format!("{tag}\n{}", b.text("text")),
     }
+}
+
+/// A tangent that was put on the plan.
+pub(crate) fn linked(b: &Block) -> String {
+    let at = match b.text("node") {
+        "" => String::new(),
+        node => format!(" @ {node}"),
+    };
+    let text = match b.text("text") {
+        "" => String::new(),
+        text => format!("\n{text}"),
+    };
+    format!(
+        "### B{} tangent{at}: {} is on the plan as \"{}\"{text}",
+        b.n,
+        b.text("tangent"),
+        b.text("label")
+    )
 }
 
 /// The lines a walk quotes, in a fence, with their numbers.

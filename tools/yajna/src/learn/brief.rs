@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 use super::blocks::Block;
 use super::desk::Desk;
 use super::method::{method, named};
-use super::page::{claims, stage_of, Lesson};
-use super::show::{block, sent};
-use super::stage::{on, open_question, plan, stations, Stage};
+use super::page::{claims, parent, stage_of, tangents, went_off, Lesson};
+use super::show::{block, linked, sent};
+use super::stage::{on, plan, stations, still_open, waits, Stage};
 use super::Typed;
 use crate::out;
 use crate::review::page::strings;
@@ -21,7 +21,7 @@ const LAST: usize = 8;
 /// The learner's blocks after the last one the teacher was shown.
 fn unseen<'a>(blocks: &'a [Block], desk: &Desk) -> Vec<&'a Block> {
     let shown = desk.shown();
-    let new = blocks.iter().filter(|b| b.is_learners() && b.n > shown);
+    let new = blocks.iter().filter(|b| b.is_sent() && b.n > shown);
     new.collect()
 }
 
@@ -57,6 +57,9 @@ pub(crate) fn brief(vault: &Vault, lesson: &Lesson, typed: &Typed, wait: u64) ->
     }
     here.push_str(&format!("\n\n## The goal\n{}", goal.join("\n").trim()));
     said.push(here);
+    if let Some(from) = parent(&page) {
+        said.push(around(vault, from, went_off(&page))?);
+    }
     if let Some(a) = blocks.iter().find(|b| b.kind == "assess") {
         said.push(format!("## The assessment\n{}", a.text("text").trim()));
     }
@@ -78,6 +81,27 @@ pub(crate) fn brief(vault: &Vault, lesson: &Lesson, typed: &Typed, wait: u64) ->
     if !recorded.is_empty() {
         said.push(format!("## The claims recorded\n{}", recorded.join("\n")));
     }
+    let off = tangents(vault, &lesson.id);
+    if !off.is_empty() {
+        let off = off.iter().map(|t| {
+            let id = t.id().unwrap_or_default();
+            let put = blocks
+                .iter()
+                .find(|b| b.kind == "tangent" && b.text("tangent") == id);
+            let put = put.map_or(String::new(), |b| {
+                format!("; on the plan as \"{}\"", b.text("label"))
+            });
+            let from = went_off(t).unwrap_or(0);
+            format!(
+                "- {id}, from B{from}: {}{put}",
+                t.field("asks").unwrap_or("")
+            )
+        });
+        said.push(format!(
+            "## Its tangents\nEach has a teacher of its own; `yajna learn show <ID>` has what was said.\n{}",
+            off.collect::<Vec<_>>().join("\n")
+        ));
+    }
     let from = match stage {
         Stage::Teaching => blocks.len().saturating_sub(LAST),
         _ => 0,
@@ -96,7 +120,7 @@ pub(crate) fn brief(vault: &Vault, lesson: &Lesson, typed: &Typed, wait: u64) ->
     }
     println!("{}", said.join("\n\n"));
     let wait = format!("run `{}`", typed.run("wait"));
-    out::next(match (stage, open_question(&blocks)) {
+    out::next(match (stage, still_open(stage, &blocks)) {
         (Stage::Done, _) => "the lesson is done; there is nothing to do".to_string(),
         (Stage::Abandoned, _) => {
             "the learner gave the lesson up; there is nothing to do".to_string()
@@ -105,6 +129,7 @@ pub(crate) fn brief(vault: &Vault, lesson: &Lesson, typed: &Typed, wait: u64) ->
             format!("the learner sent something you have not been shown: {wait}")
         }
         (_, Some(q)) => format!("B{} waits for the learner's answer: {wait}", q.n),
+        (Stage::Tangent, _) if waits(stage, &blocks) => format!("the learner has the word: {wait}"),
         _ if blocks.is_empty() => {
             "read what the goal rests on, then ask your first question".to_string()
         }
@@ -114,6 +139,49 @@ pub(crate) fn brief(vault: &Vault, lesson: &Lesson, typed: &Typed, wait: u64) ->
         _ => "post the next block".to_string(),
     });
     Ok(0)
+}
+
+/// What a tangent's teacher is told of the lesson it went off from: a fork knows it, a session that was
+/// started for want of one does not.
+fn around(vault: &Vault, id: &str, on: Option<u64>) -> Res<String> {
+    let lesson = Lesson::find(vault, id)?;
+    let page = lesson.page(vault)?;
+    let blocks = lesson.blocks()?;
+    let goal: Vec<&str> = said_under(&page.body, "Goal")
+        .into_iter()
+        .map(|(_, l)| l)
+        .collect();
+    let mut out = format!(
+        "## The lesson it went off from, {id}\n{}",
+        goal.join("\n").trim()
+    );
+    if let Some(p) = plan(&blocks) {
+        out.push_str(&format!(
+            "\n\nIts plan:\n```mermaid\n{}\n```",
+            p.text("map").trim_end()
+        ));
+    }
+    let held = claims(&page.body).0;
+    let held = held.iter().filter(|c| !c.also);
+    let held: Vec<String> = held.map(|c| format!("- {}", c.statement)).collect();
+    if !held.is_empty() {
+        out.push_str(&format!(
+            "\n\nWhat the learner holds from it:\n{}",
+            held.join("\n")
+        ));
+    }
+    let on = on.unwrap_or(0);
+    let near: Vec<String> = blocks
+        .iter()
+        .filter(|b| b.n <= on && b.n + 3 > on)
+        .map(|b| block(b, &blocks, true))
+        .collect();
+    out.push_str(&format!(
+        "\n\nThe question was asked about B{on}. That and what came before it, with answers the learner may \
+         not have seen:\n\n{}",
+        near.join("\n\n")
+    ));
+    Ok(out)
 }
 
 /// Print what the learner sent since the teacher last looked, waiting for it up to `timeout` while the
@@ -134,8 +202,14 @@ pub(crate) fn wait(vault: &Vault, lesson: &Lesson, typed: &Typed, timeout: u64) 
         let blocks = lesson.blocks()?;
         let new = unseen(&blocks, &desk);
         if let Some(last) = new.last() {
-            desk.called(last.n)?;
-            let said: Vec<String> = new.iter().map(|b| sent(b, &blocks)).collect();
+            let put: Vec<&Block> = blocks
+                .iter()
+                .filter(|b| b.kind == "tangent" && b.n > desk.shown())
+                .collect();
+            desk.called(blocks.last().map_or(last.n, |b| b.n))?;
+            let mut said: Vec<String> = new.iter().map(|b| sent(b, &blocks)).collect();
+            // told with what the learner sent: it is not worth a turn of its own
+            said.extend(put.iter().map(|b| linked(b)));
             println!("{}", said.join("\n\n"));
             if new.iter().any(|b| b.kind == "abandon") {
                 out::next("end your turn: there is nothing more to do");
@@ -147,8 +221,9 @@ pub(crate) fn wait(vault: &Vault, lesson: &Lesson, typed: &Typed, timeout: u64) 
             }
             return Ok(0);
         }
-        let over = stage_of(&lesson.page(vault)?, &blocks).over();
-        if over || open_question(&blocks).is_none() {
+        let stage = stage_of(&lesson.page(vault)?, &blocks);
+        let over = stage.over();
+        if !waits(stage, &blocks) {
             println!(
                 "{}",
                 if over {

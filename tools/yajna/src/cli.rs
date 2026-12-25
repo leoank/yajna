@@ -1627,6 +1627,40 @@ pub enum LearnAction {
         #[arg(add = crate::complete::by(crate::complete::any))]
         about: Vec<String>,
     },
+    /// the learner: go off on a tangent of a lesson
+    ///
+    /// It is a lesson of its own, with a teacher of its own who knows the lesson so far; the lesson goes on beside
+    /// it. Its page is printed last.
+    #[command(
+        after_help = "Examples:\n  yajna learn tangent LSN-20261022-cz4k2m --on 16 \"What happens when two processes write?\""
+    )]
+    Tangent {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+        /// what you want to ask
+        #[arg(required = true)]
+        question: Vec<String>,
+        /// the number of the block it is about, 16 for B16
+        #[arg(long, value_name = "N")]
+        on: u64,
+    },
+    /// the teacher: put a tangent on the plan of the lesson it went off from
+    ///
+    /// For one that grew into something the lesson should know. The fields are one JSON object on stdin: label,
+    /// what the map calls it, and text, what came of it. The lesson's teacher is told with the learner's next
+    /// answer.
+    #[command(
+        after_help = "Examples:\n  echo '{\"label\": \"Two writers\", \"text\": \"…\"}' | yajna learn link LSN-20261022-cz4k2m"
+    )]
+    Link {
+        /// the tangent, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+        /// read the fields from this file, not from stdin
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
     /// the teacher: take a lesson on in this session
     ///
     /// Writes the session on the lesson's page and prints what `yajna learn brief` does.

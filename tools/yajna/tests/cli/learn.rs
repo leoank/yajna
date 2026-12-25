@@ -110,7 +110,13 @@ impl Lesson {
 
     fn page_path(&self) -> PathBuf {
         let mut pages = walk(&self.v.root.join("notes/lessons"));
-        pages.retain(|p| p.extension().is_some_and(|x| x == "md"));
+        let its = |p: &PathBuf| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(&self.id)
+        };
+        pages.retain(|p| p.extension().is_some_and(|x| x == "md") && its(p));
         pages.remove(0)
     }
 
@@ -745,7 +751,7 @@ fn two_who_write_at_once_write_two_blocks() {
 fn a_notebook_changes_how_it_is_taught() {
     let l = lesson();
     let out = l.v.run(&["learn", "method", "--sources"]);
-    assert_eq!(out.stdout.lines().count(), 6, "{}", out.stdout);
+    assert_eq!(out.stdout.lines().count(), 7, "{}", out.stdout);
     let own = l.v.root.join("notes/lessons/method");
     fs::create_dir_all(&own).unwrap();
     fs::write(own.join("40-questions.md"), "Ask in rhyme.\n").unwrap();
@@ -1082,4 +1088,178 @@ fn what_is_written_under_a_heading_stays_there() {
     fs::remove_file(l.v.root.join("a, b.py")).unwrap();
     let out = l.v.run(&["validate"]);
     assert_eq!(out.code, 0, "{}", out.stdout);
+}
+
+/// A run of `yajna learn …` on any lesson in a session of its own, with a body.
+fn in_session(l: &Lesson, session: &str, args: &[&str], body: Option<Value>) -> Out {
+    let env = [("CLAUDE_CODE_SESSION_ID", session), ("CLAUDECODE", "1")];
+    let body = body.map(|b| b.to_string());
+    let args = [&["learn"][..], args].concat();
+    l.v.run_with(&args, body.as_deref(), &env)
+}
+
+#[test]
+fn a_tangent_is_a_lesson_of_its_own_that_can_be_put_on_the_plan() {
+    let l = lesson().taught();
+    l.posts("say", json!({"text": "A line is a line.", "node": "line"}));
+    let on = l.blocks().len().to_string();
+    assert_eq!(l.teacher(&["wait"], None).code, 0);
+    // a person goes off, from something a teacher showed
+    let ask = [
+        "learn",
+        "tangent",
+        &l.id,
+        "What of two writers?",
+        "--on",
+        &on,
+    ];
+    let agents = l.v.run_with(&ask, None, TEACHER);
+    assert!(
+        agents.stderr.contains("a person's to write"),
+        "{}",
+        agents.stderr
+    );
+    let wrong = l.v.run(&["learn", "tangent", &l.id, "What?", "--on", "2"]);
+    assert!(
+        wrong.stderr.contains("B2 is nothing a teacher showed"),
+        "{}",
+        wrong.stderr
+    );
+    let out = l.v.run(&ask);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = l.v.read(&l.v.root.join(out.stdout.trim()));
+    let t = out.stdout.trim()["notes/lessons/".len()..][..l.id.len()].to_string();
+    for line in [
+        "kind: tangent".into(),
+        format!("parent: {}", l.id),
+        format!("from: B{on}"),
+    ] {
+        assert!(page.contains(&line), "{line}: {page}");
+    }
+    let nested = l.v.run(&["learn", "tangent", &t, "And?", "--on", "1"]);
+    assert!(
+        nested.stderr.contains("is a tangent already"),
+        "{}",
+        nested.stderr
+    );
+
+    // the lesson's own session does not take it, and its fork does not go on with the lesson
+    let out = l.teacher(&["brief"], None);
+    assert!(out
+        .stdout
+        .contains(&format!("- {t}, from B{on}: What of two writers?")));
+    let own = in_session(&l, "s-teacher", &["teach", &t], None);
+    assert!(own.stderr.contains("--fork-session"), "{}", own.stderr);
+    let brief = in_session(&l, "s-fork", &["teach", &t], None);
+    assert_eq!(brief.code, 0, "{}", brief.stderr);
+    for said in [
+        "# Stage: a tangent",
+        "stage **tangent**",
+        "A line is a line.",
+        "What of two writers?",
+    ] {
+        assert!(brief.stdout.contains(said), "{said}: {}", brief.stdout);
+    }
+    let stray = in_session(
+        &l,
+        "s-fork",
+        &["post", &l.id, "say"],
+        Some(json!({"text": "x", "node": "line"})),
+    );
+    assert!(
+        stray.stderr.contains(&format!("this session teaches {t}")),
+        "{}",
+        stray.stderr
+    );
+    assert!(l.page().contains("session_id: s-teacher"));
+
+    // it is talked in: whoever spoke last waits for the other
+    let quiz = in_session(
+        &l,
+        "s-fork",
+        &["post", &t, "quiz"],
+        Some(quiz("check", None)),
+    );
+    assert!(
+        quiz.stderr.contains("a tangent has no `quiz`"),
+        "{}",
+        quiz.stderr
+    );
+    let heard = in_session(&l, "s-fork", &["wait", &t, "--timeout", "0"], None);
+    assert!(
+        heard.stdout.contains("wrote: What of two writers?"),
+        "{}",
+        heard.stdout
+    );
+    let heard = in_session(&l, "s-fork", &["wait", &t, "--timeout", "0"], None);
+    assert!(
+        heard.stdout.contains("nothing waits for the learner"),
+        "{}",
+        heard.stdout
+    );
+    let ask = json!({"question": "On one machine?"});
+    assert_eq!(
+        in_session(&l, "s-fork", &["post", &t, "ask"], Some(ask)).code,
+        0
+    );
+    let heard = in_session(&l, "s-fork", &["wait", &t, "--timeout", "0"], None);
+    assert!(heard.stdout.contains("they are away"), "{}", heard.stdout);
+    let note = json!({"text": "Yes, one."}).to_string();
+    assert_eq!(
+        l.v.run_with(&["learn", "answer", &t, "note"], Some(&note), &[])
+            .code,
+        0
+    );
+    let say = json!({"text": "The second waits."});
+    let out = in_session(&l, "s-fork", &["post", &t, "say"], Some(say));
+    assert_eq!(
+        out.code, 0,
+        "what is said after a question answers it: {}",
+        out.stderr
+    );
+
+    // it grew: a block of the lesson, a line of its plan, and the teacher is told with the next answer
+    l.posts("quiz", self::quiz("check", Some("line")));
+    let link = json!({"label": "Two writers", "text": "They hold that a lock is waited for."});
+    let out = in_session(&l, "s-fork", &["link", &t], Some(link.clone()));
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let again = in_session(&l, "s-fork", &["link", &t], Some(link));
+    assert!(
+        again.stderr.contains("on the plan already"),
+        "{}",
+        again.stderr
+    );
+    let put = l.blocks().pop().unwrap();
+    assert_eq!(
+        (&put["kind"], &put["node"]),
+        (&json!("tangent"), &json!("line"))
+    );
+    let line = format!("- Two writers ([[{t}]], from `line`)");
+    assert!(l.page().contains(&line), "{}", l.page());
+    let alone = l.teacher(&["wait", "--timeout", "0"], None);
+    assert!(alone.stdout.contains("they are away"), "{}", alone.stdout);
+    l.answers(json!({"pick": 2}));
+    let told = l.teacher(&["wait", "--timeout", "0"], None);
+    assert!(
+        told.stdout.contains("a lock is waited for"),
+        "{}",
+        told.stdout
+    );
+    // a plan that is changed keeps it
+    l.posts("plan", plan());
+    assert!(l.page().contains(&line), "{}", l.page());
+
+    let done = json!({"summary": "The second writer waits."});
+    assert_eq!(
+        in_session(&l, "s-fork", &["post", &t, "done"], Some(done)).code,
+        0
+    );
+    let list = l.v.run(&["learn", "list"]);
+    assert!(
+        list.stdout.contains(&format!("(of {})", l.id)),
+        "{}",
+        list.stdout
+    );
+    let valid = l.v.run(&["validate"]);
+    assert_eq!(valid.code, 0, "{}{}", valid.stdout, valid.stderr);
 }

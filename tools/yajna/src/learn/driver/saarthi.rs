@@ -375,6 +375,42 @@ impl Driver for Hub {
         Ok(session)
     }
 
+    fn fork(
+        &self,
+        session: &str,
+        cwd: &Path,
+        prompt: &str,
+        labels: &[(&str, &str)],
+    ) -> Result<String, Failed> {
+        let labels = labels.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+        let forked = self.call(async {
+            let (mut hub, node_id) = self.at.node().await?;
+            // it keeps the mode of the session it comes from, and its labels until it is given others
+            // (EXP-20261225-rnewsb)
+            let ask = ForkRequest {
+                node_id: node_id.clone(),
+                session_id: session.to_string(),
+                to_node_id: node_id.clone(),
+                cwd: cwd.to_string_lossy().into_owned(),
+                prompt: prompt.to_string(),
+                model: self.at.model.clone(),
+                ..Default::default()
+            };
+            let forked = done(hub.fork(ask).await?.into_inner())?;
+            let ask = SetLabelsRequest {
+                node_id,
+                session_id: forked.clone(),
+                set: labels.collect(),
+                ..Default::default()
+            };
+            // the session is there and works whatever comes of its labels
+            let _ = hub.set_labels(ask).await;
+            Ok(forked)
+        })?;
+        self.busy(&forked);
+        Ok(forked)
+    }
+
     fn find(&self, label: (&str, &str)) -> Result<Vec<String>, Failed> {
         let found = self.call(async {
             let mut hub = self.at.connect().await?;
