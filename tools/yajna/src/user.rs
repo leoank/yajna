@@ -61,7 +61,7 @@ pub(crate) struct State {
     pub(crate) repos: BTreeMap<String, Seen>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Seen {
     pub(crate) path: String,
     #[serde(default)]
@@ -320,7 +320,8 @@ pub(crate) fn prune() -> Res<Vec<String>> {
 }
 
 /// Where an entry from elsewhere is written for the notebook at `path`: there when it was chosen, else in
-/// its main checkout.
+/// its main checkout. One that the config pins is a choice too, and is written to where it is when it has no
+/// main checkout.
 pub(crate) fn written_at(path: &Path) -> Res<PathBuf> {
     let chosen = load_state().repos.into_values();
     if chosen
@@ -329,7 +330,11 @@ pub(crate) fn written_at(path: &Path) -> Res<PathBuf> {
     {
         return Ok(path.to_path_buf());
     }
-    main_checkout(path)
+    main_checkout(path).or_else(|why| {
+        let pinned = user_config().unwrap_or_default().repos;
+        let pinned = pinned.values().any(|r| native(&r.path()) == native(path));
+        pinned.then(|| path.to_path_buf()).ok_or(why)
+    })
 }
 
 /// The checkout of the repo's default branch that holds this notebook: entries from
@@ -441,21 +446,54 @@ pub(crate) fn lookup(name: &str, cfg: &UserConfig) -> Option<PathBuf> {
     if let Some(r) = cfg.repos.get(name) {
         return Some(r.path()).filter(|p| is_notebook(p));
     }
-    let state = load_state();
-    let before = state.repos.get(name)?;
+    // decided on a copy, since git is asked, and written only if nobody changed it meanwhile
+    let before = load_state().repos.remove(name)?;
     let mut now = before.clone();
-    if !now.settle() {
+    let there = now.settle();
+    if there
+        && !now.chosen
+        && !now.others.is_empty()
+        && main_checkout(Path::new(&now.path)).is_err()
+    {
+        // one that cannot be written to from elsewhere, as after another branch was checked out in it
+        let other = now
+            .others
+            .iter()
+            .find(|o| main_checkout(Path::new(o)).is_ok());
+        if let Some(other) = other.cloned() {
+            now.turn_to(other);
+        }
+    }
+    let put = |to: Option<Seen>| {
+        let _ = change_state(|state| {
+            if state.repos.get(name) != Some(&before) {
+                return (false, ());
+            }
+            match to {
+                Some(s) => state.repos.insert(name.to_string(), s),
+                None => state.repos.remove(name),
+            };
+            (true, ())
+        });
+    };
+    if !there {
         crate::out::note(format!(
             "forgot {name}: no {CONFIG_NAME} at {} any more",
             now.path
         ));
-        let _ = change_state(|state| (state.repos.remove(name).is_some(), ()));
+        put(None);
         return None;
     }
     if now.path != before.path {
         crate::out::note(format!(
-            "{name} is no longer at {}; using {}",
-            before.path, now.path
+            "{name} {} {}; using {}",
+            if is_notebook(Path::new(&before.path)) {
+                "cannot be written to at"
+            } else {
+                "is no longer at"
+            },
+            before.path,
+            now.path
         ));
     } else if !now.chosen {
         for o in &now.others {
@@ -466,9 +504,8 @@ pub(crate) fn lookup(name: &str, cfg: &UserConfig) -> Option<PathBuf> {
         }
     }
     let path = PathBuf::from(&now.path);
-    if now.path != before.path || now.others.len() != before.others.len() {
-        let put = |state: &mut State| (true, state.repos.insert(name.to_string(), now));
-        let _ = change_state(put);
+    if now != before {
+        put(Some(now));
     }
     Some(path)
 }

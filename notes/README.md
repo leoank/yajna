@@ -137,6 +137,8 @@ What was tried and dropped, and why, so nobody tries it again.
   people and agents alike (ADR-0020).
 - A shared counter does not survive parallel branches without a check before merging
   (ADR-0021).
+- React sets `dangerouslySetInnerHTML` again whenever it is given another object, though the HTML is the same: whatever was drawn in it
+  (a mermaid diagram) is undone at the next render. Give it one object for as long as the HTML is ([[PHS-20261225-rn5am7]]).
 - Links quoted inside code spans are text; validation that ignored code spans failed on
   documentation that only described the syntax.
 - Google Docs' Markdown export cannot give a page's source back (code, list and heading

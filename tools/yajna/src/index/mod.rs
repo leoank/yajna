@@ -9,8 +9,11 @@
 pub(crate) mod query;
 pub(crate) mod update;
 
+use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::Connection;
@@ -129,12 +132,61 @@ fn hold(path: &Path) -> Option<File> {
     Some(file)
 }
 pub(crate) fn used(path: &Path) -> Option<File> {
+    if let Ok(mut opened) = OPENED.lock() {
+        opened.insert(path.to_path_buf());
+    }
     hold(path).filter(|f| f.lock_shared().is_ok())
+}
+
+/// The cache files this process has opened, and whether SQLite met damage in one since they were last
+/// looked over. A query's error is an empty answer to most who ask, so SQLite is asked to say it here.
+static OPENED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+static MET_DAMAGE: AtomicBool = AtomicBool::new(false);
+/// Whether anything this process asked may have been answered with less than there is.
+static LACKED: AtomicBool = AtomicBool::new(false);
+
+/// Hear of damage from SQLite itself, whichever query meets it. To be called before any database is opened.
+pub(crate) fn listen_for_damage() {
+    fn said(code: std::os::raw::c_int, _: &str) {
+        // SQLITE_CORRUPT and SQLITE_NOTADB, in the low byte of what they are made more exact by
+        if matches!(code & 0xff, 11 | 26) {
+            MET_DAMAGE.store(true, Relaxed);
+        }
+    }
+    // SAFETY: no connection is open, and the callback calls nothing of SQLite's
+    let _ = unsafe { rusqlite::trace::config_log(Some(said)) };
+}
+
+/// Take away what was damaged of the files opened, if damage was met; whether an answer may lack something for it.
+pub(crate) fn mend_opened() -> bool {
+    if !MET_DAMAGE.swap(false, Relaxed) {
+        return LACKED.load(Relaxed);
+    }
+    let opened = OPENED.lock().map(|o| o.clone()).unwrap_or_default();
+    for path in opened.iter().filter(|p| damaged(p)) {
+        // a history that cannot be read is asked of git again, so no answer lacked anything for it
+        if path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("index-"))
+        {
+            LACKED.store(true, Relaxed);
+        }
+        if let Err(why) = take_away(path) {
+            crate::out::warn(why);
+        }
+    }
+    LACKED.load(Relaxed)
 }
 
 /// Whether the database at `path` is damaged, as SQLite finds when it reads all of it. One that is locked, or
 /// cannot be opened for another reason, is not.
 pub(crate) fn damaged(path: &Path) -> bool {
+    // held as by any other that opens it
+    let _held = used(path);
+    reads_damaged(path)
+}
+
+fn reads_damaged(path: &Path) -> bool {
     use rusqlite::{
         Error::SqliteFailure,
         ErrorCode::{DatabaseCorrupt, NotADatabase},
@@ -169,7 +221,7 @@ pub(crate) fn take_away(path: &Path) -> Res<()> {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
-    if damaged(path) {
+    if reads_damaged(path) {
         for x in ["", "-wal", "-shm"] {
             let _ = fs::remove_file(format!("{}{x}", path.display()));
         }
@@ -280,6 +332,8 @@ impl Index {
     /// An index that turns out to be damaged is started again, once; any other failure, a lock above all, leaves it.
     pub fn open(vault: &Vault, force: bool) -> Res<Index> {
         let path = index_path(vault);
+        // what a query before this one met
+        mend_opened();
         match Self::opened(vault, &path, force) {
             Err(_) if damaged(&path) => {
                 take_away(&path)?;

@@ -14,8 +14,9 @@ failed at every write. When the recorded one was moved away, the good one beside
 
 ## Decision
 1. **`yajna repos use <path>` chooses**, in the state file. What is chosen is written to as it is, whatever branch it is on: the choice
-   says so. An entry of the config still wins.
-2. **Without a choice, one that can be written to comes before one that cannot**, and then the first recorded.
+   says so. An entry of the config still wins, and is a choice too: it is written to where it is when its default branch is checked out nowhere.
+2. **Without a choice, one that can be written to comes before one that cannot**, and then the first recorded. That is asked at each write from elsewhere, since a branch may be
+   changed after it was recorded.
 3. **The default branch is not guessed where there is a doubt.** It is what `origin/HEAD` says, `main`, `master`, or the only branch of a
    repository without a remote. Else a write from elsewhere is refused, with the two ways to settle it.
 4. **`yajna repos` says what it knows**: the checkouts that are not used, and why one cannot be written to. `prune` drops what is gone, and a

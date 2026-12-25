@@ -92,8 +92,17 @@ pub(crate) fn overview(vault: &Vault, id: &str, text: &str) -> Res<String> {
         ));
     }
     let (home, page) = find(vault, id)?;
-    if matches!(page.field("status"), Some("merged" | "closed")) {
-        return Err(format!("{id} is {}", page.field("status").unwrap_or("")));
+    let status = page.field("status").unwrap_or("");
+    if !matches!(status, "open" | "changes_requested") {
+        return Err(format!(
+            "{id} is {status}, and what was read then is not written over"
+        ));
+    }
+    let (by, author) = (author_of(vault)?, page.field("author").unwrap_or(""));
+    if by.starts_with("agent:") && by != author {
+        return Err(format!(
+            "{by}: {author} opened {id} and says what it is; comment on it instead"
+        ));
     }
     let old = crate::vault::read_text(&page.path).at(&page.path)?;
     let mut lines: Vec<String> = old.lines().map(str::to_string).collect();

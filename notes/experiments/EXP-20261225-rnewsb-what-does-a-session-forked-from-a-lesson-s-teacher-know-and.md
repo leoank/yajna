@@ -55,7 +55,7 @@ Listed from each run's `asks:` and `found:`; metric runs also land in
 results.tsv. Notes on the runs as a whole go here.
 
 ## Conclusion
-A draft by agent:claude, for ank to approve. From [[RUN-20261225-rnmen7]].
+A draft by agent:claude, for ank to approve. From [[RUN-20261225-rnmen7]] and [[RUN-20261225-sfcx6a]].
 
 **A tangent can be a fork of the lesson's teacher, made at any moment.**
 
@@ -66,6 +66,9 @@ A draft by agent:claude, for ank to approve. From [[RUN-20261225-rnmen7]].
 3. **P4 held**: a fork is the client's own in the watch, and carries the labels of the session it came from. `SetLabels` changes them. So a
    tangent's teacher is given its own `yajna.lesson` label right after the fork, or a start would take it for the lesson's.
 4. P5 and P6 held: the ID is the fork's own, and the first post came 5 to 17 s after the request.
+
+5. **In a lesson it works as it does in the probe** ([[RUN-20261225-sfcx6a]]): asked while the lesson's first question was open, the fork
+   answered after 22 s from code it had tried, the lesson went on beside it, and neither took the other's lesson.
 
 What it does not show: a teacher with a long transcript, where a fork has more to copy and to read; and saarthi 0.30, whose fork cuts at the
 end of the last *finished* turn unless it is told a point. There a teacher that waits inside a long turn would be forked without that turn,

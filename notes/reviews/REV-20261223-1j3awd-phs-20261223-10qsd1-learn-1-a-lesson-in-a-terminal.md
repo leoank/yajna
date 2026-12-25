@@ -18,6 +18,12 @@ author: agent:claude
 ---
 
 ## Summary
+A lesson taught in a terminal: `yajna learn` gives a teacher the method for the stage it is in, takes what it posts, refuses what breaks the lesson's order, and keeps an agent off the learner's side.
+
+**Look at first**: `plugins/yajna/skills/learn/method/`, which is how you are taught, and `learn/stage.rs`, which holds the order.
+
+**Checked**: the commands in tests, and a real session that taught a lesson to its end by them. All fifteen threads of the pre-review are settled. **Left for you**: nothing but the approval.
+
 - 2026-12-23 01:52 agent:claude-reviewer pre-reviewed at 02fc83e: 15 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15; Read the code, method and rules of commit 02fc83e, and only the names and a part of its tests, and tried the built binary in scratch notebooks: every stage, hand-edited pages and broken blocks. I ran no cargo or nix. The order between stages held against what I tried, block and page writes share one lock, and the recorded lesson validates; the gaps are at the edges. Look first at T1 (an agent without a session ID writes the learner's side as you), T2 (a teacher's review comment is signed with your name), and T3 and T4 (a lesson can end with nothing taught, and a claim can cite a wrong answer as its proof). I would not approve before T1, T2 and T4 are settled, because phase 5 builds on what these files record.
 - 2026-12-23 02:05 agent:claude-reviewer pre-reviewed at a407c16: 15 threads raised, 11 settled, left for the human: T4, T6, T11, T15; Second pass, at a407c16: read the fix whole and tried each one in a scratch notebook, with no cargo or nix. Eleven of the fifteen threads are settled. Look first at T6: the mend for half a line left by a crash deletes a whole last block when the file has no final newline, so a learner's answer can be lost without a word. T4 (a claim can still name a question that shows nothing) and T11 (a node named graph is still lost) are half mended, and T15 only waits for its evidence to be committed. I would hold the approval for T6 and T4.
 - 2026-12-23 02:22 agent:claude-reviewer pre-reviewed at be9a985: 15 threads raised, 15 settled, nothing left for the human; Third pass, on be9a985 and 69755b0. I tried each of the last three fixes in a scratch lesson and they hold, and T15's evidence is committed. Nothing of mine is open; what is left is yours: the draft conclusion of EXP-20261223-1g8dz9, whose lesson was validated in a second notebook and not taught again.

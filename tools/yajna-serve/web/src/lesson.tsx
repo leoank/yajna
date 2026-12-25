@@ -21,12 +21,11 @@ export function LessonView({ id }: { id: string }) {
   const { data, error, refetch } = useLesson(id);
   const l = data?.id === id ? data : undefined;
   useLessonStream(id, (s) => {
-    if (s.id !== id) return;
-    const has = queryClient.getQueryData<Lesson>(keys.lesson(id));
+    const has = queryClient.getQueryData<Lesson>(keys.lesson(s.id));
     if (!has) return;
-    const said = has.tangents.reduce((n, t) => n + t.n + 1, 0);
-    if (s.n > readUpTo(has) || s.beside !== said || (s.teacher === null) !== (has.teacher === null)) void refetch();
-    else queryClient.setQueryData<Lesson>(keys.lesson(id), { ...has, teacher: s.teacher });
+    const beside = has.tangents.reduce((n, t) => n + t.n + 1, 0);
+    if (s.n > readUpTo(has) || (s.id === id && s.beside !== beside) || (s.teacher === null) !== (has.teacher === null)) void queryClient.invalidateQueries({ queryKey: keys.lesson(s.id) });
+    else queryClient.setQueryData<Lesson>(keys.lesson(s.id), { ...has, teacher: s.teacher });
   });
   return (
     <Shell title={l?.asks ?? id} wide>
@@ -88,20 +87,30 @@ function Body({ l }: { l: Lesson }) {
     return () => { stop(); removeEventListener('wheel', stop); removeEventListener('touchstart', stop); };
   }, []);
   useEffect(() => {
-    const go = (e: Event) => {
-      const p = parts.filter((p) => p.node === (e as CustomEvent<string>).detail).at(-1);
-      if (!p) return;
-      setFolded((f) => ({ ...f, [p.key]: false }));
-      requestAnimationFrame(() => document.getElementById(`part-${p.key}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    const show = (p: Part | undefined, id: string) => {
+      if (p) setFolded((f) => ({ ...f, [p.key]: false }));
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     };
-    addEventListener('yajna-station', go);
-    return () => removeEventListener('yajna-station', go);
-  }, [parts]);
+    const station = (e: Event) => {
+      const p = parts.filter((p) => p.node === (e as CustomEvent<string>).detail).at(-1);
+      if (p) show(p, `part-${p.key}`);
+    };
+    const block = (e: Event) => {
+      const n = (e as CustomEvent<number>).detail;
+      const p = parts.find((p) => p.blocks.some((b) => b.n === n));
+      // one of the first questions is told with the assessment, and an open one is at the end
+      show(p ?? parts[0], p ? `b${n}` : n === l.open ? 'open' : `part-${parts[0]?.key}`);
+    };
+    addEventListener('yajna-station', station);
+    addEventListener('yajna-block', block);
+    return () => { removeEventListener('yajna-station', station); removeEventListener('yajna-block', block); };
+  }, [parts, l.open]);
 
-  const canAsk = canWrite && l.stage !== 'abandoned' && l.stage !== 'waiting';
+  // a tangent is talked in, and has none of its own
+  const canAsk = canWrite && !l.parent && l.stage !== 'abandoned' && l.stage !== 'waiting';
   return (
     <div className="lesson">
-      <Head title={<Inline>{l.asks}</Inline>} crumbs={<><Link to="learn">Learn</Link> <span>/</span> <PageLink id={l.id} className="id" /></>}>
+      <Head title={<Inline>{l.asks}</Inline>} crumbs={<><Link to="learn">Learn</Link> <span>/</span> {l.parent && <><Link to={`learn/${l.parent}`}>its lesson</Link> <span>/</span> </>}<PageLink id={l.id} className="id" /></>}>
         <Chip is={l.stage} dot />
         {l.about.map((a) => <PageLink key={a} id={a} className="chip" />)}
         {l.sources.map((s) => (s.file ? <Link key={s.path} to={fileTo(s.file)} className="chip wraps">{s.path}</Link> : <span key={s.path} className="chip wraps">{s.path}</span>))}

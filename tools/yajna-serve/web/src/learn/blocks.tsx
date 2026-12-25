@@ -247,7 +247,7 @@ export function drawn(l: Lesson): Block[] {
 }
 
 /** Some of a lesson's blocks, each with what was asked beside it. */
-export function Blocks({ blocks, lesson, ask }: Around & { blocks: Block[] }) {
+export function Blocks({ blocks, lesson, ask, apart }: Around & { blocks: Block[]; apart?: boolean }) {
   return (
     <>
       {blocks.map((b) => {
@@ -257,7 +257,7 @@ export function Blocks({ blocks, lesson, ask }: Around & { blocks: Block[] }) {
         // what can be asked about is what a teacher showed
         const canAsk = ask && b.by.startsWith('agent:') && b.kind !== 'claim';
         return (
-          <article key={b.n} className="block" data-kind={b.kind} data-n={b.n} id={`b${b.n}`}>
+          <article key={b.n} className="block" data-kind={b.kind} data-n={b.n} id={apart ? undefined : `b${b.n}`}>
             {draw(b, { lesson, ask })}
             {b.kind === 'note' && <Beside b={b} lesson={lesson} />}
             {asked.map((s) => <Beside key={s.n} b={s} lesson={lesson} />)}

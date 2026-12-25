@@ -18,6 +18,12 @@ author: agent:claude
 ---
 
 ## Summary
+What a lesson is, decided and written down before any of it was built: a page (`LSN`) with a file of what was said beside it, taught by an agent's session through `yajna learn`, and claims that say where the code bears them out. Three decision records, the page type with its schema and template, and the rules for agents.
+
+**Look at first**: ADR-0062 to 0064, which wait for you, and `.gitignore`: this repository is public, so its lessons stay out of git, as you chose.
+
+**Checked**: the schemas against the page types by the tests. Nothing runs yet in this phase. **Left for you**: the three records.
+
 - 2026-12-23 01:52 agent:claude-reviewer pre-reviewed at 60733c0: 2 threads raised, 0 settled, left for the human: T1, T2; Read commit 60733c0 against sections 3, 4 and 7 of docs/learn-plan.md, the three ADRs, the schema, the template and the diff of the neusis pull request (open, and it names the command as not yet released); I ran no cargo or nix. The contract follows the plan and I would approve it once T1 is answered. Look first at T1, whether this repo's lessons stay out of git, which the plan left to you, and at T2, a sentence in ADR-0062 that is not true of links.
 - 2026-12-23 02:05 agent:claude-reviewer pre-reviewed at 60733c0: 2 threads raised, 2 settled, nothing left for the human; Second pass. T1 is answered: the choice was asked of ank before the work, and the phase now says so. T2 is mended in ADR-0062 and the rules in a407c16. I have nothing left on this phase; what remains is the human's approval, of the review and of the three proposed records.
 

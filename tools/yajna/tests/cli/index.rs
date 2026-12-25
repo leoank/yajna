@@ -946,6 +946,16 @@ fn a_damaged_index_is_started_again_and_one_that_is_locked_is_left() {
         );
         assert_eq!(v.run(&["tree", "PRJ-0001"]).stdout, tree);
     }
+    // damage that a query meets after the update: nobody is told less than there is without a word
+    damage(&index, "plink");
+    let out = v.run(&["show", "PRJ-0001"]);
+    assert!(
+        out.code == 1 && out.stderr.contains("run it again"),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
+    assert_eq!(v.run(&["show", "PRJ-0001"]).code, 0);
     fs::write(&index, "this is no database, and is longer than a header of one hundred bytes would be, so that it is read").unwrap();
     assert_eq!(v.run(&["tree", "PRJ-0001"]).stdout, tree);
 
@@ -985,19 +995,20 @@ fn a_damaged_history_is_started_again() {
         panic!("no history was kept")
     };
     damage(&history, "commit_info");
-    assert_eq!(
-        v.run(&["phase", "log", &id]).stdout,
-        log,
-        "slower, and the same"
-    );
-    let out = v.run(&["index"]);
+    // what cannot be read of it is asked of git
+    let out = v.run(&["phase", "log", &id]);
+    assert_eq!((out.code, out.stdout), (0, log));
     assert!(
-        out.code == 0 && out.stderr.contains("git-"),
+        out.stderr.contains("was damaged and is started again"),
         "{}",
         out.stderr
     );
+    // and it is kept anew, and looked over by the command that looks
+    assert_eq!(v.run(&["phase", "log", &id]).code, 0);
+    damage(&history, "commit_info");
+    let out = v.run(&["index"]);
     assert!(
-        out.stderr.contains("was damaged and is started again"),
+        out.code == 0 && out.stderr.contains("was damaged and is started again"),
         "{}",
         out.stderr
     );

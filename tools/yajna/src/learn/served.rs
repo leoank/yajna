@@ -384,12 +384,14 @@ impl Lessons for Served {
         let vault = Vault::open(self.root.clone())?;
         let pages = pages(&vault).into_iter();
         let states = pages
-            .filter(|p| id.is_none() || p.id() == id)
+            // a lesson that is followed brings its tangents, so that a browser follows them all on one stream
+            .filter(|p| id.is_none() || p.id() == id || parent(p) == id)
             .filter_map(|p| listed(&vault, p).ok())
             .map(|l| {
                 let project = l.page.field("project");
                 // what is said in its tangents changes the lesson on the screen too
-                let its = id.map_or(Vec::new(), |id| tangents(&vault, id));
+                let its = id.filter(|id| l.page.id() == Some(*id));
+                let its = its.map_or(Vec::new(), |id| tangents(&vault, id));
                 let beside = its.into_iter().filter_map(|t| listed(&vault, t).ok());
                 let beside: u64 = beside.map(|t| t.n + 1).sum();
                 json!({

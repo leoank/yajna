@@ -28,7 +28,7 @@ none of your context and starts there. In a few short paragraphs or a list, in w
 4. **What is left** for the person: a decision, a check only they can make.
 
 Not a list of commits or files, which the review has. Write it again when the work has moved on; it stands at the top of
-*Summary*, over the dated lines, which are yajna's. `yajna review todo` lists the reviews of yours that lack one, and
+*Summary*, over the dated lines, which are yajna's. Only its author and a person write it, and only while the review is open. `yajna review todo` lists the reviews of yours that lack one, and
 `pre-review` refuses them.
 
 ## Threads

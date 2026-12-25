@@ -93,7 +93,7 @@ export function Quote({ text, path, from }: { text: string; path: string; from: 
 const atPageEnd = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
 const toPageEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
 
-export default function Code({ url, path, size, mtime, follow, lines, start = 0 }: { url: string; path: string; size: number; mtime: number; follow: boolean; lines?: Lines; start?: number }) {
+export default function Code({ url, path, size, mtime, follow, apart, lines, start = 0 }: { url: string; path: string; size: number; mtime: number; follow: boolean; apart?: boolean; lines?: Lines; start?: number }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | undefined>(undefined);
   /** bytes shown, and what decodes them across appends */
@@ -160,7 +160,7 @@ export default function Code({ url, path, size, mtime, follow, lines, start = 0 
     lastMtime.current = mtime;
     if (size < loaded.current) return setGeneration((g) => g + 1);
     if (size === loaded.current) return setGeneration((g) => g + 1);
-    const stick = atPageEnd();
+    const stick = !apart && atPageEnd();
     const from = loaded.current;
     (async () => {
       const res = await fetch(url, { headers: { Range: `bytes=${from}-${size - 1}` } });

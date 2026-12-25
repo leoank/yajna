@@ -275,6 +275,10 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
     nb.teach(tangent, "say", text="Because a rate is then a slope; see `code/fit.py:7`.")
     if not await shows(page, "a rate is then a slope"):
         return ["what a tangent's teacher says does not arrive"]
+    # a third block, as the lesson has a third of its own on the screen
+    nb.teach(tangent, "say", text="And a slope can be compared.")
+    if not await shows(page, "a slope can be compared"):
+        return ["a tangent's second answer does not arrive"]
     await page.get_by_role("button", name="Put it on the plan").click()
     if not await shows(page, "on the plan") or await page.locator(".plan .mermaid g.node").filter(has_text="logarithm").count() + await page.get_by_role("button", name="The plan").count() < 1:
         return ["a tangent is not put on the plan"]
@@ -285,6 +289,21 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
     await page.get_by_role("button", name="Back").click()
     if not await shows(page, "a rate is then a slope"):
         return ["there is no way back from a link to the tangent"]
+    # back to where it went off, though that part is folded
+    for head in await page.locator(".part-head[aria-expanded=true]").all():
+        await head.click()
+    await page.locator(".panel").get_by_role("button", name="A line in log space").click()
+    if not await shows(page, "It bends up in the readings"):
+        return ["a tangent does not lead back to where it went off"]
+    for head in await page.locator(".part-head[aria-expanded=false]").all():
+        await head.click()
+    await page.locator("#b3").first.wait_for()
+    if await page.evaluate("(() => { const ids = [...document.querySelectorAll('[id]')].map((e) => e.id).filter((i) => /^b\\d+$/.test(i)); return ids.length !== new Set(ids).size })()"):
+        return ["a block of a tangent has the id of one of the lesson"]
+    own = await context.new_page()
+    await own.goto(f"{at}learn/{tangent}")
+    if not await shows(own, "a rate is then a slope") or await own.locator(".ask").count():
+        return ["a tangent's own screen offers what a tangent does not take"]
     await page.keyboard.press("Escape")
     await page.wait_for_function("[...document.querySelectorAll('.plan .mermaid g.node')].some((n) => n.textContent.includes('logarithm'))")
     await page.get_by_label("Your answer").fill("Nothing divides yet.")
@@ -337,6 +356,19 @@ async def peek(context, nb: Notebook, at: str) -> list[str]:
         return [f"a link is not looked at while the pointer rests on it: {str(e).splitlines()[0]}"]
     if not page.url.endswith(nb.lesson_done):
         return ["a look at a link leaves the page"]
+    # a log opens at its end in the files view; looked at beside another page it moves nothing
+    (nb.root / "notes/long.log").write_text("".join(f"reading {n}\n" for n in range(2000)))
+    (nb.root / "notes/long.md").write_text("[the log](long.log)\n\n" + "A line.\n\n" * 80)
+    await page.goto(f"{at}files/notes/long.md", wait_until="networkidle")
+    await page.locator(".prose a", has_text="the log").hover()
+    try:
+        await page.locator(".peek .cm-line").first.wait_for(timeout=5000)
+        await page.wait_for_timeout(500)
+    except Exception:
+        return ["a log is not looked at while the pointer rests on its link"]
+    if await page.evaluate("scrollY") or not await page.locator(".peek").count():
+        return ["a look at a log scrolls the page under it"]
+    await page.close()
     return []
 
 

@@ -1160,6 +1160,13 @@ fn a_tangent_is_a_lesson_of_its_own_that_can_be_put_on_the_plan() {
     ] {
         assert!(brief.stdout.contains(said), "{said}: {}", brief.stdout);
     }
+    // nor does one that has not begun yet, or any other session but by saying so
+    let early = in_session(&l, "s-other", &["wait", &l.id, "--timeout", "0"], None);
+    assert!(
+        early.stderr.contains("another session teaches"),
+        "{}",
+        early.stderr
+    );
     let stray = in_session(
         &l,
         "s-fork",
@@ -1217,6 +1224,11 @@ fn a_tangent_is_a_lesson_of_its_own_that_can_be_put_on_the_plan() {
         "what is said after a question answers it: {}",
         out.stderr
     );
+
+    // answered, it rests: it asks for nothing in a list
+    let list = l.v.run(&["learn", "list"]).stdout;
+    let its = list.lines().find(|r| r.starts_with(&t)).unwrap();
+    assert!(!its.contains("waits for you"), "{list}");
 
     // it grew: a block of the lesson, a line of its plan, and the teacher is told with the next answer
     l.posts("quiz", self::quiz("check", Some("line")));

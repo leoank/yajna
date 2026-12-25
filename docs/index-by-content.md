@@ -209,8 +209,9 @@ a day: opening a database reads its first page and no more.
   quick_check`). Damage, or no database at all, and the file is taken away and built again, once, with a note. Anything
   else, a lock above all, is the error it is and the file stays: the index was once deleted for any failure to open, which is
   a way to damage it while another process writes.
-- **`yajna index` and a service's walk look first**, every time: a query that meets damage in a page the update does not
-  touch would not be told.
+- **SQLite is listened to.** A query that meets damage gives most who ask an empty answer, so SQLite's own log says it: a command then takes
+  the file away, says that its answer may lack something and exits 1; a service does so before it opens the index again.
+- **`yajna index` and a service's walk look first**, every time.
 - **Nobody's open file is taken away.** Whoever uses the file holds a shared lock on `<name>.lock` beside it, and it is taken
   away under an exclusive one, by a process that has looked again under it.
 - A worktree that is new to the file is walked whole, whatever the watcher has to say.

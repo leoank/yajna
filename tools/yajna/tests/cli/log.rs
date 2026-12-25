@@ -715,6 +715,33 @@ fn a_notebook_with_several_checkouts_is_written_where_it_can_and_where_it_is_tol
         "{v}"
     );
 
+    // one whose branch was changed since gives way to one that can be written to
+    let recorded = home.dir.path().join("state/yajna/repos.toml");
+    let unchosen = lab.read(&recorded).replace("chosen = true\n", "");
+    fs::write(&recorded, unchosen).unwrap();
+    let out = run(&near, &["log", "--in", "yajna", "w"]);
+    assert!(
+        out.code == 0 && out.stderr.contains("cannot be written to at"),
+        "{}",
+        out.stderr
+    );
+    assert!(run(&near, &["repos"])
+        .stdout
+        .contains(real.to_str().unwrap()));
+    // and one the config pins is as good as chosen
+    home.config(&format!("[repos]\nyajna = {to:?}\n"));
+    let before = line(&clone);
+    assert_eq!(run(&near, &["log", "--in", "yajna", "p"]).code, 0);
+    assert_eq!(
+        (
+            before.as_str(),
+            git(&clone, &["rev-list", "--count", "HEAD"]).trim()
+        ),
+        ("docs(notes): log", "3")
+    );
+    home.config("");
+    assert_eq!(run(&near, &["repos", "use", to]).code, 0);
+
     // gone, the one that is left takes its place, and only then is the name forgotten
     fs::rename(&clone, near.join("gone")).unwrap();
     let out = run(&near, &["log", "--in", "yajna", "z"]);
