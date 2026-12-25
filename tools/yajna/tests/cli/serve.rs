@@ -2606,7 +2606,7 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
         teacher["why"]
             .as_str()
             .unwrap()
-            .contains("connecting to http://127.0.0.1"),
+            .contains(&format!("http://127.0.0.1:{port}: the hub is not reached")),
         "{teacher}"
     );
     let (status, why) = post(&format!("/api/lessons/{id}/teacher"), json!({"id": "t1"}));
@@ -2644,7 +2644,7 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
     assert!(
         start
             .stderr
-            .contains("warning: no teacher was started: connecting to"),
+            .contains("warning: no teacher was started: http://127.0.0.1"),
         "{}",
         start.stderr
     );
@@ -2652,7 +2652,7 @@ fn a_lesson_says_why_no_teacher_could_be_started() {
     let doctor = v.run(&["learn", "doctor"]);
     assert_eq!(doctor.code, 1);
     assert!(
-        doctor.stdout.contains("no  connecting to")
+        doctor.stdout.contains("no  http://127.0.0.1")
             && doctor.stdout.contains("ok  a server watches"),
         "{}",
         doctor.stdout

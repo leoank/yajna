@@ -1,93 +1,62 @@
 //! Teachers as sessions of saarthi (ADR-0063): yajna is a client of its hub, with a token of its own, and
-//! starts, prompts, resumes and watches sessions on this machine's own node. The client is
-//! asynchronous and the rest of yajna is not: a small runtime lives here, and the calls are plain
-//! functions. It answers no permission request by itself; `answer` is the owner's click.
+//! starts, prompts, resumes and watches sessions on this machine's own node. saarthi's client keeps the watch
+//! and asks again what got no answer. It is asynchronous and the rest of yajna is not: a small runtime lives
+//! here, and the calls are plain functions. It answers no permission request by itself; `answer` is the
+//! owner's click.
+//!
+//! A session has two IDs: the hub's, by which it is asked for, and its harness's, which a lesson has, since a
+//! teacher knows itself by no other. A session is taken here by either, and given by its harness's.
 //!
 //! The token is read from its file when it is used, and is in no message.
 
-use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use saarthi_client::control::{update::Body, *};
-use saarthi_client::event::{self, resolution::Decision, Resolution};
-use saarthi_client::{tonic, Client, Error};
+use saarthi_client::facts::Reason;
+use saarthi_client::v2::{Filter, HelloResponse, Life, NodeAct, Session, State};
+use saarthi_client::{mine, Failure, On, Seen, Token};
+use tokio::sync::watch::Receiver;
 
 use super::{Config, Driver, Failed, Held, Works};
 use crate::vault::Res;
 
 /// How long a call may take.
 const CALL: Duration = Duration::from_secs(20);
-/// How long to wait before the hub is asked again after it was lost: at first, and at most.
-const AGAIN: Duration = Duration::from_secs(2);
-const AT_MOST: Duration = Duration::from_secs(60);
-/// How long after a turn's end its last line is read: the hub says that a session is idle before it has
-/// that line, and says nothing when it comes, within 250 ms (EXP-20261223-e8g2m9).
-const WRITTEN: Duration = Duration::from_secs(1);
-/// How many of a transcript's last lines are read for the error a turn ended on, and how much of it is shown.
-const TAIL: u32 = 20;
+/// How long a hub may take to say that it is there, before a session is started and for `check`.
+const THERE: Duration = Duration::from_secs(3);
+/// How long to wait for the watch to say what the hub knew before it answered.
+const HEARD: Duration = Duration::from_secs(2);
+/// How much of the error a turn ended on is shown.
 const SHOWN: usize = 280;
 
 pub(super) struct Hub {
-    at: At,
-    heard: Arc<Mutex<Heard>>,
-    runtime: tokio::runtime::Runtime,
-}
-
-/// Where the hub is and who yajna is there.
-#[derive(Clone)]
-struct At {
-    hub: String,
+    hub: saarthi_client::Hub,
+    /// the hub's address, the token's file, the node and the model, as `learn.toml` has them
+    at: String,
     token_file: String,
     node: String,
     model: String,
+    /// the sessions this client launched, ended ones too: a teacher is taken up again
+    seen: Receiver<Seen>,
+    runtime: tokio::runtime::Runtime,
 }
 
-/// What the watch has heard.
-#[derive(Default)]
-struct Heard {
-    sessions: HashMap<String, Works>,
-    held: Vec<(String, Held)>,
-    /// the error the last turn ended on, of each session at rest that was asked about
-    errors: HashMap<String, Option<String>>,
-    /// why nothing is heard now; before the first answer, that there is none yet
-    silent: Option<String>,
-    tell: Vec<Sender<()>>,
-}
-
-impl Heard {
-    fn told(&mut self) {
-        self.tell.retain(|tx| tx.send(()).is_ok());
-    }
-}
-
-fn lock(heard: &Mutex<Heard>) -> MutexGuard<'_, Heard> {
-    heard.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-impl From<Error> for Failed {
-    fn from(e: Error) -> Failed {
-        match e {
-            Error::Connect { .. } => {
-                Failed::Unreached(format!("{e}: is it up, and is the address right?"))
-            }
-            Error::Status(s) => s.into(),
-            e => Failed::Refused(e.to_string()),
+/// A failure of the hub at `at`, as the owner is told it.
+fn failed(at: &str, e: Failure) -> Failed {
+    match e {
+        Failure::Unreached { .. } | Failure::Unsure { .. } => {
+            Failed::Unreached(format!("{at}: {e}: is it up, and is the address right?"))
         }
-    }
-}
-
-impl From<tonic::Status> for Failed {
-    fn from(s: tonic::Status) -> Failed {
-        use tonic::Code::{Cancelled, DeadlineExceeded, Unavailable, Unknown};
-        let said = format!("the hub says: {}", s.message());
-        match s.code() {
-            Unavailable | DeadlineExceeded | Cancelled | Unknown => Failed::Unreached(said),
-            _ => Failed::Refused(said),
-        }
+        Failure::Away { .. } => Failed::Unreached(e.to_string()),
+        // no fault of the lesson's, and asking again does not help
+        Failure::Outdated { .. } => Failed::Refused(format!(
+            "this yajna and saarthi's hub are too far apart in age for a teacher: {}",
+            // what a hub without the call says of it is nothing
+            e.to_string().trim_end_matches([' ', ':'])
+        )),
+        e => Failed::Refused(format!("the hub says: {e}")),
     }
 }
 
@@ -96,177 +65,60 @@ fn unread(e: &std::io::Error) -> String {
     format!("the file that `token_file` names cannot be read: {e}")
 }
 
-/// A command's answer: the session it names, or why it was refused.
-fn done(r: CommandResponse) -> Result<String, Failed> {
-    if r.ok {
-        Ok(r.session_id)
+/// The session a lesson names, by the harness's ID or, as it was started and not yet heard of, by the hub's.
+/// Of several with one harness's ID, the one that lives, or began last.
+fn named<'a>(all: impl IntoIterator<Item = &'a Session>, given: &str) -> Option<&'a Session> {
+    let its = |s: &&Session| !given.is_empty() && (s.id == given || s.harness_session == given);
+    let last = |s: &&Session| (s.state() != State::Ended, s.started_ms);
+    all.into_iter().filter(its).max_by_key(last)
+}
+
+/// What a lesson calls a session: the harness's ID, by which the teacher finds itself on the page, or the hub's
+/// while it has none.
+fn called(s: &Session) -> &str {
+    if s.harness_session.is_empty() {
+        &s.id
     } else {
-        Err(Failed::Refused(r.error))
+        &s.harness_session
     }
 }
 
-impl At {
-    async fn connect(&self) -> Result<Client, Failed> {
-        let token =
-            std::fs::read_to_string(&self.token_file).map_err(|e| Failed::Refused(unread(&e)))?;
-        Ok(Client::connect(&self.hub, &token).await?)
-    }
+/// What a lesson would call each of these but the one called `but`.
+fn others(there: &[Session], but: &str) -> Vec<String> {
+    let others = there.iter().filter(|s| named([*s], but).is_none());
+    others.map(|s| called(s).to_string()).collect()
+}
 
-    /// The hub, and what it says of this machine's node, connected or not.
-    async fn known(&self) -> Result<(Client, Node), Failed> {
-        let mut hub = self.connect().await?;
-        let nodes = hub
-            .list_nodes(ListNodesRequest {})
-            .await?
-            .into_inner()
-            .nodes;
-        let its = |n: &&Node| n.name == self.node || n.id == self.node;
-        match nodes.iter().find(its) {
-            Some(n) => Ok((hub, n.clone())),
-            None => Err(Failed::Refused(format!(
-                "the hub knows no node {}",
-                self.node
-            ))),
-        }
-    }
-
-    /// The hub, and its ID for this machine's node, to ask something of the node.
-    async fn node(&self) -> Result<(Client, String), Failed> {
-        match self.known().await? {
-            (hub, n) if n.connected => Ok((hub, n.id)),
-            // as while saarthi's node is started again: what is asked of it now is asked later
-            _ => Err(Failed::Unreached(format!(
-                "the node {} is not connected",
-                self.node
-            ))),
-        }
-    }
-
-    /// The error a session's last turn ended on, if it did.
-    async fn error(&self, session: &str) -> Result<Option<String>, Failed> {
-        // from the hub's own record: the node may be away
-        let (mut hub, node) = self.known().await?;
-        let ask = StreamSessionRequest {
-            node_id: node.id,
-            session_id: session.to_string(),
-            tail: TAIL,
-            // a page and its end, not what comes after
-            before_seq: i64::MAX as u64,
-            ..Default::default()
-        };
-        let mut lines = hub.stream_session(ask).await?.into_inner();
-        let mut error = None;
-        while let Some(line) = lines.message().await? {
-            said(&line, &mut error);
-        }
-        Ok(error)
-    }
-
-    /// Follow the sessions this client launched until the hub is lost.
-    async fn follow(&self, heard: &Mutex<Heard>) -> Result<(), Failed> {
-        let mut hub = self.connect().await?;
-        let you = hub.list_nodes(ListNodesRequest {}).await?.into_inner().you;
-        // the stream first: what changes while the lists are read is not missed
-        let watch = WatchRequest {
-            launched_by: you.clone(),
-            ..Default::default()
-        };
-        let mut updates = hub.watch(watch).await?.into_inner();
-        let list = ListSessionsRequest {
-            include_ended: true,
-            launched_by: you,
-            ..Default::default()
-        };
-        let sessions = hub.list_sessions(list).await?.into_inner().sessions;
-        let pending = hub.list_pending(ListPendingRequest {}).await?.into_inner();
-        {
-            let mut h = lock(heard);
-            h.sessions = sessions.iter().map(|s| (s.id.clone(), works(s))).collect();
-            h.held.clear();
-            h.errors.clear();
-            for p in pending.pending {
-                hold(&mut h, p);
-            }
-            h.silent = None;
-            h.told();
-        }
-        while let Some(update) = updates.message().await? {
-            let mut h = lock(heard);
-            match update.body {
-                Some(Body::Session(s)) => {
-                    let now = works(&s);
-                    if now == Works::Busy {
-                        h.errors.remove(&s.id);
-                    }
-                    if h.sessions.insert(s.id, now) == Some(now) {
-                        continue;
-                    }
-                }
-                Some(Body::Pending(p)) => hold(&mut h, p),
-                // a node that came back may be asked again what it could not be
-                Some(Body::Node(n)) if n.connected => {}
-                Some(Body::PendingClosed(p)) => {
-                    let id = p.closed.map(|c| c.pending_id).unwrap_or_default();
-                    h.held.retain(|(_, held)| held.id != id);
-                }
-                _ => continue,
-            }
-            h.told();
-        }
-        Err(Failed::Unreached("the hub closed the connection".into()))
+/// The hub's ID of the session a lesson names, to ask something of it.
+fn id_at_hub(seen: &Seen, given: &str) -> Result<String, Failed> {
+    match (named(seen.sessions.values(), given), &seen.away) {
+        (Some(s), _) => Ok(s.id.clone()),
+        // it may well be there
+        (None, Some(why)) => Err(Failed::Unreached(why.clone())),
+        // the hub says that it has none
+        (None, None) => Ok(given.to_string()),
     }
 }
 
-fn works(s: &event::Session) -> Works {
-    if s.ended_ms.is_some() {
-        Works::Ended
-    } else if s.status() == event::SessionStatus::Idle {
-        Works::Idle
-    } else {
-        Works::Busy
+fn works(s: &Session) -> Works {
+    match s.state() {
+        State::Ended => Works::Ended,
+        State::Idle => Works::Idle,
+        _ => Works::Busy,
     }
 }
 
-/// What one more line of a transcript makes of the error it ends on: Claude Code writes one as a reply
-/// with `isApiErrorMessage`, and whatever was said after it is no error.
-fn said(line: &event::Event, error: &mut Option<String>) {
-    let spoken = matches!(line.kind.as_str(), "assistant" | "user");
-    if line.source() != event::EventSource::Transcript || !spoken {
-        return;
-    }
-    let v: serde_json::Value = serde_json::from_str(&line.payload_json).unwrap_or_default();
-    if v["isSidechain"] == true {
-        return;
-    }
-    *error = None;
-    if v["isApiErrorMessage"] == true {
-        let parts = v["message"]["content"].as_array().into_iter().flatten();
-        let text: Vec<&str> = parts
-            .filter_map(|p| p["text"].as_str())
-            .flat_map(str::split_whitespace)
-            .collect();
-        let text = text.join(" ");
-        *error = Some(match text.char_indices().nth(SHOWN) {
-            Some((at, _)) => format!("{}…", &text[..at]),
-            None => text,
-        })
-        .filter(|t| !t.is_empty());
-    }
-}
-
-/// Keep a permission request, when it is of a session of ours.
-fn hold(h: &mut Heard, p: PendingOnNode) {
-    let Some(r) = p.request else { return };
-    let known = h.held.iter().any(|(_, held)| held.id == r.id);
-    if known || !h.sessions.contains_key(&r.session_id) {
-        return;
-    }
-    let held = Held {
-        id: r.id,
-        tool: r.tool_name,
-        input: r.tool_input_json,
+/// The error a session's last turn ended on, on one line.
+fn error(s: &Session) -> Option<String> {
+    let rests = works(s) != Works::Busy;
+    let last = s.last_turn.as_ref().filter(|_| rests)?;
+    let text: Vec<&str> = last.error.split_whitespace().collect();
+    let text = text.join(" ");
+    let text = match text.char_indices().nth(SHOWN) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text,
     };
-    h.held.push((r.session_id, held));
+    (last.reason() == Reason::Error && !text.is_empty()).then_some(text)
 }
 
 impl Hub {
@@ -278,229 +130,190 @@ impl Hub {
             };
             what.clone().ok_or_else(missing)
         };
-        let hub = need(&cfg.hub, "hub")?;
-        // anything else may be a token in the wrong place, which a failure to connect would repeat
-        if !hub.starts_with("http://") && !hub.starts_with("https://") {
+        let at = need(&cfg.hub, "hub")?;
+        let address = || {
             let path = super::config_path();
-            return Err(format!(
+            format!(
                 "{}: `hub` is an address, http://<host>:<port>",
                 path.display()
-            ));
-        }
-        let host = crate::run::record::host();
-        let at = At {
-            hub,
-            token_file: crate::serve::expand(&need(&cfg.token_file, "token_file")?),
-            node: cfg.node.clone().or(host).unwrap_or_default(),
-            model: cfg.model.clone().unwrap_or_default(),
+            )
         };
+        // anything else may be a token in the wrong place, which a failure to connect would repeat
+        if !at.starts_with("http://") && !at.starts_with("https://") {
+            return Err(address());
+        }
+        let token_file = crate::serve::expand(&need(&cfg.token_file, "token_file")?);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("yajna-teacher")
             .enable_all()
             .build()
             .map_err(|e| format!("runtime: {e}"))?;
-        let heard = Heard {
-            silent: Some("the hub has not answered yet".into()),
-            ..Default::default()
+        let (hub, seen) = {
+            let _in = runtime.enter();
+            let token = Token::File(token_file.clone().into());
+            let hub = saarthi_client::Hub::at(&at, token).map_err(|_| address())?;
+            let hub = hub.patience(CALL);
+            let every = Filter {
+                life: Life::Both.into(),
+                ..mine()
+            };
+            let seen = hub.watch(every).keep();
+            (hub, seen)
         };
         Ok(Hub {
+            hub,
             at,
-            heard: Arc::new(Mutex::new(heard)),
+            token_file,
+            node: cfg
+                .node
+                .clone()
+                .or(crate::run::record::host())
+                .unwrap_or_default(),
+            model: cfg.model.clone().unwrap_or_default(),
+            seen,
             runtime,
         })
     }
 
-    /// Follow the sessions from now on, asking again whenever the hub is lost.
-    pub fn watch(&self) {
-        let (at, heard) = (self.at.clone(), self.heard.clone());
-        self.runtime.spawn(async move {
-            let mut pause = AGAIN;
-            loop {
-                let Err(why) = at.follow(&heard).await else {
-                    continue;
-                };
-                let was_heard = {
-                    let mut h = lock(&heard);
-                    let was_heard = h.silent.is_none();
-                    h.silent = Some(why.why().to_string());
-                    if was_heard {
-                        h.told();
-                    }
-                    was_heard
-                };
-                pause = if was_heard {
-                    AGAIN
-                } else {
-                    (pause * 2).min(AT_MOST)
-                };
-                tokio::time::sleep(pause).await;
-            }
-        });
+    fn call<T>(&self, f: impl Future<Output = Result<T, Failure>>) -> Result<T, Failed> {
+        // said by yajna: the hub was not asked
+        std::fs::File::open(&self.token_file).map_err(|e| Failed::Refused(unread(&e)))?;
+        let done = self.runtime.block_on(f);
+        done.map_err(|e| failed(&self.at, e))
     }
 
-    fn call<T>(&self, f: impl Future<Output = Result<T, Failed>>) -> Result<T, Failed> {
-        let late = || Failed::Unreached(format!("{} did not answer", self.at.hub));
-        let done = async { tokio::time::timeout(CALL, f).await.map_err(|_| late())? };
-        self.runtime.block_on(done)
+    /// What the hub says of itself and of yajna; a hub that is away is not waited for long, nor is one of
+    /// another age asked for anything.
+    async fn hello(&self) -> Result<HelloResponse, Failure> {
+        self.hub.clone().patience(THERE).hello().await
     }
 
-    /// What is known before the hub says it: a session that was just spoken to works.
-    fn busy(&self, session: &str) {
-        let mut h = lock(&self.heard);
-        h.sessions.insert(session.to_string(), Works::Busy);
-        h.errors.remove(session);
-        h.told();
+    /// Wait until the watch has heard that a session works, which the hub was told before it answered; what it
+    /// is called then.
+    async fn heard(&self, id: &str) -> String {
+        let at_work = |s: &Seen| {
+            let s = s.sessions.get(id);
+            s.is_some_and(|s| works(s) == Works::Busy && !s.harness_session.is_empty())
+        };
+        let mut seen = self.seen.clone();
+        let _ = tokio::time::timeout(HEARD, seen.wait_for(at_work)).await;
+        let seen = self.seen.borrow();
+        let s = seen.sessions.get(id);
+        s.map_or(id, called).to_string()
+    }
+
+    fn id_of(&self, session: &str) -> Result<String, Failed> {
+        id_at_hub(&self.seen.borrow(), session)
+    }
+
+    /// What `f` says of a session, when it is one of these and something is heard.
+    fn of<T>(&self, session: &str, f: impl Fn(&Session) -> Option<T>) -> Option<T> {
+        let seen = self.seen.borrow();
+        // what was last heard may be long over
+        let there = seen.away.is_none();
+        named(seen.sessions.values(), session)
+            .filter(|_| there)
+            .and_then(f)
     }
 }
 
 impl Driver for Hub {
     fn start(&self, cwd: &Path, prompt: &str, labels: &[(&str, &str)]) -> Result<String, Failed> {
-        let labels = labels.iter().map(|(k, v)| (k.to_string(), v.to_string()));
-        let session = self.call(async {
-            let (mut hub, node_id) = self.at.node().await?;
-            let ask = SpawnRequest {
-                node_id,
-                cwd: cwd.to_string_lossy().into_owned(),
-                prompt: prompt.to_string(),
-                model: self.at.model.clone(),
-                // what it holds back is the owner's to allow, in the lesson or where saarthi shows it
-                permission_mode: "auto".to_string(),
-                labels: labels.collect(),
-                ..Default::default()
-            };
-            done(hub.spawn(ask).await?.into_inner())
-        })?;
-        self.busy(&session);
-        Ok(session)
+        self.call(async {
+            let on = On::node(&self.node).dir(cwd.to_string_lossy());
+            let start = self.hub.start(on).prompt(prompt);
+            let start = start.labels(labels.iter().copied()).model(&self.model);
+            // what it holds back is the owner's to allow, in the lesson or where saarthi shows it
+            let session = start.mode("auto").await?;
+            Ok(self.heard(session.id()).await)
+        })
     }
 
-    fn find(&self, label: (&str, &str)) -> Result<Vec<String>, Failed> {
-        let found = self.call(async {
-            let mut hub = self.at.connect().await?;
-            let you = hub.list_nodes(ListNodesRequest {}).await?.into_inner().you;
-            let list = ListSessionsRequest {
-                labels: [(label.0.to_string(), label.1.to_string())].into(),
-                launched_by: you,
-                ..Default::default()
-            };
-            Ok(hub.list_sessions(list).await?.into_inner().sessions)
+    fn find(&self, label: (&str, &str), but: &str) -> Result<Vec<String>, Failed> {
+        let its = Filter {
+            life: Life::Live.into(),
+            labels: [(label.0.to_string(), label.1.to_string())].into(),
+            ..mine()
+        };
+        let there = self.call(async {
+            // asked before each start, so a hub that is away is found out here
+            self.hello().await?;
+            self.hub.sessions(its).await
         })?;
-        let there = found.into_iter().filter(|s| s.ended_ms.is_none());
-        Ok(there.map(|s| s.id).collect())
+        Ok(others(&there, but))
     }
 
     fn prompt(&self, session: &str, text: &str) -> Result<(), Failed> {
+        let id = self.id_of(session)?;
         self.call(async {
-            let (mut hub, node_id) = self.at.node().await?;
-            let ask = PromptRequest {
-                node_id,
-                session_id: session.to_string(),
-                text: text.to_string(),
-                ..Default::default()
-            };
-            done(hub.prompt(ask).await?.into_inner())
-        })?;
-        self.busy(session);
-        Ok(())
+            self.hub.session(&id).send(text).await?;
+            self.heard(&id).await;
+            Ok(())
+        })
     }
 
     fn resume(&self, session: &str, text: &str) -> Result<(), Failed> {
+        let id = self.id_of(session)?;
         self.call(async {
-            let (mut hub, node_id) = self.at.node().await?;
-            let ask = ResumeRequest {
-                node_id,
-                session_id: session.to_string(),
-                prompt: text.to_string(),
-                model: self.at.model.clone(),
-                ..Default::default()
-            };
-            done(hub.resume(ask).await?.into_inner())
-        })?;
-        self.busy(session);
-        Ok(())
+            let mut s = self.hub.session(id);
+            s.resume().prompt(text).model(&self.model).await?;
+            // where it could not go on it is another, which writes itself on the page at its first command
+            self.heard(s.id()).await;
+            Ok(())
+        })
     }
 
     fn works(&self, session: &str) -> Option<Works> {
-        let h = lock(&self.heard);
-        // what was last heard may be long over
-        h.silent
-            .is_none()
-            .then(|| h.sessions.get(session).copied())?
+        self.of(session, |s| Some(works(s)))
     }
 
     fn error(&self, session: &str) -> Option<String> {
-        let mut h = lock(&self.heard);
-        if let Some(known) = h.errors.get(session) {
-            return known.clone();
-        }
-        // read once for each time it stops
-        h.errors.insert(session.to_string(), None);
-        let (at, heard, session) = (self.at.clone(), self.heard.clone(), session.to_string());
-        self.runtime.spawn(async move {
-            tokio::time::sleep(WRITTEN).await;
-            let Ok(Ok(read)) = tokio::time::timeout(CALL, at.error(&session)).await else {
-                // not read, which is not that there was none: whoever looks after a while asks again
-                tokio::time::sleep(AT_MOST).await;
-                lock(&heard).errors.remove(&session);
-                return;
-            };
-            let Some(error) = read else { return };
-            let mut h = lock(&heard);
-            // unless it was spoken to since
-            if let Some(known) = h.errors.get_mut(&session) {
-                *known = Some(error);
-                h.told();
-            }
-        });
-        None
+        self.of(session, error)
     }
 
     fn held(&self, session: &str) -> Vec<Held> {
-        let h = lock(&self.heard);
-        let its = h.held.iter().filter(|(s, _)| s == session);
-        its.map(|(_, held)| held.clone()).collect()
+        let seen = self.seen.borrow();
+        let Some(id) = named(seen.sessions.values(), session).map(|s| &s.id) else {
+            return Vec::new();
+        };
+        let its = seen.requests.values().filter(|r| r.session == *id);
+        let mut its: Vec<_> = its.cloned().collect();
+        its.sort_by(|a, b| a.id.cmp(&b.id));
+        let held = its.into_iter().map(|r| Held {
+            id: r.id,
+            tool: r.tool.unwrap_or_default().name,
+            input: r.input_json,
+        });
+        held.collect()
     }
 
     fn answer(&self, session: &str, held: &str, allow: bool) -> Result<(), Failed> {
         if !self.held(session).iter().any(|h| h.id == held) {
             return Err(Failed::Refused("that is no longer asked".into()));
         }
-        let decision = if allow {
-            Decision::Allow(event::Allow {})
-        } else {
-            Decision::Deny(event::Deny {
-                message: "the learner, whose machine this is, does not allow it".into(),
-            })
-        };
+        let not = "the learner, whose machine this is, does not allow it";
         self.call(async {
-            let (mut hub, node_id) = self.at.node().await?;
-            let resolution = Some(Resolution {
-                pending_id: held.to_string(),
-                decision: Some(decision),
-            });
-            let ask = ResolveRequest {
-                node_id,
-                resolution,
-            };
-            done(hub.resolve(ask).await?.into_inner())
-        })?;
-        let mut h = lock(&self.heard);
-        h.held.retain(|(_, h)| h.id != held);
-        h.told();
-        Ok(())
+            if allow {
+                self.hub.allow(held).await
+            } else {
+                self.hub.deny(held, not).await
+            }
+        })
     }
 
     fn silent(&self) -> Option<String> {
-        lock(&self.heard).silent.clone()
+        self.seen.borrow().away.clone()
     }
 
     fn tell(&self, tx: Sender<()>) {
-        lock(&self.heard).tell.push(tx);
+        let mut seen = self.seen.clone();
+        self.runtime
+            .spawn(async move { while seen.changed().await.is_ok() && tx.send(()).is_ok() {} });
     }
 
     fn check(&self, root: &Path) -> Vec<(bool, String)> {
-        let file = &self.at.token_file;
+        let file = &self.token_file;
         let mut out = vec![match std::fs::metadata(file) {
             Err(e) => (false, unread(&e)),
             Ok(m) if others_read(&m) => (
@@ -512,29 +325,22 @@ impl Driver for Hub {
         if !out[0].0 {
             return out;
         }
-        let nodes = self.call(async {
-            let mut hub = self.at.connect().await?;
-            Ok(hub.list_nodes(ListNodesRequest {}).await?.into_inner())
-        });
-        let nodes = match nodes {
-            Ok(n) => n,
+        let asked = self.call(async { Ok((self.hello().await?, self.hub.nodes().await?)) });
+        let (hello, nodes) = match asked {
+            Ok(asked) => asked,
             Err(why) => {
                 out.push((false, why.why().to_string()));
                 return out;
             }
         };
+        let you = hello.you.unwrap_or_default().launcher;
+        let you = you.strip_prefix("client:").unwrap_or(&you);
         out.push((
             true,
-            format!(
-                "the hub {} answers, and yajna is {} there",
-                self.at.hub, nodes.you
-            ),
+            format!("the hub {} answers, and yajna is {you} there", self.at),
         ));
-        let name = &self.at.node;
-        let node = nodes
-            .nodes
-            .iter()
-            .find(|n| n.name == *name || n.id == *name);
+        let name = &self.node;
+        let node = nodes.iter().find(|n| n.name == *name || n.id == *name);
         out.push(match node {
             None => (
                 false,
@@ -544,6 +350,10 @@ impl Driver for Hub {
                 ),
             ),
             Some(n) if !n.connected => (false, format!("the node {name} is not connected")),
+            Some(n) if !n.can.contains(&NodeAct::Start.into()) => (
+                false,
+                format!("the hub's policies let yajna start no session on the node {name}"),
+            ),
             Some(n) if !n.spawn_roots.iter().any(|r| root.starts_with(r)) => (
                 false,
                 format!(
@@ -573,49 +383,124 @@ fn others_read(_: &std::fs::Metadata) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use saarthi_client::v2::LastTurn;
+
     use super::*;
 
-    #[test]
-    fn a_turn_that_failed_is_told_from_what_a_teacher_said() {
-        let line = |kind: &str, payload: &str| event::Event {
-            source: event::EventSource::Transcript.into(),
-            kind: kind.into(),
-            payload_json: payload.into(),
+    fn session(id: &str, harness: &str, state: State) -> Session {
+        Session {
+            id: id.into(),
+            harness_session: harness.into(),
+            state: state.into(),
             ..Default::default()
-        };
-        let limit = line(
-            "assistant",
-            r#"{"isApiErrorMessage":true,"error":"rate_limit","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your 5-hour limit\n· resets 5am"}]}}"#,
-        );
-        let words = line(
-            "assistant",
-            r#"{"message":{"content":[{"type":"text","text":"It is the second one."}]}}"#,
-        );
-        let prompt = line("user", r#"{"message":{"content":"The learner answered"}}"#);
-        let aside = line(
-            "assistant",
-            r#"{"isSidechain":true,"message":{"content":[]}}"#,
-        );
-        let other = line("system", "{}");
-        let ends = |lines: &[&event::Event]| {
-            let mut error = None;
-            lines.iter().for_each(|l| said(l, &mut error));
-            error
-        };
-        let why = Some("You've hit your 5-hour limit · resets 5am".to_string());
-        assert_eq!(ends(&[&words, &prompt, &limit]), why);
-        assert_eq!(ends(&[&limit, &aside, &other]), why);
-        // its own words are never shown, and an error that was gone past is none
-        assert_eq!(ends(&[&words]), None);
-        assert_eq!(ends(&[&limit, &prompt]), None);
-        assert_eq!(ends(&[&limit, &prompt, &words]), None);
-        let long = format!(
-            r#"{{"isApiErrorMessage":true,"message":{{"content":[{{"type":"text","text":"{}"}}]}}}}"#,
-            "é".repeat(400)
-        );
+        }
+    }
+
+    fn seen(all: Vec<Session>) -> Seen {
+        Seen {
+            sessions: all.into_iter().map(|s| (s.id.clone(), s)).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_session_is_found_by_either_of_its_names() {
+        // the second as it is there from before the hub gave IDs of its own, the third not heard of yet
+        let all = seen(vec![
+            session("s_1", "4e0b9aff", State::Idle),
+            session("s_2", "7d094cc5", State::Ended),
+            session("s_3", "", State::Busy),
+        ]);
+        let at_hub = |given: &str| id_at_hub(&all, given).unwrap();
+        for (given, id) in [
+            ("4e0b9aff", "s_1"),
+            ("s_1", "s_1"),
+            ("7d094cc5", "s_2"),
+            ("s_3", "s_3"),
+        ] {
+            assert_eq!(at_hub(given), id);
+        }
+        // a lesson that names none has none, though a session has no harness's ID yet
+        assert!(named(all.sessions.values(), "").is_none());
+        // the hub is asked for one nobody heard of, and says so itself; not while nothing is heard
+        assert_eq!(at_hub("gone"), "gone");
+        let mut away = all.clone();
+        away.away = Some("no hub".into());
+        assert_eq!(id_at_hub(&away, "s_1").unwrap(), "s_1");
         assert_eq!(
-            ends(&[&line("assistant", &long)]).unwrap().chars().count(),
-            SHOWN + 1
+            id_at_hub(&away, "gone"),
+            Err(Failed::Unreached("no hub".into()))
+        );
+    }
+
+    #[test]
+    fn a_lesson_is_given_the_name_its_teacher_knows_itself_by() {
+        assert_eq!(called(&session("s_1", "4e0b9aff", State::Busy)), "4e0b9aff");
+        assert_eq!(called(&session("s_1", "", State::Busy)), "s_1");
+    }
+
+    #[test]
+    fn the_teacher_a_page_names_is_not_another_one_there() {
+        let there = [
+            session("s_1", "4e0b9aff", State::Busy),
+            session("s_2", "7d094cc5", State::Busy),
+        ];
+        for page in ["4e0b9aff", "s_1"] {
+            assert_eq!(others(&there, page), ["7d094cc5"]);
+        }
+        assert_eq!(others(&there, ""), ["4e0b9aff", "7d094cc5"]);
+    }
+
+    #[test]
+    fn of_two_sessions_with_one_name_it_is_the_one_that_lives() {
+        let mut later = session("s_2", "4e0b9aff", State::Ended);
+        later.started_ms = 2;
+        let lives = session("s_1", "4e0b9aff", State::Idle);
+        let which = |all: &Seen| named(all.sessions.values(), "4e0b9aff").unwrap().id.clone();
+        assert_eq!(which(&seen(vec![later.clone(), lives])), "s_1");
+        let ended = session("s_1", "4e0b9aff", State::Ended);
+        assert_eq!(which(&seen(vec![later, ended])), "s_2");
+    }
+
+    #[test]
+    fn why_a_turn_failed_is_told_once_it_rests_and_only_that() {
+        let ends = |state: State, reason: Reason, said: &str| {
+            let mut s = session("s_1", "", state);
+            s.last_turn = Some(LastTurn {
+                reason: reason.into(),
+                error: said.into(),
+                ..Default::default()
+            });
+            error(&s)
+        };
+        let limit = "You've hit your 5-hour limit\n· resets 5am";
+        let line = Some("You've hit your 5-hour limit · resets 5am".to_string());
+        assert_eq!(ends(State::Idle, Reason::Error, limit), line);
+        assert_eq!(ends(State::Ended, Reason::Error, limit), line);
+        assert_eq!(ends(State::Busy, Reason::Error, limit), None);
+        assert_eq!(ends(State::Idle, Reason::Done, ""), None);
+        assert_eq!(ends(State::Idle, Reason::Error, ""), None);
+        assert_eq!(error(&session("s_1", "", State::Idle)), None);
+        let long = ends(State::Idle, Reason::Error, &"é".repeat(400)).unwrap();
+        assert_eq!(long.chars().count(), SHOWN + 1);
+    }
+
+    #[test]
+    fn a_hub_that_is_too_old_is_said_so_and_one_that_is_away_is_asked_again() {
+        let at = "http://h:7700";
+        let message = || "the hub is older than this program".to_string();
+        let Failed::Refused(why) = failed(at, Failure::Outdated { message: message() }) else {
+            panic!("asking again does not make it younger");
+        };
+        assert!(why.contains("too far apart in age") && why.ends_with(&message()));
+        let unsure = Failure::Unsure {
+            message: "it closed".into(),
+            request_id: None,
+        };
+        let why = failed(at, unsure);
+        assert!(
+            matches!(&why, Failed::Unreached(w) if w.contains(at)),
+            "{why:?}"
         );
     }
 
@@ -625,7 +510,7 @@ mod tests {
     fn a_request_is_answered_from_one_place() {
         let code = |t: &'static str| t.split("#[cfg(test)]\nmod tests").next().unwrap();
         let own = code(include_str!("saarthi.rs"));
-        assert_eq!(own.matches(".resolve(").count(), 1);
+        assert_eq!(own.matches(".allow(").count(), 1);
         let rest = [
             include_str!("../teacher.rs"),
             include_str!("../served.rs"),
@@ -637,6 +522,6 @@ mod tests {
             .map(|t| code(t).matches(".answer(").count())
             .sum();
         assert_eq!(calls, 1);
-        assert!(!own.contains("allow_all") && own.contains("permission_mode: \"auto\""));
+        assert!(own.contains(".mode(\"auto\")") && !own.contains(".bounds("));
     }
 }

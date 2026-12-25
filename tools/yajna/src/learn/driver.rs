@@ -52,10 +52,11 @@ pub(crate) struct Held {
 }
 
 pub(crate) trait Driver: Send + Sync {
-    /// Start a session in `cwd` on `prompt`; its ID.
+    /// Start a session in `cwd` on `prompt`; its ID, as it knows itself when that is known. Every other call takes
+    /// a session by any ID it was ever given by.
     fn start(&self, cwd: &Path, prompt: &str, labels: &[(&str, &str)]) -> Result<String, Failed>;
-    /// The sessions that are there with this label, for a start whose answer was lost.
-    fn find(&self, label: (&str, &str)) -> Result<Vec<String>, Failed>;
+    /// The sessions that are there with this label, but the one called `but`, for a start whose answer was lost.
+    fn find(&self, label: (&str, &str), but: &str) -> Result<Vec<String>, Failed>;
     /// Say something to a session that is there.
     fn prompt(&self, session: &str, text: &str) -> Result<(), Failed>;
     /// Take up a session that ended, with something to say to it.
@@ -130,27 +131,16 @@ fn read(text: &str) -> Res<Config> {
     })
 }
 
-/// The runner the machine's configuration names; `None` for none. With `watch` it follows the
-/// sessions it started, which a server needs and a command does not.
-pub(crate) fn driver(cfg: &Config, watch: bool) -> Res<Option<Arc<dyn Driver>>> {
+/// The runner the machine's configuration names; `None` for none.
+pub(crate) fn driver(cfg: &Config) -> Res<Option<Arc<dyn Driver>>> {
     match cfg.teacher.as_deref() {
         None | Some("none") => Ok(None),
         #[cfg(feature = "teacher")]
-        Some("saarthi") => {
-            let hub = saarthi::Hub::new(cfg)?;
-            if watch {
-                hub.watch();
-            }
-            Ok(Some(Arc::new(hub)))
-        }
+        Some("saarthi") => Ok(Some(Arc::new(saarthi::Hub::new(cfg)?))),
         #[cfg(not(feature = "teacher"))]
-        Some("saarthi") => {
-            let _ = watch;
-            Err(
-                "this yajna was built without saarthi: its teachers are started by hand"
-                    .to_string(),
-            )
-        }
+        Some("saarthi") => Err(
+            "this yajna was built without saarthi: its teachers are started by hand".to_string(),
+        ),
         Some(_) => Err(format!(
             "{}: teacher is \"none\" or \"saarthi\"",
             config_path().display()

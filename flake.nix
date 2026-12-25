@@ -33,8 +33,6 @@
             cargoLock = ./tools/Cargo.lock;
             cargoToml = ./tools/Cargo.toml;
             doCheck = false;
-            # saarthi's client generates its code from its protocol (ADR-0063)
-            nativeBuildInputs = [ pkgs.protobuf ];
           };
           deps = craneLib.buildDepsOnly common;
         in {
@@ -53,7 +51,7 @@
             doCheck = true;
             cargoArtifacts = deps;
             cargoTestExtraArgs = "--workspace";
-            nativeBuildInputs = [ pkgs.protobuf pkgs.git pkgs.pandoc pkgs.netcat ];
+            nativeBuildInputs = [ pkgs.git pkgs.pandoc pkgs.netcat ];
           });
           # clippy over the workspace, tests included, on the same dependencies
           clippy = craneLib.cargoClippy (common // {
@@ -185,9 +183,7 @@
               # the headless tests of tools/yajna.nvim
               pkgs.neovim
               # the web app (tools/yajna-serve/web, ADR-0041)
-              pkgs.nodejs pkgs.esbuild pkgs.typescript
-              # what the CLI's build needs beside cargo (ADR-0063)
-              pkgs.protobuf ];
+              pkgs.nodejs pkgs.esbuild pkgs.typescript ];
             shellHook = ''
               export YAJNA_SRC="$PWD/tools/yajna"
               export YAJNA_PROTOCOL_SRC="$PWD/tools/yajna-protocol/src"

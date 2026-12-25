@@ -177,8 +177,8 @@ pub(crate) fn start(vault: &Vault, lesson: &Lesson, driver: &dyn Driver) -> Resu
     // a start whose answer was lost may have started one all the same; the page's own is why another is
     // asked for
     let named = page.field("session_id").unwrap_or("");
-    let there = driver.find(("yajna.lesson", &lesson.id))?;
-    if let Some(session) = there.into_iter().find(|s| s != named) {
+    let there = driver.find(("yajna.lesson", &lesson.id), named)?;
+    if let Some(session) = there.into_iter().next() {
         return took(lesson, session);
     }
     let typed = Typed::of(&lesson.id);
@@ -234,7 +234,7 @@ impl Teachers {
             return t.clone();
         }
         let runner = RUNNER.get_or_init(|| {
-            let runner = config().and_then(|cfg| driver(&cfg, true));
+            let runner = config().and_then(|cfg| driver(&cfg));
             if let Err(why) = &runner {
                 crate::out::note(format!("no teacher is started from here: {why}"));
             }
@@ -573,8 +573,8 @@ mod tests {
             self.say("start", prompt, &self.start)?;
             Ok("s-new".into())
         }
-        fn find(&self, _: (&str, &str)) -> Result<Vec<String>, Failed> {
-            Ok(self.there.clone())
+        fn find(&self, _: (&str, &str), but: &str) -> Result<Vec<String>, Failed> {
+            Ok(self.there.iter().filter(|s| *s != but).cloned().collect())
         }
         fn prompt(&self, _: &str, text: &str) -> Result<(), Failed> {
             self.say("prompt", text, &self.prompt)

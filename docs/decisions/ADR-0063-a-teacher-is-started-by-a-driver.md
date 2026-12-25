@@ -38,7 +38,7 @@ a token of its own, on the machine's own saarthi node.
 - **`manual` mode, with yajna allowing by rule what a teacher is meant to run.** It would hold every scratch command a teacher
   tries a claim with, a rule over shell text is easy to get wrong in both directions, and a program that approves an agent's
   requests on its owner's machine is what permission is there to prevent.
-- **Off by default in the released binaries.** Smaller, and built without `protoc`; but a teacher could then be started only
+- **Off by default in the released binaries.** Smaller; but a teacher could then be started only
   where yajna came from Nix.
 
 ## What is not held
@@ -49,8 +49,10 @@ for reviews. For a permission request it means that `auto` and saarthi's own rul
 is a convenience and not one more.
 
 ## Consequences
-- The build needs `protoc`, in the flake and on the runners, and the binary grows by some 3 MB.
+- The binary grows by some 3 MB. The build needed `protoc` until saarthi 0.30, whose client comes with its generated code.
 - yajna and saarthi depend on each other's crates, each at a past commit of the other, with no cycle in cargo.
+- From saarthi 0.30 a session has an ID of the hub's beside its harness's. A lesson has the harness's, which is all a teacher
+  knows of itself, and the driver alone knows both.
 - No hub runs in the checks. The `saarthi` driver is checked by an experiment's script against a real one, run again whenever
   the pinned commit changes.
 - A teacher has its owner's instructions in context, which are written for sessions that do work. ADR-0062 says what keeps it

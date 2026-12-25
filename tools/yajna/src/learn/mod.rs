@@ -161,7 +161,7 @@ fn begin(vault: &Vault, lesson: &Lesson) -> Res<()> {
             lesson.id
         ))
     };
-    let runner = driver::config().and_then(|cfg| driver::driver(&cfg, false));
+    let runner = driver::config().and_then(|cfg| driver::driver(&cfg));
     let started = match runner {
         Ok(None) => {
             by_hand();
@@ -191,7 +191,7 @@ fn begin(vault: &Vault, lesson: &Lesson) -> Res<()> {
 
 /// `yajna learn doctor`: what a start would meet.
 fn doctor(vault: &Vault) -> Res<i32> {
-    let runner = driver::config().and_then(|cfg| driver::driver(&cfg, false));
+    let runner = driver::config().and_then(|cfg| driver::driver(&cfg));
     let mut found: Vec<(bool, String)> = Vec::new();
     match runner {
         Err(why) => found.push((false, why)),

@@ -11,8 +11,8 @@ name = "yajna"
 path = "src/main.rs"
 
 [features]
-# a lesson's teacher started through saarthi (ADR-0063); its client needs `protoc` to build. Without it
-# teachers are started by hand
+# a lesson's teacher started through saarthi (ADR-0063). Without it teachers are
+# started by hand
 default = ["teacher"]
 teacher = ["dep:saarthi-client", "dep:tokio"]
 
@@ -42,8 +42,10 @@ yajna-serve = { path = "../yajna-serve" }
 yajna-xet = { path = "../yajna-xet" }
 clap_complete = { version = "4", features = ["unstable-dynamic"] }
 # at the commit of the hub; another one is tried against a real hub first (AGENTS.md)
-saarthi-client = { git = "https://github.com/leoank/saarthi", rev = "f4aa6801bf2eee1e1de016526f20a4027281d2cc", optional = true }
-tokio = { version = "1", features = ["rt-multi-thread", "time"], optional = true }
+# TODO before anything is released: saarthi 0.30 is not on GitHub yet, and this builds on ank's machine alone. It
+# becomes git = "https://github.com/leoank/saarthi" at the commit of the tag v0.30.0
+saarthi-client = { git = "file:///Users/ank/workspace/repos/leoank/saarthi/.bare", rev = "afef8281c08dea60a334987be3b9d62f33b8a459", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"], optional = true }
 
 [dev-dependencies]
 tempfile = "3"
