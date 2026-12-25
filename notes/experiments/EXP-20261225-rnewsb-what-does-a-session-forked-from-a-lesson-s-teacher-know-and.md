@@ -4,16 +4,17 @@ type: experiment
 schema_version: 1
 title: What does a session forked from a lesson's teacher know, and what may it do
 asks: "When a teacher is forked in the middle of a turn, does the fork know the lesson so far, may it run commands, and does the teacher go on?"
-found: null               # what came of it, written when it is concluded
+found: "Yes to all three: it knows the unfinished turn too, keeps the mode auto, and the teacher does not notice"               # what came of it, written when it is concluded
 project: PRJ-0001
-status: planned           # planned | active | paused | concluded | abandoned
-outcome: null             # null | positive | negative | inconclusive | infra
+status: concluded           # planned | active | paused | concluded | abandoned
+outcome: positive             # null | positive | negative | inconclusive | infra
 influenced_by: [EXP-20261223-e8g2m9]
 created: 2026-12-25
 author: agent:claude
 protocols: []
 materials: []
 tags: [learn]
+review: pending
 ---
 
 ## Question
@@ -54,3 +55,18 @@ Listed from each run's `asks:` and `found:`; metric runs also land in
 results.tsv. Notes on the runs as a whole go here.
 
 ## Conclusion
+A draft by agent:claude, for ank to approve. From [[RUN-20261225-rnmen7]].
+
+**A tangent can be a fork of the lesson's teacher, made at any moment.**
+
+1. P1 and P2 held. A fork made while the first session was inside a command knew the word it was told and the one a command had
+   printed earlier in the same turn, and not the one that was to come. The first session's command ended 40 s later and it finished its turn.
+2. **P3 was wrong**: the forks ran in `auto`, though `ForkRequest` cannot ask for it and the person's default here is `acceptEdits`. A
+   fork keeps the mode of the session it came from. Setting the mode afterwards works too, and took 8 s for nothing.
+3. **P4 held**: a fork is the client's own in the watch, and carries the labels of the session it came from. `SetLabels` changes them. So a
+   tangent's teacher is given its own `yajna.lesson` label right after the fork, or a start would take it for the lesson's.
+4. P5 and P6 held: the ID is the fork's own, and the first post came 5 to 17 s after the request.
+
+What it does not show: a teacher with a long transcript, where a fork has more to copy and to read; and saarthi 0.30, whose fork cuts at the
+end of the last *finished* turn unless it is told a point. There a teacher that waits inside a long turn would be forked without that turn,
+so yajna has to name the point or rely on `yajna learn brief`.
