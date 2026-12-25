@@ -1,0 +1,8 @@
+2026-12-25T23:18:23.656576Z  INFO saarthi_hub::config: accounts names=[]
+2026-12-25T23:18:23.656868Z  INFO saarthi_hub::authz: authorization entities loaded entities=0
+2026-12-25T23:18:23.661848Z  INFO saarthi_hub: hub serving listen=127.0.0.1:56276 db=/private/tmp/yj30-50975/tangent/hub.db
+2026-12-25T23:18:24.650617Z  INFO saarthi_hub::node_service: node registered node=bench node_id=762eedb97c0947f2b9ff3c465ff0d1e1 last_seq=0 sessions=0 pending=0
+2026-12-25T23:18:24.876485Z  INFO saarthi_hub::control::v2::hub: a client connected client=yajna-bench program=saarthi-client 0.29.0 revision=1
+2026-12-25T23:18:28.430970Z  INFO saarthi_hub::control::v2::hub: a client connected client=yajna-bench program=saarthi-client 0.29.0 revision=1
+2026-12-25T23:18:29.167590Z  INFO saarthi_hub::control::v2::hub: a client connected client=yajna-bench program=saarthi-client 0.29.0 revision=1
+2026-12-25T23:18:29.751296Z  INFO saarthi_hub: stopping

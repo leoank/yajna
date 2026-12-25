@@ -1,6 +1,6 @@
-2026-12-25T22:51:17.952137Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-53495/older/wrapper.sock
-2026-12-25T22:51:17.956303Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-53495/older/root"]
-2026-12-25T22:51:17.961814Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:50960 claude_dir=/private/tmp/yj30-53495/older/claude
-2026-12-25T22:51:17.966494Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:50959: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
-2026-12-25T22:51:18.975312Z  INFO saarthi_node::link: registered with the hub node_id=89d48ce946114e8685a185766fa3a810 resending=0
-2026-12-25T22:51:19.186702Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-25T23:18:23.616757Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-50975/older/wrapper.sock
+2026-12-25T23:18:23.619053Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-50975/older/root"]
+2026-12-25T23:18:23.625271Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:56283 claude_dir=/private/tmp/yj30-50975/older/claude
+2026-12-25T23:18:23.625557Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:56279: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-25T23:18:24.629428Z  INFO saarthi_node::link: registered with the hub node_id=4f79b5b27eb44cd882b15f435ba51160 resending=0
+2026-12-25T23:18:24.946242Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0

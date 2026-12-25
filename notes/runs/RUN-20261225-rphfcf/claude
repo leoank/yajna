@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for claude: speaks its stream-json, keeps its transcript, and teaches by the real `yajna learn`, without a model.
 A turn runs the command its prompt names and posts one question. What the learner wrote says how the turn goes: `limit` ends
-it with the API's error, `held` asks to be allowed a tool first."""
+it with the API's error, `held` asks to be allowed a tool first, `stay` has it say a word and wait for the next answer within the
+turn, as a teacher does. A fork says in its tangent whether its transcript has that word, and how the command it was in ended."""
 import datetime, json, os, re, subprocess, sys, time, urllib.request, uuid
 
 args = sys.argv[1:]
@@ -52,6 +53,22 @@ for line in sys.stdin:
     if cmd and "wrote: limit" in out:
         record("assistant", [{"type": "text", "text": "You've hit your 5-hour limit"}], isApiErrorMessage=True, error="rate_limit")
         print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": "You've hit your 5-hour limit"}), flush=True)
+        continue
+    if "wrote: stay" in out:
+        record("assistant", [{"type": "text", "text": "The word of this turn is plum."}])
+        run(f"{cmd[1]} post {cmd[3]} ask", json.dumps({"question": f"What next, while it waits? By {sid}"}))
+        call = f"toolu_{uuid.uuid4().hex}"
+        record("assistant", [{"type": "tool_use", "id": call, "name": "Bash", "input": {"command": f"{cmd[1]} wait {cmd[3]}"}}])
+        out = run(f"{cmd[1]} wait {cmd[3]} --timeout 60")
+        record("user", [{"type": "tool_result", "tool_use_id": call, "content": out}])
+    if "You are now a fork" in text:
+        # what came before the prompt that made it one
+        had = "".join(open(path).readlines()[:-1])
+        calls, ended = set(re.findall(r'"id": ?"(toolu_\w+)"', had)), set(re.findall(r'"tool_use_id": ?"(toolu_\w+)"', had))
+        knows = {"the word": "plum" in had, "commands": len(calls), "of them ended": len(calls & ended)}
+        run(f"{cmd[1]} post {cmd[3]} say", json.dumps({"text": json.dumps(knows)}))
+        record("assistant", [{"type": "text", "text": "said"}])
+        print(json.dumps({"type": "result", "subtype": "success", "result": "said"}), flush=True)
         continue
     allowed = f" ({hook()})" if "wrote: held" in out else ""
     if cmd:

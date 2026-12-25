@@ -1,4 +1,4 @@
-2026-12-25T22:51:18.065821Z  INFO saarthi_hub: Claude tokens names=[]
-2026-12-25T22:51:18.066091Z  INFO saarthi_hub::authz: authorization entities loaded entities=0
-2026-12-25T22:51:18.074822Z  INFO saarthi_hub: hub serving listen=127.0.0.1:50959 db=/private/tmp/yj30-53495/older/hub.db
-2026-12-25T22:51:18.974942Z  INFO saarthi_hub::node_service: node registered node=bench node_id=89d48ce946114e8685a185766fa3a810 last_seq=0 sessions=0 pending=0
+2026-12-25T23:18:23.671043Z  INFO saarthi_hub: Claude tokens names=[]
+2026-12-25T23:18:23.671256Z  INFO saarthi_hub::authz: authorization entities loaded entities=0
+2026-12-25T23:18:23.675298Z  INFO saarthi_hub: hub serving listen=127.0.0.1:56279 db=/private/tmp/yj30-50975/older/hub.db
+2026-12-25T23:18:24.629306Z  INFO saarthi_hub::node_service: node registered node=bench node_id=4f79b5b27eb44cd882b15f435ba51160 last_seq=0 sessions=0 pending=0

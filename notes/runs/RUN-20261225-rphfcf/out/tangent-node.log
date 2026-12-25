@@ -1,0 +1,15 @@
+2026-12-25T23:18:23.638967Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-50975/tangent/wrapper.sock
+2026-12-25T23:18:23.640414Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-50975/tangent/root"]
+2026-12-25T23:18:23.640536Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:56280 claude_dir=/private/tmp/yj30-50975/tangent/claude
+2026-12-25T23:18:23.646278Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:56276: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-25T23:18:24.654493Z  INFO saarthi_node::link: registered with the hub node_id=762eedb97c0947f2b9ff3c465ff0d1e1 resending=0
+2026-12-25T23:18:24.886608Z  INFO saarthi_node::spawner: spawned a session session=6219d283-9bd3-4569-b503-400e7701e8a3 pid=51232 cwd=/private/tmp/yj30-50975/tangent/root/nb profile="" account=""
+2026-12-25T23:18:28.541790Z  INFO saarthi_node::spawner::copies: wrote a conversation to go on from session=d571e288-ac46-41b4-869b-1897353c2e13 path=/private/tmp/yj30-50975/tangent/claude/projects/-private-tmp-yj30-50975-tangent-root-nb/d571e288-ac46-41b4-869b-1897353c2e13.jsonl lines=5
+2026-12-25T23:18:28.542199Z  INFO saarthi_node::spawner: spawned a session session=d571e288-ac46-41b4-869b-1897353c2e13 pid=51410 cwd=/private/tmp/yj30-50975/tangent/root/nb profile="" account=""
+2026-12-25T23:18:29.266594Z  INFO saarthi_node::spawner::copies: wrote a conversation to go on from session=8fa52b53-744c-4b06-8816-09c2463b01d1 path=/private/tmp/yj30-50975/tangent/claude/projects/-private-tmp-yj30-50975-tangent-root-nb/8fa52b53-744c-4b06-8816-09c2463b01d1.jsonl lines=7
+2026-12-25T23:18:29.266974Z  INFO saarthi_node::spawner: spawned a session session=8fa52b53-744c-4b06-8816-09c2463b01d1 pid=51454 cwd=/private/tmp/yj30-50975/tangent/root/nb profile="" account=""
+2026-12-25T23:18:29.753269Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-25T23:18:29.755103Z  INFO saarthi_node: stopping
+2026-12-25T23:18:29.761505Z  INFO saarthi_node::spawner: spawned session exited session=8fa52b53-744c-4b06-8816-09c2463b01d1 status="Ok(ExitStatus(unix_wait_status(0)))"
+2026-12-25T23:18:29.761754Z  INFO saarthi_node::spawner: spawned session exited session=d571e288-ac46-41b4-869b-1897353c2e13 status="Ok(ExitStatus(unix_wait_status(0)))"
+2026-12-25T23:18:29.761797Z  INFO saarthi_node::spawner: spawned session exited session=6219d283-9bd3-4569-b503-400e7701e8a3 status="Ok(ExitStatus(unix_wait_status(0)))"

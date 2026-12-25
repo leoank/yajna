@@ -1,4 +1,26 @@
 {
+ "switch": {
+  "held": true,
+  "saw": {
+   "on 0.29 with 0.74.1": true,
+   "moving the hub's record says": [
+    "1  sessions",
+    "         1  titles and directories to search"
+   ],
+   "after the switch": "away",
+   "on 0.30 with the new yajna, the same session": true,
+   "the page has the ID it had": true
+  }
+ },
+ "older": {
+  "held": true,
+  "saw": {
+   "the new yajna on 0.29": "this yajna and saarthi's hub are too far apart in age for a teacher: the hub is older than this program, and does not have this call",
+   "its doctor": [
+    "no  this yajna and saarthi's hub are too far apart in age for a teacher: the hub is older than this program, and does not have this call"
+   ]
+  }
+ },
  "new": {
   "held": true,
   "saw": {
@@ -18,7 +40,7 @@
    "and the page has the harness's again": true,
    "doctor": [
     "ok  the token file WORK/new/client is there",
-    "ok  the hub http://127.0.0.1:50953 answers, and yajna is yajna-bench there",
+    "ok  the hub http://127.0.0.1:56275 answers, and yajna is yajna-bench there",
     "ok  the node bench is connected, and may start sessions here",
     "ok  a server watches the lessons here"
    ],
@@ -28,24 +50,11 @@
    "one session in all": true
   }
  },
- "switch": {
-  "held": true,
-  "saw": {
-   "on 0.29 with 0.74.1": true,
-   "moving the hub's record says": [
-    "1  sessions",
-    "         1  titles and directories to search"
-   ],
-   "after the switch": "away",
-   "on 0.30 with the new yajna, the same session": true,
-   "the page has the ID it had": true
-  }
- },
  "before": {
   "held": true,
   "saw": {
    "the page and the teacher's line, 2 s after its question": [
-    "4f8",
+    "a4c",
     "writing",
     null
    ],
@@ -53,13 +62,28 @@
    "the new yajna wakes the teacher it lost": true
   }
  },
- "older": {
+ "tangent": {
   "held": true,
   "saw": {
-   "the new yajna on 0.29": "this yajna and saarthi's hub are too far apart in age for a teacher: the hub is older than this program, and does not have this call",
-   "its doctor": [
-    "no  this yajna and saarthi's hub are too far apart in age for a teacher: the hub is older than this program, and does not have this call"
-   ]
+   "the teacher waits inside a turn": true,
+   "a fork of the teacher that waits has a session and a label of its own": true,
+   "a fork of the teacher that waits knows": {
+    "the word": true,
+    "commands": 1,
+    "of them ended": 1
+   },
+   "it knows the unfinished turn, and its command as ended": true,
+   "the teacher still waits": true,
+   "and goes on in its turn": true,
+   "a fork of the teacher at rest has a session and a label of its own": true,
+   "a fork of the teacher at rest knows": {
+    "the word": true,
+    "commands": 1,
+    "of them ended": 1
+   },
+   "that one knows it too": true,
+   "the lesson goes on after both": true,
+   "three sessions in all": true
   }
  }
 }

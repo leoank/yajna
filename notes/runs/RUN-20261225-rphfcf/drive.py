@@ -105,7 +105,8 @@ class Scene:
         d = f"{self.nb}/notes/lessons"
         text = open(next(f"{d}/{f}" for f in os.listdir(d) if f.startswith(self.lesson) and f.endswith(".md"))).read()
         m = re.search(r"^session_id: *([^ #\n]*)", text, re.M)
-        return m and m[1] or ""
+        # `null` until the start has answered
+        return m[1] if m and m[1] != "null" else ""
 
     def put_on_page(self, sid):
         d = f"{self.nb}/notes/lessons"
@@ -140,7 +141,7 @@ def hub_id(s, harness):
 def new(s):
     s.saarthi("0.30"), s.serve("new"), s.start()
     sid = until("a session on the page", s.on_page)
-    s.saw("the page has, before the teacher attached", "the harness's ID" if "-" in sid else "the hub's ID")
+    s.saw("the page has, before the teacher attached", "the hub's ID" if sid.startswith("s_") else "the harness's ID")
     s.holds("the teacher is the session on the page", s.question() == f"What next? By {sid}" and s.on_page() == sid)
     s.answer()
     s.holds("nudged after an answer, the same session", s.question() == f"What next? By {sid}")
@@ -170,6 +171,39 @@ def new(s):
     s.holds("heard again when it is back", until("the hub again", lambda: s.teacher().get("why") == why))
     sessions = set(re.findall(r"s_[0-9a-f]{24}", s.ctl("0.30", "sessions", "--all")))
     s.holds("one session in all", len(sessions) == 1)
+
+
+def tangent(s):
+    """Tangents, each taught by a fork: of a teacher that waits inside a turn, and of one at rest."""
+    s.saarthi("0.30"), s.serve("new"), s.start()
+    s.question()
+    sid = s.on_page()
+    s.answer("stay")
+    until("the question inside the turn", lambda: any("while it waits" in b.get("question", "") for b in s.get()["blocks"]))
+    s.holds("the teacher waits inside a turn", until("its state", lambda: s.teacher().get("state") == "waiting"))
+    # no learner asks sooner: the node reads a transcript every so often, and the hub has what was said a moment after
+    time.sleep(3)
+
+    def off(what):
+        t = s.ask(f"/api/lessons/{s.lesson}/tangent", {"on": 1, "quote": "What next", "text": "And why?"})["made"]
+        said = until(f"what {what} knows", lambda: next((b["text"] for b in s.ask(f"/api/lessons/{t}")["blocks"] if b["kind"] == "say"), None))
+        d = f"{s.nb}/notes/lessons"
+        text = open(next(f"{d}/{f}" for f in os.listdir(d) if f.startswith(t) and f.endswith(".md"))).read()
+        own = re.search(r"^session_id: *([^ #\n]*)", text, re.M)[1]
+        s.holds(f"{what} has a session and a label of its own", own != sid and s.ctl("0.30", "sessions", "--all", "--label", f"yajna.lesson={t}").count("s_") >= 1
+                and own[:8] and len(set(re.findall(r"s_[0-9a-f]{24}", s.ctl("0.30", "sessions", "--all", "--label", f"yajna.lesson={s.lesson}")))) == 1)
+        return s.saw(f"{what} knows", json.loads(said))
+
+    inside = off("a fork of the teacher that waits")
+    s.holds("it knows the unfinished turn, and its command as ended", inside["the word"] and inside["commands"] == inside["of them ended"] == 1)
+    s.holds("the teacher still waits", s.teacher().get("state") == "waiting" and s.on_page() == sid)
+    s.answer()
+    s.holds("and goes on in its turn", s.question().endswith(f"By {sid}"))
+    rest = off("a fork of the teacher at rest")
+    s.holds("that one knows it too", rest["the word"])
+    s.answer()
+    s.holds("the lesson goes on after both", s.question() == f"What next? By {sid}" and s.on_page() == sid)
+    s.holds("three sessions in all", len(set(re.findall(r"s_[0-9a-f]{24}", s.ctl("0.30", "sessions", "--all")))) == 3)
 
 
 def switch(s):
@@ -226,7 +260,7 @@ def play(f):
         page = shutil.copytree(f"{s.nb}/notes/lessons", f"{out}/{s.name}-lessons", dirs_exist_ok=True, ignore=lambda d, fs: [f for f in fs if f.endswith(".md")])
 
 
-scenes = [f for f in (new, switch, before, older) if f.__name__ in E.get("ONLY", "new switch before older").split()]
+scenes = [f for f in (new, tangent, switch, before, older) if f.__name__ in E.get("ONLY", "new tangent switch before older").split()]
 threads = [threading.Thread(target=play, args=(f,)) for f in scenes]
 [t.start() for t in threads], [t.join() for t in threads]
 text = json.dumps(results, indent=1, ensure_ascii=False).replace(work, "WORK")

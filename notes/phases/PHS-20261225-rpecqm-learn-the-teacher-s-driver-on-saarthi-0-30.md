@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: 1523b1901578d5e456d096380ff7aa50a6a554d7
 until: null               # the commit it finished at: yajna phase done
-commits: [4449e735df5ebab1ee57dc1bb715bc79962e12c5]
+commits: [4449e735df5ebab1ee57dc1bb715bc79962e12c5, 60ec8f316c4320b7b9ed6e3e21b0c0237f430b5a]
 created: 2026-12-25
 author: agent:claude-saarthi-030
 tags: []
@@ -25,14 +25,14 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] The driver on `saarthi-client` of 0.30, with the two IDs of a session matched in it ([[EXP-20261225-rpfj9c]])
 - [x] `protoc` out of the flake, the dev shell and the two workflows; nothing else used it
 - [x] Tried on a hub and a node of its own, the switch from 0.29 rehearsed ([[RUN-20261225-rphfcf]])
-- [ ] `main` merged into the branch, with the driver's `fork` for tangents
+- [x] `main` merged into the branch, with the driver's `fork` for tangents: made at the last thing the teacher did ([[RUN-20261225-rphfcf]])
 - [ ] The dependency at the commit of the tag `v0.30.0` on GitHub, built once more, and `ci` green, Windows too
 - [ ] Verified: on the evening, `yajna learn doctor`, a lesson that was open and a new one, each started, nudged and resumed
 
 ## Notes
 - **What went**: the driver's own watch, its reconnecting, and the reading of transcripts for an error. saarthi's client does the
   first two and the hub the third.
-- **`Driver::find` takes the session the page names** and leaves it out: only the driver can tell that two IDs are one session.
+- **`Driver::find` takes the sessions that lessons name** and leaves them out: only the driver can tell that two IDs are one session.
 - **Beyond saarthi's example**: a session is given by the harness's ID; `heard` waits for that ID, and does not take a session
   that ended for one at work; a hub that is away is found out within 3 s before a start, where the client alone would wait 20;
   a hub too old or too new has its own sentence.

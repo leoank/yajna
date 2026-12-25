@@ -46,4 +46,4 @@ notice (EXP-20261225-rnewsb).
 - A tangent costs a session of its own, on the same account as the lesson's.
 - The learner's note that opens a tangent is on a page of its own: a notebook that ignores its lessons in git ignores these too.
 - saarthi 0.30 forks at the end of the last finished turn unless it is told a point. A teacher waits inside a long turn, so the driver
-  for it has to name the point.
+  for it names the last thing the teacher did (RUN-20261225-rphfcf), and the fork has the command that ran there as interrupted.
