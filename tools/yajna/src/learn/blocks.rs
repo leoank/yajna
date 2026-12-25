@@ -18,6 +18,8 @@ use crate::vault::{clock, At, Res, Schemas};
 pub(crate) enum Side {
     Teacher,
     Learner,
+    /// written by a command for either
+    Either,
 }
 
 pub(crate) struct Kind {
@@ -48,25 +50,30 @@ const fn learners(name: &'static str) -> Kind {
     }
 }
 
-use Stage::{Done, Planning, Probing, Teaching};
+use Stage::{Done, Planning, Probing, Tangent, Teaching};
 
 /// Every kind of block: who posts it, when, and whether it waits.
 pub(crate) const KINDS: &[Kind] = &[
-    kind("say", &[Probing, Teaching], false),
-    kind("walk", &[Teaching], false),
-    kind("ask", &[Probing, Planning, Teaching], true),
+    kind("say", &[Probing, Teaching, Tangent], false),
+    kind("walk", &[Teaching, Tangent], false),
+    kind("ask", &[Probing, Planning, Teaching, Tangent], true),
     kind("quiz", &[Probing, Teaching], true),
     kind("recall", &[Probing, Teaching], true),
     kind("assess", &[Probing], false),
     kind("plan", &[Planning, Teaching], true),
     // after `done` too: what the lesson established can be read out of it later
-    kind("claim", &[Teaching, Done], false),
+    kind("claim", &[Teaching, Tangent, Done], false),
     kind("reply", &[Probing, Planning, Teaching], false),
-    kind("done", &[Teaching], false),
+    kind("done", &[Teaching, Tangent], false),
     learners("answer"),
     learners("side"),
     learners("note"),
     learners("abandon"),
+    // a tangent that was put on the lesson's plan: `yajna learn link`
+    Kind {
+        by: Side::Either,
+        ..kind("tangent", &[], false)
+    },
 ];
 
 pub(crate) fn kind_of(name: &str) -> Option<&'static Kind> {
@@ -179,6 +186,11 @@ impl Block {
     /// shows its text.
     pub fn known(&self) -> bool {
         kind_of(&self.kind).is_some_and(|k| self.num("v").is_some_and(|v| v <= k.v))
+    }
+
+    /// Whether the teacher has to be told of it: what the learner sent.
+    pub fn is_sent(&self) -> bool {
+        self.is_learners() && self.kind != "tangent"
     }
 
     pub fn is_question(&self) -> bool {

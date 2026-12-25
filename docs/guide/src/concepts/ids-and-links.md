@@ -32,7 +32,8 @@ advanced on two branches at once, create these on `main`; [Working in
 parallel](../guides/parallel.md) has the rules and the fix when it goes wrong.
 
 In one working tree, any number of `yajna` commands and `yajna serve` can create pages at
-once: each takes a lock on `counters.yaml` for the moment it takes a number.
+once: each takes a lock on `counters.yaml` for the moment it takes a number, and a date ID that was given in the last day,
+in any worktree of the repository, is not given again.
 
 On the command line an ID may be typed in any case, or by its beginning when no other page's
 begins so: `yajna show exp-20261022-cwr`.

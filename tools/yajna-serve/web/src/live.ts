@@ -19,6 +19,8 @@ export interface LessonState {
   id: string;
   n: number;
   waits: boolean;
+  /** changes when something is said in one of its tangents */
+  beside: number;
   teacher: Teacher | null;
 }
 

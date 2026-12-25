@@ -9,9 +9,9 @@
 pub(crate) mod query;
 pub(crate) mod update;
 
-use std::fs;
+use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::Connection;
 
@@ -26,6 +26,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Bumped with the tables or the parser between releases, so a build of the same version
 /// does not read another build's rows.
 const SCHEMA: u32 = 9;
+
+/// How long a database that another process writes to is waited for.
+const BUSY: Duration = Duration::from_secs(5);
 
 /// Rows keyed by `rid` are a pure function of a blob's bytes and its kind; `manifest` is
 /// the only thing an edit changes.
@@ -108,6 +111,86 @@ pub struct Index {
     pub path: PathBuf,
     /// this worktree's row
     pub(crate) wt: i64,
+    /// held while the file is open, so that nobody starts it again under us
+    _used: Option<File>,
+}
+
+/// A hold on the cache file at `path`: shared by those that use it, alone for whoever starts it again.
+/// Files of a database that is open are not to be unlinked: that is one way to damage it.
+fn hold(path: &Path) -> Option<File> {
+    let lock = path.with_extension("lock");
+    let mut open = OpenOptions::new();
+    let file = open
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock)
+        .ok()?;
+    Some(file)
+}
+pub(crate) fn used(path: &Path) -> Option<File> {
+    hold(path).filter(|f| f.lock_shared().is_ok())
+}
+
+/// Whether the database at `path` is damaged, as SQLite finds when it reads all of it. One that is locked, or
+/// cannot be opened for another reason, is not.
+pub(crate) fn damaged(path: &Path) -> bool {
+    use rusqlite::{
+        Error::SqliteFailure,
+        ErrorCode::{DatabaseCorrupt, NotADatabase},
+    };
+    if !path.exists() {
+        return false;
+    }
+    let found = Connection::open(path).and_then(|conn| {
+        conn.busy_timeout(BUSY)?;
+        conn.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0))
+    });
+    match found {
+        Ok(said) => said != "ok",
+        Err(SqliteFailure(e, _)) => matches!(e.code, DatabaseCorrupt | NotADatabase),
+        Err(_) => false,
+    }
+}
+
+/// Take a damaged cache away, once nobody uses it; whoever opens it next starts it again. Another process
+/// may have done so meanwhile, and then its new one stays.
+pub(crate) fn take_away(path: &Path) -> Res<()> {
+    let held = hold(path);
+    if let Some(f) = &held {
+        let until = Instant::now() + BUSY;
+        while f.try_lock().is_err() {
+            if Instant::now() > until {
+                return Err(format!(
+                    "{}: it is damaged, and another yajna uses it",
+                    path.display()
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    if damaged(path) {
+        for x in ["", "-wal", "-shm"] {
+            let _ = fs::remove_file(format!("{}{x}", path.display()));
+        }
+        crate::out::note(format!(
+            "{} was damaged and is started again; it is a cache, and nothing is lost",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Look the caches of a notebook over and take away those that are damaged: what a query of an index does
+/// not touch it does not notice.
+pub(crate) fn mend(vault: &Vault) -> Res<()> {
+    let history = crate::history::path_of(&vault.root);
+    for path in std::iter::once(index_path(vault)).chain(history) {
+        if damaged(&path) {
+            take_away(&path)?;
+        }
+    }
+    Ok(())
 }
 
 /// Where the index for this repo lives: `$YAJNA_CACHE`, else `$XDG_CACHE_HOME/yajna`, else
@@ -177,9 +260,13 @@ fn remove_old_versions(vault: &Vault) {
             })
             .max();
         if used.map(|t| t < day_ago).unwrap_or(false) {
+            if hold(&p).is_some_and(|f| f.try_lock().is_err()) {
+                continue;
+            }
             for x in ["", "-wal", "-shm"] {
                 let _ = fs::remove_file(format!("{}{x}", p.display()));
             }
+            let _ = fs::remove_file(p.with_extension("lock"));
         }
     }
 }
@@ -189,26 +276,35 @@ impl Index {
     /// that differ from this worktree's manifest read and written in one short
     /// transaction. `force` reads every file again, as `yajna index` does. A page with
     /// problems is indexed like any other (ADR-0052); `validate` reports them.
+    ///
+    /// An index that turns out to be damaged is started again, once; any other failure, a lock above all, leaves it.
     pub fn open(vault: &Vault, force: bool) -> Res<Index> {
         let path = index_path(vault);
-        let conn = match Self::connect(&path) {
-            Ok(c) => c,
-            Err(_) => {
-                // unreadable: it is a cache, start it again
-                for x in ["", "-wal", "-shm"] {
-                    let _ = fs::remove_file(format!("{}{x}", path.display()));
-                }
-                Self::connect(&path)?
+        match Self::opened(vault, &path, force) {
+            Err(_) if damaged(&path) => {
+                take_away(&path)?;
+                Self::opened(vault, &path, force)
             }
-        };
+            done => done,
+        }
+    }
+
+    fn opened(vault: &Vault, path: &Path, force: bool) -> Res<Index> {
+        let held = used(path);
+        let conn = Self::connect(path)?;
         remove_old_versions(vault);
         let root = vault
             .root
             .canonicalize()
             .unwrap_or_else(|_| vault.root.clone());
         let root = root.to_string_lossy().to_string();
-        conn.execute("INSERT OR IGNORE INTO worktree(root) VALUES (?1)", [&root])
+        let made = conn
+            .execute("INSERT OR IGNORE INTO worktree(root) VALUES (?1)", [&root])
             .map_err(|e| e.to_string())?;
+        if made > 0 {
+            // new to this file, so what changed since is not all it lacks
+            crate::keeper::walk_next(&vault.root);
+        }
         let wt: i64 = conn
             .query_row("SELECT wt FROM worktree WHERE root = ?1", [&root], |r| {
                 r.get(0)
@@ -248,7 +344,12 @@ impl Index {
         }
         conn.execute_batch(&VIEWS.replace("{wt}", &wt.to_string()))
             .map_err(|e| e.to_string())?;
-        let ix = Index { conn, path, wt };
+        let ix = Index {
+            conn,
+            path: path.to_path_buf(),
+            wt,
+            _used: held,
+        };
         #[cfg(debug_assertions)]
         ix.check_counts();
         Ok(ix)
@@ -256,8 +357,7 @@ impl Index {
 
     pub(crate) fn connect(path: &Path) -> Res<Connection> {
         let conn = Connection::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        conn.busy_timeout(Duration::from_secs(5))
-            .map_err(|e| e.to_string())?;
+        conn.busy_timeout(BUSY).map_err(|e| e.to_string())?;
         conn.execute_batch(DDL)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(conn)

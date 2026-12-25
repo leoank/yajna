@@ -5,9 +5,11 @@ schema_version: 1
 title: $title
 asks: $asks                # what the learner asked; with found:, its line in lists
 found: null               # what is held now, in one line, written when it is done
-kind: $kind               # teach | practice
+kind: $kind               # teach | practice | tangent
 status: waiting           # waiting | open | done | abandoned
 project: $project
+parent: $parent           # for a tangent: the lesson it went off from
+from: $from               # and the block of it, B12
 about: $about             # the pages it is about
 sources: $sources         # the files it is about, from the repo root
 claims: $claims           # the claims of earlier lessons it is about

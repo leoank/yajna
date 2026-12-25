@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use saarthi_client::facts::Reason;
+use saarthi_client::facts::{Item, Reason};
 use saarthi_client::v2::{Filter, HelloResponse, Life, NodeAct, Session, State};
 use saarthi_client::{mine, Failure, On, Seen, Token};
 use tokio::sync::watch::Receiver;
@@ -28,6 +28,8 @@ const CALL: Duration = Duration::from_secs(20);
 const THERE: Duration = Duration::from_secs(3);
 /// How long to wait for the watch to say what the hub knew before it answered.
 const HEARD: Duration = Duration::from_secs(2);
+/// How many of a session's last records are read for where it is.
+const LATELY: u32 = 50;
 /// How much of the error a turn ended on is shown.
 const SHOWN: usize = 280;
 
@@ -83,10 +85,18 @@ fn called(s: &Session) -> &str {
     }
 }
 
-/// What a lesson would call each of these but the one called `but`.
-fn others(there: &[Session], but: &str) -> Vec<String> {
-    let others = there.iter().filter(|s| named([*s], but).is_none());
+/// What a lesson would call each of these but those called one of `but`.
+fn others(there: &[Session], but: &[&str]) -> Vec<String> {
+    let is = |s: &Session| but.iter().any(|b| named([s], b).is_some());
+    let others = there.iter().filter(|s| !is(s));
     others.map(|s| called(s).to_string()).collect()
+}
+
+/// The last thing a session said or did itself, a command that still runs among it: a fork is made there, and has
+/// that command as interrupted.
+fn latest(said: &[Item]) -> Option<&str> {
+    let own = |i: &&Item| i.parent.is_empty() && !i.id.is_empty();
+    said.iter().rev().find(own).map(|i| i.id.as_str())
 }
 
 /// The hub's ID of the session a lesson names, to ask something of it.
@@ -230,7 +240,34 @@ impl Driver for Hub {
         })
     }
 
-    fn find(&self, label: (&str, &str), but: &str) -> Result<Vec<String>, Failed> {
+    fn fork(
+        &self,
+        session: &str,
+        cwd: &Path,
+        prompt: &str,
+        labels: &[(&str, &str)],
+    ) -> Result<String, Failed> {
+        let id = self.id_of(session)?;
+        let at_work = self.works(session) == Some(Works::Busy);
+        self.call(async {
+            let from = self.hub.session(id);
+            let on = On::node(&self.node).dir(cwd.to_string_lossy());
+            let fork = from.fork().on(on).prompt(prompt).mode("auto");
+            let mut fork = fork.labels(labels.iter().copied()).model(&self.model);
+            // a teacher waits for its learner inside a turn, and a fork has only the turns that are over unless it
+            // is told how far to go; what is not known here, the brief tells it
+            if at_work {
+                let said = from.items().last(LATELY).all().await;
+                if let Some(item) = latest(&said.unwrap_or_default()) {
+                    fork = fork.at(item);
+                }
+            }
+            let session = fork.await?;
+            Ok(self.heard(session.id()).await)
+        })
+    }
+
+    fn find(&self, label: (&str, &str), but: &[&str]) -> Result<Vec<String>, Failed> {
         let its = Filter {
             life: Life::Live.into(),
             labels: [(label.0.to_string(), label.1.to_string())].into(),
@@ -446,9 +483,25 @@ mod tests {
             session("s_2", "7d094cc5", State::Busy),
         ];
         for page in ["4e0b9aff", "s_1"] {
-            assert_eq!(others(&there, page), ["7d094cc5"]);
+            assert_eq!(others(&there, &[page]), ["7d094cc5"]);
         }
-        assert_eq!(others(&there, ""), ["4e0b9aff", "7d094cc5"]);
+        assert_eq!(others(&there, &[]), ["4e0b9aff", "7d094cc5"]);
+        // nor is what another lesson names, by either of its names
+        assert!(others(&there, &["", "4e0b9aff", "s_2"]).is_empty());
+    }
+
+    #[test]
+    fn a_fork_is_made_at_the_last_thing_the_session_did_itself() {
+        let item = |id: &str, parent: &str| Item {
+            id: id.into(),
+            parent: parent.into(),
+            ..Default::default()
+        };
+        // a call comes again once its result is there, and an agent of the session's has items of its own
+        let said = [item("a#0", ""), item("call", ""), item("b#0", "agent")];
+        assert_eq!(latest(&said), Some("call"));
+        assert_eq!(latest(&said[2..]), None);
+        assert_eq!(latest(&[]), None);
     }
 
     #[test]

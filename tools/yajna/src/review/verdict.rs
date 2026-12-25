@@ -9,10 +9,11 @@ use regex::Regex;
 use crate::frontmatter::{edit_frontmatter, edit_page, insert_after, line_of, remove_key, split};
 use crate::git::{git, rev, short, show_prefix};
 use crate::history::History;
+use crate::learn::page::nested;
 use crate::review::page::{about_of, find, parse, shown, strings, target_of, unsettled, Thread};
 use crate::review::show::{in_paths, review_set};
 use crate::review::update::{author_of, one_line, stamp};
-use crate::sections::{last_in, section};
+use crate::sections::{last_in, said_under, section};
 use crate::vault::{date_of, rel, At, Page, Res, Vault};
 
 /// A line of `## Summary` that approves or asks for changes: `- 2026-12-22 18:31 ada approved …`.
@@ -48,6 +49,71 @@ fn with_verdict(text: &str, status: &str, line: &str, extra: Option<(&str, &str)
     let at = last_in(&lines, &summary);
     lines.insert(at, line.to_string());
     Ok(lines.join("\n") + "\n")
+}
+
+/// What somebody did to a review, a line of `## Summary` with its day and time.
+static DATED_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^- \d{4}-\d\d-\d\d \d\d:\d\d ").unwrap());
+
+/// What `yajna review open` says of the ends it chose, for a run or an experiment.
+fn is_range_note(line: &str) -> bool {
+    line.starts_with("Base: ") || line.starts_with("Head: ")
+}
+
+/// What its author says a review is: what stands in its Summary before the first dated line.
+pub(crate) fn overview_of(page: &Page) -> String {
+    let said = said_under(&page.body, "Summary")
+        .into_iter()
+        .map(|(_, l)| l);
+    let said = said.take_while(|l| !DATED_RE.is_match(l));
+    let said: Vec<&str> = said.filter(|l| !is_range_note(l)).collect();
+    said.join("\n").trim().to_string()
+}
+
+/// Whether the review has something to read and does not say what it is.
+pub(crate) fn lacks_overview(page: &Page) -> bool {
+    page.field("base") != page.field("head") && overview_of(page).is_empty()
+}
+
+/// What to do about it.
+pub(crate) fn say_overview(id: &str) -> String {
+    format!("say what it is, for whoever reads it: yajna review overview {id} \"<what changed and why, what to look at first, what was checked, what is left>\"")
+}
+
+/// `yajna review overview`: `text` at the top of the Summary, for the overview that was there.
+pub(crate) fn overview(vault: &Vault, id: &str, text: &str) -> Res<String> {
+    let text = nested(text);
+    if text.trim().is_empty() {
+        return Err(crate::out::usage("say what the review is"));
+    }
+    if let Some(l) = text.lines().find(|l| DATED_RE.is_match(l)) {
+        return Err(format!(
+            "`{l}` reads as a line yajna writes: an overview has none with a day and time in front"
+        ));
+    }
+    let (home, page) = find(vault, id)?;
+    if matches!(page.field("status"), Some("merged" | "closed")) {
+        return Err(format!("{id} is {}", page.field("status").unwrap_or("")));
+    }
+    let old = crate::vault::read_text(&page.path).at(&page.path)?;
+    let mut lines: Vec<String> = old.lines().map(str::to_string).collect();
+    let summary = section(&lines, "Summary").ok_or("no ## Summary section")?;
+    let dated = (summary.start + 1..summary.end).find(|&i| DATED_RE.is_match(&lines[i]));
+    let mut new: Vec<String> = text.trim().lines().map(str::to_string).collect();
+    new.push(String::new());
+    let before = summary.start + 1..dated.unwrap_or(summary.end);
+    let kept: Vec<String> = lines[before.clone()]
+        .iter()
+        .filter(|l| is_range_note(l))
+        .cloned()
+        .collect();
+    if !kept.is_empty() {
+        new.extend(kept);
+        new.push(String::new());
+    }
+    lines.splice(before, new);
+    fs::write(&page.path, lines.join("\n") + "\n").at(&page.path)?;
+    Ok(shown(vault, &home, &page.path))
 }
 
 pub(crate) fn verdict(vault: &Vault, id: &str, status: &str, words: &[String]) -> Res<String> {
@@ -256,6 +322,12 @@ pub(crate) fn pre_review(vault: &Vault, id: &str, words: &[String]) -> Res<Strin
         return Err(format!(
             "{id} is {}; only an open review is pre-reviewed",
             page.field("status").unwrap_or("")
+        ));
+    }
+    if overview_of(&page).is_empty() {
+        return Err(format!(
+            "{id} does not say what it is, and its reader starts there; have its author do that first, and read what they say\nnext: {}",
+            say_overview(id)
         ));
     }
     let threads = parse(&page.body).0;

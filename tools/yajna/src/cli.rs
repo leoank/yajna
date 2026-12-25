@@ -638,11 +638,11 @@ pub enum Cmd {
         #[command(subcommand)]
         action: HubAction,
     },
-    /// list and accept the decision records agents proposed
+    /// list, accept and reject the decision records agents proposed
     ///
     /// Records in docs/decisions/ and in each code project's, whose status is `proposed`.
     #[command(
-        after_help = "Examples:\n  yajna adr list\n  yajna adr accept docs/decisions/ADR-0001-fit-in-log-space.md\n\nGuide: https://leoank.github.io/yajna/guides/decisions.html"
+        after_help = "Examples:\n  yajna adr list\n  yajna adr accept docs/decisions/ADR-0001-fit-in-log-space.md\n  yajna adr reject docs/decisions/ADR-0001-fit-in-log-space.md \"the noise is not multiplicative\"\n\nGuide: https://leoank.github.io/yajna/guides/decisions.html"
     )]
     Adr {
         #[command(subcommand)]
@@ -1234,6 +1234,20 @@ pub enum AdrAction {
         #[arg(required = true)]
         paths: Vec<String>,
     },
+    /// reject a proposed decision
+    ///
+    /// The record's status and its row in the index become `rejected`, with you, the date and the reason. The
+    /// record stays, so that it is not proposed again. A human only.
+    #[command(
+        after_help = "Examples:\n  yajna adr reject docs/decisions/ADR-0001-fit-in-log-space.md \"the noise is not multiplicative\""
+    )]
+    Reject {
+        /// the record's path, from the notebook's root
+        path: String,
+        /// why not
+        #[arg(required = true)]
+        why: Vec<String>,
+    },
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -1584,6 +1598,21 @@ pub enum ReviewAction {
         #[arg(long)]
         json: bool,
     },
+    /// say what a review is: the overview its reader starts from
+    ///
+    /// What changed and why, what to look at first, what was checked and what is left. It stands at the top of the
+    /// review's Summary, for what an overview said before. Markdown, from the arguments or from stdin with `-`.
+    #[command(
+        after_help = "Examples:\n  yajna review overview REV-20261022-cx1a2b \"The fit takes the steepest window; read fit.py first\"\n  yajna review overview REV-20261022-cx1a2b - < overview.md"
+    )]
+    Overview {
+        /// the review, REV-…
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
+        review: String,
+        /// the overview, or - to read it from stdin
+        #[arg(required = true)]
+        text: Vec<String>,
+    },
     /// record an agent's reading of a review before the human's
     ///
     /// By an agent other than the author: the threads it raised, those it settled, and what is
@@ -1626,6 +1655,40 @@ pub enum LearnAction {
         #[arg(long, num_args = 1.., value_name = "ID|PATH")]
         #[arg(add = crate::complete::by(crate::complete::any))]
         about: Vec<String>,
+    },
+    /// the learner: go off on a tangent of a lesson
+    ///
+    /// It is a lesson of its own, with a teacher of its own who knows the lesson so far; the lesson goes on beside
+    /// it. Its page is printed last.
+    #[command(
+        after_help = "Examples:\n  yajna learn tangent LSN-20261022-cz4k2m --on 16 \"What happens when two processes write?\""
+    )]
+    Tangent {
+        /// the lesson, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+        /// what you want to ask
+        #[arg(required = true)]
+        question: Vec<String>,
+        /// the number of the block it is about, 16 for B16
+        #[arg(long, value_name = "N")]
+        on: u64,
+    },
+    /// the teacher: put a tangent on the plan of the lesson it went off from
+    ///
+    /// For one that grew into something the lesson should know. The fields are one JSON object on stdin: label,
+    /// what the map calls it, and text, what came of it. The lesson's teacher is told with the learner's next
+    /// answer.
+    #[command(
+        after_help = "Examples:\n  echo '{\"label\": \"Two writers\", \"text\": \"…\"}' | yajna learn link LSN-20261022-cz4k2m"
+    )]
+    Link {
+        /// the tangent, LSN-…
+        #[arg(add = crate::complete::by(crate::complete::open_lessons))]
+        lesson: String,
+        /// read the fields from this file, not from stdin
+        #[arg(long)]
+        file: Option<PathBuf>,
     },
     /// the teacher: take a lesson on in this session
     ///
@@ -1767,6 +1830,18 @@ pub enum ReposAction {
         #[arg(add = crate::complete::by(crate::complete::notebooks))]
         name: String,
     },
+    /// choose which checkout of a notebook is used
+    ///
+    /// For a notebook with several clones on this machine, or one whose default branch is checked out nowhere. What
+    /// is written from elsewhere goes to this directory, whatever branch it is on.
+    #[command(after_help = "Examples:\n  yajna repos use ~/work/mylab")]
+    Use {
+        /// the checkout
+        path: PathBuf,
+    },
+    /// forget the notebooks that are not where they were
+    #[command(after_help = "Examples:\n  yajna repos prune")]
+    Prune,
 }
 
 #[derive(Subcommand, Debug, Clone)]

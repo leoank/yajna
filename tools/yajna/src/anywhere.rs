@@ -19,8 +19,8 @@ use crate::git::git;
 use crate::sections::{in_code, section_range};
 use crate::tui::{self, Check, Prompter};
 use crate::user::{
-    config_path, is_notebook, known, load_state, lookup, main_checkout, save_state, state_dir,
-    user_config, Known, UserConfig,
+    change_state, config_path, is_notebook, known, lookup, state_dir, user_config, written_at,
+    Known, UserConfig,
 };
 use crate::vault::{date_of, rel, task, At, Res, Vault, AUTHOR_RE};
 
@@ -100,9 +100,10 @@ pub fn run(here: Option<&Path>, author: Option<&str>, cmd: &Cmd, p: &mut dyn Pro
 fn repos(action: Option<&ReposAction>, json: bool) -> Res<i32> {
     match action {
         Some(ReposAction::Forget { name }) => {
-            let mut state = load_state();
-            if state.repos.remove(name).is_some() {
-                save_state(&state)?;
+            if change_state(|s| {
+                let had = s.repos.remove(name).is_some();
+                (had, had)
+            })? {
                 println!("forgot {name}");
                 return Ok(0);
             }
@@ -114,10 +115,25 @@ fn repos(action: Option<&ReposAction>, json: bool) -> Res<i32> {
             }
             Err(format!("{name}: not recorded"))
         }
+        Some(ReposAction::Use { path }) => {
+            let (name, path) = crate::user::choose_checkout(path)?;
+            println!("{name}  {}", path.display());
+            Ok(0)
+        }
+        Some(ReposAction::Prune) => {
+            let gone = crate::user::prune()?;
+            for name in &gone {
+                println!("forgot {name}");
+            }
+            if gone.is_empty() {
+                eprintln!("every notebook is where it was");
+            }
+            Ok(0)
+        }
         None => {
             let cfg = user_config()?;
             let all = known(&cfg);
-            let mut rows = Vec::new();
+            let (mut rows, mut more) = (Vec::new(), Vec::new());
             for k in all {
                 let shape = Vault::open(k.path.clone())
                     .map(|v| v.shape().to_string())
@@ -127,6 +143,10 @@ fn repos(action: Option<&ReposAction>, json: bool) -> Res<i32> {
                 } else {
                     ""
                 };
+                // why nothing can be written to it from elsewhere
+                let shut = (shape != "missing")
+                    .then(|| written_at(&k.path).err())
+                    .flatten();
                 let source = format!("({}{default})", k.source);
                 let line = vec![
                     k.name.clone(),
@@ -136,15 +156,35 @@ fn repos(action: Option<&ReposAction>, json: bool) -> Res<i32> {
                 ];
                 let row = serde_json::json!({
                     "namespace": k.name, "path": k.path, "shape": shape,
-                    "source": k.source, "default": !default.is_empty(),
+                    "source": k.source, "default": !default.is_empty(), "others": k.others, "shut": shut,
                 });
                 rows.push((row, line));
+                more.extend(k.others.iter().map(|o| {
+                    format!(
+                        "{} is at {o} too, which is not used: yajna repos use <path> chooses",
+                        k.name
+                    )
+                }));
+                more.extend(
+                    shut.map(|why| {
+                        format!("{} cannot be written to from elsewhere: {why}", k.name)
+                    }),
+                );
+                if shape == "missing" {
+                    more.push(format!(
+                        "{} is not there any more: yajna repos prune",
+                        k.name
+                    ));
+                }
             }
             let none = format!(
                 "no notebooks known yet: run yajna in one, or list them under [repos] in {}",
                 config_path().display()
             );
             crate::out::list_columns(json, rows, &none);
+            for m in more.iter().filter(|_| !json) {
+                crate::out::note(m);
+            }
             Ok(0)
         }
     }
@@ -231,7 +271,7 @@ fn from_spec(here: Option<&Path>, spec: &str, cfg: &UserConfig) -> Res<Target> {
 
 /// The notebook at `path`, opened in its main checkout.
 fn away(path: &Path, cfg: &UserConfig) -> Res<Target> {
-    let root = main_checkout(path)?;
+    let root = written_at(path)?;
     let root = root.canonicalize().unwrap_or(root);
     let vault = Vault::open(root)?;
     let cwd = std::env::current_dir()

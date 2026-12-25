@@ -91,6 +91,13 @@ pub trait Reviews: Send + Sync {
             "this server does not accept decisions".to_string(),
         ))
     }
+    /// reject a proposed decision record (`yajna adr reject`), by the person at the app, with the
+    /// reason; the inbox afterwards
+    fn reject_decision(&self, _path: &str, _why: &str) -> Result<Value, WriteError> {
+        Err(WriteError::Refused(
+            "this server does not reject decisions".to_string(),
+        ))
+    }
 }
 
 fn reviews(app: &App) -> Result<Arc<dyn Reviews>, ApiError> {
@@ -205,6 +212,18 @@ pub(crate) async fn accept_handler(
     let r = reviews(&app)?;
     let paths = strings(&body, "paths", "which decisions?")?;
     json(move || r.accept_decisions(&paths)).await
+}
+
+/// `POST /api/decisions/reject` `{path, why}`: reject a proposed decision record.
+pub(crate) async fn reject_handler(
+    State(app): State<App>,
+    _: Owner,
+    Json(body): Json<Value>,
+) -> Answer {
+    let r = reviews(&app)?;
+    let text = |k: &str| body[k].as_str().unwrap_or("").to_string();
+    let (path, why) = (text("path"), text("why"));
+    json(move || r.reject_decision(&path, &why)).await
 }
 
 pub(crate) async fn write_handler(

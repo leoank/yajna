@@ -1,7 +1,7 @@
 # Todos and log lines from anywhere
 
 Status: current
-As of: 0.68.0
+As of: 0.75.0
 
 Decision: ADR-0032.
 
@@ -65,11 +65,17 @@ seen = 2026-10-27T09:12:00Z
   temporary directory (a test's, an agent's scratch) is never recorded: its entry would
   outlive it, and `yajna serve --socket` would offer it (ADR-0036).
 - **A recorded path that no longer has a `yajna.toml`** is dropped at lookup, with a note.
-  Two paths with one namespace (two clones): the config's wins, else the one recorded
-  first, and the other is named in a note until one is pinned. (v0.1 said the one seen
-  last; a scratch clone would then have taken over the name.)
-- `yajna repos` lists the merged registry with the source of each entry; `yajna repos
-  forget <name>` removes a state entry.
+  Another checkout recorded for the name takes its place first.
+- **Two paths with one namespace** (two clones, ADR-0067): the config's wins, then the one chosen with `yajna repos use
+  <path>`, then one that can be written to from elsewhere before one that cannot, then the one recorded first. A note names
+  the others.
+- **Which branch is the notebook's own** is what the remote's `HEAD` says, else `main` or `master`, else the only branch there
+  is. Where none of these answers, as in a clone of one other branch, or where that branch is checked out nowhere, nothing
+  is written from elsewhere until somebody chooses: a guess would commit to a branch that may never be merged.
+- `yajna repos` lists the merged registry with the source of each entry, the checkouts that are not used and why one cannot
+  be written to; `use`, `forget <name>` and `prune`, for those that are gone, change what is recorded.
+- The state file is changed under a lock and put in place whole, since agents run several yajna at once. One that
+  does not parse is said and left alone.
 
 ## 4. Targets
 

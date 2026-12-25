@@ -104,6 +104,7 @@ class Notebook:
             self.teach(l, "walk", node="line", path=fit, lines="5-10", text="Line 5 takes the rows as they are read. `step_0` is the first reading, and nothing here has left it out yet.")
             self.teach(l, "recall", node="line", role="check", question="Why can the lag at the start not be part of the line?", answer="Because the cells do not divide yet: the logarithm does not rise by the same amount each hour.")
             if not over:
+                self.run("learn", "tangent", l, "What does a reader measure when nothing grows?", "--on", str(shown))
                 self.lesson_teaching = l
                 continue
             self.say(l, text="They do not grow yet, so it is flat there.", thinking="A flat line has another slope.", reading="I had to look twice at step_0.")

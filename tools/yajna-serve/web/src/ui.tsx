@@ -137,6 +137,9 @@ function rewrite(html: string, dir?: string, mark?: string, elsewhere?: string, 
 export function Html({ html, className = 'prose', dir, mark, elsewhere, fold }: { html: string; className?: string; dir?: string; mark?: string; elsewhere?: string; fold?: string[] }) {
   const folded = fold?.join('\n');
   const shown = useMemo(() => (dir || mark || elsewhere || folded ? rewrite(html, dir, mark, elsewhere, folded?.split('\n')) : html), [html, dir, mark, elsewhere, folded]);
+  // one object as long as the HTML is the same: React sets it again for another, and the diagrams drawn in it
+  // would be their sources again
+  const inner = useMemo(() => ({ __html: shown }), [shown]);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -174,7 +177,7 @@ export function Html({ html, className = 'prose', dir, mark, elsewhere, fold }: 
     const blocks = [...el.querySelectorAll<HTMLElement>('pre > code.language-mermaid')];
     if (blocks.length) void import('./mermaid').then((m) => m.drawMermaid(blocks));
   }, [shown, dark]);
-  return <div ref={ref} className={className} dangerouslySetInnerHTML={{ __html: shown }} />;
+  return <div ref={ref} className={className} dangerouslySetInnerHTML={inner} />;
 }
 
 /** Log lines grouped by day, newest first as given. */

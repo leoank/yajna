@@ -1,7 +1,7 @@
 # The index by content
 
 Status: current
-As of: 0.68.0
+As of: 0.75.0
 
 Decision: ADR-0052 (built, and still `proposed`), which supersedes ADR-0019's rebuild when stale. Section 12 says where the build departed
 from the design.
@@ -148,7 +148,7 @@ stage 4.
 
 `Index::open(vault)` (no `force`) does, in order:
 
-1. Open the file, or build it (section 6) if it is missing or unreadable.
+1. Open the file, or build it (section 6) if it is missing or damaged (5.4).
 2. Find or add this worktree's row. If `yajna.toml`'s hash changed, recompute the
    worktree's path problems in the transaction of step 5.
 3. Walk the inputs with `stat` only: every `*.md` under `notes/` (as `Vault::pages`
@@ -185,7 +185,7 @@ writers that saw the same change both apply it, and the content key makes the se
 no-op. Skipping the write of an unchanged hash came from the same run: rehashing racy
 entries made the rule's transactions three times longer than the control's.
 
-There is no owner and no lock beyond SQLite's. The CLI is not the node's client
+There is no owner, and no lock beyond SQLite's for reading and writing (5.4 has the one for starting a file again). The CLI is not the node's client
 (ADR-0036 stands); stage 5 adds the one call the CLI makes to a running node (D3 step 2),
 and until then the node does what the CLI does, per request.
 
@@ -199,6 +199,23 @@ and until then the node does what the CLI does, per request.
   bibliography" is a query (section 7), so a `.bib` edit costs that file.
 - **The schemas and the parser**: compiled into the binary; a new version is a new file
   (section 3).
+
+### 5.4 A damaged file
+
+A machine under load damaged two of these files once, and nothing noticed but a service that failed every five minutes for
+a day: opening a database reads its first page and no more.
+
+- **A failure is looked into.** When a command cannot open or update the index, it asks SQLite to read the whole file (`PRAGMA
+  quick_check`). Damage, or no database at all, and the file is taken away and built again, once, with a note. Anything
+  else, a lock above all, is the error it is and the file stays: the index was once deleted for any failure to open, which is
+  a way to damage it while another process writes.
+- **`yajna index` and a service's walk look first**, every time: a query that meets damage in a page the update does not
+  touch would not be told.
+- **Nobody's open file is taken away.** Whoever uses the file holds a shared lock on `<name>.lock` beside it, and it is taken
+  away under an exclusive one, by a process that has looked again under it.
+- A worktree that is new to the file is walked whole, whatever the watcher has to say.
+
+The history cache (`git-<key>.sqlite`, ADR-0051) is looked over in the same two places.
 
 ## 6. A full rebuild
 

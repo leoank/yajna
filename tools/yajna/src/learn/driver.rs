@@ -55,8 +55,17 @@ pub(crate) trait Driver: Send + Sync {
     /// Start a session in `cwd` on `prompt`; its ID, as it knows itself when that is known. Every other call takes
     /// a session by any ID it was ever given by.
     fn start(&self, cwd: &Path, prompt: &str, labels: &[(&str, &str)]) -> Result<String, Failed>;
-    /// The sessions that are there with this label, but the one called `but`, for a start whose answer was lost.
-    fn find(&self, label: (&str, &str), but: &str) -> Result<Vec<String>, Failed>;
+    /// Start a session in `cwd` that has all that was said in `session` so far, on `prompt`; its ID. `session`
+    /// goes on as if nothing had been asked.
+    fn fork(
+        &self,
+        session: &str,
+        cwd: &Path,
+        prompt: &str,
+        labels: &[(&str, &str)],
+    ) -> Result<String, Failed>;
+    /// The sessions that are there with this label, but those called one of `but`, for a start whose answer was lost.
+    fn find(&self, label: (&str, &str), but: &[&str]) -> Result<Vec<String>, Failed>;
     /// Say something to a session that is there.
     fn prompt(&self, session: &str, text: &str) -> Result<(), Failed>;
     /// Take up a session that ended, with something to say to it.

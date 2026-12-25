@@ -151,7 +151,7 @@ async def look(context, name: str, url: str, words: str, shot: Path | None) -> l
         await page.wait_for_function("!document.querySelector('.sk, .boot, .progress-bar')", timeout=10_000)
     except Exception:
         wrong.append("still loading after 10 s")
-    if name in ("lesson-teaching", "lesson-done"):
+    if name == "lesson-teaching":
         try:
             # an editor measures its lines when it is in sight
             await page.locator(".walk .cm-gutterElement", has_text="5").first.scroll_into_view_if_needed(timeout=10_000)
@@ -239,26 +239,54 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
         return ["an answer being written is lost by a reload"]
     await page.get_by_role("button", name="Answer", exact=True).click()
     for p in (page, other):
-        if not await shows(p, "You are told how it went when"):
+        if not await shows(p, "You see how you did when"):
             return ["the answer to a probe is not shown in every window"]
         if await p.get_by_text("exponential only where").count() or await p.get_by_text("Right.").count():
             return ["the answer to a probe says how it went"]
     # the teacher goes on, and it arrives
     nb.teach(nb.lesson_probing, "assess", goal="Say why", text="You have it.")
-    if not await shows(page, "exponential only where") or not await shows(page, "You have it."):
+    if not await shows(page, "1 of 1 right") or not await shows(page, "You have it."):
         return ["what a teacher posts does not arrive, or a probe is not told with the assessment"]
-    # a check waits behind its button, and a word of the teaching is asked about
+    await page.locator(".recap summary").first.click()
+    if not await shows(page, "exponential only where"):
+        return ["the recap of a probe does not have what the teacher committed to"]
+    # a word of the teaching is asked about
     await page.goto(f"{at}learn/{nb.lesson_teaching}")
-    await page.get_by_role("button", name="Check your understanding").wait_for()
-    if await page.get_by_label("Your answer").count():
-        return ["a check is open before it is asked for"]
+    await page.get_by_role("region", name="Check your understanding").wait_for()
+    # the diagrams of the lesson, its plan's and its teacher's, are drawn, and stay so whatever is drawn again
+    await page.wait_for_function("document.querySelectorAll('.mermaid svg').length >= 2")
+    await page.get_by_label("Your answer").fill("Nothing")
     await page.locator("article[data-kind=say] strong").first.dblclick()
     await page.get_by_role("button", name="Ask about this", exact=True).last.click()
     await page.get_by_label("Your question").fill("Straight how?")
-    await page.get_by_role("button", name="Ask", exact=True).click()
+    if await page.locator("code.language-mermaid").count():
+        return ["a diagram is its source again once the lesson was drawn again"]
+    await page.get_by_role("button", name="Have it answered in the lesson").click()
     if not await shows(page, "Straight how?") or not await shows(page, "The teacher has it."):
         return ["a question about selected words does not arrive"]
-    await page.get_by_role("button", name="Check your understanding").click()
+    # and one gone off to ask: it has a thread of its own, and a branch of the plan
+    await page.locator("article[data-kind=say]").first.get_by_role("button", name="Ask about this").click()
+    await page.get_by_label("Your question").fill("Why a logarithm at all?")
+    await page.get_by_role("button", name="Go off on a tangent").click()
+    if not await shows(page, "yajna learn teach LSN-"):
+        return ["a tangent does not open beside the lesson"]
+    tangent = (await page.locator(".panel .command code").first.inner_text()).split()[-1]
+    nb.run("learn", "teach", tangent, agent=True)
+    nb.teach(tangent, "say", text="Because a rate is then a slope; see `code/fit.py:7`.")
+    if not await shows(page, "a rate is then a slope"):
+        return ["what a tangent's teacher says does not arrive"]
+    await page.get_by_role("button", name="Put it on the plan").click()
+    if not await shows(page, "on the plan") or await page.locator(".plan .mermaid g.node").filter(has_text="logarithm").count() + await page.get_by_role("button", name="The plan").count() < 1:
+        return ["a tangent is not put on the plan"]
+    # a link in it is looked at without leaving the lesson
+    await page.locator(".panel").get_by_role("link", name="code/fit.py:7").click()
+    if not await shows(page, "def doubling") or not page.url.endswith(nb.lesson_teaching):
+        return ["a file is not looked at beside the lesson"]
+    await page.get_by_role("button", name="Back").click()
+    if not await shows(page, "a rate is then a slope"):
+        return ["there is no way back from a link to the tangent"]
+    await page.keyboard.press("Escape")
+    await page.wait_for_function("[...document.querySelectorAll('.plan .mermaid g.node')].some((n) => n.textContent.includes('logarithm'))")
     await page.get_by_label("Your answer").fill("Nothing divides yet.")
     await page.get_by_role("button", name="Answer", exact=True).click()
     if not await shows(page, "What the teacher had answered"):
@@ -269,10 +297,46 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
     await deaf.goto(f"{at}learn/{nb.lesson_teaching}")
     await deaf.get_by_text("What the teacher had answered").first.wait_for()
     nb.teach(nb.lesson_teaching, "say", node="line", text="Said while nobody heard.")
-    await deaf.get_by_label("Say something to the teacher").fill("a note of mine")
+    await deaf.get_by_role("button", name="Say something to the teacher").click()
+    await deaf.get_by_role("textbox", name="Say something to the teacher").fill("a note of mine")
     await deaf.get_by_role("button", name="Send").click()
     if not await shows(deaf, "a note of mine") or not await shows(deaf, "Said while nobody heard."):
         return ["a block posted just before the learner's own is not shown"]
+    return []
+
+
+async def answer_a_decision(context, at: str) -> list[str]:
+    """A proposed decision is rejected with the reason, and waits no more."""
+    page = await context.new_page()
+    await page.goto(f"{at}reviews")
+    button = page.get_by_role("button", name=re.compile("^Reject ADR-"))
+    await button.first.wait_for()
+    before = await button.count()
+    await button.first.click()
+    await page.get_by_label(re.compile("^Why ADR-")).fill("The plates are read once.")
+    await page.get_by_role("button", name="Reject", exact=True).click()
+    try:
+        await page.wait_for_function(f"document.querySelectorAll('button[aria-label^=\"Reject ADR-\"]').length === {before - 1}", timeout=5000)
+    except Exception:
+        return ["a decision that was rejected still waits"]
+    return []
+
+
+async def peek(context, nb: Notebook, at: str) -> list[str]:
+    """A link in a page's text shows what it leads to while the pointer rests on it, and can be kept open."""
+    page = await context.new_page()
+    # what still loads would move the link from under the pointer
+    await page.goto(f"{at}p/{nb.lesson_done}", wait_until="networkidle")
+    link = page.locator(".prose a[href*='p/EXP-']").first
+    await link.hover()
+    try:
+        await page.locator(".peek .prose").first.wait_for(timeout=5000)
+        await page.locator(".peek").get_by_role("button", name="Keep open").click()
+        await page.locator(".panel .prose").first.wait_for(timeout=5000)
+    except Exception as e:
+        return [f"a link is not looked at while the pointer rests on it: {str(e).splitlines()[0]}"]
+    if not page.url.endswith(nb.lesson_done):
+        return ["a look at a link leaves the page"]
     return []
 
 
@@ -342,7 +406,7 @@ async def main() -> int:
                     held = dict(await page.evaluate("() => Object.entries(sessionStorage)"))
                     await context.add_init_script(f"for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)")
                     at = urls["write"].partition("?")[0]
-                    for w in await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await take_a_lesson(context, nb, at):
+                    for w in await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await answer_a_decision(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
                         failed += 1
                         print(f"by hand: {w}")
                 await browser.close()

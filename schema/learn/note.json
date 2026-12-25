@@ -12,6 +12,11 @@
       "type": "string",
       "minLength": 1,
       "description": "in the learner's words"
+    },
+    "quote": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the words of the lesson it is about, in the first of a tangent"
     }
   },
   "additionalProperties": true

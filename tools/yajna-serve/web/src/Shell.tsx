@@ -7,7 +7,10 @@ import { useIsFetching } from '@tanstack/react-query';
 import { BookOpen, Boxes, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, GraduationCap, House, Info, ListChecks, Menu as MenuIcon, Monitor, Moon, Rows2, Rows3, ScrollText, Layers, Search, Sun } from 'lucide-react';
 import { ApiError, netState, useInfo, useOverview, useProjects, useWorktrees, type Overview, type ProjectScope, type Worktree } from './api';
 import { at, base, notebookBase, scope, shownWorktree } from './base';
+import { Beside } from './learn/beside';
+import { useBeside } from './panel';
 import { Menu, MenuItem, Segmented } from './parts';
+import { Hover } from './peek';
 import { Link, useRoute } from './router';
 import { SearchBox } from './search';
 import { keep, kept, setDensity, setTheme, useAppearance, type Density, type Theme } from './theme';
@@ -210,6 +213,7 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
   const { data: pj } = useProjects();
   const here = useShown();
   const online = useOnline();
+  const beside = useBeside().length > 0;
   const { open, setOpen, close, drawer, opener } = useDrawer();
   const name = ov?.namespace ?? info?.namespace ?? '';
   useEffect(() => {
@@ -217,7 +221,7 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
   }, [title, name]);
   const of = (kind: 'lab' | 'own') => (ov?.collections ?? []).filter((c) => c.type !== 'project' && !!c.lab_wide === (kind === 'lab'));
   return (
-    <div className={`shell${open ? ' open' : ''}`}>
+    <div className={`shell${open ? ' open' : ''}${beside ? ' with-panel' : ''}`}>
       <Loading />
       <aside className="sidebar" ref={drawer}>
         <div className="brand">
@@ -283,6 +287,8 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
           {children}
         </main>
       </div>
+      <Beside />
+      <Hover />
       {!online && <Reconnecting />}
     </div>
   );

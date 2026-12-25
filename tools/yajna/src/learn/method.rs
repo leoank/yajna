@@ -15,6 +15,7 @@ const STAGES: &[(Stage, &[&str])] = &[
     (Stage::Probing, &["10-probe", "40-questions"]),
     (Stage::Planning, &["20-plan"]),
     (Stage::Teaching, &["30-teach", "40-questions", "50-code"]),
+    (Stage::Tangent, &["35-tangent", "50-code"]),
 ];
 const EVERY: &[&str] = &["00-base"];
 

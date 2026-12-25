@@ -12,7 +12,12 @@
 - **Every decision that shapes the design is a record** (`ADR-0007-short-title.md`), with the alternatives and why not. Never
   rewrite an accepted one: a new record supersedes or amends it, and the old one's row says so.
 - **An agent's record is `Status: proposed`**, its row too, unless the person made the decision in the conversation. A person
-  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app.
+  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app. Or
+  rejects it, with the reason: `yajna adr reject <path> "<why not>"`, or *Reject*. The record stays, `Status: rejected`, with `Rejected because:`
+  under it.
+- **Read the rejected ones before you propose** something near them, and do not propose the same again unless what the reason
+  rests on has changed. When yours is rejected, change what was built on it and say in your report what that was; what is
+  done instead, if it shapes the design, is a new record.
 - **An agent may build on a decision it proposed** without waiting for it to be accepted, and says in its report which work
   rests on which. When the person decides otherwise, a new record says so and that work is changed.
 - A feature too large for a section of the architecture has a design document of its own, linked from there.

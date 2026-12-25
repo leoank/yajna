@@ -17,6 +17,20 @@ can.
 
 Link the review from your session page and your log.
 
+## The overview
+
+**Say what the review is, before anybody is sent to it**: `yajna review overview REV-… "<text>"`, or `-` with the text on stdin. Its reader has
+none of your context and starts there. In a few short paragraphs or a list, in words that need no other page:
+
+1. **What changed, and why**: what somebody could not do before and can now, or what went wrong and no longer does.
+2. **What to look at first**: the one or two places where you were least sure or chose for the reader, by file or page.
+3. **How it was checked**, and what was not.
+4. **What is left** for the person: a decision, a check only they can make.
+
+Not a list of commits or files, which the review has. Write it again when the work has moved on; it stands at the top of
+*Summary*, over the dated lines, which are yajna's. `yajna review todo` lists the reviews of yours that lack one, and
+`pre-review` refuses them.
+
 ## Threads
 
 ```
@@ -45,10 +59,11 @@ yajna review todo                                        # the threads you owe a
 A person reads a review once; make that short. When you close a phase or finish a piece of work, with its commits in the
 review:
 
-1. **Have it read by another agent with a fresh context**, never by yourself: in Claude Code the plugin's `pre-reviewer`
+1. **Write its overview**, or bring it up to date.
+2. **Have it read by another agent with a fresh context**, never by yourself: in Claude Code the plugin's `pre-reviewer`
    agent (`yajna:pre-reviewer`), elsewhere a new session of your harness, given the review's ID and the list below.
-2. **Answer its threads** as you would a person's. When you disagree, say why.
-3. **Send it back** to resolve those it started whose fix holds, and to record its pass. Two rounds are enough; leave a
+3. **Answer its threads** as you would a person's. When you disagree, say why.
+4. **Send it back** to resolve those it started whose fix holds, and to record its pass. Two rounds are enough; leave a
    real disagreement open for the person.
 
 The pre-reviewer works as `YAJNA_AUTHOR=agent:<harness>-reviewer`, in a worktree too. It reads the review, its diff, its
@@ -67,7 +82,7 @@ and never resolves another's thread, approves, requests changes or merges.
   commit, code that passes its checks, needs no flag.
 - `yajna review approve REV-… [REV-…]` approves reviews whose threads are settled, and with each the pending pages of its
   target, its `about` and its diff. `yajna approve <ID>…` approves pages without a review, `yajna adr accept <path>` a
-  decision. The page then says who, when and in which review.
+  decision, `yajna adr reject <path> "<why>"` refuses one. The page then says who, when and in which review.
 - `yajna review inbox` lists what waits, first what unblocks most; the app's *Reviews* shows the same.
 - `yajna review merge REV-…`, from the branch it goes into, merges an approved branch that validates against it. It refuses one
   that changed since it was approved: `yajna review update REV-…`, and approve what came since.

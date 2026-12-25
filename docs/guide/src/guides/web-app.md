@@ -17,6 +17,8 @@ To have it always on for every notebook of a machine, or of several, see [the no
 - **Search** is under the notebook's name; `/` or ⌘K (Ctrl-K) goes to it. It answers as you type with the best few pages;
   Enter shows every page and log line with all the words.
 - **A page** shows its fields, its text, what belongs to it, what links to it and the log lines that name it.
+- **A link in a text** shows what it leads to while the pointer rests on it: the page, or the file at the lines it names. *Keep open*
+  puts it beside the page you are on, *Open* goes there, Escape closes it.
 - What a screen last showed stays while it asks again, so a slow connection shows a page at once. A quiet
   *Reconnecting…* says the server cannot be reached.
 - Light, dark and density are chosen at the foot of the sidebar, for this browser.
@@ -25,6 +27,21 @@ To have it always on for every notebook of a machine, or of several, see [the no
 
 *Reviews* opens with what waits for you, first what unblocks most, each with *Approve* when it is ready. Tap a line of a
 diff, then another, to comment on them. [Reviews](review.md#in-the-app) has the rest.
+
+## Lessons
+
+*Learn* starts a lesson, on something you ask or from *Learn this* on a page or a file, and is where you answer. A lesson
+opens where you left off, with the plan beside it as a map: choose a station to go back to it.
+
+- **Ask about anything shown**: select the words and *Ask about this*, or use the button at a block's corner. *Go off on a tangent* opens a talk beside
+  the lesson with a teacher who knows all that was said so far; ask on for as long as you like, and the lesson stays where
+  it was. *Have it answered in the lesson* is for a word that needs a sentence.
+- **A tangent that grew** is put on the plan, by its teacher or with *Put it on the plan*, and the lesson's teacher is told of it with your
+  next answer. The others stay listed under the map.
+- **The first questions find out where to start**, so you see how you did when they are over, all of them together.
+- A link opens beside the lesson, so that you do not lose your place.
+
+What starts a teacher on this machine is [`learn.toml`](../reference/config.md#learntoml).
 
 ## What an agent is changing
 

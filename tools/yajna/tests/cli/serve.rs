@@ -2427,7 +2427,9 @@ fn a_lesson_is_started_answered_and_followed_over_http() {
     let q = &l["blocks"][0];
     let html = q["html"]["question"].as_str().unwrap();
     assert!(
-        html.contains("<a href=\"files/code/growth/fit.py\"><code>code/growth/fit.py:2</code></a>"),
+        html.contains(
+            "<a href=\"files/code/growth/fit.py#L2\"><code>code/growth/fit.py:2</code></a>"
+        ),
         "{html}"
     );
     assert_eq!(q["html"]["options"], json!(["<code>a</code>", "b"]));
@@ -2528,6 +2530,33 @@ fn a_lesson_is_started_answered_and_followed_over_http() {
         )
         .0,
         200
+    );
+
+    // a tangent is made once, has the learner's words, and is in its lesson and in no list
+    let off = json!({"id": "g1", "on": 6, "quote": "a word", "text": "What of two writers?"});
+    let (status, went) = action("tangent", off.clone());
+    assert_eq!(status, 200, "{went}");
+    assert_eq!(action("tangent", off).1, went);
+    let t = went["made"].as_str().unwrap().to_string();
+    let its = &went["tangents"][0];
+    assert_eq!(
+        (&its["id"], &its["on"], &its["label"], &its["stage"]),
+        (&json!(t), &json!(6), &json!(null), &json!("waiting"))
+    );
+    assert_eq!(api_json(&addr, "/api/lessons").1["total"], 1);
+    let tangent = api_json(&addr, &format!("/api/lessons/{t}")).1;
+    let said = &tangent["blocks"][0];
+    assert_eq!(
+        (&tangent["parent"], &said["kind"], &said["quote"]),
+        (&json!(id), &json!("note"), &json!("a word"))
+    );
+    let link = json!({"id": "g2", "label": "Two writers"});
+    let (status, _) = post(&format!("/api/lessons/{t}/link"), link);
+    assert_eq!(status, 200);
+    let put = lesson(9);
+    assert_eq!(
+        (&put["tangents"][0]["label"], &put["blocks"][0]["kind"]),
+        (&json!("Two writers"), &json!("tangent"))
     );
 
     // given up at the version it was read at

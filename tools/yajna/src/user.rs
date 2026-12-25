@@ -68,9 +68,37 @@ pub(crate) struct Seen {
     pub(crate) shape: String,
     #[serde(default)]
     pub(crate) seen: String,
-    /// other checkouts with the same namespace; the first one recorded is used
+    /// other checkouts with the same namespace
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) others: Vec<String>,
+    /// `path` was chosen with `yajna repos use`: written to as it is, whatever branch it has
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) chosen: bool,
+}
+
+impl Seen {
+    /// Use `path` from now on, the one before it kept among the others.
+    fn turn_to(&mut self, path: String) {
+        let before = std::mem::replace(&mut self.path, path);
+        self.others.retain(|o| *o != self.path && *o != before);
+        if is_notebook(Path::new(&before)) {
+            self.others.insert(0, before);
+        }
+        self.chosen = false;
+    }
+
+    /// Take the first of the others that is still a notebook when `path` is none any more; whether `path` is
+    /// one now.
+    fn settle(&mut self) -> bool {
+        self.others.retain(|o| is_notebook(Path::new(o)));
+        if !is_notebook(Path::new(&self.path)) {
+            match self.others.first().cloned() {
+                Some(next) => self.turn_to(next),
+                None => return false,
+            }
+        }
+        true
+    }
 }
 
 /// `$HOME`, else the platform's home (Windows sets `USERPROFILE`, not `HOME`), so the state
@@ -117,22 +145,53 @@ pub(crate) fn user_config() -> Res<UserConfig> {
     }
 }
 
-pub(crate) fn load_state() -> State {
-    fs::read_to_string(state_dir().join("repos.toml"))
-        .ok()
-        .and_then(|t| toml::from_str(&t).ok())
-        .unwrap_or_default()
+fn state_path() -> PathBuf {
+    state_dir().join("repos.toml")
 }
 
-pub(crate) fn save_state(state: &State) -> Res<()> {
+fn read_state() -> Res<State> {
+    let path = state_path();
+    match fs::read_to_string(&path) {
+        Ok(text) => toml::from_str(&text).map_err(|e| {
+            format!(
+                "{}: {e}; mend it, or remove it and run yajna in each notebook",
+                path.display()
+            )
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(State::default()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+/// What is recorded. A file that does not parse is said and taken for empty, and never written over.
+pub(crate) fn load_state() -> State {
+    read_state().unwrap_or_else(|why| {
+        crate::out::warn(why);
+        State::default()
+    })
+}
+
+/// Change what is recorded: read, changed and written under a lock, since several yajna run at once, and
+/// put in place whole. `change` says whether there is something to write.
+pub(crate) fn change_state<T>(change: impl FnOnce(&mut State) -> (bool, T)) -> Res<T> {
     let dir = state_dir();
     fs::create_dir_all(&dir).at(&dir)?;
-    let text = toml::to_string(state).map_err(|e| e.to_string())?;
-    fs::write(
-        dir.join("repos.toml"),
-        format!("# written by yajna: the notebooks it has run in (ADR-0032)\n{text}"),
-    )
-    .at(&dir.join("repos.toml"))
+    let lock = dir.join("repos.lock");
+    let held = fs::File::create(&lock).at(&lock)?;
+    held.lock().at(&lock)?;
+    let mut state = read_state()?;
+    let (changed, out) = change(&mut state);
+    if changed {
+        let text = toml::to_string(&state).map_err(|e| e.to_string())?;
+        let new = dir.join("repos.toml.new");
+        fs::write(
+            &new,
+            format!("# written by yajna: the notebooks it has run in (ADR-0032)\n{text}"),
+        )
+        .at(&new)?;
+        fs::rename(&new, state_path()).at(&state_path())?;
+    }
+    Ok(out)
 }
 
 pub(crate) fn is_notebook(p: &Path) -> bool {
@@ -167,42 +226,110 @@ pub fn remember(vault: &Vault) {
     if temporary(&vault.root) {
         return;
     }
-    let mut state = load_state();
     let known = |s: &Seen, p: &Path| {
         std::iter::once(&s.path)
             .chain(&s.others)
             .any(|q| native(Path::new(q)) == native(p))
     };
-    if let Some(s) = state.repos.get(&ns) {
-        if known(s, &vault.root) {
-            return;
-        }
+    let Ok(state) = read_state() else { return };
+    if state.repos.get(&ns).is_some_and(|s| known(s, &vault.root)) {
+        return;
     }
-    let main = main_checkout(&vault.root).unwrap_or_else(|_| vault.root.clone());
-    match state.repos.get_mut(&ns) {
-        Some(s) if known(s, &main) => return,
-        Some(s) if is_notebook(Path::new(&s.path)) => {
-            crate::out::note(format!(
-                "{ns} is also at {}; yajna uses {} (pin one under [repos] in {})",
-                main.display(),
-                s.path,
-                config_path().display()
-            ));
-            s.others.push(main.to_string_lossy().into_owned());
-        }
-        _ => {
-            state.repos.insert(
-                ns,
-                Seen {
-                    path: main.to_string_lossy().into_owned(),
+    let found = main_checkout(&vault.root);
+    let writable = found.is_ok();
+    let main = found.unwrap_or_else(|_| vault.root.clone());
+    let path = main.to_string_lossy().into_owned();
+    let _ = change_state(|state| {
+        match state
+            .repos
+            .get_mut(&ns)
+            .and_then(|s| s.settle().then_some(s))
+        {
+            Some(s) if known(s, &main) => (false, ()),
+            Some(s) => {
+                // one that can be written to from elsewhere before one that cannot
+                let better = writable && !s.chosen && main_checkout(Path::new(&s.path)).is_err();
+                s.others.push(path.clone());
+                if better {
+                    s.turn_to(path);
+                }
+                crate::out::note(format!(
+                    "{ns} is at {} too; yajna uses {} (yajna repos use <path> chooses)",
+                    s.others.join(" and "),
+                    s.path,
+                ));
+                (true, ())
+            }
+            _ => {
+                let seen = Seen {
+                    path,
                     shape: vault.shape().to_string(),
                     seen: crate::vault::clock().to_string(),
                     others: Vec::new(),
-                },
-            );
+                    chosen: false,
+                };
+                state.repos.insert(ns, seen);
+                (true, ())
+            }
         }
+    });
+}
+
+/// `yajna repos use <path>`: the checkout its namespace is from now on, written to as it is.
+pub(crate) fn choose_checkout(path: &Path) -> Res<(String, PathBuf)> {
+    let root = path.canonicalize().at(path)?;
+    let vault = Vault::open(root)?;
+    let ns = vault.namespace()?.to_string();
+    if user_config()?.repos.contains_key(&ns) {
+        return Err(format!(
+            "{ns} is pinned in {}, which wins; change it there",
+            config_path().display()
+        ));
     }
-    let _ = save_state(&state);
+    let path = native(&vault.root).to_string_lossy().into_owned();
+    change_state(|state| {
+        let seen = state.repos.entry(ns.clone()).or_insert_with(|| Seen {
+            path: path.clone(),
+            shape: vault.shape().to_string(),
+            seen: crate::vault::clock().to_string(),
+            others: Vec::new(),
+            chosen: true,
+        });
+        if seen.path != path {
+            seen.turn_to(path.clone());
+        }
+        seen.chosen = true;
+        (true, ())
+    })?;
+    Ok((ns, vault.root.clone()))
+}
+
+/// Forget the notebooks that are gone from where they were, and the checkouts; the names forgotten.
+pub(crate) fn prune() -> Res<Vec<String>> {
+    change_state(|state| {
+        let mut gone = Vec::new();
+        state.repos.retain(|name, s| {
+            let there = s.settle();
+            if !there {
+                gone.push(name.clone());
+            }
+            there
+        });
+        (true, gone)
+    })
+}
+
+/// Where an entry from elsewhere is written for the notebook at `path`: there when it was chosen, else in
+/// its main checkout.
+pub(crate) fn written_at(path: &Path) -> Res<PathBuf> {
+    let chosen = load_state().repos.into_values();
+    if chosen
+        .into_iter()
+        .any(|s| s.chosen && Path::new(&s.path) == path)
+    {
+        return Ok(path.to_path_buf());
+    }
+    main_checkout(path)
 }
 
 /// The checkout of the repo's default branch that holds this notebook: entries from
@@ -211,13 +338,14 @@ pub fn main_checkout(root: &Path) -> Res<PathBuf> {
     let Ok(prefix) = show_prefix(root) else {
         return Ok(root.to_path_buf());
     };
-    let branch = default_branch(root);
+    let branch = default_branch(root)?;
     let checkout = worktrees(root)?
         .into_iter()
         .find(|w| w.branch.as_ref() == Some(&branch));
     let checkout = checkout.ok_or_else(|| {
         format!(
-            "{}: no checkout of {branch} on disk; add one with git worktree add",
+            "{}: no checkout of {branch} on disk; add one with git worktree add, or choose one there is with \
+             yajna repos use <path>",
             root.display()
         )
     })?;
@@ -230,13 +358,15 @@ pub fn main_checkout(root: &Path) -> Res<PathBuf> {
     })
 }
 
-fn default_branch(root: &Path) -> String {
+/// The branch that others are merged into: what the remote says, else `main` or `master`, else the only one
+/// there is. Nothing says it of a clone with some other branch, and a guess would commit to that.
+fn default_branch(root: &Path) -> Res<String> {
     if let Ok(r) = git(
         root,
         &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
     ) {
         if let Some(b) = r.strip_prefix("origin/") {
-            return b.to_string();
+            return Ok(b.to_string());
         }
     }
     for b in ["main", "master"] {
@@ -246,16 +376,27 @@ fn default_branch(root: &Path) -> String {
         )
         .is_ok()
         {
-            return b.to_string();
+            return Ok(b.to_string());
         }
     }
-    git(root, &["branch", "--show-current"]).unwrap_or_else(|_| "main".to_string())
+    let current = git(root, &["branch", "--show-current"]).unwrap_or_else(|_| "main".to_string());
+    let count = |args: &[&str]| git(root, args).map_or(0, |s| s.lines().count());
+    if count(&["remote"]) > 0 || count(&["branch", "--format=%(refname)"]) > 1 {
+        return Err(format!(
+            "{}: nothing says which branch is its default, and it is on {current}: git remote set-head origin \
+             --auto, or yajna repos use <path>",
+            root.display()
+        ));
+    }
+    Ok(current)
 }
 
 pub(crate) struct Known {
     pub(crate) name: String,
     pub(crate) path: PathBuf,
     pub(crate) source: &'static str,
+    /// other checkouts of it, which are not used
+    pub(crate) others: Vec<String>,
 }
 
 /// Config entries first, then recorded ones the config does not name.
@@ -267,6 +408,7 @@ pub(crate) fn known(cfg: &UserConfig) -> Vec<Known> {
             name: name.clone(),
             path: r.path(),
             source: "config",
+            others: Vec::new(),
         })
         .collect();
     for (name, s) in load_state().repos {
@@ -274,7 +416,8 @@ pub(crate) fn known(cfg: &UserConfig) -> Vec<Known> {
             out.push(Known {
                 name,
                 path: PathBuf::from(s.path),
-                source: "seen",
+                source: if s.chosen { "chosen" } else { "seen" },
+                others: s.others,
             });
         }
     }
@@ -293,34 +436,39 @@ pub fn registered() -> Res<Vec<(String, PathBuf)>> {
 }
 
 /// Where the notebook called `name` is: the config's entry, else the recorded one. A
-/// recorded path without a notebook is forgotten.
+/// recorded path without a notebook gives way to another checkout, or is forgotten.
 pub(crate) fn lookup(name: &str, cfg: &UserConfig) -> Option<PathBuf> {
     if let Some(r) = cfg.repos.get(name) {
         return Some(r.path()).filter(|p| is_notebook(p));
     }
-    let mut state = load_state();
-    let s = state.repos.get_mut(name)?;
-    if !is_notebook(Path::new(&s.path)) {
+    let state = load_state();
+    let before = state.repos.get(name)?;
+    let mut now = before.clone();
+    if !now.settle() {
         crate::out::note(format!(
             "forgot {name}: no {CONFIG_NAME} at {} any more",
-            s.path
+            now.path
         ));
-        state.repos.remove(name);
-        let _ = save_state(&state);
+        let _ = change_state(|state| (state.repos.remove(name).is_some(), ()));
         return None;
     }
-    let before = s.others.len();
-    s.others.retain(|o| is_notebook(Path::new(o)));
-    for o in &s.others {
+    if now.path != before.path {
         crate::out::note(format!(
-            "{name} is also at {o}; using {} (pin one under [repos] in {})",
-            s.path,
-            config_path().display()
+            "{name} is no longer at {}; using {}",
+            before.path, now.path
         ));
+    } else if !now.chosen {
+        for o in &now.others {
+            crate::out::note(format!(
+                "{name} is also at {o}; using {} (yajna repos use <path> chooses)",
+                now.path
+            ));
+        }
     }
-    let path = PathBuf::from(&s.path);
-    if s.others.len() != before {
-        let _ = save_state(&state);
+    let path = PathBuf::from(&now.path);
+    if now.path != before.path || now.others.len() != before.others.len() {
+        let put = |state: &mut State| (true, state.repos.insert(name.to_string(), now));
+        let _ = change_state(put);
     }
     Some(path)
 }

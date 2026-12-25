@@ -183,7 +183,7 @@ function ReviewBody({ r, search }: { r: Review; search: URLSearchParams }) {
         <>
           {r.problems.length > 0 && <div className="error"><ul>{r.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
           <div className="card pad">
-            {summary?.trim() ? <Html html={summary} /> : r.summary.trim() ? <div className="prose said">{r.summary}</div> : <span className="muted">No summary yet.</span>}
+            {summary?.trim() ? <Html html={summary} /> : r.summary.trim() ? <div className="prose said">{r.summary}</div> : <span className="muted">No overview yet: its author has not said what it is.</span>}
           </div>
           {canWrite && human && (r.status === 'open' || r.status === 'changes_requested') && <Verdict r={r} />}
           <Section title="Threads" n={`${open.length} open of ${r.threads.length}`} />

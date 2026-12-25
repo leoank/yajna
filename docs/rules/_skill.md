@@ -16,6 +16,7 @@ it covers**.
 | `references/experiments.md` | make, run or conclude an experiment |
 | `references/runs.md` | record a run, or run one again |
 | `references/decisions.md` | design something, record a decision, start a project |
+| `references/agents-md.md` | write a repository's `AGENTS.md`, or change what it describes |
 | `references/data.md` | keep a file over a few MB |
 | `references/worktrees.md` | work in a worktree or on a branch |
 | `references/lab-pages.md` | touch a protocol, a material or a citation |
@@ -76,6 +77,7 @@ yajna new experiment|run|phase|agent|… "<title>" [--project PRJ-…] [--experi
 yajna log "<what happened, with [[IDs]]>"
 yajna todo "<text>" [--due fri] [-p 1]; yajna tasks          # a loose todo; every open checkbox
 yajna phase start|claim|log|done PHS-…
+yajna review overview REV-… "<what it is>"
 yajna review todo | list --open | show REV-… [--diff|--round|--fixes]
 yajna review open|update|about|comment|reply|address|pre-review REV-… …
 yajna run record RUN-… --env <VAR>… --outputs <file>…; yajna result --experiment EXP-… run.log --script <path>
@@ -92,7 +94,7 @@ yajna validate
 1. `yajna validate` passes, and what the repo's AGENTS.md asks for. Nix sees only files git knows: `git add -N <new files>`
    before `nix flake check`.
 2. Every phase you worked on was started, holds its commits (`yajna phase log`) and is closed if its items are ticked.
-3. The review your work is under has its commits and a pre-review.
+3. The review your work is under has its commits, an overview that says what it is now, and a pre-review.
 4. Your session is closed, or waits for an answer.
 5. Say what you checked and what you could not, the review's ID, what is left for the person, and which uncommitted changes
    are not yours.

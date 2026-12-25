@@ -36,7 +36,7 @@ Most of what an agent leaves is a record, and needs nothing from you. Some of it
 | A draft | Says | You |
 |---|---|---|
 | A conclusion, a protocol, a material | `review: pending` | `yajna approve <ID>`, or approve the review it is in |
-| A decision record | `Status: proposed` | `yajna adr accept <path>` |
+| A decision record | `Status: proposed` | `yajna adr accept <path>`, or `yajna adr reject <path> "<why>"` |
 | A set of changes | its review is `open` | `yajna review approve REV-…` |
 
 Which pages wait is yours to set, with [`[review] sign`](../reference/config.md#review) in `yajna.toml`. Approving writes who,

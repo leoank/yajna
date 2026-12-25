@@ -14,6 +14,8 @@ What to do in a notebook, a topic a section, for people and agents alike. Why it
 <!-- include runs.md -->
 <!-- include data.md -->
 <!-- include decisions.md -->
+
+<!-- include agents-md.md -->
 <!-- include worktrees.md -->
 <!-- include tasks.md -->
 <!-- include lab-pages.md -->

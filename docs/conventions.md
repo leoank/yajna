@@ -171,7 +171,8 @@ phase's review reads exactly that set, and a commit in neither is work nobody re
    none, on none.
 3. **Check it**: `yajna phase log PHS-…` lists the phase's commits. Claim what is missing; late is fine.
 4. **Close it as soon as every item is ticked**, in the same session: `yajna phase done PHS-…`. The phase is `done`, its line
-   on the project page is ticked and the review has all of it. Commit those pages, then have the review pre-reviewed.
+   on the project page is ticked and the review has all of it. Commit those pages, write the review's
+   overview (`yajna review overview`), then have it pre-reviewed.
    If you may not commit, say in your report that it is ready to close, with the command.
 5. **A check only a person can make is theirs** (`Verified: …`, a week of real use, their data or hardware): never tick it on
    your own. When such items are all that is left, report which, and that `yajna phase done PHS-…` closes the phase once
@@ -202,6 +203,20 @@ can.
 
 Link the review from your session page and your log.
 
+### The overview
+
+**Say what the review is, before anybody is sent to it**: `yajna review overview REV-… "<text>"`, or `-` with the text on stdin. Its reader has
+none of your context and starts there. In a few short paragraphs or a list, in words that need no other page:
+
+1. **What changed, and why**: what somebody could not do before and can now, or what went wrong and no longer does.
+2. **What to look at first**: the one or two places where you were least sure or chose for the reader, by file or page.
+3. **How it was checked**, and what was not.
+4. **What is left** for the person: a decision, a check only they can make.
+
+Not a list of commits or files, which the review has. Write it again when the work has moved on; it stands at the top of
+*Summary*, over the dated lines, which are yajna's. `yajna review todo` lists the reviews of yours that lack one, and
+`pre-review` refuses them.
+
 ### Threads
 
 ```
@@ -230,10 +245,11 @@ yajna review todo                                        # the threads you owe a
 A person reads a review once; make that short. When you close a phase or finish a piece of work, with its commits in the
 review:
 
-1. **Have it read by another agent with a fresh context**, never by yourself: in Claude Code the plugin's `pre-reviewer`
+1. **Write its overview**, or bring it up to date.
+2. **Have it read by another agent with a fresh context**, never by yourself: in Claude Code the plugin's `pre-reviewer`
    agent (`yajna:pre-reviewer`), elsewhere a new session of your harness, given the review's ID and the list below.
-2. **Answer its threads** as you would a person's. When you disagree, say why.
-3. **Send it back** to resolve those it started whose fix holds, and to record its pass. Two rounds are enough; leave a
+3. **Answer its threads** as you would a person's. When you disagree, say why.
+4. **Send it back** to resolve those it started whose fix holds, and to record its pass. Two rounds are enough; leave a
    real disagreement open for the person.
 
 The pre-reviewer works as `YAJNA_AUTHOR=agent:<harness>-reviewer`, in a worktree too. It reads the review, its diff, its
@@ -252,7 +268,7 @@ and never resolves another's thread, approves, requests changes or merges.
   commit, code that passes its checks, needs no flag.
 - `yajna review approve REV-… [REV-…]` approves reviews whose threads are settled, and with each the pending pages of its
   target, its `about` and its diff. `yajna approve <ID>…` approves pages without a review, `yajna adr accept <path>` a
-  decision. The page then says who, when and in which review.
+  decision, `yajna adr reject <path> "<why>"` refuses one. The page then says who, when and in which review.
 - `yajna review inbox` lists what waits, first what unblocks most; the app's *Reviews* shows the same.
 - `yajna review merge REV-…`, from the branch it goes into, merges an approved branch that validates against it. It refuses one
   that changed since it was approved: `yajna review update REV-…`, and approve what came since.
@@ -269,6 +285,9 @@ that was said. `yajna learn start "<goal>"`, or *Start a lesson* in the app, mak
   as an agent never approves. The learner answers in the app, or with `yajna learn answer`.
 - **A session that teaches opens no session page and writes no log line.** The lesson is its record, with the session's ID on
   it. Its rules are what `yajna learn brief` prints.
+- **A tangent is a lesson of its own** (`kind: tangent`, with its `parent:` and the block it went off `from:`): what the learner went off
+  to ask, with a teacher of its own, while the lesson goes on. `yajna learn tangent LSN-… --on <N> "<question>"`, or *Go off on a tangent* in the
+  app. One that grew is put on the lesson's plan with `yajna learn link`. A session teaches a lesson or its tangent, never both.
 - **What was said is never rewritten.** `blocks.jsonl` is appended to by the commands and the app alone.
 - **A claim is a line a person may correct**: `- C1 <one statement, true without the lesson around it>` under *Claims*, with
   lines for what it `rests on`, where the repository says it (`at`), the block it is `from` and who recorded it (`by`). Its
@@ -405,7 +424,12 @@ yajna data check --staged                                # before a commit: stag
 - **Every decision that shapes the design is a record** (`ADR-0007-short-title.md`), with the alternatives and why not. Never
   rewrite an accepted one: a new record supersedes or amends it, and the old one's row says so.
 - **An agent's record is `Status: proposed`**, its row too, unless the person made the decision in the conversation. A person
-  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app.
+  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app. Or
+  rejects it, with the reason: `yajna adr reject <path> "<why not>"`, or *Reject*. The record stays, `Status: rejected`, with `Rejected because:`
+  under it.
+- **Read the rejected ones before you propose** something near them, and do not propose the same again unless what the reason
+  rests on has changed. When yours is rejected, change what was built on it and say in your report what that was; what is
+  done instead, if it shapes the design, is a new record.
 - **An agent may build on a decision it proposed** without waiting for it to be accepted, and says in its report which work
   rests on which. When the person decides otherwise, a new record says so and that work is changed.
 - A feature too large for a section of the architecture has a design document of its own, linked from there.
@@ -418,6 +442,54 @@ yajna data check --staged                                # before a commit: stag
   was tried, why it failed, with links.
 - The project page opens with an *Introduction* for a reader who has never heard of it; *Current belief* and *Open questions* are
   rewritten as they change.
+
+## The project's AGENTS.md
+
+`AGENTS.md` at the root of a repository is what every agent reads before it works there, whatever its harness. It is the
+owner's, and yours to keep true. Everything in it is read at each task by somebody who cannot tell a stale line from a
+true one, so each line has to earn its place.
+
+### What goes in it
+
+A line belongs there when **an agent that reads the code would still get it wrong without it**:
+
+- **How to run things**, as commands that work when they are pasted: enter the environment, build, run one test and all of
+  them, format. Which are slow, which need a network or a machine.
+- **What must hold and no check will say.** Mark what is by hand, so that nobody takes a passing check for enough, and name
+  the check for what one does hold.
+- **Where things are**, when the names do not tell: the two or three directories that matter, what each knows and must not
+  know, which files are generated and from what.
+- **What this project does unlike most**: a tool it never uses, a command that is the owner's to run, how commits are written.
+- **What takes a person's yes**: a push, a release, a migration, data that cannot be made again.
+
+What does not: what the code or `--help` says, a tour of every file, the history of a choice (a decision record), what was
+tried and dropped (the project page's *Lessons*), the state of the work (its phases), advice that holds anywhere ("write
+clean code"), and anything secret. The rules of the notebook are this skill's: link to it, do not copy them.
+
+### How to write one
+
+1. **Read before you write**: the README, the flake or the manifest, CI, the last commits. Take the commands from there and
+   **run each one** before it goes in. What you could not run, say so to the owner and leave it out.
+2. **Ask the owner** for what no file says: what agents keep getting wrong here, what they may never do. Those are the
+   best lines it will have.
+3. **Order it by need**: a sentence on what this is and where its design is kept, the commands, the rules, then git. Imperative,
+   one rule a bullet, with the reason when somebody would otherwise be tempted to break it.
+4. **Keep it short.** Over some 150 lines it is skimmed, and the rule that mattered is missed. A part that only concerns one
+   directory goes into an `AGENTS.md` in it; a long procedure into a document that is linked with when to read it.
+5. **One file.** Where a harness reads another name, that file only points here: `CLAUDE.md` with the line `@AGENTS.md`.
+
+### How to keep it true
+
+- **A change that makes a line wrong changes the line**, in the same commit: a renamed command, a check that now holds what was
+  by hand, a directory that moved.
+- **When you did something wrong that a line would have prevented**, or the owner corrects you on something that will come up
+  again, propose the line. When a check could hold it instead, propose the check: it is not forgotten.
+- **Take out** what is no longer true, what a check has taken over, and what nobody would get wrong. A file that only grows is
+  not kept.
+- **The owner's rules are the owner's.** Mend a fact, a path or a command as you go and say so; never loosen, drop or add a rule of
+  conduct (what may be pushed, deleted, installed, approved) without being asked. When a rule stands in the way of the task,
+  say so and follow it.
+- **Before you report**, when you touched what it describes, read it once against what you changed.
 
 ## Working in parallel
 

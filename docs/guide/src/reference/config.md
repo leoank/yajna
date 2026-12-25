@@ -177,7 +177,7 @@ socket, which on your machine an agent under your name can read. In a home-manag
 | `~/.config/yajna/config.toml` | The user config, below. Never written by yajna. |
 | `~/.config/yajna/learn.toml` | What starts a lesson's teacher on this machine, [above](#learntoml). Never written by yajna. |
 | `.yajna/learn/` | What this checkout knows of its lessons' teachers. Not committed; it ignores itself. |
-| `~/.local/state/yajna/repos.toml` | Every notebook yajna has run in, by namespace and main checkout, except those under the temporary directory. `yajna repos forget <name>` drops one. |
+| `~/.local/state/yajna/repos.toml` | Every notebook yajna has run in, by namespace and main checkout, except those under the temporary directory. `yajna repos use <path>` chooses between checkouts of one, `forget <name>` drops one, `prune` drops those that are gone. |
 | `~/.local/state/yajna/tasks.json` | The last `yajna tasks` listing, for `yajna todo done <n>`. |
 
 ## The user config
@@ -201,5 +201,6 @@ gpu1 = { ssh = "gpu1", path = "/data/yajna-store" }
 ```
 
 Every notebook yajna runs in is also recorded by namespace in the state file above; when
-two checkouts share a namespace, the first recorded is used and the other named in a note
-until one is pinned here.
+two checkouts share a namespace, a note names the one that is not used. `yajna repos use <path>`
+chooses, on this machine, and what you write from elsewhere then goes to that directory whatever
+branch it is on; an entry here wins over it.

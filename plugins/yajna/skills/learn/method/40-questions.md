@@ -26,8 +26,7 @@ Three kinds. Each ends what you may post, but a `reply`, until `yajna learn wait
 ## Reading an answer
 
 `yajna learn wait LSN-…` gives you their pick or their words, whether a `quiz` pick was right, their `confidence` (0 to 100, on a
-`quiz`) and their `thinking`; after a check, sometimes what they were thinking *while reading* what you taught, which is
-about the teaching and not the question. The thinking is the richest thing you get: read all of it. It is often dictated,
+`quiz`) and their `thinking`, which after a check may be about what you taught as much as about the question. The thinking is the richest thing you get: read all of it. It is often dictated,
 so forgive a garbled word.
 
 - Sure and right, with reasons that hold: the step is held.

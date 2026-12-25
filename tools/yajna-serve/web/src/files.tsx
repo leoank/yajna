@@ -2,27 +2,18 @@
 // and a file shown by what it is: markdown rendered, an image, a video, text in a code view that is
 // loaded when one is opened.
 
-import { lazy, Suspense, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ChevronRight, Download, File, FileCode2, Film, Folder, GraduationCap, ImageIcon, Info } from 'lucide-react';
-import { keys, rawUrl, useDir, useInfo, useOverview, useProjects, useRendered, useRoots, useStat, type FileEntry, type FileStat } from './api';
+import { ArrowRight, ChevronRight, File, FileCode2, Film, Folder, GraduationCap, ImageIcon, Info } from 'lucide-react';
+import { keys, useDir, useInfo, useOverview, useProjects, useRoots, useStat, type FileEntry } from './api';
 import { at, scope } from './base';
+import { FileView, size } from './fileview';
 import { useLive } from './live';
 import { Empty, Head, More, Row, Section, Skeleton, States } from './parts';
-import { fileTo, learnTo, Link } from './router';
+import { fileTo, learnTo, linesOf, Link } from './router';
 import { dirty, Shell } from './Shell';
-import { Chip, Folders, Html } from './ui';
+import { Folders } from './ui';
 import { plural } from './words';
-
-const Code = lazy(() => import('./code'));
-
-function size(n?: number) {
-  if (n === undefined) return '';
-  const u = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.min(u.length - 1, n < 1 ? 0 : Math.floor(Math.log2(n) / 10));
-  const v = n / 1024 ** i;
-  return `${v.toFixed(i && v < 10 ? 1 : 0)} ${u[i]}`;
-}
 
 export function Files({ path }: { path: string }) {
   const { data: info } = useInfo();
@@ -123,7 +114,7 @@ function Entry({ path }: { path: string }) {
   const clean = (p: string) => p.replace(/\/$/, '');
   return (
     <States of={data && clean(data.path) === clean(path) ? data : undefined} error={error} retry={refetch} missing={path}>
-      {(st) => (st.kind === 'dir' ? <Dir path={path} /> : <FileView st={st} />)}
+      {(st) => (st.kind === 'dir' ? <Dir path={path} /> : <FileView st={st} lines={linesOf(location.hash)} />)}
     </States>
   );
 }
@@ -160,56 +151,5 @@ function Dir({ path }: { path: string }) {
       </States>
       <More list={list} label={`More (${list.total - (list.items?.length ?? 0)} left)`} />
     </>
-  );
-}
-
-/** Text larger than this opens at its end: the last TAIL bytes, followed as it grows. */
-const TEXT_CAP = 4 << 20;
-const TAIL = 1 << 20;
-const LOGS = /\.(log|out|err|jsonl)$/i;
-
-function FileView({ st }: { st: FileStat }) {
-  const qc = useQueryClient();
-  // the file as it changes on disk: its stat read again, a rendered page rendered again
-  const live = useLive([st.path], (c) => {
-    if (c.kind !== 'file') return;
-    void qc.invalidateQueries({ queryKey: keys.stat(st.path) });
-    void qc.invalidateQueries({ queryKey: keys.rendered(st.path) });
-  });
-  const raw = rawUrl(st.path);
-  // another address when the file changed, so the picture is read again
-  const now = `${raw}&v=${st.mtime ?? 0}`;
-  const big = st.text && (st.size ?? 0) > TEXT_CAP;
-  return (
-    <>
-      <div className="line">
-        <span className="chip">{st.mime}</span>
-        <span className="aside">{size(st.size)}</span>
-        {live === 'live' && <Chip is="done" dot title="Changes on disk show here as they happen">live</Chip>}
-        <a className="btn small" href={raw} download><Download size={13} /> Download</a>
-      </div>
-      {big && <p className="hint">The last {size(TAIL)} of {size(st.size)}, followed as it grows; the download has the whole file.</p>}
-      {/\.(md|markdown)$/i.test(st.path) ? <Rendered path={st.path} />
-        : st.mime.startsWith('image/') ? <div className="card pad media"><img src={now} alt={st.path} /></div>
-        : st.mime.startsWith('video/') ? <div className="card pad media"><video key={st.mtime ?? 0} src={now} controls playsInline preload="metadata" /></div>
-        : st.text ? (
-          <div className="card code-view">
-            <Suspense fallback={<div className="pad"><Skeleton of="text" /></div>}>
-              <Code url={raw} path={st.path} size={st.size ?? 0} mtime={st.mtime ?? 0} follow={big || LOGS.test(st.path)} start={big ? (st.size ?? 0) - TAIL : 0} />
-            </Suspense>
-          </div>
-        ) : <Empty>A binary file: it can be downloaded, not shown.</Empty>}
-    </>
-  );
-}
-
-function Rendered({ path }: { path: string }) {
-  const { data, error, refetch } = useRendered(path);
-  return (
-    <div className="card pad">
-      <States of={data} error={error} retry={refetch} skeleton={<Skeleton of="text" />}>
-        {(d) => <Html html={d.html} dir={path.replace(/\/?[^/]*$/, '')} />}
-      </States>
-    </div>
   );
 }

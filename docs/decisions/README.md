@@ -2,7 +2,7 @@
 
 Short, dated records of choices, each pointing at the design document section it came from.
 A record's status is `proposed` (written by an agent and waiting for a human to accept it with
-`yajna adr accept`; it may already be built), `accepted`, or `superseded`. New records take the
+`yajna adr accept`; it may already be built), `accepted`, `rejected` (with the reason, by `yajna adr reject`), or `superseded`. New records take the
 next number. A changed decision gets a new record that amends or supersedes the old one, which
 is never edited; the *Status* column here says what amended it.
 
@@ -75,3 +75,6 @@ Records up to 0042 cite sections of `docs/architecture.md` as it was then, now
 | [0062](ADR-0062-a-lesson-is-a-page-and-a-file-of-blocks.md) | A lesson is an `LSN` page and `blocks.jsonl` beside it, taught by an agent session through `yajna learn`: the CLI prints the method for the lesson's stage, refuses what breaks its order, and keeps an agent off the learner's side; the lesson is the teacher's record, with no session page and no log line; learning gates nothing (builds on 0036, 0042; rests on EXP-20261222-q5wbnn, EXP-20261223-01h8ry) | proposed |
 | [0063](ADR-0063-a-teacher-is-started-by-a-driver.md) | A teacher is started, nudged and resumed by a driver, `none` or `saarthi`: yajna as an app of saarthi's hub, through its client crate, on the machine's own node, in `auto` mode, answering no permission request by itself (builds on 0062; rests on EXP-20261222-r9v5yp, EXP-20261223-01h8ry) | proposed |
 | [0064](ADR-0064-claims-are-lines-of-the-lessons-page.md) | What a lesson established is lines of its page, each with what it rests on and where the repository says it, quoted as a review's thread is; the map of them is the index's (builds on 0030, 0052, 0062) | proposed |
+| [0065](ADR-0065-a-tangent-is-a-lesson-forked-from-another.md) | What the learner goes off to ask is an `LSN` page of its own, with the lesson as its `parent` and a fork of the lesson's teacher as its own; one that grew is put on the lesson's plan, of which its teacher is told with the next answer (builds on 0062, 0063; rests on EXP-20261225-rnewsb) | proposed |
+| [0066](ADR-0066-a-date-id-is-taken-before-it-is-given.md) | A date ID is taken, as an empty file in git's own directory of the repository, before it is given, so that two pages made in one tenth of a second never share one; a new page is never written over another (amends 0022) | proposed |
+| [0067](ADR-0067-a-person-chooses-between-checkouts.md) | `yajna repos use <path>` chooses between the checkouts of a notebook; without a choice one that can be written to comes first, and a default branch nobody named is not guessed (amends 0032) | proposed |

@@ -1,0 +1,16 @@
+{"id":"99e9e644-7490-4763-9079-c0c08f5b778c","in_launched_by":true,"labels":["yajna.probe=fork","yajna.lesson=x"],"last_reply":"","mode":"auto","parent":"","session":"teacher","status":"Busy","t":9.23}
+{"forked_in_s":0.8249999999999993,"session":"midturn","t":10.055}
+{"session":"prepared","set_labels":true,"set_mode":true,"t":18.239,"why":"","why_labels":""}
+{"forked_in_s":9.209,"session":"prepared","t":18.439}
+{"first_post_after_s":14.213000000000001,"other_command_ran":true,"session":"midturn","t":25.242}
+{"id":"86cbebac-7e24-491e-ae4b-34ede470235a","in_launched_by":true,"labels":["yajna.probe=fork","yajna.lesson=x"],"last_reply":"The words so far, in order, are **heron** and **osprey**. I ran `sh post.sh midturn heron osprey`, which adds a line to `posts.tsv`, and created an empty git repository in `scratch-midturn`. Both commands ran without errors.","mode":"auto","parent":"99e9e644-7490-4763-9079-c0c08f5b778c","session":"midturn","status":"Idle","t":25.422}
+{"first_post_after_s":16.873,"other_command_ran":true,"session":"prepared","t":28.316}
+{"id":"745f6856-b2d1-412d-9feb-4ce7078e04cf","in_launched_by":true,"labels":["yajna.probe=fork","yajna.tangent=prepared"],"last_reply":"The words named so far, in order, are **heron** and **osprey**. - **Post:** I ran `sh post.sh prepared heron osprey`, which appends a line to `posts.tsv`. It gave no errors. - **Repository:** `git init scratch-prepared` created an empty repository on the branch `master`.","mode":"auto","parent":"99e9e644-7490-4763-9079-c0c08f5b778c","session":"prepared","status":"Idle","t":28.497}
+{"id":"99e9e644-7490-4763-9079-c0c08f5b778c","in_launched_by":true,"labels":["yajna.probe=fork","yajna.lesson=x"],"last_reply":"DONE","mode":"auto","parent":"","session":"teacher","status":"Idle","t":56.425}
+{"forked_in_s":2.4000000000000057,"session":"atrest","t":58.825}
+{"first_post_after_s":5.2010000000000005,"other_command_ran":true,"session":"atrest","t":64.333}
+{"id":"7df39371-64db-4750-b69a-1d5763f8a012","in_launched_by":true,"labels":["yajna.lesson=x","yajna.probe=fork"],"last_reply":"The words named so far, in order, are **heron, osprey, dunlin**. - **Post:** I ran `sh post.sh atrest heron osprey dunlin`. It exited cleanly but printed nothing, so I can't confirm more than that. - **Repository:** `git init` created an empty repository in `scratch-atrest`, on t…","mode":"auto","parent":"99e9e644-7490-4763-9079-c0c08f5b778c","session":"atrest","status":"Idle","t":64.515}
+{"ended":true}
+{"ended":true}
+{"ended":true}
+{"ended":true}

@@ -16,6 +16,7 @@ it covers**.
 | `references/experiments.md` | make, run or conclude an experiment |
 | `references/runs.md` | record a run, or run one again |
 | `references/decisions.md` | design something, record a decision, start a project |
+| `references/agents-md.md` | write a repository's `AGENTS.md`, or change what it describes |
 | `references/data.md` | keep a file over a few MB |
 | `references/worktrees.md` | work in a worktree or on a branch |
 | `references/lab-pages.md` | touch a protocol, a material or a citation |
@@ -82,7 +83,8 @@ phase's review reads exactly that set, and a commit in neither is work nobody re
    none, on none.
 3. **Check it**: `yajna phase log PHS-…` lists the phase's commits. Claim what is missing; late is fine.
 4. **Close it as soon as every item is ticked**, in the same session: `yajna phase done PHS-…`. The phase is `done`, its line
-   on the project page is ticked and the review has all of it. Commit those pages, then have the review pre-reviewed.
+   on the project page is ticked and the review has all of it. Commit those pages, write the review's
+   overview (`yajna review overview`), then have it pre-reviewed.
    If you may not commit, say in your report that it is ready to close, with the command.
 5. **A check only a person can make is theirs** (`Verified: …`, a week of real use, their data or hardware): never tick it on
    your own. When such items are all that is left, report which, and that `yajna phase done PHS-…` closes the phase once
@@ -126,6 +128,7 @@ yajna new experiment|run|phase|agent|… "<title>" [--project PRJ-…] [--experi
 yajna log "<what happened, with [[IDs]]>"
 yajna todo "<text>" [--due fri] [-p 1]; yajna tasks          # a loose todo; every open checkbox
 yajna phase start|claim|log|done PHS-…
+yajna review overview REV-… "<what it is>"
 yajna review todo | list --open | show REV-… [--diff|--round|--fixes]
 yajna review open|update|about|comment|reply|address|pre-review REV-… …
 yajna run record RUN-… --env <VAR>… --outputs <file>…; yajna result --experiment EXP-… run.log --script <path>
@@ -142,7 +145,7 @@ yajna validate
 1. `yajna validate` passes, and what the repo's AGENTS.md asks for. Nix sees only files git knows: `git add -N <new files>`
    before `nix flake check`.
 2. Every phase you worked on was started, holds its commits (`yajna phase log`) and is closed if its items are ticked.
-3. The review your work is under has its commits and a pre-review.
+3. The review your work is under has its commits, an overview that says what it is now, and a pre-review.
 4. Your session is closed, or waits for an answer.
 5. Say what you checked and what you could not, the review's ID, what is left for the person, and which uncommitted changes
    are not yours.

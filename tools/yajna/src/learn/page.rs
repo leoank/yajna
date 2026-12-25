@@ -55,7 +55,26 @@ impl Lesson {
 }
 
 pub(crate) fn stage_of(page: &Page, blocks: &[Block]) -> Stage {
-    stage(page.field("status").unwrap_or("waiting"), blocks)
+    let status = page.field("status").unwrap_or("waiting");
+    stage(status, parent(page).is_some(), blocks)
+}
+
+/// The lesson a tangent went off from; none for a lesson (ADR-0065).
+pub(crate) fn parent(page: &Page) -> Option<&str> {
+    page.field("parent")
+        .filter(|_| page.field("kind") == Some("tangent"))
+}
+
+/// The number of the block a tangent went off from.
+pub(crate) fn went_off(page: &Page) -> Option<u64> {
+    page.field("from")?.strip_prefix('B')?.parse().ok()
+}
+
+/// The tangents of a lesson, the oldest first.
+pub(crate) fn tangents(vault: &Vault, id: &str) -> Vec<Page> {
+    let mut out = pages(vault);
+    out.retain(|p| parent(p) == Some(id));
+    out
 }
 
 /// The directories lessons are in: the notebook's, and in a lab each project's.

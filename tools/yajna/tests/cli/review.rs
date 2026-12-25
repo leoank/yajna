@@ -1207,6 +1207,35 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     assert_eq!(out.code, 1);
     assert!(out.stderr.contains("wrote"), "{}", out.stderr);
     assert_eq!(lab.run(&["review", "pre-review", &rev]).code, 1);
+    // a review that does not say what it is is read by nobody before it does
+    let out = lab.run_with(&["review", "pre-review", &rev, "read"], None, &reviewer);
+    assert!(
+        out.stderr.contains(&format!("yajna review overview {rev}")),
+        "{}",
+        out.stderr
+    );
+    let out = lab.run_with(&["review", "todo"], None, &agent);
+    assert!(
+        out.stdout.contains(&format!("{rev} has no overview")),
+        "{}",
+        out.stdout
+    );
+    assert!(lab
+        .run(&["review", "inbox"])
+        .stdout
+        .contains("no overview: its author"));
+    let said = "The fit is faster.\n\n## Look first\n- `fit.py`\n";
+    for text in ["An older one", said] {
+        let out = lab.run_with(&["review", "overview", &rev, "-"], Some(text), &agent);
+        assert_eq!(out.code, 0, "{}", out.stderr);
+    }
+    let page = lab.read(&rev_path);
+    assert!(
+        page.contains("## Summary\nThe fit is faster.\n\n### Look first\n- `fit.py`\n\n## Threads"),
+        "{page}"
+    );
+    let out = lab.run_with(&["review", "todo"], None, &agent);
+    assert!(!out.stdout.contains("no overview"), "{}", out.stdout);
     // the reviewer raises a thread and settles it; a human's thread is not its to resolve
     let out = lab.run_with(
         &["review", "comment", &rev, "say how much faster"],
@@ -1254,6 +1283,14 @@ fn phase_reviews_pre_review_inbox_and_approving_several() {
     assert!(
         page.contains("agent:claude-reviewer pre-reviewed at ")
             && page.contains(": 1 thread raised, 1 settled, left for the human: T2; read the diff"),
+        "{page}"
+    );
+    // an overview is changed without what was done to the review
+    let out = lab.run_with(&["review", "overview", &rev, "Twice as fast"], None, &agent);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let page = lab.read(&rev_path);
+    assert!(
+        page.contains("## Summary\nTwice as fast\n\n- 2026-") && page.contains("; read the diff"),
         "{page}"
     );
     // validate accepts the reviewer's resolution of its own thread
@@ -1961,6 +1998,33 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
         .read(&dir.join("README.md"))
         .contains("| Polars over pandas | accepted, amended by 0002 |"));
     assert_eq!(lab.run(&["adr", "accept", &one]).code, 1);
+    // rejected with the reason, by a human only; the record stays and the index says so
+    let three = adr("0003", "Notes in a database");
+    let why = "git is what\n makes them last";
+    let out = lab.run_with(&["adr", "reject", &three, why], None, &agent);
+    assert!(
+        out.stderr.contains("only a human rejects a decision"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(lab.run(&["adr", "reject", &three, " "]).code, 2);
+    let out = lab.run(&["adr", "reject", &three, why]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let record = lab.read(&root.join(&three));
+    assert!(
+        record.contains("\nStatus: rejected (tester, ")
+            && record.contains(")\nRejected because: git is what makes them last\nDate: "),
+        "{record}"
+    );
+    assert!(lab
+        .read(&index)
+        .contains("| Notes in a database | rejected |"));
+    assert_eq!(
+        lab.run(&["adr", "accept", &three]).code,
+        1,
+        "answered already"
+    );
+    assert_eq!(lab.run(&["validate"]).code, 0);
     // the inbox lists what is still proposed
     let out = lab.run(&["review", "inbox"]);
     assert!(
@@ -2014,6 +2078,12 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
     );
     let signed = post("/api/approve", &format!(r#"{{"ids":["{exp}"]}}"#));
     let bogus = post("/api/decisions/accept", r#"{"paths":["notes/README.md"]}"#);
+    let four = adr("0004", "A service for the notes");
+    let unsaid = post("/api/decisions/reject", &format!(r#"{{"path":"{four}"}}"#));
+    let rejected = post(
+        "/api/decisions/reject",
+        &format!(r#"{{"path":"{four}","why":"too much to run"}}"#),
+    );
     let accepted = post(
         "/api/decisions/accept",
         &format!(r#"{{"paths":["{two}"]}}"#),
@@ -2036,6 +2106,17 @@ fn proposed_decisions_and_pending_pages_are_signed_and_reviews_opened_from_the_a
         lab.read(&exp_path)
     );
     assert_eq!(bogus.0, 422, "{}", bogus.1);
+    assert_eq!(
+        (unsaid.0, rejected.0),
+        (422, 200),
+        "{}{}",
+        unsaid.1,
+        rejected.1
+    );
+    assert!(unsaid.1.contains("say why it is rejected"), "{}", unsaid.1);
+    assert!(lab
+        .read(&root.join(&four))
+        .contains("Rejected because: too much to run"));
     assert_eq!(accepted.0, 200, "{}", accepted.1);
     let after: serde_json::Value = serde_json::from_str(&accepted.1).unwrap();
     assert_eq!(after["decisions"], serde_json::json!([]), "{after}");

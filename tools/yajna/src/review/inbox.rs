@@ -8,7 +8,7 @@ use regex::Regex;
 use crate::git::{git, short};
 use crate::review::page::{about_of, all_reviews, parse, target_of, unsettled};
 use crate::review::served::version;
-use crate::review::verdict::covered;
+use crate::review::verdict::{covered, lacks_overview, overview_of, say_overview};
 use crate::sections::said_under;
 use crate::vault::{date_of, Page, Res, Vault};
 
@@ -57,7 +57,7 @@ pub(crate) fn inbox(vault: &Vault, json: bool) -> Res<i32> {
     print_inbox(vault, &items, &loose);
     let decisions = data["decisions"].as_array().cloned().unwrap_or_default();
     if !decisions.is_empty() {
-        println!("\nDecisions proposed, waiting for you to accept them");
+        println!("\nDecisions proposed, waiting for you to accept or reject them");
         for d in &decisions {
             println!(
                 "  {}  {}{}",
@@ -74,6 +74,7 @@ pub(crate) fn inbox(vault: &Vault, json: bool) -> Res<i32> {
             .filter_map(|d| d["path"].as_str())
             .collect();
         println!("  yajna adr accept {}", paths.join(" "));
+        println!("  yajna adr reject <path> \"<why not>\"");
     }
     Ok(0)
 }
@@ -167,6 +168,7 @@ pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
                 "all": threads.len(),
             },
             "pre_review": pre,
+            "overview": !overview_of(&page).is_empty(),
             "approvable": unsettled(&page).is_empty(),
             "in": elsewhere,
         }));
@@ -280,6 +282,9 @@ fn print_inbox(vault: &Vault, items: &[serde_json::Value], loose: &[serde_json::
             "      threads: {} open, {} addressed, {} outdated, {} resolved",
             t["open"], t["addressed"], t["outdated"], t["resolved"]
         );
+        if it["overview"] == false {
+            println!("      no overview: its author has not said what it is");
+        }
         match it["pre_review"].as_object() {
             Some(p) => println!(
                 "      pre-reviewed by {} at {}{}: {}",
@@ -366,6 +371,7 @@ pub(crate) fn todo(vault: &Vault, json: bool) -> Res<i32> {
     let branch = current_branch(vault);
     let here = vault.root.canonicalize().ok();
     let mut owed = Vec::new();
+    let mut silent = Vec::new();
     for (root, page) in all_reviews(vault) {
         if matches!(page.field("status"), Some("merged" | "closed" | "approved")) {
             continue;
@@ -378,6 +384,10 @@ pub(crate) fn todo(vault: &Vault, json: bool) -> Res<i32> {
         };
         if !mine {
             continue;
+        }
+        // the author's own: what it is has to be said before anybody reads it
+        if page.field("author") == Some(&vault.default_author()) && lacks_overview(&page) {
+            silent.push(page.id().unwrap_or("").to_string());
         }
         for t in parse(&page.body).0 {
             if !matches!(t.state.as_str(), "open" | "outdated") {
@@ -411,6 +421,11 @@ pub(crate) fn todo(vault: &Vault, json: bool) -> Res<i32> {
         });
         (row, line)
     });
-    crate::out::list(json, rows.collect(), "no open threads");
+    let silent = silent.into_iter().map(|id| {
+        let line = format!("{id} has no overview\n    {}", say_overview(&id));
+        let row = serde_json::json!({ "review": id, "state": "no overview" });
+        (row, line)
+    });
+    crate::out::list(json, silent.chain(rows).collect(), "no open threads");
     Ok(0)
 }

@@ -4,10 +4,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
-import { EditorView, lineNumbers, highlightActiveLineGutter } from '@codemirror/view';
+import { Decoration, EditorView, lineNumbers, highlightActiveLineGutter } from '@codemirror/view';
 import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 import { Failed } from './parts';
+import type { Lines } from './router';
 import { isDark, useAppearance } from './theme';
 
 async function language(path: string): Promise<Extension[]> {
@@ -50,7 +51,17 @@ const theme = EditorView.theme({
   '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--text-3)', border: 'none' },
   '.cm-activeLineGutter': { backgroundColor: 'transparent' },
   '&.cm-focused': { outline: 'none' },
+  '.cm-named': { backgroundColor: 'var(--accent-tint)' },
 });
+
+/** The lines an address names, marked. */
+const named = ([from, to]: Lines) =>
+  EditorView.decorations.compute(['doc'], (s) => {
+    const last = Math.min(to, s.doc.lines);
+    const marks = [];
+    for (let n = from; n <= last; n++) marks.push(Decoration.line({ class: 'cm-named' }).range(s.doc.line(n).from));
+    return Decoration.set(marks);
+  });
 
 /** Lines quoted from a file, numbered from `from`, in the colours of its language. */
 export function Quote({ text, path, from }: { text: string; path: string; from: number }) {
@@ -82,7 +93,7 @@ export function Quote({ text, path, from }: { text: string; path: string; from: 
 const atPageEnd = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
 const toPageEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
 
-export default function Code({ url, path, size, mtime, follow, start = 0 }: { url: string; path: string; size: number; mtime: number; follow: boolean; start?: number }) {
+export default function Code({ url, path, size, mtime, follow, lines, start = 0 }: { url: string; path: string; size: number; mtime: number; follow: boolean; lines?: Lines; start?: number }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | undefined>(undefined);
   /** bytes shown, and what decodes them across appends */
@@ -123,9 +134,12 @@ export default function Code({ url, path, size, mtime, follow, start = 0 }: { ur
           state: EditorState.create({
             doc: text,
             // a tail's line numbers would count from where it starts, not the file's start
-            extensions: [...(start > 0 ? [] : [lineNumbers(), highlightActiveLineGutter()]), EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping, theme, colours.current.of(highlight(isDark())), ...lang],
+            extensions: [...(start > 0 ? [] : [lineNumbers(), highlightActiveLineGutter()]), EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping, theme, colours.current.of(highlight(isDark())), ...(lines ? [named(lines)] : []), ...lang],
           }),
         });
+        if (lines && lines[0] <= view.current.state.doc.lines) {
+          view.current.dispatch({ effects: EditorView.scrollIntoView(view.current.state.doc.line(lines[0]).from, { y: 'center' }) });
+        }
         // a log opens at its end
         if (follow) requestAnimationFrame(toPageEnd);
       } catch (e) {

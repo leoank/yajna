@@ -650,3 +650,117 @@ fn a_todo_after_a_code_block_is_still_its_projects() {
         v.read(&tasks)
     );
 }
+
+#[test]
+fn a_notebook_with_several_checkouts_is_written_where_it_can_and_where_it_is_told() {
+    let home = Home::new();
+    let lab = vault();
+    let real = lab.root.canonicalize().unwrap();
+    git(&real, &["init", "-q", "-b", "main"]);
+    git(&real, &["add", "-A"]);
+    git(&real, &["commit", "-q", "-m", "lab"]);
+    let near = empty();
+    let near = near.root.canonicalize().unwrap();
+    let clone = near.join("clone");
+    let to = clone.to_str().unwrap();
+    git(&real, &["clone", "-q", real.to_str().unwrap(), to]);
+    // a clone of a branch alone, where nothing says which branch is the notebook's own
+    git(&clone, &["switch", "-q", "-c", "side"]);
+    git(&clone, &["branch", "-q", "-D", "main"]);
+    git(&clone, &["remote", "set-head", "origin", "--delete"]);
+    let run = |at: &std::path::Path, args: &[&str]| home.run(at, args, &[]);
+    let line = |root: &std::path::Path| git(root, &["log", "-1", "--format=%s"]).trim().to_string();
+
+    assert_eq!(run(&clone, &["validate"]).code, 0);
+    let out = run(&near, &["log", "--in", "yajna", "x"]);
+    assert!(
+        out.code == 1
+            && out
+                .stderr
+                .contains("nothing says which branch is its default"),
+        "{}",
+        out.stderr
+    );
+    assert!(run(&near, &["repos"])
+        .stderr
+        .contains("cannot be written to from elsewhere"));
+    // the other can be written to, so it is used though it came second
+    let out = run(&real, &["validate"]);
+    assert!(
+        out.stderr
+            .contains(&format!("yajna uses {}", real.display())),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(run(&near, &["log", "--in", "yajna", "x"]).code, 0);
+    assert_eq!(
+        (line(&real), line(&clone)),
+        ("docs(notes): log".into(), "lab".into())
+    );
+    assert!(run(&near, &["repos"])
+        .stderr
+        .contains(&format!("is at {to} too")));
+
+    // chosen, it is written to as it is
+    let out = run(&near, &["repos", "use", to]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(run(&near, &["log", "--in", "yajna", "y"]).code, 0);
+    assert_eq!(line(&clone), "docs(notes): log");
+    let out = run(&near, &["repos", "--json"]);
+    let v: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    let row = v.as_array().map_or(&v["items"][0], |a| &a[0]);
+    assert_eq!(
+        (&row["source"], &row["shut"]),
+        (&serde_json::json!("chosen"), &serde_json::Value::Null),
+        "{v}"
+    );
+
+    // gone, the one that is left takes its place, and only then is the name forgotten
+    fs::rename(&clone, near.join("gone")).unwrap();
+    let out = run(&near, &["log", "--in", "yajna", "z"]);
+    assert!(
+        out.code == 0 && out.stderr.contains("is no longer at"),
+        "{}",
+        out.stderr
+    );
+    assert!(run(&near, &["repos", "prune"])
+        .stderr
+        .contains("every notebook is where it was"));
+
+    // a file somebody broke is not written over
+    let state = home.dir.path().join("state/yajna/repos.toml");
+    let broken = lab.read(&state) + "[repos.x\n";
+    fs::write(&state, &broken).unwrap();
+    let out = run(&near, &["repos"]);
+    assert!(
+        out.stderr.contains("mend it, or remove it"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(run(&real, &["validate"]).code, 0);
+    assert_eq!(lab.read(&state), broken);
+}
+
+#[test]
+fn notebooks_recorded_at_once_are_all_recorded() {
+    let home = Home::new();
+    let labs: Vec<Vault> = (0..12).map(|_| vault()).collect();
+    for (i, lab) in labs.iter().enumerate() {
+        let toml = lab.root.join("yajna.toml");
+        let text = lab.read(&toml);
+        let at = text.find("namespace = ").unwrap();
+        let end = at + text[at..].find('\n').unwrap();
+        fs::write(
+            &toml,
+            format!("{}namespace = \"lab{i}\"{}", &text[..at], &text[end..]),
+        )
+        .unwrap();
+    }
+    std::thread::scope(|s| {
+        for lab in &labs {
+            s.spawn(|| assert_eq!(home.run(&lab.root, &["tasks"], &[]).code, 0));
+        }
+    });
+    let state = fs::read_to_string(home.dir.path().join("state/yajna/repos.toml")).unwrap();
+    assert_eq!(state.matches("[repos.").count(), 12, "{state}");
+}

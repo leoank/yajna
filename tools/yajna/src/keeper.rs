@@ -146,7 +146,8 @@ pub(crate) fn keep(vault: &Vault) -> Result<(), String> {
     let given = vault.root.clone();
     std::thread::spawn(move || loop {
         if let Ok(v) = Vault::open(given.clone()) {
-            if let Err(e) = crate::index::Index::open(&v, false) {
+            let done = crate::index::mend(&v);
+            if let Err(e) = done.and_then(|()| crate::index::Index::open(&v, false)) {
                 eprintln!(
                     "note: {}: the index could not be brought up to date: {e}",
                     given.display()

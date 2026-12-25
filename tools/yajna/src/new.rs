@@ -217,7 +217,7 @@ pub fn create(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).at(&parent)?;
     }
-    fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::vault::write_new(&path, &text)?;
     // a phase is listed under its project's Progress; experiments and runs say their own
     // line and are listed from the index (ADR-0056)
     if let ("phase", Some(p)) = (etype.as_str(), project.as_deref()) {

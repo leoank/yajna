@@ -1,7 +1,7 @@
 # Reviews in the notebook
 
 Status: current
-As of: 0.70.0
+As of: 0.75.0
 
 Decisions: ADR-0030, ADR-0040 (writing from the app), ADR-0042 (drafts), ADR-0046 to ADR-0048 (the inbox, a
 phase by its commits, approving pages). It shares how a commit is resolved with [reproducing runs](reproduce.md).
@@ -311,9 +311,9 @@ yajna phase claim PHS-… [<sha>…]               # commits as the phase's work
   with each review's `version`: what waits for the owner, by what it unblocks. *Approve* sends the review's ordinary
   `approve` write, and *Approve the N ready* one per review that is ready. Pages no open review covers are approved here
   (`POST /api/approve {ids}`, as `yajna approve`), and proposed decision records accepted (`POST /api/decisions/accept
-  {paths}`, as `yajna adr accept`); a page with `review: pending` has *Approve* at its top too. *New review* opens one of
+  {paths}`, as `yajna adr accept`) or rejected with the reason (`POST /api/decisions/reject {path, why}`, as `yajna adr reject`); a page with `review: pending` has *Approve* at its top too. *New review* opens one of
   an active phase or of any target `review open` takes (`POST /api/reviews {target, title}`).
-- **One review** shows its summary and verdict, its threads, and the changed files, each a diff in one column with the
+- **One review** shows its overview, which stands at the top of its *Summary* (`yajna review overview`), and verdict, its threads, and the changed files, each a diff in one column with the
   threads drawn under their lines. Reply, address, resolve, reopen, approve and request changes call the same code as the
   commands. Tap a line, and another for a range, and the comment box opens under them.
 - **Since the last round**, and each fix on its own: what the last update brought in and what each addressing commit
