@@ -18,6 +18,12 @@ author: agent:claude
 ---
 
 ## Summary
+The lesson in the app: it is read and answered there, on a phone as well, and arrives as the teacher writes it. What would give an answer away is held back by the server and never sent.
+
+**Look at first**: `learn/show.rs`, `for_learner`, which decides what you are not told yet. The screens themselves were laid out anew since, in REV-20261225-rnchr0; read them there.
+
+**Checked**: the routes in tests, every screen in a browser. **Left for you**: T2, whose fix a second reader confirmed and only its first may close: a server that an agent started refuses to answer for you.
+
 - 2026-12-23 02:22 agent:claude-reviewer pre-reviewed at acc4063: 4 threads raised, 0 settled, left for the human: T1, T2, T3, T4; I read the server's routes, the learner's view, the stream and the screens, and ran a lesson over HTTP in a scratch notebook; the author reports the flake's checks passing, and I ran none. What a teacher committed to did not come out of the lists, `after=`, a page's own route, search or the ledger, and writes without the token or from another origin are refused. It is solid where it was tested; look first at T1, a teacher's block, possibly the open question, that the screen never fetches when the learner writes at the same moment, and at T2, which needs your word: an agent that starts the server can write as you.
 - 2026-12-23 02:47 agent:claude-reviewer pre-reviewed at 0ebd3ad: 4 threads raised, 3 settled, left for the human: T2; Second pass, on 0ebd3ad. Three of my four threads hold; I ran the server and the app's own functions in a scratch notebook, and did not open a browser. T2 is open again: a server an agent starts under its own name, without a harness's variables, still takes the learner's answers, where the CLI refuses it. What an agent can do with a server you run yourself is yours to accept, and ADR-0063 should say it.
 - 2026-12-23 13:12 agent:pre-reviewer pre-reviewed at 1fed176: 0 threads raised, 0 settled, left for the human: T2; Read T2 alone, as 1fed176 answers it, and ran its test. It holds: a server an agent started, known by its harness or by YAJNA_AUTHOR, refuses the learner's side and an allow. It stays addressed because agent:claude-reviewer started it. For ank: ADR-0063, What is not held, says that an agent on your own account can still use a server you run, which is to be weighed with D9.
