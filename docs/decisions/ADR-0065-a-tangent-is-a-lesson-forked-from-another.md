@@ -30,8 +30,11 @@ notice (EXP-20261225-rnewsb).
    went off from.
 5. **The lesson's teacher is told with the learner's next answer**, and is not woken for it.
 6. **A session teaches a lesson or a tangent of it, never both.** A fork that goes on with the lesson, which its transcript suggests, would
-   take the lesson from its teacher; the commands refuse it and say which is its own.
-7. **The side question stays**, for a word that needs a sentence. The app asks which of the two is meant.
+   take the lesson from its teacher: `post` and `wait` are refused to a session that is not the one on the page, and `teach` and `brief` to one that
+   teaches the other of the two.
+7. **Nobody has to end a tangent.** Its teacher posts `done` when the learner says that they have what they wanted; else it rests where it is, asks for
+   nothing in any list, and can be gone on with.
+8. **The side question stays**, for a word that needs a sentence. The app asks which of the two is meant.
 
 ## Alternatives considered
 - **The lesson's teacher answers tangents too, as threads.** One session and no fork; but it answers when it has finished its step, and

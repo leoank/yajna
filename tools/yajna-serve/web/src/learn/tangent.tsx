@@ -89,7 +89,7 @@ function Talk({ l, lesson }: { l: Lesson; lesson: string }) {
     readTangent(l.id, last?.n ?? 0);
   }, [l.id, last?.n]);
   const from = of?.blocks.find((b) => b.n === l.on);
-  const go = () => from && document.getElementById(`b${from.n}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const go = () => from && window.dispatchEvent(new CustomEvent('yajna-block', { detail: from.n }));
   return (
     <>
       <div className="panel-body talk" onClickCapture={(e) => peekOn(e, true)}>
@@ -132,7 +132,7 @@ function Said({ b, l, canWrite }: { b: Block; l: Lesson; canWrite: boolean }) {
         <WriteError error={error} />
       </div>
     );
-  return <div className="turn" id={`t${b.n}`}><Blocks blocks={[b]} lesson={l} /></div>;
+  return <div className="turn" id={`t${b.n}`}><Blocks apart blocks={[b]} lesson={l} /></div>;
 }
 
 /** The learner's next word in it. */

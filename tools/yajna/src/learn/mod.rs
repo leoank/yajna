@@ -401,7 +401,22 @@ fn one_lesson(vault: &Vault, page: &Page, session: &str) -> Res<()> {
 
 /// `attach`, for a lesson a session has begun.
 fn attach_again(vault: &Vault, lesson: &Lesson, by: &str) -> Res<()> {
-    match lesson.page(vault)?.field("status") {
+    let page = lesson.page(vault)?;
+    let session = agent_harness().1;
+    // a fork goes on as its transcript suggests, with the lesson it came from, before it has done what it was
+    // told; only `teach` and `brief` take a lesson over (ADR-0065)
+    let other = page
+        .field("session_id")
+        .is_some_and(|s| !s.is_empty() && s != session);
+    if !session.is_empty() && other && page.field("status") == Some("open") {
+        one_lesson(vault, &page, &session)?;
+        return Err(format!(
+            "another session teaches {}: if you are a fork of it, do what you were started with; to take it over, run `{}`",
+            lesson.id,
+            Typed::of(&lesson.id).run("teach")
+        ));
+    }
+    match page.field("status") {
         Some("open") => attach(vault, lesson, by),
         _ => Ok(()),
     }
@@ -627,6 +642,13 @@ pub(crate) struct Listed {
     pub active: Option<String>,
 }
 
+impl Listed {
+    /// Whether the learner has something to do here: a tangent that was answered rests, and asks for nothing.
+    fn asks(&self) -> bool {
+        self.waits && parent(&self.page).is_none()
+    }
+}
+
 pub(crate) fn listed(vault: &Vault, page: Page) -> Res<Listed> {
     let blocks = Lesson::of(&page).readable()?;
     let stage = stage_of(&page, &blocks);
@@ -639,7 +661,7 @@ pub(crate) fn listed(vault: &Vault, page: Page) -> Res<Listed> {
     Ok(Listed {
         stage,
         waits,
-        stale: waits && quiet,
+        stale: waits && quiet && parent(&page).is_none(),
         n: blocks.last().map_or(0, |b| b.n),
         active: last.or_else(|| page.field("created").map(str::to_string)),
         page,
@@ -653,7 +675,7 @@ pub(crate) fn all(vault: &Vault) -> Vec<Listed> {
         .filter_map(|p| listed(vault, p).ok())
         .collect();
     out.sort_by(|a, b| {
-        let key = |l: &Listed| (!l.waits, l.stage.over());
+        let key = |l: &Listed| (!l.asks(), l.stage.over());
         let newest = b
             .page
             .id()
@@ -679,7 +701,7 @@ pub(crate) fn summary(vault: &Vault, l: &Listed) -> Value {
 fn list(vault: &Vault, open: bool, json: bool) {
     let lessons = all(vault).into_iter().filter(|l| !open || !l.stage.over());
     let rows = lessons.map(|l| {
-        let state = match (l.stale, l.waits) {
+        let state = match (l.stale, l.asks()) {
             (true, _) => "stale: waits for you",
             (_, true) => "waits for you",
             _ => "",

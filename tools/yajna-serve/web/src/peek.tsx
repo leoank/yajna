@@ -52,7 +52,7 @@ function FilePeek({ path, to }: { path: string; to: string }) {
   const { data, error, refetch } = useStat(path);
   return (
     <States of={data} error={error} retry={refetch} skeleton={<Skeleton of="text" />} missing={path}>
-      {(st) => (st.kind === 'dir' ? <DirPeek path={path} /> : <div className="stack"><FileView key={to} st={st} lines={linesOf(to)} /></div>)}
+      {(st) => (st.kind === 'dir' ? <DirPeek path={path} /> : <div className="stack"><FileView key={to} apart st={st} lines={linesOf(to)} /></div>)}
     </States>
   );
 }

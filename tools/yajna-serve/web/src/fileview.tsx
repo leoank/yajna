@@ -25,7 +25,8 @@ const TEXT_CAP = 4 << 20;
 const TAIL = 1 << 20;
 const LOGS = /\.(log|out|err|jsonl)$/i;
 
-export function FileView({ st, lines }: { st: FileStat; lines?: Lines }) {
+/** `apart` is for a look at a file beside another screen, which it does not scroll. */
+export function FileView({ st, lines, apart }: { st: FileStat; lines?: Lines; apart?: boolean }) {
   const qc = useQueryClient();
   // the file as it changes on disk: its stat read again, a rendered page rendered again
   const live = useLive([st.path], (c) => {
@@ -52,7 +53,7 @@ export function FileView({ st, lines }: { st: FileStat; lines?: Lines }) {
         : st.text ? (
           <div className="card code-view">
             <Suspense fallback={<div className="pad"><Skeleton of="text" /></div>}>
-              <Code url={raw} path={st.path} size={st.size ?? 0} mtime={st.mtime ?? 0} follow={!lines && (big || LOGS.test(st.path))} lines={big ? undefined : lines} start={big ? (st.size ?? 0) - TAIL : 0} />
+              <Code url={raw} path={st.path} size={st.size ?? 0} mtime={st.mtime ?? 0} apart={apart} follow={!apart && !lines && (big || LOGS.test(st.path))} lines={big ? undefined : lines} start={big ? (st.size ?? 0) - TAIL : 0} />
             </Suspense>
           </div>
         ) : <Empty>A binary file: it can be downloaded, not shown.</Empty>}
