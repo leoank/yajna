@@ -21,12 +21,11 @@ export function LessonView({ id }: { id: string }) {
   const { data, error, refetch } = useLesson(id);
   const l = data?.id === id ? data : undefined;
   useLessonStream(id, (s) => {
-    if (s.id !== id) return;
-    const has = queryClient.getQueryData<Lesson>(keys.lesson(id));
+    const has = queryClient.getQueryData<Lesson>(keys.lesson(s.id));
     if (!has) return;
-    const said = has.tangents.reduce((n, t) => n + t.n + 1, 0);
-    if (s.n > readUpTo(has) || s.beside !== said || (s.teacher === null) !== (has.teacher === null)) void refetch();
-    else queryClient.setQueryData<Lesson>(keys.lesson(id), { ...has, teacher: s.teacher });
+    const beside = has.tangents.reduce((n, t) => n + t.n + 1, 0);
+    if (s.n > readUpTo(has) || (s.id === id && s.beside !== beside) || (s.teacher === null) !== (has.teacher === null)) void queryClient.invalidateQueries({ queryKey: keys.lesson(s.id) });
+    else queryClient.setQueryData<Lesson>(keys.lesson(s.id), { ...has, teacher: s.teacher });
   });
   return (
     <Shell title={l?.asks ?? id} wide>

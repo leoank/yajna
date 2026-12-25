@@ -3,8 +3,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { GitBranch, Send } from 'lucide-react';
-import { keys, queryClient, readUpTo, useInfo, useLesson, type Block, type Lesson } from '../api';
-import { useLessonStream } from '../live';
+import { keys, queryClient, useInfo, useLesson, type Block, type Lesson } from '../api';
 import { beside, closeBeside, Panel } from '../panel';
 import { Field, Skeleton, States, WriteError } from '../parts';
 import { peekOn } from '../peek';
@@ -43,15 +42,10 @@ export function Ask({ lesson, on, quote }: { lesson: string; on: number; quote: 
   );
 }
 
+/** A tangent in the panel; the stream of its lesson brings what is said in it. */
 export function TangentPanel({ id, lesson }: { id: string; lesson: string }) {
   const { data, error, refetch } = useLesson(id);
   const l = data?.id === id ? data : undefined;
-  useLessonStream(id, (s) => {
-    const has = queryClient.getQueryData<Lesson>(keys.lesson(id));
-    if (s.id !== id || !has) return;
-    if (s.n > readUpTo(has) || (s.teacher === null) !== (has.teacher === null)) void refetch();
-    else queryClient.setQueryData<Lesson>(keys.lesson(id), { ...has, teacher: s.teacher });
-  });
   return (
     <Panel title={<span className="line"><GitBranch size={14} className="muted" /><b className="grow cut">{l?.asks ?? 'A tangent'}</b></span>} action={l && <PutOn l={l} lesson={lesson} />}>
       <States of={l} error={error} retry={refetch} skeleton={<div className="panel-body"><Skeleton of="text" /></div>} missing={id}>

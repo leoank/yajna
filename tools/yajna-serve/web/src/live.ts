@@ -17,6 +17,8 @@ export interface Change {
 /** Where a lesson stands, as the stream says it. */
 export interface LessonState {
   id: string;
+  /** of a tangent, its lesson: following a lesson brings its tangents */
+  parent: string | null;
   n: number;
   waits: boolean;
   /** changes when something is said in one of its tangents */

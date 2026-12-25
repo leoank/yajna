@@ -142,6 +142,8 @@ pub(crate) fn used(path: &Path) -> Option<File> {
 /// looked over. A query's error is an empty answer to most who ask, so SQLite is asked to say it here.
 static OPENED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 static MET_DAMAGE: AtomicBool = AtomicBool::new(false);
+/// Whether anything this process asked may have been answered with less than there is.
+static LACKED: AtomicBool = AtomicBool::new(false);
 
 /// Hear of damage from SQLite itself, whichever query meets it. To be called before any database is opened.
 pub(crate) fn listen_for_damage() {
@@ -158,20 +160,22 @@ pub(crate) fn listen_for_damage() {
 /// Take away what was damaged of the files opened, if damage was met; whether an answer may lack something for it.
 pub(crate) fn mend_opened() -> bool {
     if !MET_DAMAGE.swap(false, Relaxed) {
-        return false;
+        return LACKED.load(Relaxed);
     }
     let opened = OPENED.lock().map(|o| o.clone()).unwrap_or_default();
-    let mut met = false;
     for path in opened.iter().filter(|p| damaged(p)) {
         // a history that cannot be read is asked of git again, so no answer lacked anything for it
-        met |= path
+        if path
             .file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("index-"));
+            .is_some_and(|n| n.to_string_lossy().starts_with("index-"))
+        {
+            LACKED.store(true, Relaxed);
+        }
         if let Err(why) = take_away(path) {
             crate::out::warn(why);
         }
     }
-    met
+    LACKED.load(Relaxed)
 }
 
 /// Whether the database at `path` is damaged, as SQLite finds when it reads all of it. One that is locked, or
