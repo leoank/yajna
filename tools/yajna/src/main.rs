@@ -68,7 +68,17 @@ fn main() {
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
-    match run() {
+    index::listen_for_damage();
+    let done = run();
+    // the answer was made of what could be read
+    if index::mend_opened() {
+        let said = "what was printed may lack something, since the index was damaged: run it again";
+        std::process::exit(
+            done.err()
+                .map_or_else(|| out::error(said), |msg| out::error(&msg)),
+        );
+    }
+    match done {
         Ok(code) => std::process::exit(code),
         Err(msg) => {
             std::process::exit(out::error(&msg));
