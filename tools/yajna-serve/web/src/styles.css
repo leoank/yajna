@@ -180,6 +180,7 @@ a.row:hover, button.row:hover, summary.row:hover { background: var(--hover); }
 .row-with-side { display: flex; align-items: center; }
 .row-with-side > .row { flex: 1; min-width: 0; }
 .row-with-side > .side { flex: none; max-width: 50%; padding-right: var(--s4); }
+.row-with-side > .side:has(.reject) { flex: 1 1 320px; padding-block: var(--s3); }
 .commit > summary { list-style: none; font-size: inherit; }
 .commit > summary::-webkit-details-marker { display: none; }
 .twist { color: var(--text-3); transition: transform 120ms; }

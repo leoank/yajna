@@ -250,6 +250,7 @@ fn router(app: App) -> Router {
         .route("/api/inbox", get(reviews::inbox_handler))
         .route("/api/approve", post(reviews::approve_handler))
         .route("/api/decisions/accept", post(reviews::accept_handler))
+        .route("/api/decisions/reject", post(reviews::reject_handler))
         .route("/api/reviews/{id}", get(reviews::get_handler))
         .route("/api/reviews/{id}/file", get(reviews::file_handler))
         .route("/api/reviews/{id}/{action}", post(reviews::write_handler))

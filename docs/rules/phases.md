@@ -18,7 +18,8 @@ phase's review reads exactly that set, and a commit in neither is work nobody re
    none, on none.
 3. **Check it**: `yajna phase log PHS-…` lists the phase's commits. Claim what is missing; late is fine.
 4. **Close it as soon as every item is ticked**, in the same session: `yajna phase done PHS-…`. The phase is `done`, its line
-   on the project page is ticked and the review has all of it. Commit those pages, then have the review pre-reviewed.
+   on the project page is ticked and the review has all of it. Commit those pages, write the review's
+   overview (`yajna review overview`), then have it pre-reviewed.
    If you may not commit, say in your report that it is ready to close, with the command.
 5. **A check only a person can make is theirs** (`Verified: …`, a week of real use, their data or hardware): never tick it on
    your own. When such items are all that is left, report which, and that `yajna phase done PHS-…` closes the phase once

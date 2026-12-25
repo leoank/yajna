@@ -2,7 +2,7 @@
 
 Short, dated records of choices, each pointing at the design document section it came from.
 A record's status is `proposed` (written by an agent and waiting for a human to accept it with
-`yajna adr accept`; it may already be built), `accepted`, or `superseded`. New records take the
+`yajna adr accept`; it may already be built), `accepted`, `rejected` (with the reason, by `yajna adr reject`), or `superseded`. New records take the
 next number. A changed decision gets a new record that amends or supersedes the old one, which
 is never edited; the *Status* column here says what amended it.
 

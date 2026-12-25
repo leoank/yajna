@@ -144,6 +144,18 @@ pub fn run(vault: &Vault, action: &ReviewAction) -> Res<i32> {
             ids.extend(text[..more].iter().cloned());
             said(approve_many(vault, &ids, &text[more..]))
         }
+        ReviewAction::Overview { review, text } => {
+            let text = match text.as_slice() {
+                [one] if one == "-" => {
+                    let mut said = String::new();
+                    let read = std::io::Read::read_to_string(&mut std::io::stdin(), &mut said);
+                    read.map_err(|e| format!("stdin: {e}"))?;
+                    said
+                }
+                words => words.join(" "),
+            };
+            said(verdict::overview(vault, review, &text))
+        }
         ReviewAction::PreReview { review, text } => said(pre_review(vault, review, text)),
         ReviewAction::Inbox { json } => inbox(vault, *json),
         ReviewAction::RequestChanges { review, text } => {

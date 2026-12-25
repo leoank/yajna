@@ -171,7 +171,8 @@ phase's review reads exactly that set, and a commit in neither is work nobody re
    none, on none.
 3. **Check it**: `yajna phase log PHS-…` lists the phase's commits. Claim what is missing; late is fine.
 4. **Close it as soon as every item is ticked**, in the same session: `yajna phase done PHS-…`. The phase is `done`, its line
-   on the project page is ticked and the review has all of it. Commit those pages, then have the review pre-reviewed.
+   on the project page is ticked and the review has all of it. Commit those pages, write the review's
+   overview (`yajna review overview`), then have it pre-reviewed.
    If you may not commit, say in your report that it is ready to close, with the command.
 5. **A check only a person can make is theirs** (`Verified: …`, a week of real use, their data or hardware): never tick it on
    your own. When such items are all that is left, report which, and that `yajna phase done PHS-…` closes the phase once
@@ -202,6 +203,20 @@ can.
 
 Link the review from your session page and your log.
 
+### The overview
+
+**Say what the review is, before anybody is sent to it**: `yajna review overview REV-… "<text>"`, or `-` with the text on stdin. Its reader has
+none of your context and starts there. In a few short paragraphs or a list, in words that need no other page:
+
+1. **What changed, and why**: what somebody could not do before and can now, or what went wrong and no longer does.
+2. **What to look at first**: the one or two places where you were least sure or chose for the reader, by file or page.
+3. **How it was checked**, and what was not.
+4. **What is left** for the person: a decision, a check only they can make.
+
+Not a list of commits or files, which the review has. Write it again when the work has moved on; it stands at the top of
+*Summary*, over the dated lines, which are yajna's. `yajna review todo` lists the reviews of yours that lack one, and
+`pre-review` refuses them.
+
 ### Threads
 
 ```
@@ -230,10 +245,11 @@ yajna review todo                                        # the threads you owe a
 A person reads a review once; make that short. When you close a phase or finish a piece of work, with its commits in the
 review:
 
-1. **Have it read by another agent with a fresh context**, never by yourself: in Claude Code the plugin's `pre-reviewer`
+1. **Write its overview**, or bring it up to date.
+2. **Have it read by another agent with a fresh context**, never by yourself: in Claude Code the plugin's `pre-reviewer`
    agent (`yajna:pre-reviewer`), elsewhere a new session of your harness, given the review's ID and the list below.
-2. **Answer its threads** as you would a person's. When you disagree, say why.
-3. **Send it back** to resolve those it started whose fix holds, and to record its pass. Two rounds are enough; leave a
+3. **Answer its threads** as you would a person's. When you disagree, say why.
+4. **Send it back** to resolve those it started whose fix holds, and to record its pass. Two rounds are enough; leave a
    real disagreement open for the person.
 
 The pre-reviewer works as `YAJNA_AUTHOR=agent:<harness>-reviewer`, in a worktree too. It reads the review, its diff, its
@@ -252,7 +268,7 @@ and never resolves another's thread, approves, requests changes or merges.
   commit, code that passes its checks, needs no flag.
 - `yajna review approve REV-… [REV-…]` approves reviews whose threads are settled, and with each the pending pages of its
   target, its `about` and its diff. `yajna approve <ID>…` approves pages without a review, `yajna adr accept <path>` a
-  decision. The page then says who, when and in which review.
+  decision, `yajna adr reject <path> "<why>"` refuses one. The page then says who, when and in which review.
 - `yajna review inbox` lists what waits, first what unblocks most; the app's *Reviews* shows the same.
 - `yajna review merge REV-…`, from the branch it goes into, merges an approved branch that validates against it. It refuses one
   that changed since it was approved: `yajna review update REV-…`, and approve what came since.
@@ -408,7 +424,12 @@ yajna data check --staged                                # before a commit: stag
 - **Every decision that shapes the design is a record** (`ADR-0007-short-title.md`), with the alternatives and why not. Never
   rewrite an accepted one: a new record supersedes or amends it, and the old one's row says so.
 - **An agent's record is `Status: proposed`**, its row too, unless the person made the decision in the conversation. A person
-  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app.
+  accepts it: `yajna adr list`, `yajna adr accept <path>`, or *Accept* in the app. Or
+  rejects it, with the reason: `yajna adr reject <path> "<why not>"`, or *Reject*. The record stays, `Status: rejected`, with `Rejected because:`
+  under it.
+- **Read the rejected ones before you propose** something near them, and do not propose the same again unless what the reason
+  rests on has changed. When yours is rejected, change what was built on it and say in your report what that was; what is
+  done instead, if it shapes the design, is a new record.
 - **An agent may build on a decision it proposed** without waiting for it to be accepted, and says in its report which work
   rests on which. When the person decides otherwise, a new record says so and that work is changed.
 - A feature too large for a section of the architecture has a design document of its own, linked from there.

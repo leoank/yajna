@@ -638,11 +638,11 @@ pub enum Cmd {
         #[command(subcommand)]
         action: HubAction,
     },
-    /// list and accept the decision records agents proposed
+    /// list, accept and reject the decision records agents proposed
     ///
     /// Records in docs/decisions/ and in each code project's, whose status is `proposed`.
     #[command(
-        after_help = "Examples:\n  yajna adr list\n  yajna adr accept docs/decisions/ADR-0001-fit-in-log-space.md\n\nGuide: https://leoank.github.io/yajna/guides/decisions.html"
+        after_help = "Examples:\n  yajna adr list\n  yajna adr accept docs/decisions/ADR-0001-fit-in-log-space.md\n  yajna adr reject docs/decisions/ADR-0001-fit-in-log-space.md \"the noise is not multiplicative\"\n\nGuide: https://leoank.github.io/yajna/guides/decisions.html"
     )]
     Adr {
         #[command(subcommand)]
@@ -1234,6 +1234,20 @@ pub enum AdrAction {
         #[arg(required = true)]
         paths: Vec<String>,
     },
+    /// reject a proposed decision
+    ///
+    /// The record's status and its row in the index become `rejected`, with you, the date and the reason. The
+    /// record stays, so that it is not proposed again. A human only.
+    #[command(
+        after_help = "Examples:\n  yajna adr reject docs/decisions/ADR-0001-fit-in-log-space.md \"the noise is not multiplicative\""
+    )]
+    Reject {
+        /// the record's path, from the notebook's root
+        path: String,
+        /// why not
+        #[arg(required = true)]
+        why: Vec<String>,
+    },
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -1583,6 +1597,21 @@ pub enum ReviewAction {
         /// print it as JSON
         #[arg(long)]
         json: bool,
+    },
+    /// say what a review is: the overview its reader starts from
+    ///
+    /// What changed and why, what to look at first, what was checked and what is left. It stands at the top of the
+    /// review's Summary, for what an overview said before. Markdown, from the arguments or from stdin with `-`.
+    #[command(
+        after_help = "Examples:\n  yajna review overview REV-20261022-cx1a2b \"The fit takes the steepest window; read fit.py first\"\n  yajna review overview REV-20261022-cx1a2b - < overview.md"
+    )]
+    Overview {
+        /// the review, REV-…
+        #[arg(add = crate::complete::by(crate::complete::open_reviews))]
+        review: String,
+        /// the overview, or - to read it from stdin
+        #[arg(required = true)]
+        text: Vec<String>,
     },
     /// record an agent's reading of a review before the human's
     ///

@@ -17,8 +17,9 @@ names the agent working there. `yajna review pre-review` refuses the review's ow
 
 ## Read
 
-1. `yajna review show REV-…`: the target, what it is about, its threads so far, and earlier
-   pre-reviews in its Summary.
+1. `yajna review show REV-…`: the author's overview, the target, what it is about, its threads so
+   far, and earlier pre-reviews in its Summary. The overview is where the human starts: raise a
+   thread when it is missing, says something the change does not, or leaves out what matters.
 2. `yajna review show REV-… --diff`, and for a second pass `--round` (what came since the
    last update) or `--fixes` (each fix on its own).
 3. The pages it is about and the target's page: a phase's Goal and Progress, an

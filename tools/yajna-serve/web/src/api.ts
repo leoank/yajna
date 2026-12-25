@@ -258,6 +258,8 @@ export interface InboxReview {
   signs: string[];
   threads: { open: number; addressed: number; outdated: number; resolved: number; all: number };
   pre_review: { when: string; by: string; at: string; said: string; current: boolean } | null;
+  /** whether its author has said what it is */
+  overview: boolean;
   approvable: boolean;
   in: string | null;
   version: string;

@@ -284,6 +284,10 @@ pub(crate) fn update(vault: &Vault, id: &str, to: Option<&str>) -> Res<i32> {
         ),
         _ => println!("{id}: head {} -> {}", short(&old), short(&head)),
     }
+    let (_, now) = find(vault, id)?;
+    if crate::review::verdict::lacks_overview(&now) {
+        crate::out::next(crate::review::verdict::say_overview(id));
+    }
     Ok(0)
 }
 

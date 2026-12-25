@@ -614,8 +614,23 @@ impl yajna_serve::reviews::Reviews for Served {
             )));
         }
         for p in paths {
-            crate::adr::accept(&vault, p, &vault.default_author()).map_err(Refused)?;
+            let by = vault.default_author();
+            crate::adr::settle(&vault, p, &by, crate::adr::Answer::Accept).map_err(Refused)?;
         }
+        inbox_data(&vault).map_err(Refused)
+    }
+
+    fn reject_decision(
+        &self,
+        path: &str,
+        why: &str,
+    ) -> Result<serde_json::Value, yajna_serve::reviews::WriteError> {
+        use yajna_serve::reviews::WriteError::Refused;
+        let _one = self.lock.lock().map_err(|e| Refused(e.to_string()))?;
+        let vault = self.written()?;
+        let answer = crate::adr::Answer::Reject(why);
+        crate::adr::settle(&vault, path, &vault.default_author(), answer)
+            .map_err(|e| Refused(e.replace(crate::out::USAGE, "")))?;
         inbox_data(&vault).map_err(Refused)
     }
 

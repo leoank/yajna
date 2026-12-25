@@ -305,6 +305,23 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
     return []
 
 
+async def answer_a_decision(context, at: str) -> list[str]:
+    """A proposed decision is rejected with the reason, and waits no more."""
+    page = await context.new_page()
+    await page.goto(f"{at}reviews")
+    button = page.get_by_role("button", name=re.compile("^Reject ADR-"))
+    await button.first.wait_for()
+    before = await button.count()
+    await button.first.click()
+    await page.get_by_label(re.compile("^Why ADR-")).fill("The plates are read once.")
+    await page.get_by_role("button", name="Reject", exact=True).click()
+    try:
+        await page.wait_for_function(f"document.querySelectorAll('button[aria-label^=\"Reject ADR-\"]').length === {before - 1}", timeout=5000)
+    except Exception:
+        return ["a decision that was rejected still waits"]
+    return []
+
+
 async def peek(context, nb: Notebook, at: str) -> list[str]:
     """A link in a page's text shows what it leads to while the pointer rests on it, and can be kept open."""
     page = await context.new_page()
@@ -389,7 +406,7 @@ async def main() -> int:
                     held = dict(await page.evaluate("() => Object.entries(sessionStorage)"))
                     await context.add_init_script(f"for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)")
                     at = urls["write"].partition("?")[0]
-                    for w in await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
+                    for w in await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await answer_a_decision(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
                         failed += 1
                         print(f"by hand: {w}")
                 await browser.close()

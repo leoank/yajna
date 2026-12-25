@@ -38,6 +38,15 @@ yajna review comment REV-20261027-k3m8vd --at notes/projects/PRJ-0005-…/README
 yajna review comment REV-20261027-k3m8vd "add a test for the empty case"
 ```
 
+The review opens with its **overview**: what changed and why, what to look at first, what was checked and what is left. The
+author writes it when the work can be read, and again when it has moved on:
+
+```sh
+yajna review overview REV-20261027-k3m8vd - < overview.md
+```
+
+`yajna review todo` reminds an agent of a review of its own without one, no agent can pre-review it before, and your inbox says so.
+
 A comment opens a thread on lines, on a heading, or on the whole review, and quotes what
 it points at in the review's head commit. The page then reads:
 

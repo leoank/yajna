@@ -1,7 +1,7 @@
-//! Decision records an agent proposed, waiting for a human to accept them: `docs/decisions/`
+//! Decision records an agent proposed, waiting for a human to accept or reject them: `docs/decisions/`
 //! at the root of a project repo, and each code project's `<code>/docs/decisions/` in a lab.
 //! An ADR is not a page; its `Status:` line and its row in the directory's README say where
-//! it stands, and accepting it rewrites both.
+//! it stands, and accepting or rejecting it rewrites both.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -245,11 +245,29 @@ pub fn proposed(vault: &Vault) -> Vec<Adr> {
     out
 }
 
-/// Accept a proposed decision: its `Status:` line becomes `accepted (<author>, <date>)` and
-/// its row in the directory's README `accepted`. A human only.
-pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
+/// A person's answer to a proposed decision.
+pub enum Answer<'a> {
+    Accept,
+    /// and why not, which the record keeps
+    Reject(&'a str),
+}
+
+/// Accept or reject a proposed decision: its `Status:` line becomes `accepted (<author>, <date>)` or
+/// `rejected (…)` with a `Rejected because:` line under it, and its row in the directory's README the same
+/// word. A human only.
+pub fn settle(vault: &Vault, path: &str, author: &str, answer: Answer) -> Res<String> {
+    let (word, does, why) = match answer {
+        Answer::Accept => ("accepted", "accepts", None),
+        Answer::Reject(why) => ("rejected", "rejects", Some(why)),
+    };
     if author.starts_with("agent:") {
-        return Err(format!("{author}: only a human accepts a decision"));
+        return Err(format!("{author}: only a human {does} a decision"));
+    }
+    let why = why.map(|w| w.split_whitespace().collect::<Vec<_>>().join(" "));
+    if why.as_deref() == Some("") {
+        return Err(crate::out::usage(
+            "say why it is rejected: the record keeps the reason, so that it is not proposed again",
+        ));
     }
     let file = vault.root.join(path);
     let known = decision_dirs(vault)
@@ -267,7 +285,10 @@ pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
         None => return Err(format!("{path} has no Status: line")),
     }
     let date = date_of(&vault.now());
-    let status = format!("Status: accepted ({author}, {date})");
+    let mut status = format!("Status: {word} ({author}, {date})");
+    if let Some(why) = &why {
+        status.push_str(&format!("\nRejected because: {why}"));
+    }
     let mut done = false;
     let new: Vec<String> = text
         .lines()
@@ -300,11 +321,7 @@ pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
                 {
                     Some(at) if row[at + 1..].matches('|').count() == 1 => {
                         indexed = true;
-                        format!(
-                            "{}| accepted{}",
-                            &row[..at],
-                            &row[at + "| proposed".len()..]
-                        )
+                        format!("{}| {word}{}", &row[..at], &row[at + "| proposed".len()..])
                     }
                     _ => l.to_string(),
                 }
@@ -315,7 +332,7 @@ pub fn accept(vault: &Vault, path: &str, author: &str) -> Res<String> {
         }
     }
     Ok(format!(
-        "{path}: accepted{}",
+        "{path}: {word}{}",
         if indexed { ", and in its README" } else { "" }
     ))
 }

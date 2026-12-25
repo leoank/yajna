@@ -575,8 +575,20 @@ fn adr(vault: &Vault, action: &crate::cli::AdrAction) -> Res<i32> {
         AdrAction::Accept { paths } => {
             let who = vault.default_author();
             for p in paths {
-                println!("{}", crate::adr::accept(vault, p, &who)?);
+                println!(
+                    "{}",
+                    crate::adr::settle(vault, p, &who, crate::adr::Answer::Accept)?
+                );
             }
+            Ok(0)
+        }
+        AdrAction::Reject { path, why } => {
+            let why = why.join(" ");
+            let answer = crate::adr::Answer::Reject(&why);
+            println!(
+                "{}",
+                crate::adr::settle(vault, path, &vault.default_author(), answer)?
+            );
             Ok(0)
         }
     }

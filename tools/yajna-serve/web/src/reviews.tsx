@@ -3,7 +3,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { ApiError, keys, postJson, useInbox, useInfo, useList, useProjects, useReviews, type Inbox, type InboxReview } from './api';
 import { scope } from './base';
 import { Command, Empty, Field, Head, More, Row, Section, States, WriteError } from './parts';
@@ -112,6 +112,34 @@ const GROUPS: { key: InboxReview['group']; title: string; about: string }[] = [
   { key: 'read', title: 'To read when you like', about: 'Nothing waits on these.' },
 ];
 
+/** A proposed decision answered: accepted with a click, rejected with the reason, which the record keeps. */
+function Answer({ d, busy, accept }: { d: NonNullable<Inbox['decisions']>[number]; busy: boolean; accept: () => void }) {
+  const qc = useQueryClient();
+  const [why, setWhy] = useState<string | null>(null);
+  const reject = useMutation({
+    mutationFn: () => postJson('/api/decisions/reject', { path: d.path, why }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.inbox }),
+  });
+  const go = () => !!why?.trim() && !reject.isPending && reject.mutate();
+  if (why === null)
+    return (
+      <span className="line">
+        <button type="button" className="btn" disabled={busy} onClick={() => setWhy('')} aria-label={`Reject ${d.number}`}><X size={14} /> Reject</button>
+        <Act label="Accept" text={`Accept ${d.number}`} busy={busy} go={accept} command="" />
+      </span>
+    );
+  return (
+    <div className="stack reject">
+      <Field label={`Why ${d.number} is rejected`} placeholder="Why not? The record keeps it, so it is not proposed again" rows={2} autoFocus value={why} onChange={setWhy} send={go} />
+      <div className="line end">
+        <WriteError error={reject.error} />
+        <button type="button" className="btn" onClick={() => setWhy(null)}>Keep it</button>
+        <button type="button" className="btn primary" disabled={!why.trim() || reject.isPending} onClick={go}>Reject</button>
+      </div>
+    </div>
+  );
+}
+
 /** One thing to approve or accept: the button where this viewer writes, else the command. */
 function Act({ label, busy, go, command, text }: { label: string; busy: boolean; go?: () => void; command: string; text?: string }) {
   if (!go) return <Command>{command}</Command>;
@@ -181,7 +209,7 @@ function Waiting({ project }: { project?: string }) {
                       {r.signs.length > 0 && <span className="t2">approves {r.signs.join(', ')}</span>}
                       <span className="t2">{r.pre_review ? `pre-reviewed by ${r.pre_review.by}${r.pre_review.current ? '' : ' (new commits since)'}: ${r.pre_review.said}` : 'not pre-reviewed'}</span>
                     </span>
-                    <span className="chips">{unsettled > 0 && <Chip is="open">{plural(unsettled, 'thread')} to settle</Chip>}</span>
+                    <span className="chips">{!r.overview && <Chip is="draft" title="Its author has not said what it is">no overview</Chip>}{unsettled > 0 && <Chip is="open">{plural(unsettled, 'thread')} to settle</Chip>}</span>
                   </Row>
                 );
               })}
@@ -207,10 +235,10 @@ function Waiting({ project }: { project?: string }) {
       )}
       {decisions.length > 0 && (
         <>
-          <h3 className="group">Decisions to accept <span className="aside">Proposed by an agent; accepting puts your name and the date on them.</span></h3>
+          <h3 className="group">Decisions to answer <span className="aside">Proposed by an agent; your answer puts your name and the date on them.</span></h3>
           <div className="card">
             {decisions.map((d) => (
-              <Row key={d.path} to={fileTo(d.path)} className="page-row" side={<Act label="Accept" text={`Accept ${d.number}`} busy={write.isPending} go={can ? () => write.mutate({ decisions: [d.path] }) : undefined} command={`yajna adr accept ${d.path}`} />}>
+              <Row key={d.path} to={fileTo(d.path)} className="page-row" side={can ? <Answer d={d} busy={write.isPending} accept={() => write.mutate({ decisions: [d.path] })} /> : <Command>{`yajna adr accept ${d.path}`}</Command>}>
                 <span className="id">{d.number}</span>
                 <span className="grow">
                   <span className="t">{d.title}</span>
