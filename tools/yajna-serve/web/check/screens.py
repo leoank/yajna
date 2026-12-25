@@ -275,6 +275,10 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
     nb.teach(tangent, "say", text="Because a rate is then a slope; see `code/fit.py:7`.")
     if not await shows(page, "a rate is then a slope"):
         return ["what a tangent's teacher says does not arrive"]
+    # a third block, as the lesson has a third of its own on the screen
+    nb.teach(tangent, "say", text="And a slope can be compared.")
+    if not await shows(page, "a slope can be compared"):
+        return ["a tangent's second answer does not arrive"]
     await page.get_by_role("button", name="Put it on the plan").click()
     if not await shows(page, "on the plan") or await page.locator(".plan .mermaid g.node").filter(has_text="logarithm").count() + await page.get_by_role("button", name="The plan").count() < 1:
         return ["a tangent is not put on the plan"]
@@ -291,6 +295,9 @@ async def take_a_lesson(context, nb: Notebook, at: str) -> list[str]:
     await page.locator(".panel").get_by_role("button", name="A line in log space").click()
     if not await shows(page, "It bends up in the readings"):
         return ["a tangent does not lead back to where it went off"]
+    for head in await page.locator(".part-head[aria-expanded=false]").all():
+        await head.click()
+    await page.locator("#b3").first.wait_for()
     if await page.evaluate("(() => { const ids = [...document.querySelectorAll('[id]')].map((e) => e.id).filter((i) => /^b\\d+$/.test(i)); return ids.length !== new Set(ids).size })()"):
         return ["a block of a tangent has the id of one of the lesson"]
     own = await context.new_page()

@@ -29,7 +29,8 @@ const LOGS = /\.(log|out|err|jsonl)$/i;
 export function FileView({ st, lines, apart }: { st: FileStat; lines?: Lines; apart?: boolean }) {
   const qc = useQueryClient();
   // the file as it changes on disk: its stat read again, a rendered page rendered again
-  const live = useLive([st.path], (c) => {
+  // one looked at beside a screen is as it was then: a stream each would use a browser's few connections up
+  const live = useLive(apart ? [] : [st.path], (c) => {
     if (c.kind !== 'file') return;
     void qc.invalidateQueries({ queryKey: keys.stat(st.path) });
     void qc.invalidateQueries({ queryKey: keys.rendered(st.path) });
