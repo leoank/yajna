@@ -1,0 +1,5 @@
+{"n":1,"at":"2026-12-26T05:15:31Z","by":"agent:claude","kind":"ask","v":1,"question":"What next? By 9edfb286-8278-4620-a8e1-ca4f72e84f02"}
+{"n":2,"at":"2026-12-26T05:15:31Z","by":"ada","kind":"answer","v":1,"text":"because","to":1}
+{"n":3,"at":"2026-12-26T05:15:32Z","by":"agent:claude","kind":"ask","v":1,"question":"What next? By 9edfb286-8278-4620-a8e1-ca4f72e84f02"}
+{"n":4,"at":"2026-12-26T05:15:33Z","by":"ada","kind":"answer","v":1,"text":"because","to":3}
+{"n":5,"at":"2026-12-26T05:15:33Z","by":"agent:claude","kind":"ask","v":1,"question":"What next? By 9edfb286-8278-4620-a8e1-ca4f72e84f02"}

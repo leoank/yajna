@@ -1,0 +1,12 @@
+2026-12-26T05:15:30.579226Z  INFO saarthi_hub: Claude tokens names=[]
+2026-12-26T05:15:30.579413Z  INFO saarthi_hub::authz: authorization entities loaded entities=0
+2026-12-26T05:15:30.583273Z  INFO saarthi_hub: hub serving listen=127.0.0.1:55075 db=/private/tmp/yj30-91389/switch/hub.db
+2026-12-26T05:15:31.555009Z  INFO saarthi_hub::node_service: node registered node=bench node_id=b06ea9ef5fa54ea89015033c0b12afa3 last_seq=0 sessions=0 pending=0
+2026-12-26T05:15:32.164786Z  INFO saarthi_hub::node_service: node disconnected node=bench
+2026-12-26T05:15:32.164824Z  WARN saarthi_hub::node_service: node link ended node=bench error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: Error { inner: Status { code: Unknown, message: "h2 protocol error: error reading a body from connection", source: Some(hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) })) } }: code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe
+2026-12-26T05:15:32.215089Z  INFO saarthi_hub::config: accounts names=[]
+2026-12-26T05:15:32.215496Z  INFO saarthi_hub::authz: authorization entities loaded entities=3
+2026-12-26T05:15:32.223648Z  INFO saarthi_hub: hub serving listen=127.0.0.1:55075 db=/private/tmp/yj30-91389/switch/hub30.db
+2026-12-26T05:15:33.224722Z  INFO saarthi_hub::node_service: ended sessions the node no longer has node=bench ended=1
+2026-12-26T05:15:33.224823Z  INFO saarthi_hub::node_service: node registered node=bench node_id=b06ea9ef5fa54ea89015033c0b12afa3 last_seq=0 sessions=0 pending=0
+2026-12-26T05:15:33.641463Z  INFO saarthi_hub: stopping

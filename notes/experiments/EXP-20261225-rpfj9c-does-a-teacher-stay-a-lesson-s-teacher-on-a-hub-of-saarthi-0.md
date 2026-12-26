@@ -57,13 +57,16 @@ All five predictions held ([[RUN-20261225-rphfcf]]), and again on the tag v0.30.
   on the hub's record being moved (`saarthi-hub migrate-v1`); a hub begun empty does not know the teacher.
 - **yajna 0.74.1 on 0.30** started a teacher, showed it as *writing* after its turn was over, and left an answer unread. The new
   yajna then woke that same teacher.
-- **The new yajna on 0.29.4** says that the two are too far apart in age, in the lesson and in `learn doctor`. Its watch gives up then,
-  so a `yajna serve` that ran before its hub was changed has to be started again.
+- **The new yajna on 0.29.4** says that the two are too far apart in age, in the lesson and in `learn doctor`. Its watch gave up then,
+  so a `yajna serve` that ran before its hub was changed had to be started again; since the pre-review it begins anew by itself.
 
 **Added afterwards, without a prediction: a tangent.** When the driver got `fork`, a scene was added to the script and changed until it
 ran. A tangent asked while its teacher waited inside a turn was taught by a fork that had the word said in that turn, and the
 command it waits in as ended; the teacher went on waiting, took its answer and went on in the same turn. With the point taken out
 of the driver, tried once, the fork knew nothing of that turn. What was said less than about a second before the fork may
 be missing: the first try, 0.4 s after, lacked it.
+
+**Added after the pre-review, without a prediction** ([[RUN-20261226-5rvbqf]]): a teacher that saarthi could resume only as another session was refused its
+lesson, and a `yajna serve` that ran while its hub was upgraded never heard the new one. Both are mended and are scenes of the script.
 
 **Not shown**: the real claude on 0.30, a teacher over a whole lesson, and Windows.

@@ -1,0 +1,16 @@
+2026-12-26T05:15:30.542143Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-91389/switch/wrapper.sock
+2026-12-26T05:15:30.543374Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-91389/switch/root"]
+2026-12-26T05:15:30.547530Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:55079 claude_dir=/private/tmp/yj30-91389/switch/claude
+2026-12-26T05:15:30.547842Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:55075: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-26T05:15:31.555102Z  INFO saarthi_node::link: registered with the hub node_id=b06ea9ef5fa54ea89015033c0b12afa3 resending=0
+2026-12-26T05:15:31.796914Z  INFO saarthi_node::spawner: spawned a session session=9edfb286-8278-4620-a8e1-ca4f72e84f02 pid=91646 cwd=/private/tmp/yj30-91389/switch/root/nb profile="" claude_token=""
+2026-12-26T05:15:32.206973Z  WARN saarthi_node: --hook-socket is no longer used: each sandboxed session has a socket of its own
+2026-12-26T05:15:32.212743Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-91389/switch/wrapper.sock
+2026-12-26T05:15:32.214255Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-91389/switch/root"]
+2026-12-26T05:15:32.214309Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:55079 claude_dir=/private/tmp/yj30-91389/switch/claude
+2026-12-26T05:15:32.219234Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:55075: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-26T05:15:33.224989Z  INFO saarthi_node::link: registered with the hub node_id=b06ea9ef5fa54ea89015033c0b12afa3 resending=0
+2026-12-26T05:15:33.436896Z  INFO saarthi_node::spawner: spawned a session session=9edfb286-8278-4620-a8e1-ca4f72e84f02 pid=91782 cwd=/private/tmp/yj30-91389/switch/root/nb profile="" account=""
+2026-12-26T05:15:33.642580Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-26T05:15:33.645292Z  INFO saarthi_node: stopping
+2026-12-26T05:15:33.651743Z  INFO saarthi_node::spawner: spawned session exited session=9edfb286-8278-4620-a8e1-ca4f72e84f02 status="Ok(ExitStatus(unix_wait_status(0)))"

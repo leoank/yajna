@@ -1,0 +1,12 @@
+2026-12-26T05:15:30.579216Z  INFO saarthi_hub: Claude tokens names=[]
+2026-12-26T05:15:30.579398Z  INFO saarthi_hub::authz: authorization entities loaded entities=0
+2026-12-26T05:15:30.583273Z  INFO saarthi_hub: hub serving listen=127.0.0.1:55077 db=/private/tmp/yj30-91389/older/hub.db
+2026-12-26T05:15:31.564677Z  INFO saarthi_hub::node_service: node registered node=bench node_id=8d0f7ae655fb42979098163a1cf83065 last_seq=0 sessions=0 pending=0
+2026-12-26T05:15:31.869663Z  INFO saarthi_hub::node_service: node disconnected node=bench
+2026-12-26T05:15:31.869705Z  WARN saarthi_hub::node_service: node link ended node=bench error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: Error { inner: Status { code: Unknown, message: "h2 protocol error: error reading a body from connection", source: Some(hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) })) } }: code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe
+2026-12-26T05:15:31.923085Z  INFO saarthi_hub::config: accounts names=[]
+2026-12-26T05:15:31.923466Z  INFO saarthi_hub::authz: authorization entities loaded entities=2
+2026-12-26T05:15:31.927982Z  INFO saarthi_hub: hub serving listen=127.0.0.1:55077 db=/private/tmp/yj30-91389/older/hub30.db
+2026-12-26T05:15:31.931719Z  INFO saarthi_hub::node_service: node registered node=bench node_id=8d0f7ae655fb42979098163a1cf83065 last_seq=0 sessions=0 pending=0
+2026-12-26T05:15:32.090166Z  INFO saarthi_hub::control::v2::hub: a client connected client=yajna-bench program=saarthi-client 0.30.0 revision=1
+2026-12-26T05:15:36.964758Z  INFO saarthi_hub: stopping

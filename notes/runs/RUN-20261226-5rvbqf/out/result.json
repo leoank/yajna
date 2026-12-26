@@ -1,0 +1,101 @@
+{
+ "tangent": {
+  "held": true,
+  "saw": {
+   "the teacher waits inside a turn": true,
+   "a fork of the teacher that waits has a session and a label of its own": true,
+   "a fork of the teacher that waits knows": {
+    "the word": true,
+    "commands": 1,
+    "of them ended": 1
+   },
+   "it knows the unfinished turn, and its command as ended": true,
+   "the teacher still waits": true,
+   "and goes on in its turn": true,
+   "a fork of the teacher at rest has a session and a label of its own": true,
+   "a fork of the teacher at rest knows": {
+    "the word": true,
+    "commands": 1,
+    "of them ended": 1
+   },
+   "that one knows it too": true,
+   "the lesson goes on after both": true,
+   "three sessions in all": true
+  }
+ },
+ "new": {
+  "held": true,
+  "saw": {
+   "the page has, before the teacher attached": "the harness's ID",
+   "the teacher is the session on the page": true,
+   "nudged after an answer, the same session": true,
+   "while it asks": [
+    "asks",
+    "Bash",
+    "{\"command\":\"make\"}"
+   ],
+   "allowed by a click": true,
+   "ended": "ok",
+   "resumed after its end, the same session": true,
+   "a page with the hub's ID has its teacher": true,
+   "nudged by the hub's ID": true,
+   "and the page has the harness's again": true,
+   "doctor": [
+    "ok  the token file WORK/new/client is there",
+    "ok  the hub http://127.0.0.1:55071 answers, and yajna is yajna-bench there",
+    "ok  the node bench is connected, and may start sessions here",
+    "ok  a server watches the lessons here"
+   ],
+   "why it stopped": "You've hit your 5-hour limit",
+   "with the hub away": "the hub is not reached: stream closed because of a broken pipe",
+   "heard again when it is back": true,
+   "one session in all": true
+  }
+ },
+ "before": {
+  "held": true,
+  "saw": {
+   "the page and the teacher's line, 2 s after its question": [
+    "af6",
+    "writing",
+    null
+   ],
+   "0.74.1 leaves the answer unread for 12 s": true,
+   "the new yajna wakes the teacher it lost": true
+  }
+ },
+ "apart": {
+  "held": true,
+  "saw": {
+   "another session goes on with the lesson": true,
+   "and is the one on the page": true,
+   "nudged after the next answer, the same": true,
+   "two sessions in all": true
+  }
+ },
+ "switch": {
+  "held": true,
+  "saw": {
+   "on 0.29 with 0.74.1": true,
+   "moving the hub's record says": [
+    "1  sessions",
+    "         1  titles and directories to search"
+   ],
+   "after the switch": "away",
+   "on 0.30 with the new yajna, the same session": true,
+   "the page has the ID it had": true
+  }
+ },
+ "older": {
+  "held": true,
+  "saw": {
+   "the new yajna on 0.29": "this yajna and saarthi's hub are too far apart in age for a teacher: the hub is older than this program, and does not have this call",
+   "its doctor": [
+    "no  this yajna and saarthi's hub are too far apart in age for a teacher: the hub is older than this program, and does not have this call"
+   ],
+   "moving the hub's record says": [],
+   "it hears the hub of 0.30 without being started again": true,
+   "and wakes the teacher it started there": true
+  }
+ }
+}

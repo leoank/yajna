@@ -1,0 +1,10 @@
+2026-12-26T05:15:30.506203Z  WARN saarthi_node: --hook-socket is no longer used: each sandboxed session has a socket of its own
+2026-12-26T05:15:30.530002Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-91389/before/wrapper.sock
+2026-12-26T05:15:30.537592Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-91389/before/root"]
+2026-12-26T05:15:30.541961Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:55082 claude_dir=/private/tmp/yj30-91389/before/claude
+2026-12-26T05:15:30.551875Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:55076: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-26T05:15:31.556314Z  INFO saarthi_node::link: registered with the hub node_id=71c4135950c04c34bec22c4608778199 resending=0
+2026-12-26T05:15:31.797164Z  INFO saarthi_node::spawner: spawned a session session=af68402d-70da-4c55-9a62-76fd0c2fe9fe pid=91647 cwd=/private/tmp/yj30-91389/before/root/nb profile="" account=""
+2026-12-26T05:15:46.407850Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-26T05:15:46.409836Z  INFO saarthi_node: stopping
+2026-12-26T05:15:46.417575Z  INFO saarthi_node::spawner: spawned session exited session=af68402d-70da-4c55-9a62-76fd0c2fe9fe status="Ok(ExitStatus(unix_wait_status(0)))"

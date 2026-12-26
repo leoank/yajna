@@ -10,7 +10,7 @@ host: rogue
 started: 2026-12-26T04:54+00:00
 active: 2026-12-26T05:08+00:00
 finished: null
-created_entities: [RUN-20261226-5ker7s]
+created_entities: [RUN-20261226-5ker7s, RUN-20261226-5rvbqf]
 edited_entities: [PHS-20261225-rpecqm, EXP-20261225-rpfj9c, REV-20261225-ryenhe, RUN-20261225-rphfcf]
 outcome: pending          # done | failed | aborted | pending
 created: 2026-12-26
@@ -26,5 +26,8 @@ a node built from the tag, and what changed since afef828 looked at. All ready, 
 - **Between afef828 and the tag**: saarthi's client did not change, so neither did the driver. A session resumed as soon as it is over waits for
   its old process, and a killed node's session keeps its account and mode.
 - The first rehearsal failed by a wrong name of the tried program, not by saarthi ([[RUN-20261226-5ker7s]]).
+- **The pre-review raised seven threads**, two of them faults of the driver, seen on real hubs and mended ([[RUN-20261226-5rvbqf]]).
+- Left as it is, and said in the code: a resume that brings a conversation to the node first can take saarthi 4 minutes, and the other
+  lessons of the checkout wait. Cut short, the ID of a session that went on as another would be lost.
 - Chosen without asking: the script of [[RUN-20261225-rphfcf]] builds saarthi from GitHub, no more from ank's local repository; the branch is committed and not
   pushed.

@@ -1,0 +1,12 @@
+2026-12-26T05:15:30.497786Z  WARN saarthi_hub::config: there is no record there: a new and empty one is begun db=/private/tmp/yj30-91389/new/hub.db
+2026-12-26T05:15:30.565192Z  INFO saarthi_hub::config: accounts names=[]
+2026-12-26T05:15:30.565427Z  INFO saarthi_hub::authz: authorization entities loaded entities=0
+2026-12-26T05:15:30.570112Z  INFO saarthi_hub: hub serving listen=127.0.0.1:55071 db=/private/tmp/yj30-91389/new/hub.db
+2026-12-26T05:15:31.564842Z  INFO saarthi_hub::node_service: node registered node=bench node_id=033065c8d9334c1fadb24a51c9944ed4 last_seq=0 sessions=0 pending=0
+2026-12-26T05:15:31.799351Z  INFO saarthi_hub::control::v2::hub: a client connected client=yajna-bench program=saarthi-client 0.30.0 revision=1
+2026-12-26T05:15:34.360061Z  INFO saarthi_hub::control::v2::hub: a client connected client=yajna-bench program=saarthi-client 0.30.0 revision=1
+2026-12-26T05:15:34.596070Z  INFO saarthi_hub: stopping
+2026-12-26T05:15:34.684504Z  INFO saarthi_hub::config: accounts names=[]
+2026-12-26T05:15:34.684881Z  INFO saarthi_hub::authz: authorization entities loaded entities=3
+2026-12-26T05:15:34.689756Z  INFO saarthi_hub: hub serving listen=127.0.0.1:55071 db=/private/tmp/yj30-91389/new/hub.db
+2026-12-26T05:15:35.141481Z  INFO saarthi_hub: stopping

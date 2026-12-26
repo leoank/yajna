@@ -1,0 +1,14 @@
+2026-12-26T05:15:30.551745Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-91389/older/wrapper.sock
+2026-12-26T05:15:30.552984Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-91389/older/root"]
+2026-12-26T05:15:30.557157Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:55081 claude_dir=/private/tmp/yj30-91389/older/claude
+2026-12-26T05:15:30.557344Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:55077: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-26T05:15:31.564771Z  INFO saarthi_node::link: registered with the hub node_id=8d0f7ae655fb42979098163a1cf83065 resending=0
+2026-12-26T05:15:31.914650Z  WARN saarthi_node: --hook-socket is no longer used: each sandboxed session has a socket of its own
+2026-12-26T05:15:31.921390Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-91389/older/wrapper.sock
+2026-12-26T05:15:31.923353Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-91389/older/root"]
+2026-12-26T05:15:31.923482Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:55081 claude_dir=/private/tmp/yj30-91389/older/claude
+2026-12-26T05:15:31.931841Z  INFO saarthi_node::link: registered with the hub node_id=8d0f7ae655fb42979098163a1cf83065 resending=0
+2026-12-26T05:15:32.092308Z  INFO saarthi_node::spawner: spawned a session session=a99a4f0b-97a4-4d41-9cdf-62c6626fde1d pid=91704 cwd=/private/tmp/yj30-91389/older/root/nb profile="" account=""
+2026-12-26T05:15:36.966446Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-26T05:15:36.968501Z  INFO saarthi_node: stopping
+2026-12-26T05:15:36.976593Z  INFO saarthi_node::spawner: spawned session exited session=a99a4f0b-97a4-4d41-9cdf-62c6626fde1d status="Ok(ExitStatus(unix_wait_status(0)))"

@@ -12,7 +12,7 @@ status: done           # planned | in_progress | done | aborted
 created: 2026-12-25
 author: agent:claude-saarthi-030
 script: notes/runs/RUN-20261225-rphfcf/run.sh           # executable that re-creates this run, relative to the repo root
-commit: 60ec8f316c4320b7b9ed6e3e21b0c0237f430b5a
+commit: 6434bfdb8be98206332e2e74688abd5807d6f2a7
 host: rogue
 outputs:
   - path: notes/runs/RUN-20261225-rphfcf/out/result.json
@@ -33,6 +33,9 @@ While the script was written, three things looked like faults and were the scrip
   claude writes them, the error came in every run since. I did not look into why.
 
 ## Reproduce
+The `tangent` scene came into the script with 6434bfd, whose driver is that of 60ec8f3. At that commit the script takes saarthi from ank's
+machine: elsewhere set `SAARTHI=git+https://github.com/leoank/saarthi`.
+
 Run `script` from the repo root in the project's dev shell at `commit`; it must produce the
 same outputs. It takes ports the system gives it, and waits for nothing by time but the 12 s of `before` and
 3 s before a tangent: the node reads a transcript every half second, and a fork made 0.4 s after the teacher's last words lacked them.
