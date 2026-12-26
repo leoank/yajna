@@ -68,8 +68,9 @@ pub(crate) trait Driver: Send + Sync {
     fn find(&self, label: (&str, &str), but: &[&str]) -> Result<Vec<String>, Failed>;
     /// Say something to a session that is there.
     fn prompt(&self, session: &str, text: &str) -> Result<(), Failed>;
-    /// Take up a session that ended, with something to say to it.
-    fn resume(&self, session: &str, text: &str) -> Result<(), Failed>;
+    /// Take up a session that ended, with something to say to it; what it is called now, which is another ID when it
+    /// could go on only as a new session.
+    fn resume(&self, session: &str, text: &str) -> Result<String, Failed>;
     /// Whether a session works, when it is one this started and can be heard of.
     fn works(&self, session: &str) -> Option<Works>;
     /// The error a session's last turn ended on, as its harness said it: an account's limit, a model that is

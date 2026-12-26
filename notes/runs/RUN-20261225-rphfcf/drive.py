@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The lessons of EXP-20261225-rpfj9c: `drive.py <this directory> <a work directory> <out>`. Each scene has a hub, a node and a
 notebook of its own, all at once; result.json has what each saw, and the exit code whether the predictions held."""
-import json, os, re, shutil, signal, socket, subprocess, sys, threading, time, traceback, urllib.error, urllib.request
+import json, os, re, shutil, signal, socket, subprocess, sys, threading, time, traceback, urllib.error, urllib.request, uuid
 
 here, work, out = map(os.path.realpath, sys.argv[1:4])
 E = os.environ
@@ -206,6 +206,35 @@ def tangent(s):
     s.holds("three sessions in all", len(set(re.findall(r"s_[0-9a-f]{24}", s.ctl("0.30", "sessions", "--all")))) == 3)
 
 
+def apart(s):
+    """A teacher that can go on only as another session: the node's transcript of it and the hub's went different ways."""
+    s.saarthi("0.30"), s.serve("new"), s.start()
+    s.question()
+    sid = s.on_page()
+    s.ctl("0.30", "kill", "bench", hub_id(s, sid)), time.sleep(1.5)
+    folder = f"{s.dir}/claude/projects"
+    path = next(f"{d}/{f}" for d, _, fs in os.walk(folder) for f in fs if f == f"{sid}.jsonl")
+    *lines, last = open(path).readlines()
+    with open(path, "w") as f:
+        f.writelines([*lines, json.dumps(json.loads(last) | {"uuid": str(uuid.uuid4())}) + "\n"])
+    s.answer()
+    said = s.question()
+    s.holds("another session goes on with the lesson", said.startswith("What next? By ") and sid not in said)
+    s.holds("and is the one on the page", s.on_page() == said.split()[-1])
+    s.answer()
+    s.holds("nudged after the next answer, the same", s.question() == said)
+    s.holds("two sessions in all", len(set(re.findall(r"s_[0-9a-f]{24}", s.ctl("0.30", "sessions", "--all")))) == 2)
+
+
+def moved(s):
+    """The hub's record moved, and hub and node of 0.30 in place of those of 0.29."""
+    s.stop("node", "hub")
+    was, s.db = s.db, f"{s.dir}/hub30.db"
+    r = subprocess.run([f"{SAARTHI['0.30'][0]}/bin/saarthi-hub", "migrate-v1", was, s.db], env=s.env, capture_output=True, text=True)
+    s.saw("moving the hub's record says", (r.stdout + r.stderr).strip().splitlines()[-3:])
+    s.saarthi("0.30")
+
+
 def switch(s):
     s.saarthi("0.29"), s.serve("0.74.1"), s.start()
     s.question()
@@ -213,11 +242,7 @@ def switch(s):
     s.answer()
     s.holds("on 0.29 with 0.74.1", s.question() == f"What next? By {sid}")
     # the evening: the hub and the node, then yajna
-    s.stop("serve-0.74.1", "node", "hub")
-    was, s.db = s.db, f"{s.dir}/hub30.db"
-    moved = subprocess.run([f"{SAARTHI['0.30'][0]}/bin/saarthi-hub", "migrate-v1", was, s.db], env=s.env, capture_output=True, text=True)
-    s.saw("moving the hub's record says", (moved.stdout + moved.stderr).strip().splitlines()[-3:])
-    s.saarthi("0.30"), s.serve("new")
+    s.stop("serve-0.74.1"), moved(s), s.serve("new")
     s.saw("after the switch", until("a state", lambda: (t := s.teacher()) and not t["why"] and t["state"]))
     s.answer()
     s.holds("on 0.30 with the new yajna, the same session", s.question() == f"What next? By {sid}")
@@ -241,6 +266,12 @@ def older(s):
     s.saarthi("0.29"), s.serve("new"), s.start()
     s.holds("the new yajna on 0.29", until("why", lambda: s.teacher().get("why")))
     s.holds("its doctor", [x for x in s.yajna("new", "learn", "doctor").stdout.splitlines() if x.startswith("no")])
+    # a server that ran before its hub was changed
+    moved(s)
+    until("a teacher at a click", lambda: s.get()["open"] or (s.ask(f"/api/lessons/{s.lesson}/teacher", {}), time.sleep(1))[2:])
+    s.holds("it hears the hub of 0.30 without being started again", until("the hub", lambda: s.teacher()["why"] is None))
+    s.answer()
+    s.holds("and wakes the teacher it started there", s.question().startswith("What next?"))
 
 
 results = {}
@@ -260,7 +291,7 @@ def play(f):
         page = shutil.copytree(f"{s.nb}/notes/lessons", f"{out}/{s.name}-lessons", dirs_exist_ok=True, ignore=lambda d, fs: [f for f in fs if f.endswith(".md")])
 
 
-scenes = [f for f in (new, tangent, switch, before, older) if f.__name__ in E.get("ONLY", "new tangent switch before older").split()]
+scenes = [f for f in (new, tangent, apart, switch, before, older) if f.__name__ in E.get("ONLY", "new tangent apart switch before older").split()]
 threads = [threading.Thread(target=play, args=(f,)) for f in scenes]
 [t.start() for t in threads], [t.join() for t in threads]
 text = json.dumps(results, indent=1, ensure_ascii=False).replace(work, "WORK")

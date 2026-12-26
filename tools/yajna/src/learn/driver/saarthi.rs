@@ -16,16 +16,20 @@ use std::time::Duration;
 
 use saarthi_client::facts::{Item, Reason};
 use saarthi_client::v2::{Filter, HelloResponse, Life, NodeAct, Session, State};
-use saarthi_client::{mine, Failure, On, Seen, Token};
-use tokio::sync::watch::Receiver;
+use saarthi_client::{mine, Change, Failure, On, Seen, Token};
+use tokio::sync::watch::{Receiver, Sender as Sent};
 
 use super::{Config, Driver, Failed, Held, Works};
 use crate::vault::Res;
 
-/// How long a call may take.
+/// How long the hub may take to answer. A session that begins, a resumed one too, is waited for as long as its node takes,
+/// which the hub gives 4 minutes when a conversation is brought there first: given up sooner, the ID of one that
+/// went on as another would be lost. The other lessons of the checkout wait meanwhile.
 const CALL: Duration = Duration::from_secs(20);
 /// How long a hub may take to say that it is there, before a session is started and for `check`.
 const THERE: Duration = Duration::from_secs(3);
+/// How long after the watch gave up it is begun again.
+const ANEW: Duration = Duration::from_secs(5);
 /// How long to wait for the watch to say what the hub knew before it answered.
 const HEARD: Duration = Duration::from_secs(2);
 /// How many of a session's last records are read for where it is.
@@ -131,6 +135,36 @@ fn error(s: &Session) -> Option<String> {
     (last.reason() == Reason::Error && !text.is_empty()).then_some(text)
 }
 
+/// Keep what the hub tells, for as long as this runs. The client's watch asks again by itself after most
+/// failures, and gives up on a fault of the hub's own or a hub of another age, which may be over a minute later.
+async fn listen(hub: saarthi_client::Hub, of: Filter, tx: Sent<Seen>) {
+    loop {
+        let mut watch = hub.watch(of.clone());
+        // what was heard before stands until all is told anew
+        let mut now = Some(Seen::default());
+        while let Some(told) = watch.next().await {
+            take(&tx, &mut now, told);
+        }
+        tokio::time::sleep(ANEW).await;
+    }
+}
+
+/// Take in what a watch told; `now` is what it has told until it has told all there is.
+fn take(tx: &Sent<Seen>, now: &mut Option<Seen>, told: Result<Change, Failure>) {
+    let change = told.unwrap_or_else(|e| Change::Away(e.to_string()));
+    match (change, now.as_mut()) {
+        (Change::Ready, Some(_)) => {
+            tx.send_replace(now.take().unwrap_or_default());
+        }
+        (change @ Change::Away(_), _) | (change, None) => {
+            tx.send_if_modified(|seen| seen.apply(change));
+        }
+        (change, Some(all)) => {
+            all.apply(change);
+        }
+    }
+}
+
 impl Hub {
     pub fn new(cfg: &Config) -> Res<Hub> {
         let need = |what: &Option<String>, name: &str| {
@@ -168,7 +202,12 @@ impl Hub {
                 life: Life::Both.into(),
                 ..mine()
             };
-            let seen = hub.watch(every).keep();
+            let away = Some("the hub has not answered yet".into());
+            let (tx, seen) = tokio::sync::watch::channel(Seen {
+                away,
+                ..Default::default()
+            });
+            runtime.spawn(listen(hub.clone(), every, tx));
             (hub, seen)
         };
         Ok(Hub {
@@ -290,14 +329,15 @@ impl Driver for Hub {
         })
     }
 
-    fn resume(&self, session: &str, text: &str) -> Result<(), Failed> {
+    fn resume(&self, session: &str, text: &str) -> Result<String, Failed> {
         let id = self.id_of(session)?;
         self.call(async {
-            let mut s = self.hub.session(id);
+            let mut s = self.hub.session(&id);
             s.resume().prompt(text).model(&self.model).await?;
-            // where it could not go on it is another, which writes itself on the page at its first command
-            self.heard(s.id()).await;
-            Ok(())
+            let now = self.heard(s.id()).await;
+            // the hub forks one whose conversation went different ways there and at the node
+            let same = s.id() == id;
+            Ok(if same { session.to_string() } else { now })
         })
     }
 
@@ -513,6 +553,31 @@ mod tests {
         assert_eq!(which(&seen(vec![later.clone(), lives])), "s_1");
         let ended = session("s_1", "4e0b9aff", State::Ended);
         assert_eq!(which(&seen(vec![later, ended])), "s_2");
+    }
+
+    #[test]
+    fn a_watch_begun_anew_tells_what_is_there_now_and_not_what_was() {
+        let (tx, seen) = tokio::sync::watch::channel(Seen::default());
+        let there = |id: &str| Ok(Change::Session(session(id, "", State::Idle)));
+        let mut now = Some(Seen::default());
+        for told in [there("s_1"), there("s_2"), Ok(Change::Ready)] {
+            take(&tx, &mut now, told);
+        }
+        assert_eq!(seen.borrow().sessions.len(), 2);
+        let fault = Failure::Outdated {
+            message: "a fault of the hub's".into(),
+        };
+        take(&tx, &mut now, Err(fault));
+        let away = || seen.borrow().away.clone();
+        assert_eq!(away().as_deref(), Some("a fault of the hub's"));
+        // begun again: until all is told, what was heard stands and is said to be old
+        let mut now = Some(Seen::default());
+        take(&tx, &mut now, there("s_2"));
+        assert_eq!((seen.borrow().sessions.len(), away().is_some()), (2, true));
+        take(&tx, &mut now, Ok(Change::Ready));
+        assert_eq!((seen.borrow().sessions.len(), away()), (1, None));
+        take(&tx, &mut now, there("s_3"));
+        assert_eq!(seen.borrow().sessions.len(), 2);
     }
 
     #[test]

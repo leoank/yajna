@@ -163,7 +163,14 @@ fn nudge(
     let text = line(s, why);
     let mut done = driver.prompt(session, &text);
     if let Err(Failed::Refused(_)) = done {
-        done = driver.resume(session, &text);
+        done = driver.resume(session, &text).and_then(|now| {
+            // it went on as another session, and the lesson is that one's from here on
+            if now != session {
+                let lesson = Lesson::find(vault, &s.id).map_err(Failed::Refused)?;
+                took(&lesson, now)?;
+            }
+            Ok(())
+        });
     }
     // a hub that could not be asked is asked again when it is back
     if !matches!(done, Err(Failed::Unreached(_))) {
@@ -592,6 +599,8 @@ mod tests {
         /// what a prompt, a resume and a start answer when they fail
         prompt: Option<Failed>,
         resume: Option<Failed>,
+        /// the session a resume goes on as, when it is another
+        goes_on_as: Option<String>,
         start: Option<Failed>,
         fork: Option<Failed>,
         held: Vec<Held>,
@@ -631,8 +640,9 @@ mod tests {
         fn prompt(&self, _: &str, text: &str) -> Result<(), Failed> {
             self.say("prompt", text, &self.prompt)
         }
-        fn resume(&self, _: &str, text: &str) -> Result<(), Failed> {
-            self.say("resume", text, &self.resume)
+        fn resume(&self, session: &str, text: &str) -> Result<String, Failed> {
+            self.say("resume", text, &self.resume)?;
+            Ok(self.goes_on_as.clone().unwrap_or(session.to_string()))
         }
         fn works(&self, session: &str) -> Option<Works> {
             (*self.works.lock().unwrap()).filter(|_| session.starts_with("s-"))
@@ -959,6 +969,24 @@ mod tests {
         fs::write(&path, PAGE.replace("status: open", "status: abandoned")).unwrap();
         let why = s.teachers.call(&s.vault(), &s.page()).unwrap_err();
         assert!(why.why().contains("is over") && s.said().is_empty());
+    }
+
+    #[test]
+    fn a_teacher_that_goes_on_as_another_session_is_the_one_on_the_page() {
+        for (as_, on_page) in [(Some("s-2".to_string()), "s-2"), (None, "s-1")] {
+            let s = scene(
+                Works::Ended,
+                Script {
+                    prompt: Some(Failed::Refused("it has ended".into())),
+                    goes_on_as: as_,
+                    ..Default::default()
+                },
+            );
+            s.blocks(&[ASK, ANSWER]);
+            s.teachers.round();
+            assert!(s.said()[1].starts_with("resume: "), "{:?}", s.said());
+            assert_eq!(s.page().field("session_id"), Some(on_page));
+        }
     }
 
     #[test]
