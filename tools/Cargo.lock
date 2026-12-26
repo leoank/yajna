@@ -1748,8 +1748,8 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "saarthi-client"
-version = "0.29.0"
-source = "git+file:///Users/ank/workspace/repos/leoank/saarthi/.bare?rev=afef8281c08dea60a334987be3b9d62f33b8a459#afef8281c08dea60a334987be3b9d62f33b8a459"
+version = "0.30.0"
+source = "git+https://github.com/leoank/saarthi?rev=e3099c860e5ca5b41929a1ee76788cdd2c45877b#e3099c860e5ca5b41929a1ee76788cdd2c45877b"
 dependencies = [
  "saarthi-proto",
  "thiserror",
@@ -1761,8 +1761,8 @@ dependencies = [
 
 [[package]]
 name = "saarthi-proto"
-version = "0.29.0"
-source = "git+file:///Users/ank/workspace/repos/leoank/saarthi/.bare?rev=afef8281c08dea60a334987be3b9d62f33b8a459#afef8281c08dea60a334987be3b9d62f33b8a459"
+version = "0.30.0"
+source = "git+https://github.com/leoank/saarthi?rev=e3099c860e5ca5b41929a1ee76788cdd2c45877b#e3099c860e5ca5b41929a1ee76788cdd2c45877b"
 dependencies = [
  "prost",
  "serde",

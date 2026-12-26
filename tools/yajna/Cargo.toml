@@ -42,9 +42,7 @@ yajna-serve = { path = "../yajna-serve" }
 yajna-xet = { path = "../yajna-xet" }
 clap_complete = { version = "4", features = ["unstable-dynamic"] }
 # at the commit of the hub; another one is tried against a real hub first (AGENTS.md)
-# TODO before anything is released: saarthi 0.30 is not on GitHub yet, and this builds on ank's machine alone. It
-# becomes git = "https://github.com/leoank/saarthi" at the commit of the tag v0.30.0
-saarthi-client = { git = "file:///Users/ank/workspace/repos/leoank/saarthi/.bare", rev = "afef8281c08dea60a334987be3b9d62f33b8a459", optional = true }
+saarthi-client = { git = "https://github.com/leoank/saarthi", rev = "e3099c860e5ca5b41929a1ee76788cdd2c45877b", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"], optional = true }
 
 [dev-dependencies]

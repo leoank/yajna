@@ -9,7 +9,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; root="$PWD"
 out="${YAJNA_RUN_DIR:-$here}/out"; rm -rf "$out"; mkdir -p "$out"
-saarthi="${SAARTHI:-git+file:///Users/ank/workspace/repos/leoank/saarthi/.bare}"
+saarthi="${SAARTHI:-git+https://github.com/leoank/saarthi}"
 new="$saarthi?rev=$(sed -n 's/^saarthi-client = .*rev = "\([0-9a-f]*\)".*/\1/p' tools/yajna/Cargo.toml)" old="$saarthi?ref=refs/tags/v0.29.4"
 built() { nix build --no-link --print-out-paths "$1"; }
 HUB30="${HUB30:-$(built "$new#saarthi-hub")}" NODE30="${NODE30:-$(built "$new#saarthi")}"
