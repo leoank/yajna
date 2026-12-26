@@ -52,7 +52,8 @@ is a convenience and not one more.
 - The binary grows by some 3 MB. The build needed `protoc` until saarthi 0.30, whose client comes with its generated code.
 - yajna and saarthi depend on each other's crates, each at a past commit of the other, with no cycle in cargo.
 - From saarthi 0.30 a session has an ID of the hub's beside its harness's. A lesson has the harness's, which is all a teacher
-  knows of itself, and the driver alone knows both.
+  knows of itself, and the driver alone knows both. One rule outside it knows the form of the hub's, `s_…`: a page that has it, for want of the
+  harness's, refuses `wait` and `post` to no session until the teacher's first command puts its own there.
 - No hub runs in the checks. The `saarthi` driver is checked by an experiment's script against a real one, run again whenever
   the pinned commit changes.
 - A teacher has its owner's instructions in context, which are written for sessions that do work. ADR-0062 says what keeps it

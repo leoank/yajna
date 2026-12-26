@@ -75,8 +75,9 @@ fails there. **By hand** marks what a change here must do and no check will miss
   sequence (`EXP-20261021-000001`); leave it unset everywhere else.
 - `saarthi-client`, a git dependency of `tools/yajna` behind the feature `teacher`, starts a lesson's teacher (ADR-0063). It is
   pinned to the hub's commit. No hub runs in the checks: a change of the commit, or of `learn/driver/saarthi.rs`, runs
-  `notes/runs/RUN-20261225-rphfcf/run.sh`, with a hub and a node of its own and no model, and `notes/runs/RUN-20261223-21xy9x/run.sh`
-  against a real one (**by hand**).
+  `notes/runs/RUN-20261225-rphfcf/run.sh`, with a hub and a node of its own and no model (**by hand**). The one with the real claude,
+  `notes/runs/RUN-20261223-21xy9x/run.sh`, speaks the protocol of saarthi 0.29 and is to be ported (PHS-20261225-rpecqm); until then a
+  lesson is taught once by hand.
 - `tools/zotero/` and `tools/corpus/` are run from a lab root, never from here, as the flake's apps
   `zotero-export`, `zotero-organize` and `corpus`: `checks.lab-tools` builds them and starts each.
 - A commit that only moves or reformats lines goes in `.git-blame-ignore-revs` (**by hand**).
