@@ -412,8 +412,49 @@ impl Index {
     pub(crate) fn connect(path: &Path) -> Res<Connection> {
         let conn = Connection::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         conn.busy_timeout(BUSY).map_err(|e| e.to_string())?;
-        conn.execute_batch(DDL)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(conn)
+        // while another makes a new file a WAL one, SQLite says at once that it is locked and waits for nothing
+        let until = Instant::now() + BUSY;
+        loop {
+            match conn.execute_batch(DDL) {
+                Err(e)
+                    if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                        && Instant::now() < until =>
+                {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                done => {
+                    done.map_err(|e| format!("{}: {e}", path.display()))?;
+                    return Ok(conn);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Barrier;
+
+    use super::*;
+
+    /// SQLite answers at once that a new database is locked while another makes it a WAL one, however long it is
+    /// told to wait.
+    #[test]
+    fn many_who_make_the_index_at_once_all_open_it() {
+        let dir = tempfile::tempdir().unwrap();
+        for round in 0..100 {
+            let path = dir.path().join(format!("index-{round}.sqlite"));
+            let all = Barrier::new(8);
+            std::thread::scope(|s| {
+                let open = || {
+                    all.wait();
+                    Index::connect(&path).map(|_| ())
+                };
+                let opened: Vec<_> = (0..8).map(|_| s.spawn(open)).collect();
+                for o in opened {
+                    assert_eq!(o.join().unwrap(), Ok(()), "round {round}");
+                }
+            });
+        }
     }
 }
