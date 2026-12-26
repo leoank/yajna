@@ -1,0 +1,5 @@
+2026-12-26T05:03:33.807646Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-48504/older/wrapper.sock
+2026-12-26T05:03:33.809790Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-48504/older/root"]
+2026-12-26T05:03:33.812697Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:65486 claude_dir=/private/tmp/yj30-48504/older/claude
+2026-12-26T05:03:33.817514Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:65482: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-26T05:03:34.828266Z  INFO saarthi_node::link: registered with the hub node_id=85c30bc84ada492daf47735bfc6e35bf resending=0

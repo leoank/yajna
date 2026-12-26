@@ -1,0 +1,16 @@
+2026-12-26T05:03:33.783683Z  WARN saarthi_node: --hook-socket is no longer used: each sandboxed session has a socket of its own
+2026-12-26T05:03:33.808160Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-48504/tangent/wrapper.sock
+2026-12-26T05:03:33.812288Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-48504/tangent/root"]
+2026-12-26T05:03:33.815004Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:65481 claude_dir=/private/tmp/yj30-48504/tangent/claude
+2026-12-26T05:03:33.827352Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:65478: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-26T05:03:34.836803Z  INFO saarthi_node::link: registered with the hub node_id=8011d73a6ab045a2b6e7764a4beb5cea resending=0
+2026-12-26T05:03:34.984856Z  INFO saarthi_node::spawner: spawned a session session=ffc1f3e4-d1f1-4327-a438-bdd5b4f2fff3 pid=48799 cwd=/private/tmp/yj30-48504/tangent/root/nb profile="" account=""
+2026-12-26T05:03:38.584588Z  INFO saarthi_node::spawner::copies: wrote a conversation to go on from session=1a719d1f-b19e-4b33-a832-f8078ceddcfd path=/private/tmp/yj30-48504/tangent/claude/projects/-private-tmp-yj30-48504-tangent-root-nb/1a719d1f-b19e-4b33-a832-f8078ceddcfd.jsonl lines=5
+2026-12-26T05:03:38.584938Z  INFO saarthi_node::spawner: spawned a session session=1a719d1f-b19e-4b33-a832-f8078ceddcfd pid=48990 cwd=/private/tmp/yj30-48504/tangent/root/nb profile="" account=""
+2026-12-26T05:03:39.312425Z  INFO saarthi_node::spawner::copies: wrote a conversation to go on from session=faddfd55-7233-4e10-b46b-33b01e189cb6 path=/private/tmp/yj30-48504/tangent/claude/projects/-private-tmp-yj30-48504-tangent-root-nb/faddfd55-7233-4e10-b46b-33b01e189cb6.jsonl lines=7
+2026-12-26T05:03:39.312784Z  INFO saarthi_node::spawner: spawned a session session=faddfd55-7233-4e10-b46b-33b01e189cb6 pid=49034 cwd=/private/tmp/yj30-48504/tangent/root/nb profile="" account=""
+2026-12-26T05:03:39.783501Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-26T05:03:39.785242Z  INFO saarthi_node: stopping
+2026-12-26T05:03:39.791083Z  INFO saarthi_node::spawner: spawned session exited session=1a719d1f-b19e-4b33-a832-f8078ceddcfd status="Ok(ExitStatus(unix_wait_status(0)))"
+2026-12-26T05:03:39.791648Z  INFO saarthi_node::spawner: spawned session exited session=faddfd55-7233-4e10-b46b-33b01e189cb6 status="Ok(ExitStatus(unix_wait_status(0)))"
+2026-12-26T05:03:39.791672Z  INFO saarthi_node::spawner: spawned session exited session=ffc1f3e4-d1f1-4327-a438-bdd5b4f2fff3 status="Ok(ExitStatus(unix_wait_status(0)))"

@@ -7,7 +7,7 @@ project: PRJ-0001
 status: active
 since: 1523b1901578d5e456d096380ff7aa50a6a554d7
 until: null               # the commit it finished at: yajna phase done
-commits: [4449e735df5ebab1ee57dc1bb715bc79962e12c5, 60ec8f316c4320b7b9ed6e3e21b0c0237f430b5a, a6d9cae0d2fbd2ecde5d7948f28fb45b2511a47b]
+commits: [4449e735df5ebab1ee57dc1bb715bc79962e12c5, 60ec8f316c4320b7b9ed6e3e21b0c0237f430b5a, a6d9cae0d2fbd2ecde5d7948f28fb45b2511a47b, be07eaf46adc3cbc0af20516a2cfc4b7e72466b2]
 created: 2026-12-25
 author: agent:claude-saarthi-030
 tags: []
@@ -15,8 +15,8 @@ tags: []
 
 ## Goal
 yajna's release for the evening saarthi goes to 0.30: the teacher's driver on its new client, so that lessons keep their
-teachers there, those that are open that evening among them. The work is on the branch `saarthi-0.30`, since the client is
-in ank's local repository alone until `v0.30.0` is tagged.
+teachers there, those that are open that evening among them. The work is on the branch `saarthi-0.30`, which waited for
+the tag `v0.30.0`.
 
 ## Progress
 One item per piece of work, ticked when it lands; add items as the plan grows and keep the
@@ -26,7 +26,8 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] `protoc` out of the flake, the dev shell and the two workflows; nothing else used it
 - [x] Tried on a hub and a node of its own, the switch from 0.29 rehearsed ([[RUN-20261225-rphfcf]])
 - [x] `main` merged into the branch, with the driver's `fork` for tangents: made at the last thing the teacher did ([[RUN-20261225-rphfcf]])
-- [ ] The dependency at the commit of the tag `v0.30.0` on GitHub, built once more, and `ci` green, Windows too
+- [x] The dependency at the commit of the tag `v0.30.0` on GitHub, and the five scenes on a hub and a node of it ([[RUN-20261226-5ker7s]])
+- [ ] `ci` green, Windows too: it runs for `main` and for pull requests alone
 - [ ] Verified: on the evening, `yajna learn doctor`, a lesson that was open and a new one, each started, nudged and resumed
 
 ## Notes

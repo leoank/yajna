@@ -47,7 +47,7 @@ Listed from each run's `asks:` and `found:`; metric runs also land in
 results.tsv. Notes on the runs as a whole go here.
 
 ## Conclusion
-All five predictions held ([[RUN-20261225-rphfcf]]).
+All five predictions held ([[RUN-20261225-rphfcf]]), and again on the tag v0.30.0 ([[RUN-20261226-5ker7s]]).
 
 - **A new lesson** had the harness's ID on its page before the teacher attached. It was nudged, allowed a tool by a click,
   resumed after a kill, said the API's words when a turn failed on them, and heard its hub again after a restart, all in
@@ -66,4 +66,4 @@ command it waits in as ended; the teacher went on waiting, took its answer and w
 of the driver, tried once, the fork knew nothing of that turn. What was said less than about a second before the fork may
 be missing: the first try, 0.4 s after, lacked it.
 
-**Not shown**: the real claude on 0.30, a teacher over a whole lesson, Windows, and the tag v0.30.0, which may still differ.
+**Not shown**: the real claude on 0.30, a teacher over a whole lesson, and Windows.

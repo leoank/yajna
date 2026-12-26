@@ -1,0 +1,11 @@
+2026-12-26T05:03:33.971477Z  INFO saarthi_hub: Claude tokens names=[]
+2026-12-26T05:03:33.971852Z  INFO saarthi_hub::authz: authorization entities loaded entities=0
+2026-12-26T05:03:33.980144Z  INFO saarthi_hub: hub serving listen=127.0.0.1:65479 db=/private/tmp/yj30-48504/switch/hub.db
+2026-12-26T05:03:34.828124Z  INFO saarthi_hub::node_service: node registered node=bench node_id=1fb24ea1429d445aaa3b1d6aa405e442 last_seq=0 sessions=0 pending=0
+2026-12-26T05:03:35.463866Z  INFO saarthi_hub::node_service: node disconnected node=bench
+2026-12-26T05:03:35.513349Z  INFO saarthi_hub::config: accounts names=[]
+2026-12-26T05:03:35.513798Z  INFO saarthi_hub::authz: authorization entities loaded entities=3
+2026-12-26T05:03:35.518530Z  INFO saarthi_hub: hub serving listen=127.0.0.1:65479 db=/private/tmp/yj30-48504/switch/hub30.db
+2026-12-26T05:03:36.522757Z  INFO saarthi_hub::node_service: ended sessions the node no longer has node=bench ended=1
+2026-12-26T05:03:36.522856Z  INFO saarthi_hub::node_service: node registered node=bench node_id=1fb24ea1429d445aaa3b1d6aa405e442 last_seq=0 sessions=0 pending=0
+2026-12-26T05:03:36.919271Z  INFO saarthi_hub: stopping

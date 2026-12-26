@@ -1,0 +1,12 @@
+2026-12-26T05:03:33.783260Z  WARN saarthi_node: --hook-socket is no longer used: each sandboxed session has a socket of its own
+2026-12-26T05:03:33.808172Z  INFO saarthi_node::node: listening for wrappers socket=/private/tmp/yj30-48504/new/wrapper.sock
+2026-12-26T05:03:33.812271Z  INFO saarthi_node::node: spawning allowed roots=["/private/tmp/yj30-48504/new/root"]
+2026-12-26T05:03:33.815001Z  INFO saarthi_node::node: node serving name=bench addr=127.0.0.1:65480 claude_dir=/private/tmp/yj30-48504/new/claude
+2026-12-26T05:03:33.827345Z  WARN saarthi_node::link: hub link down error=connecting to http://127.0.0.1:65477: transport error: tcp connect error: tcp connect error: Connection refused (os error 61) buffered=0
+2026-12-26T05:03:34.836809Z  INFO saarthi_node::link: registered with the hub node_id=86633b7c60db4b328621adb4845e7ab5 resending=0
+2026-12-26T05:03:34.984856Z  INFO saarthi_node::spawner: spawned a session session=6c317cc1-99a8-4f71-8d56-78e3ac16dd7b pid=48800 cwd=/private/tmp/yj30-48504/new/root/nb profile="" account=""
+2026-12-26T05:03:35.940007Z  INFO saarthi_node::spawner: spawned session exited session=6c317cc1-99a8-4f71-8d56-78e3ac16dd7b status="Ok(ExitStatus(unix_wait_status(0)))"
+2026-12-26T05:03:37.025732Z  INFO saarthi_node::spawner: spawned a session session=6c317cc1-99a8-4f71-8d56-78e3ac16dd7b pid=48922 cwd=/private/tmp/yj30-48504/new/root/nb profile="" account=""
+2026-12-26T05:03:37.707312Z  WARN saarthi_node::link: hub link down error=code: 'Unknown error', message: "h2 protocol error: error reading a body from connection", source: hyper::Error(Body, Error { kind: Io(Custom { kind: BrokenPipe, error: "stream closed because of a broken pipe" }) }): error reading a body from connection: stream closed because of a broken pipe buffered=0
+2026-12-26T05:03:37.933450Z  INFO saarthi_node: stopping
+2026-12-26T05:03:37.940052Z  INFO saarthi_node::spawner: spawned session exited session=6c317cc1-99a8-4f71-8d56-78e3ac16dd7b status="Ok(ExitStatus(unix_wait_status(0)))"
