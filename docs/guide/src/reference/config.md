@@ -133,7 +133,7 @@ See [Data](../guides/data.md).
 
 `~/.config/yajna/learn.toml` says what starts the teacher of a lesson on this machine. Without the file nothing does: a
 lesson says what to type in an agent's session. With it, yajna is a client of a [saarthi](https://github.com/leoank/saarthi)
-hub and starts the teacher as a session on this machine's own saarthi node, wakes it when you answer after you were away,
+hub, of saarthi 0.30 or later, and starts the teacher as a session on this machine's own saarthi node, wakes it when you answer after you were away,
 and resumes it when it has ended.
 
 ```toml
