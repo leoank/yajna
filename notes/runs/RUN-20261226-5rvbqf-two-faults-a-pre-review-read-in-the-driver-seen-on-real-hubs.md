@@ -17,6 +17,8 @@ host: rogue
 outputs:
   - path: notes/runs/RUN-20261226-5rvbqf/out/result.json
     sha256: eddcd814cfc2cc1882557c47f49535fd6c7c62bc667071c93effea83250dd789
+  - path: notes/runs/RUN-20261226-5rvbqf/before/result.json
+    sha256: 2acd68d1c762688035373e1b32df8f07db2931d1e90860ca79f1e7ba58cec1b7
 ---
 
 ## Notes
@@ -25,7 +27,8 @@ last line of an ended teacher's transcript is changed at the node, so that the h
 goes on: the hub and the node of 0.29 are replaced by those of 0.30 under a `yajna serve` that runs on.
 
 - **Before the fix** (be07eaf): in `apart` the new session was refused `wait` and `post`, and the lesson stood still, *stopped*. In `older` the
-  server said to the end that the hub is older than it, and left the first answer unread. Those results were not kept.
+  server said to the end that the hub is older than it, and left the first answer unread. `before/result.json` has it: this
+  script with `ONLY="apart older"` and `YAJNA_BIN` the yajna of be07eaf, `nix build "git+file://$PWD?rev=<be07eaf, whole>#yajna"`.
 - **Since fa7e502** both hold; `apart` was run six times more, at once, and held each time.
 
 The hub and the node are those of the tag v0.30.0. A lesson can still be refused to a forked teacher whose first command comes before its

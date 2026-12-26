@@ -33,8 +33,9 @@ While the script was written, three things looked like faults and were the scrip
   claude writes them, the error came in every run since. I did not look into why.
 
 ## Reproduce
-The `tangent` scene came into the script with 6434bfd, whose driver is that of 60ec8f3. At that commit the script takes saarthi from ank's
-machine: elsewhere set `SAARTHI=git+https://github.com/leoank/saarthi`.
+The `tangent` scene came into the script with 6434bfd, whose driver is that of 60ec8f3. At that commit the script and
+yajna's own lock take saarthi from ank's machine, so it can be made again there alone; [[RUN-20261226-5ker7s]] has the same five scenes
+with all from GitHub.
 
 Run `script` from the repo root in the project's dev shell at `commit`; it must produce the
 same outputs. It takes ports the system gives it, and waits for nothing by time but the 12 s of `before` and

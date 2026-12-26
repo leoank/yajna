@@ -1,0 +1,34 @@
+{
+ "older": {
+  "held": false,
+  "saw": {
+   "the new yajna on 0.29": "this yajna and saarthi's hub are too far apart in age for a teacher: the hub is older than this program, and does not have this call",
+   "its doctor": [
+    "no  this yajna and saarthi's hub are too far apart in age for a teacher: the hub is older than this program, and does not have this call"
+   ],
+   "moving the hub's record says": []
+  },
+  "broke": "Traceback (most recent call last):\n  File \"/Users/ank/workspace/chaos/yajna/saarthi-0.30/notes/runs/RUN-20261225-rphfcf/drive.py\", line 284, in play\n    f(s)\n    ~^^^\n  File \"/Users/ank/workspace/chaos/yajna/saarthi-0.30/notes/runs/RUN-20261225-rphfcf/drive.py\", line 272, in older\n    s.holds(\"it hears the hub of 0.30 without being started again\", until(\"the hub\", lambda: s.teacher()[\"why\"] is None))\n                                                                    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/ank/workspace/chaos/yajna/saarthi-0.30/notes/runs/RUN-20261225-rphfcf/drive.py\", line 26, in until\n    raise AssertionError(f\"never: {what}\")\nAssertionError: never: the hub\n",
+  "last": {
+   "state": "writing",
+   "by": "agent:claude",
+   "line": null,
+   "starts": true,
+   "why": "the hub is older than this program, and does not have this call: ",
+   "held": []
+  }
+ },
+ "apart": {
+  "held": false,
+  "saw": {},
+  "broke": "Traceback (most recent call last):\n  File \"/Users/ank/workspace/chaos/yajna/saarthi-0.30/notes/runs/RUN-20261225-rphfcf/drive.py\", line 284, in play\n    f(s)\n    ~^^^\n  File \"/Users/ank/workspace/chaos/yajna/saarthi-0.30/notes/runs/RUN-20261225-rphfcf/drive.py\", line 221, in apart\n    said = s.question()\n  File \"/Users/ank/workspace/chaos/yajna/saarthi-0.30/notes/runs/RUN-20261225-rphfcf/drive.py\", line 119, in question\n    l = until(\"a question\", lambda: (l := self.get()) and l[\"open\"] and l, limit)\n  File \"/Users/ank/workspace/chaos/yajna/saarthi-0.30/notes/runs/RUN-20261225-rphfcf/drive.py\", line 26, in until\n    raise AssertionError(f\"never: {what}\")\nAssertionError: never: a question\n",
+  "last": {
+   "state": "stopped",
+   "by": "agent:claude",
+   "line": null,
+   "starts": true,
+   "why": null,
+   "held": []
+  }
+ }
+}
