@@ -27,13 +27,15 @@ done ones. The project page's *Progress* lists this phase on one line.
 - [x] Tried on a hub and a node of its own, the switch from 0.29 rehearsed ([[RUN-20261225-rphfcf]])
 - [x] `main` merged into the branch, with the driver's `fork` for tangents: made at the last thing the teacher did ([[RUN-20261225-rphfcf]])
 - [x] The dependency at the commit of the tag `v0.30.0` on GitHub, and the five scenes on a hub and a node of it ([[RUN-20261226-5ker7s]])
-- [ ] `ci` green, Windows too: it runs for `main` and for pull requests alone
+- [x] `ci` green, Windows too: on `main`, before the tag of 0.76.0
 - [x] What the pre-review found: a teacher that goes on as another session is on the page, and a server that ran before its hub was changed
   hears the new one ([[REV-20261225-ryenhe]])
 - [ ] The script with the real claude, [[RUN-20261223-21xy9x]]'s, ported to 0.30
-- [ ] On the evening, in this order: the hub stopped and its record moved, `saarthi-hub migrate-v1 <old> <new>`, since a hub begun empty knows
+- [x] On the evening, in this order: the hub stopped and its record moved, `saarthi-hub migrate-v1 <old> <new>`, since a hub begun empty knows
   no teacher of an open lesson; hub and node on 0.30; then yajna, and `yajna serve` started again with it, as 0.74.1 wakes no teacher there
 - [ ] Verified: on the evening, `yajna learn doctor`, a lesson that was open and a new one, each started, nudged and resumed
+  - 2026-12-26, on rogue: `learn doctor` is all ok, and ank answered LSN-20261223-ervyrg, open since 2026-12-23: its teacher of then went on, in the
+    same session, with the real claude on 0.30. A new lesson is not tried yet
 
 ## Notes
 - **What went**: the driver's own watch, its reconnecting, and the reading of transcripts for an error. saarthi's client does the
