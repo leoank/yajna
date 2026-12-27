@@ -126,8 +126,7 @@ fn changed_by(
         "--stdin",
         "-r",
         "--root",
-        "-m",
-        "--first-parent",
+        "--diff-merges=first-parent",
     ];
     args.extend(["--name-status", "-M", "--relative", "--"]);
     args.extend(paths.iter().map(String::as_str));

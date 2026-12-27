@@ -1685,6 +1685,56 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
 }
 
 #[test]
+fn a_merge_changes_what_it_brought_to_its_first_parent_and_nothing_else() {
+    // `diff-tree -m` says a merge once against each parent: a phase that claims one, and a fix that
+    // is one, showed the files of the branch it was merged into as well
+    let lab = vault();
+    let root = lab.root.canonicalize().unwrap();
+    let agent = [("YAJNA_AUTHOR", "agent:claude")];
+    let as_agent = |args: &[&str]| {
+        let out = lab.run_with(args, None, &agent);
+        assert_eq!(out.code, 0, "{}", out.stderr);
+        out.stdout
+    };
+    let dir = root.join("notes/projects/PRJ-0001-toy-model");
+    let commit = |file: &str| {
+        fs::write(dir.join(file), "work\n").unwrap();
+        git(&root, &["add", "-A", "notes"]);
+        git(&root, &["commit", "-q", "-m", file]);
+    };
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    git(&root, &["init", "-q", "-b", "main"]);
+    let phs = as_agent(&["new", "phase", "Phase A", "--project", "PRJ-0001"]);
+    let phs = phs.trim().rsplit('/').next().unwrap()[..19].to_string();
+    commit("lab.md");
+    let out = as_agent(&["phase", "start", &phs]);
+    let line = out.lines().find(|l| l.contains("/reviews/REV-")).unwrap();
+    let rev = line.trim().rsplit('/').next().unwrap()[..19].to_string();
+    commit("start.md");
+    git(&root, &["checkout", "-q", "-b", "side"]);
+    commit("side.md");
+    git(&root, &["checkout", "-q", "main"]);
+    commit("main.md");
+    git(&root, &["merge", "-q", "--no-ff", "-m", "merged", "side"]);
+    let merge = git(&root, &["rev-parse", "HEAD"]).trim().to_string();
+    as_agent(&["phase", "claim", &phs]);
+    as_agent(&["review", "comment", &rev, "Why both?"]);
+    as_agent(&["review", "address", &rev, "T1", "--commit", &merge, "Done."]);
+
+    let (mut child, addr, _) = serve_writable(&root);
+    let (_, served) = api_json(&addr, &format!("/api/reviews/{rev}"));
+    child.kill().unwrap();
+    let _ = child.wait();
+    assert_eq!(
+        served["fixes"][0]["files"],
+        serde_json::json!([{ "status": "A", "path": "notes/projects/PRJ-0001-toy-model/side.md" }])
+    );
+    let files = served["files"].to_string();
+    assert!(files.contains("/side.md"), "{served}");
+    assert!(!files.contains("/main.md"), "{served}");
+}
+
+#[test]
 fn a_decision_opens_from_the_reviews_of_a_project_notebook() {
     // its folder in the files view has the notebook's name, which no path in the repository begins with
     let v = empty();

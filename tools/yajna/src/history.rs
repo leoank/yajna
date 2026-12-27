@@ -42,8 +42,9 @@ pub(crate) struct History {
 
 /// Where the history of the repository `root` is in is kept; none outside git.
 pub(crate) fn path_of(root: &Path) -> Option<PathBuf> {
-    // paths are relative to root; a root deeper in its checkout names other paths
-    repo_key(root).map(|key| crate::index::cache_dir().join(format!("git-{key:016x}.sqlite")))
+    // paths are relative to root; a root deeper in its checkout names other paths. The number is
+    // for a change of what is kept: before 0.76.1 a merge's changes were those against every parent
+    repo_key(root).map(|key| crate::index::cache_dir().join(format!("git-2-{key:016x}.sqlite")))
 }
 
 /// The repository's git common directory and the top of the checkout `root` is in, from the
@@ -289,8 +290,8 @@ impl History {
                 "--raw",
                 "--no-abbrev",
                 "--no-renames",
-                "-m",
-                "--first-parent",
+                // not `-m --first-parent`, which says a merge once against every parent
+                "--diff-merges=first-parent",
                 "--relative",
             ],
             &input,
