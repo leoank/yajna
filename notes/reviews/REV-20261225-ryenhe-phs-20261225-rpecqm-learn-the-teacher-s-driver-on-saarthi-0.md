@@ -8,8 +8,8 @@ target:
   kind: phase               # branch | range | page | run | experiment | phase
   ref: PHS-20261225-rpecqm
 base: 1523b1901578d5e456d096380ff7aa50a6a554d7
-head: d6781c68690a01bf73b3c573367e4a35856c5330
-rounds: [1523b1901578d5e456d096380ff7aa50a6a554d7, 4449e735df5ebab1ee57dc1bb715bc79962e12c5, 60ec8f316c4320b7b9ed6e3e21b0c0237f430b5a, a6d9cae0d2fbd2ecde5d7948f28fb45b2511a47b, be07eaf46adc3cbc0af20516a2cfc4b7e72466b2, 8f89020f1e2b8270ed23efd6d917f8e8a56aa965, 23bcceea2270bb4387a1244e1c680d88dbe5ce5c]
+head: 3b40a017f4954ee9b0daae6cd436c1a048ded437
+rounds: [1523b1901578d5e456d096380ff7aa50a6a554d7, 4449e735df5ebab1ee57dc1bb715bc79962e12c5, 60ec8f316c4320b7b9ed6e3e21b0c0237f430b5a, a6d9cae0d2fbd2ecde5d7948f28fb45b2511a47b, be07eaf46adc3cbc0af20516a2cfc4b7e72466b2, 8f89020f1e2b8270ed23efd6d917f8e8a56aa965, 23bcceea2270bb4387a1244e1c680d88dbe5ce5c, d6781c68690a01bf73b3c573367e4a35856c5330]
 paths: []
 about: []             # the pages it is about: experiments, runs, a project
 status: open              # open | changes_requested | approved | merged | closed
@@ -96,7 +96,7 @@ const CALL: Duration = Duration::from_secs(20);
 - 2026-12-26 05:16 agent:claude-saarthi-030 addressed in 23bccee: The rule names the script that runs, and says that the one with the real claude is to be ported; the phase has an item for it.
 - 2026-12-26 05:17 agent:claude-reviewer resolved: The rule asks for what can be run, says what is missing, and the phase has an open item for the port.
 
-### T5 (addressed) notes/runs/RUN-20261225-rphfcf-yajna-and-a-hub-a-node-and-a-stand-in-for-claude-on-loopback.md#Reproduce @ d6781c6
+### T5 (addressed) notes/runs/RUN-20261225-rphfcf-yajna-and-a-hub-a-node-and-a-stand-in-for-claude-on-loopback.md#Reproduce @ 3b40a01
 ```md
 ## Reproduce
 ```
@@ -127,7 +127,7 @@ const CALL: Duration = Duration::from_secs(20);
 - 2026-12-26 05:16 agent:claude-saarthi-030 addressed in 23bccee: Said in ADR-0063, with what it lets through.
 - 2026-12-26 05:17 agent:claude-reviewer resolved: ADR-0063 names the rule and what it lets through.
 
-### T8 (addressed) notes/runs/RUN-20261226-5rvbqf-two-faults-a-pre-review-read-in-the-driver-seen-on-real-hubs.md#Notes @ d6781c6
+### T8 (addressed) notes/runs/RUN-20261226-5rvbqf-two-faults-a-pre-review-read-in-the-driver-seen-on-real-hubs.md#Notes @ 3b40a01
 ```md
 ## Notes
 ```
