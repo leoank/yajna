@@ -1,0 +1,8 @@
+05:30:57 ended: LSN-20261227-61x216 started, its teacher 8bb1cf55-a7c9-41bd-8ab2-aeb26b16878e, s_d2d1a3254d35443b8e714a34: note: its teacher is session 8bb1cf55-a7c9-41bd-8ab2-aeb26b16878e
+05:31:27 ended: probing: B1 recall probe answered, the teacher was waiting
+05:31:53 ended: probing: B3 quiz probe answered, the teacher was waiting
+05:32:06 ended: probing: B5 recall probe answered, the teacher was waiting
+05:32:22 ended: planning: B8 plan  answered, the teacher was writing
+05:32:38 ended: the session killed and the server stopped at B10
+05:32:50 ended: teaching: B10 recall predict answered, the teacher was waiting
+05:33:08 ended: the next block 18.3 s after that answer

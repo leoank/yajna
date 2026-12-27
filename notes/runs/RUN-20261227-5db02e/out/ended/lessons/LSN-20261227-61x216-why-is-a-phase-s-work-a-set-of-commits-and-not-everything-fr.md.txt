@@ -1,0 +1,56 @@
+---
+id: LSN-20261227-61x216
+type: lesson
+schema_version: 1
+title: Why is a phase's work a set of commits, and not everything from its start to its end?
+asks: Why is a phase's work a set of commits, and not everything from its start to its end?                # what the learner asked; with found:, its line in lists
+found: null               # what is held now, in one line, written when it is done
+kind: teach               # teach | practice | tangent
+status: open
+project: PRJ-0001
+parent: null           # for a tangent: the lesson it went off from
+from: null               # and the block of it, B12
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0047-a-phase-is-its-commits.md, tools/yajna/src/phase.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: 8bb1cf55-a7c9-41bd-8ab2-aeb26b16878e
+host: rogue
+started: 2026-12-27T05:31+00:00
+finished: null
+created: 2026-12-27
+author: ada
+---
+
+## Goal
+Why is a phase's work a set of commits, and not everything from its start to its end?
+
+*Concretely:* See why a phase's work has to be a set of named commits: what a start and an end cannot say, how a commit gets into the set, and what that means for the phase's review.
+
+## Assessment
+**What a range can hold.** Held. From A1, B1, fix, A2, B2 you worked out that any start and end that keep both A1 and A2 also take in B1 and fix, and that the start has to be the commit before A1. The lesson can reason from this.
+
+**What yajna does.** Here you hold something that is not so for a phase page made today: "a phase is the range between its start commit and its end commit, and its review is the diff of that range". You said it in all three answers, unsure each time, and it led you to count all four commits as A's. It was true of yajna once and is still true of some older pages, so it needs to be replaced and not only added to.
+
+**How a commit could be tied to a phase.** You saw without help that position cannot separate `c1` from `c3`, and that matching by files breaks once two phases change the same files. You named the other way, "some record that ties a commit to a phase", but did not settle on it. What that record is, and who writes it, is where your knowledge runs out.
+
+**Not tested.** How a review can show commits that are not neighbours; why a phase stays open long after its last commit; what `since` and `until` still do; what the set costs the person who keeps it.
+
+## Plan
+You already have the argument against a range, but you still take the range to be yajna's rule. So the lesson starts there: the range was the rule, and what it did to real reviews is why it was dropped. From there it asks what can tie a commit to its phase, first what the repository already shows and then what somebody has to say, which is where your own reasoning stopped. It ends at the review, because that is what the set is for: how it shows commits that are not neighbours, and what a commit in no set means.
+
+```mermaid
+graph TD
+  review-shows-work["A review should show the phase's work and nothing else"] --> range-dropped["The range was the rule, and it failed"]
+  range-dropped --> page-commits["What a change to the phase's page proves"]
+  page-commits --> claims["The rest has to be said, not guessed"]
+  claims --> review-reads-set["The review reads the set"]
+  review-shows-work --> review-reads-set
+```
+
+## Claims
+
+## Open

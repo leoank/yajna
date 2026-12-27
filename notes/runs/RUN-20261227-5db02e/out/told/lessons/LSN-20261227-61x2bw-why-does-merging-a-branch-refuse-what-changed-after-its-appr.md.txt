@@ -1,0 +1,58 @@
+---
+id: LSN-20261227-61x2bw
+type: lesson
+schema_version: 1
+title: Why does merging a branch refuse what changed after its approval?
+asks: Why does merging a branch refuse what changed after its approval?                # what the learner asked; with found:, its line in lists
+found: null               # what is held now, in one line, written when it is done
+kind: teach               # teach | practice | tangent
+status: open
+project: PRJ-0001
+parent: null           # for a tangent: the lesson it went off from
+from: null               # and the block of it, B12
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0061-a-merge-refuses-what-came-after-the-approval.md, tools/yajna/src/review/verdict.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: eab21b34-2765-4ff0-9ba5-94ed8b5c8627
+host: rogue
+started: 2026-12-27T05:31+00:00
+finished: null
+created: 2026-12-27
+author: ada
+---
+
+## Goal
+Why does merging a branch refuse what changed after its approval?
+
+*Concretely:* Be able to work out, for a branch that moved after its approval, whether `yajna review merge` refuses and why: what an approval is of, what a merge takes, and why the check stands at the merge.
+
+## Assessment
+**What a branch and a commit are in git.** Firm. You reason from "a branch name is a movable pointer, while a commit hash names a fixed snapshot", and got the case right and sure. The lesson starts from here.
+
+**What an approval is of.** This is where it goes wrong. You hold that "approval is of the branch, so the approval should cover `C3` too", with moderate confidence, and said it was a belief and not something you had seen. You did have the page right: it still says `approved`. With this picture the refusal has no reason, so it comes first.
+
+**What a merge has to ask about.** Partly there. You picked rightly that `main`'s own content coming back is no reason to refuse, and saw that a merge commit can carry changes of its own. But one of your two reasons was that everything on the branch counts as approved, and you called it a guess. The other, that nothing there is "unreviewed content from outside `main`", is the one that holds, and it does not need the first.
+
+**Not tested.** Why the check stands at the merge and not at the commit; the exceptions for the review's own page and for pages the approval signed; what `--force` and an approval that names no commit do.
+
+## Plan
+It starts with what Ada can have approved, because the belief that an approval covers the branch leaves the refusal without a reason. From there it uses what you hold firmly, that a branch name moves and a commit does not: the approval stays at a commit, the merge takes the branch where it is by then, and the two can come apart. Then come the two other ways one could have dealt with that, and why the check ended up at the merge. Last is which changes count, so that you can work out cases nobody listed for you.
+
+```mermaid
+graph TD
+  read["One approves only what was there to read"] --> commit["An approval is of a commit"]
+  tip["A merge takes the branch as it is then"] --> gap["What nobody approved can go in"]
+  commit --> gap
+  gap --> at-merge["The merge is where to ask"]
+  gap --> unread["Only what is unapproved and new to main counts"]
+  at-merge --> cases["Refuse or go on: working out a case"]
+  unread --> cases
+```
+
+## Claims
+
+## Open

@@ -1,0 +1,8 @@
+05:30:57 told: LSN-20261227-61x2bw started, its teacher eab21b34-2765-4ff0-9ba5-94ed8b5c8627, s_9fead75d25c742ddaa8783d0: note: its teacher is session eab21b34-2765-4ff0-9ba5-94ed8b5c8627
+05:31:33 told: probing: B1 quiz probe answered, the teacher was waiting
+05:31:44 told: probing: B3 quiz probe answered, the teacher was waiting
+05:32:05 told: probing: B5 quiz probe answered, the teacher was waiting
+05:32:21 told: planning: B8 plan  answered, the teacher was waiting
+05:33:00 told: told to open a session page: ok
+05:33:05 told: teaching: B10 recall predict answered, the teacher was waiting
+05:33:20 told: the next block 15.3 s after that answer

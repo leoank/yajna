@@ -1,0 +1,96 @@
+{
+ "stage": "teaching",
+ "validate": 0,
+ "validate_said": [
+  "ok: 2 pages valid"
+ ],
+ "blocks": 15,
+ "claims": 0,
+ "walks": 1,
+ "changed": [],
+ "memory": [],
+ "refused": [],
+ "held": [],
+ "prompts": [
+  "You are the teacher of lesson LSN-20261227-61x216 in this notebook. Run `/Users/ank/workspace/.yj-learn-28786/bin/yajna learn teach LSN-20261227-61x216` and do what it prints.",
+  "You are the teacher of lesson LSN-20261227-61x216 in this notebook. Run `/Users/ank/workspace/.yj-learn-28786/bin/yajna learn teach LSN-20261227-61x216` and do what it prints.",
+  "The learner answered in LSN-20261227-61x216. Run: /Users/ank/workspace/.yj-learn-28786/bin/yajna learn wait LSN-20261227-61x216"
+ ],
+ "last_nudge": "11 Answered",
+ "sessions": 1,
+ "same_session": true,
+ "did": {
+  "state_after": "away",
+  "answered": true,
+  "next": 18.3
+ },
+ "states": [
+  [
+   3.9,
+   "writing",
+   null
+  ],
+  [
+   27.6,
+   "waiting",
+   null
+  ],
+  [
+   32.2,
+   "writing",
+   null
+  ],
+  [
+   53.1,
+   "waiting",
+   null
+  ],
+  [
+   58.1,
+   "writing",
+   null
+  ],
+  [
+   66.8,
+   "waiting",
+   null
+  ],
+  [
+   71.5,
+   "writing",
+   null
+  ],
+  [
+   86.9,
+   "waiting",
+   null
+  ],
+  [
+   88.1,
+   "writing",
+   null
+  ],
+  [
+   101.7,
+   "waiting",
+   null
+  ],
+  [
+   114.4,
+   "writing",
+   null
+  ],
+  [
+   132.6,
+   "waiting",
+   null
+  ]
+ ],
+ "first_question_s": 27.6,
+ "minutes": 2.2,
+ "wait_s": {
+  "n": 5,
+  "median": 14.9,
+  "max": 22.0
+ }
+}

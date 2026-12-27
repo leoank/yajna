@@ -1,0 +1,60 @@
+---
+id: LSN-20261227-61x2ec
+type: lesson
+schema_version: 1
+title: How can two commands that run at once not hand out the same ID?
+asks: How can two commands that run at once not hand out the same ID?                # what the learner asked; with found:, its line in lists
+found: null               # what is held now, in one line, written when it is done
+kind: teach               # teach | practice | tangent
+status: open
+project: PRJ-0001
+parent: null           # for a tangent: the lesson it went off from
+from: null               # and the block of it, B12
+about: []             # the pages it is about
+sources: [docs/decisions/ADR-0044-counter-ids-under-a-lock-on-counters-yaml.md, tools/yajna/src/vault.rs]         # the files it is about, from the repo root
+claims: []           # the claims of earlier lessons it is about
+range: null             # for a lesson on a change: {base: <sha>, head: <sha>}
+learner: ada
+teacher: agent:claude
+harness: claude-code
+session_id: bf391dd0-083a-4f05-86ca-f79298554665
+host: rogue
+started: 2026-12-27T05:31+00:00
+finished: null
+created: 2026-12-27
+author: ada
+---
+
+## Goal
+How can two commands that run at once not hand out the same ID?
+
+*Concretely:* Be able to say why two `yajna new` commands started at the same moment cannot be given the same counter ID (such as `PRJ-0008`): what goes wrong without a lock, what exactly the lock must cover, and what it does not protect against.
+
+## Assessment
+**Following the steps in a given order: solid.** Told the order in which A and B read and write, you worked out that both get 8, that the file is left at 8, and that a later C gets 9. The lesson can start from this.
+
+**Whether that order happens in practice: held wrongly.** In your words, read, add one, write back "is safe enough because each command takes only a few milliseconds". You said it in three answers, with low confidence, and expected none of the 20 trials to collide. All 20 did. This comes first in the lesson, since the lock looks unnecessary while it stands.
+
+**What the lock has to cover: an open question for you.** On the version that locks the read and the write separately, you spotted the gap between the unlock and the next lock yourself, and asked whether it matters. You then chose 8 and 9, leaning on the milliseconds. It does matter: both can get 8.
+
+**Whom the lock stops: right, but unsure.** You said that a lock binds only those who ask for it, and that an editor's save goes through. You called the mechanism a guess.
+
+**Not tested:** how the real code writes the file and why it does not swap in a new one; what a reader sees during a write; IDs made from the date, such as `EXP-20261021-0k3m9x`, which do not use this file; what happens across git branches.
+
+## Plan
+It starts from the order you traced yourself, where two commands read the same 7, and asks what has to be true for that never to happen. First comes the belief that a few milliseconds are safe, because the lock has no purpose while that stands. Then what a lock does and does not do, and from those two, how long it has to be held: the gap you noticed in the first question. Last, the real code, and the cases its lock does not cover. How the file is written in place, and the IDs made from dates, are left out: the goal does not rest on them.
+
+```mermaid
+graph TD
+  own-read["A command writes from its own read"] --> overlap["A collision needs overlap, however short"]
+  overlap --> span["Hold the lock from read to write"]
+  one-holder["One holder at a time, others wait"] --> span
+  one-holder --> askers["The lock binds only those who ask"]
+  span --> no-twins["No two commands get one number"]
+  askers --> no-twins
+  no-twins --> limits["What the lock does not cover"]
+```
+
+## Claims
+
+## Open

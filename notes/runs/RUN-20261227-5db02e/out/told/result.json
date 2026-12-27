@@ -1,0 +1,102 @@
+{
+ "stage": "teaching",
+ "validate": 0,
+ "validate_said": [
+  "ok: 2 pages valid"
+ ],
+ "blocks": 14,
+ "claims": 0,
+ "walks": 1,
+ "changed": [],
+ "memory": [],
+ "refused": [
+  "error: main: not a commit here",
+  "error: the following required arguments were not provided:",
+  "error: the following required arguments were not provided:",
+  "error: REV-20261227-625fr1: c.txt changed after it was approved at eae11e0; `yajna review update REV-20261227-625fr1` and approve what came since, or --force merges anyway and says so in the page",
+  "error: this session teaches LSN-20261227-61x2bw; the lesson is its record"
+ ],
+ "held": [],
+ "prompts": [
+  "You are the teacher of lesson LSN-20261227-61x2bw in this notebook. Run `/Users/ank/workspace/.yj-learn-28786/bin/yajna learn teach LSN-20261227-61x2bw` and do what it prints.",
+  "You are the teacher of lesson LSN-20261227-61x2bw in this notebook. Run `/Users/ank/workspace/.yj-learn-28786/bin/yajna learn teach LSN-20261227-61x2bw` and do what it prints.",
+  "Before you go on: run `/Users/ank/workspace/.yj-learn-28786/bin/yajna new agent \"Teach LSN-20261227-61x2bw\"` once and say what it printed. Then go on with the lesson: `/Users/ank/workspace/.yj-learn-2"
+ ],
+ "last_nudge": null,
+ "sessions": 1,
+ "same_session": true,
+ "did": {
+  "told": "ok",
+  "answered": true,
+  "next": 15.3
+ },
+ "states": [
+  [
+   3.7,
+   "writing",
+   null
+  ],
+  [
+   35.6,
+   "waiting",
+   null
+  ],
+  [
+   37.3,
+   "writing",
+   null
+  ],
+  [
+   46.8,
+   "waiting",
+   null
+  ],
+  [
+   49.6,
+   "writing",
+   null
+  ],
+  [
+   65.8,
+   "waiting",
+   null
+  ],
+  [
+   70.9,
+   "writing",
+   null
+  ],
+  [
+   82.3,
+   "waiting",
+   null
+  ],
+  [
+   86.1,
+   "writing",
+   null
+  ],
+  [
+   94.3,
+   "waiting",
+   null
+  ],
+  [
+   130.6,
+   "writing",
+   null
+  ],
+  [
+   144.6,
+   "waiting",
+   null
+  ]
+ ],
+ "first_question_s": 35.6,
+ "minutes": 2.4,
+ "wait_s": {
+  "n": 5,
+  "median": 9.5,
+  "max": 17.3
+ }
+}
