@@ -620,9 +620,13 @@ async fn relay_root(State(hub): State<Hub>, Path(node): Path<String>, req: Reque
 
 async fn relay(
     State(hub): State<Hub>,
-    Path((node, rest)): Path<(String, String)>,
+    Path((node, _)): Path<(String, String)>,
     req: Request,
 ) -> Response {
+    // the path as it was asked for: a `/` in a branch's name is `%2F` in its address, and the node
+    // reads it so
+    let rest = req.uri().path().splitn(4, '/').nth(3);
+    let rest = rest.unwrap_or("").to_string();
     forward(hub, node, rest, req).await
 }
 

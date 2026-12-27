@@ -2006,6 +2006,13 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     // request against the client's per-notebook grants
     let lab = vault();
     assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    git(&lab.root, &["init", "-q", "-b", "main"]);
+    git(&lab.root, &["add", "notes", "yajna.toml"]);
+    git(&lab.root, &["commit", "-q", "-m", "lab"]);
+    git(
+        &lab.root,
+        &["worktree", "add", "-q", "-b", "lab/topic", "topic"],
+    );
     let state = lab.root.join("hub-state");
     let st = state.to_string_lossy().to_string();
     let token = |args: &[&str]| -> String {
@@ -2132,6 +2139,12 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     // grants: the phone reads yajna on rogue but writes nothing; the tablet may see only a
     // notebook rogue does not have
     let (granted, _, _) = http_req(&addr, "/m/rogue/n/yajna/api/notebook", &[phone]);
+    // a branch's name reaches the node as it was asked for, its slash still one part of the path
+    let (branch, _, _) = http_req(
+        &addr,
+        "/m/rogue/n/yajna/w/lab%2Ftopic/api/notebook",
+        &[phone],
+    );
     let (written, _) = http(
         &addr,
         "POST",
@@ -2206,6 +2219,7 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     assert!(unknown.contains("403"), "{unknown}");
     assert!(spark_status.contains("200"), "{spark_status}");
     assert!(granted.contains("200"), "{granted}");
+    assert!(branch.contains("200"), "{branch}");
     assert_eq!(written, 403);
     assert!(other.contains("403"), "{other}");
     let projects = |b: &[u8]| {
