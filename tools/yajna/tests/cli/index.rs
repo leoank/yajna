@@ -994,6 +994,28 @@ fn a_damaged_history_is_started_again() {
     let Some(history) = caches(&v, "git-").pop() else {
         panic!("no history was kept")
     };
+    // one an earlier version kept goes once nobody has used it for a day; one of another repository stays
+    let name = history.file_name().unwrap().to_string_lossy();
+    let old = history.with_file_name(name.replace("git-2-", "git-"));
+    let others = history.with_file_name("git-0123456789abcdef.sqlite");
+    let fresh = history.with_file_name(name.replace("git-2-", "git-1-"));
+    let before = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86_400);
+    for (path, at) in [
+        (&old, before),
+        (&others, before),
+        (&fresh, std::time::SystemTime::now()),
+    ] {
+        fs::write(path, "").unwrap();
+        let f = fs::File::options().write(true).open(path).unwrap();
+        f.set_modified(at).unwrap();
+    }
+    assert_eq!(v.run(&["index"]).code, 0);
+    assert_eq!(
+        [&old, &others, &fresh].map(|p| p.exists()),
+        [false, true, true]
+    );
+    fs::remove_file(&others).unwrap();
+    fs::remove_file(&fresh).unwrap();
     damage(&history, "commit_info");
     // what cannot be read of it is asked of git
     let out = v.run(&["phase", "log", &id]);

@@ -1,7 +1,7 @@
 # The index by content
 
 Status: current
-As of: 0.75.0
+As of: 0.76.2
 
 Decision: ADR-0052 (built, and still `proposed`), which supersedes ADR-0019's rebuild when stale. Section 12 says where the build departed
 from the design.
@@ -57,7 +57,8 @@ node; `yajna validate` prints the same problems and exits the same way.
   served from rows an older parser wrote, without a constant someone has to remember to
   bump. An upgrade costs one full build per notebook. Two binaries of different versions
   (an older node and a newer CLI) use two files and never fight over rows. On open, files
-  of the same `<key>` and another version whose mtime is older than a day are deleted.
+  of the same `<key>` and another version whose mtime is older than a day are deleted, git
+  histories (section 5) too.
 
 ## 4. Tables
 
@@ -216,7 +217,7 @@ a day: opening a database reads its first page and no more.
   away under an exclusive one, by a process that has looked again under it.
 - A worktree that is new to the file is walked whole, whatever the watcher has to say.
 
-The history cache (`git-<key>.sqlite`, ADR-0051) is looked over in the same two places.
+The history cache (`git-2-<key>.sqlite`, ADR-0051; the number changes with what is kept) is looked over in the same two places.
 
 ## 6. A full rebuild
 

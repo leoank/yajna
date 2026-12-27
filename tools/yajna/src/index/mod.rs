@@ -286,10 +286,13 @@ fn notebook_key(vault: &Vault) -> u64 {
     })
 }
 
-/// Index files of this notebook written by other versions and unused for a day.
+/// Index files and git histories of this notebook written by other versions and unused for a day.
 fn remove_old_versions(vault: &Vault) {
     let suffix = format!("-{:016x}.sqlite", notebook_key(vault));
-    let mine = index_path(vault);
+    let mine = [
+        Some(index_path(vault)),
+        crate::history::path_of(&vault.root),
+    ];
     let Ok(rd) = fs::read_dir(cache_dir()) else {
         return;
     };
@@ -300,7 +303,8 @@ fn remove_old_versions(vault: &Vault) {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        if p == mine || !name.starts_with("index-") || !name.ends_with(&suffix) {
+        let ours = name.starts_with("index-") || name.starts_with("git-");
+        if mine.iter().flatten().any(|m| *m == p) || !ours || !name.ends_with(&suffix) {
             continue;
         }
         let used = ["", "-wal"]
