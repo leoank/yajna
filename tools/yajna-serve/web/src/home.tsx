@@ -4,7 +4,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { ApiError, useHubNodes, useNodeHome, useNodeWaiting, type NodeHomeData, type NodeWaiting } from './api';
-import { base } from './base';
+import { base, hubBase } from './base';
 import { Empty, Head, Row, Section, Skeleton, States } from './parts';
 import { Inline, Meter } from './ui';
 import { fullTime, plural, when } from './words';
@@ -12,13 +12,13 @@ import { fullTime, plural, when } from './words';
 /** A node's own path, from wherever the node is served: its root, or `/m/<node>` on a hub. */
 const at = (url: string) => `${base}${url}`;
 
-function Front({ title, under, children }: { title: string; under?: ReactNode; children: ReactNode }) {
+function Front({ title, crumbs, under, children }: { title: string; crumbs?: ReactNode; under?: ReactNode; children: ReactNode }) {
   useEffect(() => {
     document.title = `${title} · yajna`;
   }, [title]);
   return (
     <main className="content">
-      <Head title={title}>{under}</Head>
+      <Head title={title} crumbs={crumbs}>{under}</Head>
       {children}
     </main>
   );
@@ -37,7 +37,7 @@ export function NodeHome() {
   const home = useNodeHome();
   const waiting = useNodeWaiting();
   return (
-    <Front title="This machine" under={home.data?.notebooks.map((n) => <a key={n.namespace} className="chip" href={at(n.url)}>{n.namespace}</a>)}>
+    <Front title="This machine" crumbs={hubBase !== null && <a href={`${hubBase}/`}>All machines</a>} under={home.data?.notebooks.map((n) => <a key={n.namespace} className="chip" href={at(n.url)}>{n.namespace}</a>)}>
       <Section title="Waiting for you" />
       <States of={waiting.data?.waiting} error={waiting.error} retry={waiting.refetch} skeleton={<Skeleton of="rows" n={2} />}>
         {(all) =>

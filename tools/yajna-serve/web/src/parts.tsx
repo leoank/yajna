@@ -72,7 +72,9 @@ export function Menu({ label, className = '', button, children }: { label: strin
   const items = () => [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
   useEffect(() => {
     if (!open) return;
-    items()[0]?.focus();
+    // at the one that is shown: a focus elsewhere looks like a choice that was made
+    const all = items();
+    (all.find((i) => i.ariaCurrent) ?? all[0])?.focus();
     const outside = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener('mousedown', outside);
     return () => document.removeEventListener('mousedown', outside);

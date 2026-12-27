@@ -4,9 +4,9 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
-import { BookOpen, Boxes, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, GraduationCap, House, Info, ListChecks, Menu as MenuIcon, Monitor, Moon, Rows2, Rows3, ScrollText, Layers, Search, Sun } from 'lucide-react';
-import { ApiError, netState, useInfo, useOverview, useProjects, useWorktrees, type Overview, type ProjectScope, type Worktree } from './api';
-import { at, base, notebookBase, scope, shownWorktree } from './base';
+import { ArrowLeft, BookOpen, Boxes, ChevronsUpDown, FileText, FlaskConical, FolderTree, GitBranch, GitPullRequestArrow, GraduationCap, House, Info, ListChecks, Menu as MenuIcon, Monitor, Moon, Rows2, Rows3, ScrollText, Layers, Search, Sun } from 'lucide-react';
+import { ApiError, netState, useInfo, useOnNode, useOverview, useProjects, useWorktrees, type Overview, type ProjectScope, type Worktree } from './api';
+import { at, base, nodeBase, notebookBase, scope, shownWorktree } from './base';
 import { Beside } from './learn/beside';
 import { useBeside } from './panel';
 import { Menu, MenuItem, Segmented } from './parts';
@@ -210,6 +210,7 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
   const { data: ov, error: ovError } = useOverview();
   // a directory served alone (saarthi's node, `dir_router`) has files and changes only
   const notebook = !(ovError instanceof ApiError && ovError.status === 404);
+  const onNode = useOnNode();
   const { data: pj } = useProjects();
   const here = useShown();
   const online = useOnline();
@@ -224,6 +225,7 @@ export function Shell({ title, wide, children }: { title: string; wide?: boolean
     <div className={`shell${open ? ' open' : ''}${beside ? ' with-panel' : ''}`}>
       <Loading />
       <aside className="sidebar" ref={drawer}>
+        {onNode && <a href={`${nodeBase}/`} className="nav-item"><ArrowLeft size={16} /> <span className="label">All notebooks</span></a>}
         <div className="brand">
           <div className="brand-mark">{(name || 'y').slice(0, 1).toUpperCase()}</div>
           <div className="grow">

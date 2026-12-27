@@ -145,6 +145,8 @@ class Notebook:
         lines += [f"    step_{i} = rows[{i}]" for i in range(12)] + ["    return 2.0", "", "", "print(doubling(list(csv.reader(sys.stdin))))", ""]
         code.write_text("\n".join(lines))
         self.commit("feat(fit): a first fit of the curves")
+        # a branch whose name has a slash, as most have
+        self.git("worktree", "add", "-q", "-b", "lab/plates", str(self.tmp / "plates"))
         (self.root / "grow.sh").write_text("#!/bin/sh\necho '===RESULT=== {\"doubling_h\": 2.4, \"temp_c\": 42}'\n")
         (self.root / "grow.sh").chmod(0o755)
         code.write_text(code.read_text().replace("    return 2.0", "    # the longest window whose slope still rises, so that a lag at the start does not count\n    return max(steps) / 2").replace("step_3 =", "third ="))

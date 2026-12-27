@@ -82,6 +82,9 @@ picker at the top of the sidebar shows *All projects*, or one of them from its o
 *All projects* reads each project from its own worktree too, and says which. In a notebook without projects of its own the
 picker shows worktrees. `[serve] worktrees = "this"` serves the one checkout only.
 
+On a [node](node.md), *All notebooks* above the picker goes back to the machine's home page, and that page, reached through a
+hub, to *All machines*.
+
 ## Writing
 
 Reading is always on. Writing needs `--review` and the address it prints, or a [node](node.md). The address carries a token

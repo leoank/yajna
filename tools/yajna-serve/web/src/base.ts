@@ -15,6 +15,12 @@ const WORKTREE = /\/w\/([^/]+)$/;
  * project's `/project/<slug>` (ADR-0043). */
 export const notebookBase = base.replace(SCOPED, '').replace(WORKTREE, '');
 
+/** The address of the node this notebook is one of (ADR-0049); null where it is served alone. */
+export const nodeBase: string | null = /\/n\/[^/]+$/.test(notebookBase) ? notebookBase.replace(/\/n\/[^/]+$/, '') : null;
+
+/** The address of the hub this is reached through, below a machine's `/m/<node>` (ADR-0050); null without one. */
+export const hubBase: string | null = /\/m\/[^/]+$/.test(nodeBase ?? base) ? (nodeBase ?? base).replace(/\/m\/[^/]+$/, '') : null;
+
 const dec = (s: string) => {
   try {
     return decodeURIComponent(s);

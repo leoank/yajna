@@ -2,7 +2,7 @@
 // Query so a slow network shows what was last known while it asks again (ADR-0041).
 
 import { QueryClient, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { base, notebookBase } from './base';
+import { base, notebookBase, nodeBase } from './base';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -561,6 +561,9 @@ const nothingWithout404 = <T,>(none: T) => (e: unknown): T => {
 };
 
 export const useInfo = () => useQuery({ queryKey: keys.info, queryFn: () => getJson<Info>('/api/info'), staleTime: Infinity });
+/** Whether the notebook is on a node, whose home page has every notebook of the machine. A server on a socket has
+ * the same addresses and no home. */
+export const useOnNode = () => useQuery({ queryKey: ['on-node'], queryFn: () => getJson<Info>('/api/info', nodeBase!).then((i) => i.serves === 'node').catch(nothingWithout404(false)), enabled: nodeBase !== null, staleTime: Infinity }).data ?? false;
 export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: () => getJson<Overview>('/api/notebook') });
 const page = (id: string) => ({ queryKey: keys.page(id), queryFn: () => getJson<Page>(`/api/pages/${q(id)}`) });
 export const usePage = (id: string) => useQuery(page(id));

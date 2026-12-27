@@ -125,6 +125,7 @@ def screens(nb: Notebook) -> list[tuple[str, str, str, str]]:
         ("node-notebook", "node", "n/mylab/", "Yeast heat shock"),
         ("hub", "hub", "", "bench1"),
         ("hub-notebook", "hub", "m/bench1/n/mylab/", "Yeast heat shock"),
+        ("hub-worktree", "hub", "m/bench1/n/mylab/w/lab%2Fplates/", "Yeast heat shock"),
         ("missing-path", "write", "nowhere/at/all", "There is nothing here"),
         ("missing-page", "write", "p/EXP-20200101-nopage", "There is nothing here"),
         ("missing-notebook", "node", "n/nobody/", "There is nothing here"),
@@ -388,6 +389,27 @@ async def follow_links(context, at: str) -> list[str]:
     return wrong
 
 
+async def find_the_way(context, at: str) -> list[str]:
+    """Through a hub: the picker opens at the worktree shown, another opens, and there is a way back to every notebook and
+    every machine."""
+    page = await context.new_page()
+    await page.goto(f"{at}m/bench1/n/mylab/")
+    await page.get_by_role("button", name=re.compile("All projects")).click()
+    here = page.locator(".menu-item:focus")
+    if await here.count() != 1 or await here.get_attribute("aria-current") != "true":
+        return ["the picker does not open at what is shown"]
+    await page.get_by_role("menuitem", name="lab/plates").click()
+    try:
+        await page.get_by_text("Yeast heat shock").first.wait_for(timeout=5000)
+        await page.get_by_role("link", name="All notebooks").click()
+        await page.get_by_role("heading", name="This machine").wait_for(timeout=5000)
+        await page.get_by_role("link", name="All machines").click()
+        await page.get_by_role("heading", name="All machines").wait_for(timeout=5000)
+    except Exception as e:
+        return [f"no way from a worktree back to every machine, at {page.url}: {str(e).splitlines()[0]}"]
+    return []
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", type=Path)
@@ -438,7 +460,8 @@ async def main() -> int:
                     held = dict(await page.evaluate("() => Object.entries(sessionStorage)"))
                     await context.add_init_script(f"for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)")
                     at = urls["write"].partition("?")[0]
-                    for w in await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await answer_a_decision(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
+                    await page.goto(urls["hub"])
+                    for w in await find_the_way(context, urls["hub"].partition("?")[0]) + await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await answer_a_decision(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
                         failed += 1
                         print(f"by hand: {w}")
                 await browser.close()
