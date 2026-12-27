@@ -28,7 +28,9 @@ function useWrite(id: string, onDone?: () => void) {
       const r = qc.getQueryData<Review>(keys.review(id));
       return postJson<Review>(`/api/reviews/${q(id)}/${action}`, { version: r?.version, ...body });
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
+      // one asked for before the write would put the review back as it was
+      await qc.cancelQueries({ queryKey: keys.review(id), exact: true });
       qc.setQueryData(keys.review(id), r);
       onDone?.();
     },

@@ -389,6 +389,47 @@ async def follow_links(context, at: str) -> list[str]:
     return wrong
 
 
+async def write_over_a_poll(context, nb: Notebook, at: str) -> list[str]:
+    """What was just written stays, though a review asked for before it arrives after it."""
+    page = await context.new_page()
+    asked, written, words = asyncio.Event(), asyncio.Event(), "Written while the review was asked for."
+
+    async def late(route):
+        if asked.is_set():
+            return await route.continue_()
+        # as it is before the write, whole, and on its way until after it
+        before = await route.fetch(headers={k: v for k, v in route.request.headers.items() if k != "if-none-match"})
+        asked.set()
+        await written.wait()
+        try:
+            await route.fulfill(response=before)
+        except Exception:
+            pass  # the app no longer waits for it
+
+    try:
+        await page.goto(f"{at}reviews/{nb.review}?tab=threads")
+        await page.get_by_role("button", name="Reply to T1").click()
+        await page.get_by_placeholder("Your reply").fill(words)
+        await page.route(f"**/api/reviews/{nb.review}", late)
+        await asyncio.wait_for(asked.wait(), 8)
+        await page.get_by_role("button", name="Reply", exact=True).click()
+        said = page.locator("body").get_by_text(words, exact=True)
+        # the box has the words too, until they are sent
+        await page.get_by_placeholder("Your reply").wait_for(state="detached", timeout=5000)
+        await said.first.wait_for(timeout=5000)
+        written.set()
+        for _ in range(15):
+            await page.wait_for_timeout(100)
+            if not await said.count():
+                return ["a reply just sent is gone when an older answer arrives"]
+    except Exception as e:
+        return [f"no reply while a review is asked for: {str(e).splitlines()[0]}"]
+    finally:
+        written.set()
+        await page.close()
+    return []
+
+
 async def find_the_way(context, at: str) -> list[str]:
     """Through a hub: the picker opens at the worktree shown, another opens, and there is a way back to every notebook and
     every machine."""
@@ -465,7 +506,7 @@ async def main() -> int:
                     await context.add_init_script(f"for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)")
                     at = urls["write"].partition("?")[0]
                     await page.goto(urls["hub"])
-                    for w in await find_the_way(context, urls["hub"].partition("?")[0]) + await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await answer_a_decision(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
+                    for w in await find_the_way(context, urls["hub"].partition("?")[0]) + await write_over_a_poll(context, nb, at) + await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await answer_a_decision(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
                         failed += 1
                         print(f"by hand: {w}")
                 await browser.close()
