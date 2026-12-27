@@ -1638,6 +1638,50 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
         "{before} git processes, then {after} with eight more claimed commits:\n{}",
         fs::read_to_string(&calls).unwrap()
     );
+
+    // the app reads the review with one log for its commits and one for its fixes, however many
+    // there are: a phase of 787 commits took it 75 s
+    let out = lab.run(&["review", "comment", &rev, "Why both?"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let heads = git(
+        &root,
+        &["log", "--format=%H", "--grep=^work", "-3", "--reverse"],
+    );
+    for sha in heads.lines() {
+        let out = lab.run_with(
+            &["review", "address", &rev, "T1", "--commit", sha, "Done."],
+            None,
+            &agent,
+        );
+        assert_eq!(out.code, 0, "{}", out.stderr);
+    }
+    let _ = fs::remove_file(&calls);
+    let (mut child, addr, _) = serve_writable_in(&root, &[("PATH", path.as_str())]);
+    let (status, served) = api_json(&addr, &format!("/api/reviews/{rev}"));
+    child.kill().unwrap();
+    let _ = child.wait();
+    assert!(status.contains("200"), "{status}");
+    let asked = fs::read_to_string(&calls).unwrap();
+    let logs = asked.lines().filter(|l| l.contains(" log ")).count();
+    assert!(logs <= 2, "{logs} logs:\n{asked}");
+    let subjects = |of: &str| -> Vec<String> {
+        let of = served[of].as_array().unwrap().iter();
+        of.map(|c| c["subject"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert!(
+        subjects("commits").contains(&"work 11".to_string()),
+        "{served}"
+    );
+    assert_eq!(subjects("fixes"), ["work 9", "work 10", "work 11"]);
+    for (fix, n) in served["fixes"].as_array().unwrap().iter().zip(9..) {
+        let file = format!("notes/projects/PRJ-0001-toy-model/f{n}.md");
+        assert_eq!(
+            fix["files"],
+            serde_json::json!([{ "status": "A", "path": file }])
+        );
+        assert_eq!(fix["threads"], serde_json::json!([1]));
+    }
 }
 
 #[test]

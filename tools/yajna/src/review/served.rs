@@ -1,10 +1,12 @@
 //! Reviews in the app: `yajna_serve::reviews::Reviews` over the same functions the CLI uses.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::git::{commit_of, git, git_bytes};
+use crate::git::{commit_json, git, git_bytes, git_with_input, logged};
 use crate::hash::name_of;
+use crate::history::History;
 use crate::phase::set_phase;
 use crate::review::inbox::inbox_data;
 use crate::review::page::{
@@ -12,7 +14,7 @@ use crate::review::page::{
     Thread,
 };
 use crate::review::resolve::open_said;
-use crate::review::show::{fixes, listed, own_path, parent_of, review_set, segments, Segment};
+use crate::review::show::{fixes, listed, own_path, review_set, segments, Fix, Segment};
 use crate::review::update::{act, comment, Act};
 use crate::review::verdict::{sign_pages, verdict};
 use crate::sections::said_under;
@@ -92,18 +94,54 @@ pub(crate) fn changed(
     git(root, &args)
         .unwrap_or_default()
         .lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split('\t').collect();
-            match f.as_slice() {
-                [s, old, new] => {
-                    Some(serde_json::json!({ "status": &s[..1], "path": new, "old": old }))
-                }
-                [_, path] if own == Some(Path::new(path)) => None,
-                [s, path] => Some(serde_json::json!({ "status": &s[..1], "path": path })),
-                _ => None,
-            }
-        })
+        .filter_map(|l| changed_file(l, own))
         .collect()
+}
+
+/// A line of `--name-status` as the app lists the file; none for `own`.
+fn changed_file(line: &str, own: Option<&Path>) -> Option<serde_json::Value> {
+    let f: Vec<&str> = line.split('\t').collect();
+    match f.as_slice() {
+        [s, old, new] => Some(serde_json::json!({ "status": &s[..1], "path": new, "old": old })),
+        [_, path] if own == Some(Path::new(path)) => None,
+        [s, path] => Some(serde_json::json!({ "status": &s[..1], "path": path })),
+        _ => None,
+    }
+}
+
+/// `changed` of each fix against its parent, by the fix's commit and in one process.
+fn changed_by(
+    root: &Path,
+    fixes: &[Fix],
+    paths: &[String],
+    own: Option<&Path>,
+) -> HashMap<String, Vec<serde_json::Value>> {
+    let mut out: HashMap<String, Vec<serde_json::Value>> = HashMap::new();
+    if fixes.is_empty() {
+        return out;
+    }
+    let input: String = fixes.iter().map(|f| format!("{}\n", f.commit)).collect();
+    let mut args = vec![
+        "diff-tree",
+        "--stdin",
+        "-r",
+        "--root",
+        "-m",
+        "--first-parent",
+    ];
+    args.extend(["--name-status", "-M", "--relative", "--"]);
+    args.extend(paths.iter().map(String::as_str));
+    let said = git_with_input(root, &args, &input).unwrap_or_default();
+    let mut files = None;
+    for line in said.lines() {
+        if !line.contains('\t') {
+            // the commit the lines after it are of
+            files = Some(out.entry(line.to_string()).or_default());
+        } else if let (Some(files), Some(file)) = (files.as_mut(), changed_file(line, own)) {
+            files.push(file);
+        }
+    }
+    out
 }
 
 /// What a page's text is now, to refuse a write over a change its writer has not seen.
@@ -319,10 +357,13 @@ impl yajna_serve::reviews::Reviews for Served {
             .unwrap_or_default();
         // a phase's review by its commits (ADR-0047): each file between its own commits
         let set = review_set(&home, &page, &base, &head);
+        // of the whole phase, so of every segment and round of it too
+        let said = logged(&home.root, set.iter().flatten().map(String::as_str));
+        let commit_of = |c: &str| said.get(c).map(|l| commit_json(c, &l.authored, &l.subject));
         let seg_json = |segs: Vec<Segment>| -> Vec<serde_json::Value> {
             segs.into_iter()
                 .map(|s| {
-                    let commit = s.commit.as_deref().map(|c| commit_of(&home.root, c));
+                    let commit = s.commit.as_deref().and_then(commit_of);
                     serde_json::json!({ "status": s.status, "path": s.path, "from": s.from, "to": s.to, "commit": commit })
                 })
                 .collect()
@@ -338,7 +379,7 @@ impl yajna_serve::reviews::Reviews for Served {
         };
         let commits: Option<Vec<serde_json::Value>> = set
             .as_ref()
-            .map(|cs| cs.iter().map(|c| commit_of(&home.root, c)).collect());
+            .map(|cs| cs.iter().filter_map(|c| commit_of(c)).collect());
         // what is not in the review yet: commits after its head and the working tree, in
         // the same paths, but not the review page itself
         let own = page
@@ -418,14 +459,15 @@ impl yajna_serve::reviews::Reviews for Served {
         }
         let lines: Vec<&str> = page.body.lines().collect();
         let (threads, problems) = parse(&page.body);
-        let fixed: Vec<serde_json::Value> = fixes(&home.root, &threads)
+        let fixes = fixes(&home.root, &threads);
+        let mut fixed_files = changed_by(&home.root, &fixes, &paths, own.as_deref());
+        let fixed: Vec<serde_json::Value> = fixes
             .into_iter()
             .map(|f| {
-                let mut v = commit_of(&home.root, &f.commit);
+                let mut v = commit_json(&f.commit, &f.authored, &f.subject);
                 v["parent"] = f.parent.clone().into();
                 v["threads"] = f.threads.into();
-                v["files"] =
-                    changed(&home.root, &f.parent, &f.commit, &paths, own.as_deref()).into();
+                v["files"] = fixed_files.remove(&f.commit).unwrap_or_default().into();
                 v
             })
             .collect();
@@ -511,10 +553,9 @@ impl yajna_serve::reviews::Reviews for Served {
                     named.extend([f.parent, f.commit]);
                 }
                 if let Some(commits) = review_set(&home, &page, base, head) {
-                    for c in &commits {
-                        named.push(parent_of(&home.root, c));
-                        named.push(c.clone());
-                    }
+                    let parents = History::open(&home.root).parents(&commits);
+                    named.extend(parents.into_values().filter_map(|p| p.into_iter().next()));
+                    named.extend(commits.iter().cloned());
                     for s in segments(&home.root, &commits, &[], None) {
                         named.extend([s.from, s.to]);
                     }

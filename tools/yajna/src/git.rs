@@ -1,6 +1,7 @@
 //! Asking git, by running it. What git says of a notebook's history is asked in batches and
 //! remembered by `history`.
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -116,13 +117,46 @@ pub(crate) fn commit_json(sha: &str, time: &str, subject: &str) -> serde_json::V
     serde_json::json!({ "sha": sha, "short": short(sha), "time": time, "subject": subject })
 }
 
-/// The commit `sha` of the repository at `root`, as `commit_json`; null when it is not there.
-pub(crate) fn commit_of(root: &Path, sha: &str) -> serde_json::Value {
-    let said = git(root, &["log", "-1", "--format=%H%x1f%at%x1f%s", sha]).unwrap_or_default();
-    match said.splitn(3, '\u{1f}').collect::<Vec<_>>().as_slice() {
-        [sha, time, subject] => commit_json(sha, time, subject),
-        _ => serde_json::Value::Null,
+/// What the log says of a commit.
+pub(crate) struct Logged {
+    /// when it was written, and when it was made, in seconds since the epoch
+    pub(crate) authored: String,
+    pub(crate) committed: i64,
+    pub(crate) subject: String,
+}
+
+/// What the log says of each of `commits`, full IDs, by ID and in one process; one that is not there
+/// is left out.
+pub(crate) fn logged<'a>(
+    root: &Path,
+    commits: impl IntoIterator<Item = &'a str>,
+) -> HashMap<String, Logged> {
+    let input: String = commits.into_iter().map(|c| format!("{c}\n")).collect();
+    if input.is_empty() {
+        // with nothing on its standard input the log is HEAD's
+        return HashMap::new();
     }
+    let args = [
+        "log",
+        "--no-walk=unsorted",
+        "--ignore-missing",
+        "--format=%H%x1f%at%x1f%ct%x1f%s",
+        "--stdin",
+    ];
+    git_with_input(root, &args, &input)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let mut said = l.splitn(4, '\u{1f}');
+            let sha = said.next()?.to_string();
+            let logged = Logged {
+                authored: said.next()?.to_string(),
+                committed: said.next()?.parse().unwrap_or(0),
+                subject: said.next()?.to_string(),
+            };
+            Some((sha, logged))
+        })
+        .collect()
 }
 
 pub(crate) fn short(sha: &str) -> &str {

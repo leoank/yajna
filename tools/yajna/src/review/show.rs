@@ -1,9 +1,9 @@
 //! `yajna review list` and `show`: a review's threads, its diff, its rounds and its fixes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::git::{git, git_prints, short};
+use crate::git::{git_prints, logged, short};
 use crate::history::{Change, History, NO_BLOB};
 use crate::phase::{full_id, phase_commits, set_phase};
 use crate::review::page::{
@@ -43,6 +43,12 @@ pub(crate) struct Segment {
     pub(crate) from: String,
     pub(crate) to: String,
     pub(crate) commit: Option<String>,
+}
+
+/// The files a commit changed, and whether it is a merge.
+struct Touched {
+    merge: bool,
+    paths: HashSet<String>,
 }
 
 pub(crate) fn parent_of(root: &Path, c: &str) -> String {
@@ -123,6 +129,8 @@ pub(crate) fn segments(
         .enumerate()
         .map(|(i, c)| (c.as_str(), i))
         .collect();
+    // each commit is read once, however many files it lies between two commits of
+    let mut seen: HashMap<String, Touched> = HashMap::new();
     let mut out = Vec::new();
     for (f, mine) in by_file {
         let (first, last) = (&mine[0], &mine[mine.len() - 1]);
@@ -133,14 +141,30 @@ pub(crate) fn segments(
             _ if from == EMPTY_TREE => h.walk(&last.0, &[]),
             _ => h.walk(&last.0, std::slice::from_ref(&from)),
         };
-        let between_parents = h.parents(&between);
-        let between_changes = h.changes(&between);
+        let unseen: Vec<String> = between
+            .iter()
+            .filter(|c| !seen.contains_key(*c))
+            .cloned()
+            .collect();
+        if !unseen.is_empty() {
+            let parents = h.parents(&unseen);
+            let mut changes = h.changes(&unseen);
+            for c in unseen {
+                let touched = Touched {
+                    merge: parents.get(&c).is_some_and(|p| p.len() > 1),
+                    paths: changes
+                        .remove(&c)
+                        .into_iter()
+                        .flatten()
+                        .map(|x| x.path)
+                        .collect(),
+                };
+                seen.insert(c, touched);
+            }
+        }
         let others = between.iter().any(|c| {
-            !mine.iter().any(|(m, _)| m == c)
-                && between_parents.get(c).is_none_or(|p| p.len() < 2)
-                && between_changes
-                    .get(c)
-                    .is_some_and(|ch| ch.iter().any(|x| x.path == f))
+            let touched = &seen[c];
+            !touched.merge && touched.paths.contains(&f) && !mine.iter().any(|(m, _)| m == c)
         });
         let chained = mine.windows(2).all(|w| w[0].1.new == w[1].1.old);
         if !others && chained {
@@ -181,21 +205,17 @@ pub(crate) fn own_path(home: &Vault, page: &Page) -> Option<std::path::PathBuf> 
         .map(Path::to_path_buf)
 }
 
-pub(crate) fn subject_of(root: &Path, c: &str) -> String {
-    git(root, &["log", "-1", "--format=%s", c])
-        .unwrap_or_default()
-        .trim()
-        .to_string()
-}
-
 /// `show --diff` and `--round` of a review by commits: its commits, then each segment.
 fn print_set(root: &Path, commits: &[String], paths: &[String], own: Option<&Path>) -> Res<bool> {
+    // a segment's commit is one of them
+    let said = logged(root, commits.iter().map(String::as_str));
+    let subject = |c: &str| said.get(c).map_or("", |l| l.subject.as_str());
     for c in commits {
-        println!("# {} {}", short(c), subject_of(root, c));
+        println!("# {} {}", short(c), subject(c));
     }
     for s in segments(root, commits, paths, own) {
         if let Some(c) = &s.commit {
-            println!("\n# {} at {} {}", s.path, short(c), subject_of(root, c));
+            println!("\n# {} at {} {}", s.path, short(c), subject(c));
         }
         if !print_diff(root, &s.from, &s.to, std::slice::from_ref(&s.path))? {
             return Ok(false);
@@ -210,6 +230,8 @@ pub(crate) struct Fix {
     /// its first parent, or the empty tree for a first commit
     pub(crate) parent: String,
     pub(crate) subject: String,
+    /// when it was written, in seconds since the epoch
+    pub(crate) authored: String,
     /// the threads it addressed
     pub(crate) threads: Vec<usize>,
 }
@@ -217,45 +239,49 @@ pub(crate) struct Fix {
 /// The commits named in `addressed in <sha>` replies, oldest first; those not in the
 /// repository are left out (validate reports them).
 pub(crate) fn fixes(root: &Path, threads: &[Thread]) -> Vec<Fix> {
-    let mut out: Vec<(i64, Fix)> = Vec::new();
-    for t in threads {
-        for r in &t.replies {
-            let Some(Action::Addressed(c)) = &r.action else {
-                continue;
-            };
-            let Ok(commit) = git(root, &["rev-parse", "--verify", &format!("{c}^{{commit}}")])
-            else {
-                continue;
-            };
-            if let Some((_, f)) = out.iter_mut().find(|(_, f)| f.commit == commit) {
-                if !f.threads.contains(&t.n) {
-                    f.threads.push(t.n);
-                }
-                continue;
-            }
-            let parent = git(
-                root,
-                &["rev-parse", "--verify", "-q", &format!("{commit}^")],
-            )
-            .unwrap_or_else(|_| EMPTY_TREE.to_string());
-            let (when, subject) = git(root, &["log", "-1", "--format=%ct%x09%s", &commit])
-                .ok()
-                .and_then(|l| {
-                    let (a, b) = l.split_once('\t')?;
-                    Some((a.parse().unwrap_or(0), b.to_string()))
-                })
-                .unwrap_or_default();
-            out.push((
-                when,
-                Fix {
-                    commit,
-                    parent,
-                    subject,
-                    threads: vec![t.n],
-                },
-            ));
+    let addressed: Vec<(usize, &str)> = threads
+        .iter()
+        .flat_map(|t| t.replies.iter().map(move |r| (t.n, r)))
+        .filter_map(|(n, r)| match &r.action {
+            Some(Action::Addressed(c)) => Some((n, c.as_str())),
+            _ => None,
+        })
+        .collect();
+    if addressed.is_empty() {
+        return Vec::new();
+    }
+    let h = History::open(root);
+    let names: Vec<&str> = addressed.iter().map(|(_, c)| *c).collect();
+    let mut found: Vec<(String, Vec<usize>)> = Vec::new();
+    for ((n, _), commit) in addressed.iter().zip(h.resolve(&names)) {
+        let Some(commit) = commit else { continue };
+        match found.iter_mut().find(|(c, _)| *c == commit) {
+            Some((_, threads)) if threads.contains(n) => {}
+            Some((_, threads)) => threads.push(*n),
+            None => found.push((commit, vec![*n])),
         }
     }
+    let commits: Vec<String> = found.iter().map(|(c, _)| c.clone()).collect();
+    let mut parents = h.parents(&commits);
+    let mut said = logged(root, commits.iter().map(String::as_str));
+    let mut out: Vec<(i64, Fix)> = found
+        .into_iter()
+        .map(|(commit, threads)| {
+            let parent = parents.remove(&commit).and_then(|p| p.into_iter().next());
+            let (when, authored, subject) = said
+                .remove(&commit)
+                .map_or_else(Default::default, |l| (l.committed, l.authored, l.subject));
+            let parent = parent.unwrap_or_else(|| EMPTY_TREE.to_string());
+            let fix = Fix {
+                commit,
+                parent,
+                subject,
+                authored,
+                threads,
+            };
+            (when, fix)
+        })
+        .collect();
     out.sort_by_key(|(when, _)| *when);
     out.into_iter().map(|(_, f)| f).collect()
 }
