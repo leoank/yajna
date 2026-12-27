@@ -2156,6 +2156,23 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
         r#"{"id":"w1","text":"x"}"#,
     );
     let (other, _, _) = http_req(&addr, "/m/rogue/n/yajna/api/notebook", &[tablet]);
+    // nor does another spelling of the path get it there: hub and node read it the same
+    let spelled: Vec<(&str, String)> = [
+        "%6E/yajna/api/notebook",
+        "n%2Fyajna/api/notebook",
+        "n/%79ajna/api/notebook",
+        "/n/yajna/api/notebook",
+        "n//yajna/api/notebook",
+        "x/../n/yajna/api/notebook",
+        "n/other/%2E%2E/yajna/api/notebook",
+        "%61pi/home",
+    ]
+    .into_iter()
+    .map(|p| {
+        let (_, _, body) = http_req(&addr, &format!("/m/rogue/{p}"), &[tablet]);
+        (p, String::from_utf8_lossy(&body).to_string())
+    })
+    .collect();
     let (_, _, phone_home) = http_req(&addr, "/m/rogue/api/home", &[phone]);
     let (_, _, tablet_home) = http_req(&addr, "/m/rogue/api/home", &[tablet]);
     let (_, _, tablet_nodes) = http_req(&addr, "/api/hub/nodes", &[tablet]);
@@ -2222,6 +2239,12 @@ fn a_hub_relays_a_client_to_a_node_over_the_link_the_node_holds() {
     assert!(branch.contains("200"), "{branch}");
     assert_eq!(written, 403);
     assert!(other.contains("403"), "{other}");
+    for (path, body) in &spelled {
+        assert!(
+            !body.contains("Toy model") && !body.contains("yajna.toml"),
+            "{path}: {body}"
+        );
+    }
     let projects = |b: &[u8]| {
         String::from_utf8_lossy(b)
             .matches(r#""id":"PRJ-0001""#)
