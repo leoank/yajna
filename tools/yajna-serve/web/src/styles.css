@@ -92,6 +92,7 @@ mark { background: var(--warn-tint); color: inherit; border-radius: 3px; box-sha
 .menu-item { display: flex; align-items: flex-start; gap: var(--s2); padding: 7px var(--s2); border-radius: var(--r1); font-size: var(--t3); color: inherit; text-decoration: none !important; }
 .menu-item:hover, .menu-item:focus, .menu-item[aria-selected='true'] { background: var(--hover); outline: none; }
 .menu-item[aria-current] { background: var(--select); font-weight: var(--mid); }
+.menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .menu-item.nested { padding-left: var(--s5); }
 .menu-item > svg { flex: none; margin-top: 3px; }
 .tick { width: 14px; flex: none; margin-top: 1px; }

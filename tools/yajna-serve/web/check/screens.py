@@ -398,6 +398,10 @@ async def find_the_way(context, at: str) -> list[str]:
     here = page.locator(".menu-item:focus")
     if await here.count() != 1 or await here.get_attribute("aria-current") != "true":
         return ["the picker does not open at what is shown"]
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("ArrowUp")
+    if await here.evaluate("e => e.ariaCurrent !== 'true' || getComputedStyle(e).outlineStyle") != "solid":
+        return ["the picker does not show that the keyboard is on the worktree shown"]
     await page.get_by_role("menuitem", name="lab/plates").click()
     try:
         await page.get_by_text("Yeast heat shock").first.wait_for(timeout=5000)
