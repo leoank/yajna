@@ -1,7 +1,7 @@
 # The web app and `yajna serve`
 
 Status: current
-As of: 0.75.0
+As of: 0.76.1
 
 Decisions: ADR-0027 (`yajna serve`), ADR-0028 (files, live), ADR-0036 and ADR-0045 (writes), ADR-0038 to
 ADR-0041 (git, worktrees, the app), ADR-0043 (projects), ADR-0049 and ADR-0050 (the node and the hub),
@@ -135,7 +135,7 @@ The dependency stays one way: the CLI knows the notebook, the server knows HTTP 
 | `GET /api/events?threads=1` | SSE, alone or with `watch`: first `threads {threads: [{review, n, state, replies}]}`, every thread of every review as it is; then a `thread` event for each new thread, new reply or new state, wherever it was written: `{review, title, n, state, replies, path, last: {when, author, action, text}, change}`, `change` one of `new`, `reply`, `state`, `replies` counting the opening comment. The reviews are read every two seconds (`docs/review.md` 7.5) |
 | `GET /api/reviews`, `GET /api/reviews/<ID>`, `GET /api/reviews/<ID>/file?path=&old=` | reviews, one review with its threads, changed files, `sessions` (the agent sessions whose `AGS` pages its changes touch: `{id, title, author, harness, session_id, host, path}`, to which a program can send the review back) and `version`, a changed file at base and head (`docs/review.md` 7.2) |
 | `POST /api/reviews/<ID>/<action>` | a comment, reply, address, resolve, reopen, approve or request-changes, with the page's `version`; the review as it is after |
-| `GET /api/inbox` | what waits for the owner (ADR-0046), as `yajna review inbox --json`: `{reviews, pages, decisions}`, each review with its `version` |
+| `GET /api/inbox` | what waits for the owner (ADR-0046), as `yajna review inbox --json`: `{reviews, pages, decisions}`, each review with its `version`, each decision with its `file`, where the files view has it |
 | `POST /api/reviews` `{branch}` or `{target, title?}`; `POST /api/approve` `{ids}`; `POST /api/decisions/accept` `{paths}` | open a review, approve pages, accept decision records (ADR-0048), as the commands do |
 | `GET /`, `/p/<ID>`, `/c/<type>`, `/log`, `/tasks`, `/search?q=`, `/reviews`, `/changes`, `/files/…`; `/assets/*` | the web app (ADR-0041) and its files; the server tells the page which address below the notebook it answers, and its base is what comes before that. Without notebook pages (`dir_router`) `/` is not served. `/<ID>.html`, `/index.html`, `/log.html` and `/tasks.html`, the pages this server rendered before the app, redirect to it (ADR-0059) |
 | `GET /api/notebook` | the overview: `{namespace, shape, projects: [summary + experiments, runs, phases: {done, total, active}, needs, worktree?], collections: [{type, label, count}], recent, tasks_open}`; a project worked on in a worktree of its own is counted there (`worktree`), and its lines are merged into `recent` (ADR-0043) |
