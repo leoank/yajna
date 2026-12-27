@@ -13,6 +13,11 @@ export class ApiError extends Error {
 /** One request under `root` (the app's base by default), and its JSON. A network that fails says so
  * in words, and to the one *Reconnecting…* line. */
 async function request<T>(url: string, root: string, init: RequestInit = {}): Promise<T> {
+  return (await answered<T>(url, root, init)).body;
+}
+
+/** `request`, with what the server calls the answer; the body is null when it is what `init` says is held. */
+async function answered<T>(url: string, root: string, init: RequestInit): Promise<{ body: T; etag?: string }> {
   let res: Response;
   try {
     // with the token, a server that lets its bearer write knows this page may
@@ -22,12 +27,20 @@ async function request<T>(url: string, root: string, init: RequestInit = {}): Pr
     throw new ApiError(0, 'the server could not be reached');
   }
   netState.set(true);
+  if (res.status === 304) return { body: null as T };
   const body = await res.json().catch(() => ({ error: `the server answered ${res.status}` }));
   if (!res.ok) throw new ApiError(res.status, body.error ?? `the server answered ${res.status}`);
-  return body as T;
+  return { body, etag: res.headers.get('etag') ?? undefined };
 }
 
 const getJson = <T,>(url: string, root = base) => request<T>(url, root);
+
+/** `url`'s JSON, or what is kept under `key` when the server says that it is still that. */
+async function getChanged<T extends { etag?: string }>(url: string, key: readonly unknown[]): Promise<T> {
+  const kept = queryClient.getQueryData<T>(key);
+  const { body, etag } = await answered<T | null>(url, base, kept?.etag ? { headers: { 'if-none-match': kept.etag } } : {});
+  return body ? { ...body, etag } : kept!;
+}
 
 /** Whether the server was reachable at the last request, for the one *Reconnecting…* line. */
 export const netState = (() => {
@@ -345,6 +358,8 @@ export interface Fix extends Commit {
   files: ChangedFile[];
 }
 export interface Review {
+  /** what the server calls this answer, to ask whether there is another */
+  etag?: string;
   id: string;
   title: string;
   status: string;
@@ -600,7 +615,7 @@ export const useReviews = (project?: string, enabled = true) => useWindows<Revie
 /** The newest reviews of the worktree served at `root`, for a comment to go to one. */
 export const useReviewsIn = (root: string) => useWindows<ReviewSummary>([...keys.reviews, root], '/api/reviews', { given: { limit: 500 }, root });
 export const useInbox = () => useQuery({ queryKey: keys.inbox, queryFn: () => getJson<Inbox>('/api/inbox'), refetchInterval: NOW_AND_THEN, retry: false });
-export const useReview = (id: string) => useQuery({ queryKey: keys.review(id), queryFn: () => getJson<Review>(`/api/reviews/${q(id)}`), refetchInterval: OFTEN });
+export const useReview = (id: string) => useQuery({ queryKey: keys.review(id), queryFn: () => getChanged<Review>(`/api/reviews/${q(id)}`, keys.review(id)), refetchInterval: OFTEN });
 /** A review as it is now, read once: a write to it carries its version. */
 export const readReview = (id: string, at: string) => getJson<Review>(`/api/reviews/${q(id)}`, at);
 export const useReviewFile = (id: string, s: Sides) =>

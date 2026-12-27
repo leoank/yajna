@@ -10,12 +10,13 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use axum::Json;
 use serde_json::Value;
 
 use crate::auth::Owner;
 use crate::pages::Window;
-use crate::response::{bad_request, json, not_found, Answer, ApiError};
+use crate::response::{bad_request, json, json_unless_kept, not_found, Answer, ApiError};
 use crate::App;
 
 /// What a write can fail with.
@@ -123,9 +124,14 @@ pub(crate) async fn inbox_handler(State(app): State<App>) -> Answer {
     json(move || r.inbox()).await
 }
 
-pub(crate) async fn get_handler(State(app): State<App>, Path(id): Path<String>) -> Answer {
+pub(crate) async fn get_handler(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Answer {
     let r = reviews(&app)?;
-    json(move || {
+    // the app asks an open review every few seconds, and a phase's can be megabytes
+    json_unless_kept(&headers, move || {
         r.get(&id)?
             .ok_or_else(|| not_found(format!("no review {id}")))
     })

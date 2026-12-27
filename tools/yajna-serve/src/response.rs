@@ -2,12 +2,13 @@
 //! shell, which shows its not-found screen, under any other address.
 
 use axum::extract::Request;
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use sha2::{Digest, Sha256};
 
-use crate::assets::shell_of_nothing;
+use crate::assets::{shell_of_nothing, unless_kept};
 use crate::reviews::WriteError;
 
 /// A request that failed, and why.
@@ -67,6 +68,30 @@ where
     E: Into<ApiError> + Send + 'static,
 {
     blocking(f).await.map(|v| Json(v).into_response())
+}
+
+/// `json` for what the app asks for again and again: with its hash as its `ETag`, and only that nothing
+/// changed when the client holds it already.
+pub(crate) async fn json_unless_kept<T, E>(
+    asked: &HeaderMap,
+    f: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> Answer
+where
+    T: serde::Serialize + Send + 'static,
+    E: Into<ApiError> + Send + 'static,
+{
+    let (body, tag) = blocking(move || {
+        let body = serde_json::to_vec(&f().map_err(Into::into)?).map_err(|e| e.to_string())?;
+        let tag = format!("\"{:x}\"", Sha256::digest(&body));
+        Ok::<_, ApiError>((body, tag))
+    })
+    .await?;
+    let kind = [
+        (header::CONTENT_TYPE, "application/json"),
+        (header::CACHE_CONTROL, "no-cache"),
+        (header::ETAG, tag.as_str()),
+    ];
+    Ok(unless_kept(asked, (kind, body).into_response()))
 }
 
 /// What answers at an address that has nothing: `path` is all of the address this router was

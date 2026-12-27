@@ -1685,6 +1685,40 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
 }
 
 #[test]
+fn a_review_asked_for_again_is_sent_only_when_it_changed() {
+    // the app asks an open review every 4 s, and one of a long phase is megabytes
+    let lab = vault();
+    assert_eq!(lab.run(&["new", "project", "Toy model"]).code, 0);
+    git(&lab.root, &["init", "-q", "-b", "main"]);
+    git(&lab.root, &["add", "notes", "yajna.toml"]);
+    git(&lab.root, &["commit", "-q", "-m", "lab"]);
+    let out = lab.run(&["review", "open", "PRJ-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let rev = lab.path(&out).file_name().unwrap().to_string_lossy()[..19].to_string();
+    let (mut child, addr, _) = serve_writable(&lab.root);
+    let at = format!("/api/reviews/{rev}");
+    let tag = |headers: &str| {
+        let line = headers
+            .lines()
+            .find(|l| l.to_lowercase().starts_with("etag:"));
+        line.unwrap_or_default()[5..].trim().to_string()
+    };
+    let (first, headers, _) = http_req(&addr, &at, &[]);
+    let held = format!("If-None-Match: {}", tag(&headers));
+    let (again, _, nothing) = http_req(&addr, &at, &[&held]);
+    let out = lab.run(&["review", "comment", &rev, "Why both?"]);
+    let (changed, newer, body) = http_req(&addr, &at, &[&held]);
+    child.kill().unwrap();
+    let _ = child.wait();
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(first.contains("200"), "{first}");
+    assert!(again.contains("304") && nothing.is_empty(), "{again}");
+    assert!(changed.contains("200"), "{changed}");
+    assert!(String::from_utf8_lossy(&body).contains("Why both?"));
+    assert_ne!(tag(&newer), tag(&headers));
+}
+
+#[test]
 fn a_merge_changes_what_it_brought_to_its_first_parent_and_nothing_else() {
     // `diff-tree -m` says a merge once against each parent: a phase that claims one, and a fix that
     // is one, showed the files of the branch it was merged into as well

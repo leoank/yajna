@@ -389,6 +389,28 @@ async def follow_links(context, at: str) -> list[str]:
     return wrong
 
 
+async def ask_again(context, nb: Notebook, at: str) -> list[str]:
+    """An open review is asked for again and again, through a hub too, and sent only when it changed."""
+    page = await context.new_page()
+    its = lambda r: r.url.endswith(f"/api/reviews/{nb.review}")
+    await page.goto(f"{at}m/bench1/n/mylab/reviews/{nb.review}?tab=threads")
+    try:
+        await page.get_by_text("steepest slope").first.wait_for(timeout=5000)
+        async with page.expect_response(its, timeout=8000) as said:
+            pass
+        if (status := (await said.value).status) != 304:
+            return [f"a review nobody changed is sent again: {status}"]
+        if not await page.get_by_text("steepest slope").first.is_visible():
+            return ["a review that did not change is gone from the screen"]
+        nb.run("review", "reply", nb.review, "T1", "And the plate is written beside it.", agent=True)
+        await page.get_by_text("And the plate is written").first.wait_for(timeout=9000)
+    except Exception as e:
+        return [f"a review does not follow its page: {str(e).splitlines()[0]}"]
+    finally:
+        await page.close()
+    return []
+
+
 async def write_over_a_poll(context, nb: Notebook, at: str) -> list[str]:
     """What was just written stays, though a review asked for before it arrives after it."""
     page = await context.new_page()
@@ -506,7 +528,7 @@ async def main() -> int:
                     await context.add_init_script(f"for (const [k, v] of Object.entries({held!r})) sessionStorage.setItem(k, v)")
                     at = urls["write"].partition("?")[0]
                     await page.goto(urls["hub"])
-                    for w in await find_the_way(context, urls["hub"].partition("?")[0]) + await write_over_a_poll(context, nb, at) + await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await answer_a_decision(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
+                    for w in await find_the_way(context, urls["hub"].partition("?")[0]) + await ask_again(context, nb, urls["hub"].partition("?")[0]) + await write_over_a_poll(context, nb, at) + await comment_by_keyboard(context, nb, at) + await follow_links(context, at) + await answer_a_decision(context, at) + await peek(context, nb, at) + await take_a_lesson(context, nb, at):
                         failed += 1
                         print(f"by hand: {w}")
                 await browser.close()

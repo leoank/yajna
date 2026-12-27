@@ -1,7 +1,7 @@
 # The web app and `yajna serve`
 
 Status: current
-As of: 0.76.1
+As of: 0.76.2
 
 Decisions: ADR-0027 (`yajna serve`), ADR-0028 (files, live), ADR-0036 and ADR-0045 (writes), ADR-0038 to
 ADR-0041 (git, worktrees, the app), ADR-0043 (projects), ADR-0049 and ADR-0050 (the node and the hub),
@@ -133,7 +133,7 @@ The dependency stays one way: the CLI knows the notebook, the server knows HTTP 
 | `GET /api/files/render?path=` | rendered HTML for a markdown file |
 | `GET /api/events?watch=<path>&watch=…` | SSE: one event, `change {path, kind, exists, size?, mtime?}`, for each path as it is and then whenever it changes (5.5) |
 | `GET /api/events?threads=1` | SSE, alone or with `watch`: first `threads {threads: [{review, n, state, replies}]}`, every thread of every review as it is; then a `thread` event for each new thread, new reply or new state, wherever it was written: `{review, title, n, state, replies, path, last: {when, author, action, text}, change}`, `change` one of `new`, `reply`, `state`, `replies` counting the opening comment. The reviews are read every two seconds (`docs/review.md` 7.5) |
-| `GET /api/reviews`, `GET /api/reviews/<ID>`, `GET /api/reviews/<ID>/file?path=&old=` | reviews, one review with its threads, changed files, `sessions` (the agent sessions whose `AGS` pages its changes touch: `{id, title, author, harness, session_id, host, path}`, to which a program can send the review back) and `version`, a changed file at base and head (`docs/review.md` 7.2) |
+| `GET /api/reviews`, `GET /api/reviews/<ID>`, `GET /api/reviews/<ID>/file?path=&old=` | reviews, one review with its threads, changed files, `sessions` (the agent sessions whose `AGS` pages its changes touch: `{id, title, author, harness, session_id, host, path}`, to which a program can send the review back) and `version`, a changed file at base and head (`docs/review.md` 7.2). One review has an `ETag`, and `If-None-Match` with it answers 304 while nothing changed |
 | `POST /api/reviews/<ID>/<action>` | a comment, reply, address, resolve, reopen, approve or request-changes, with the page's `version`; the review as it is after |
 | `GET /api/inbox` | what waits for the owner (ADR-0046), as `yajna review inbox --json`: `{reviews, pages, decisions}`, each review with its `version`, each decision with its `file`, where the files view has it |
 | `POST /api/reviews` `{branch}` or `{target, title?}`; `POST /api/approve` `{ids}`; `POST /api/decisions/accept` `{paths}` | open a review, approve pages, accept decision records (ADR-0048), as the commands do |
