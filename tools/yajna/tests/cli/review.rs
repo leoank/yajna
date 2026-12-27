@@ -1685,6 +1685,42 @@ fn the_inbox_asks_git_once_per_review_for_what_a_phase_changed() {
 }
 
 #[test]
+fn a_decision_opens_from_the_reviews_of_a_project_notebook() {
+    // its folder in the files view has the notebook's name, which no path in the repository begins with
+    let v = empty();
+    let out = v.run(&[
+        "init",
+        "project",
+        "Toy model",
+        "--namespace",
+        "toy",
+        "--author",
+        "tester",
+    ]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    fs::write(
+        v.root.join("docs/decisions/ADR-0002-polars.md"),
+        "# ADR-0002: Polars over pandas\n\nStatus: proposed\n",
+    )
+    .unwrap();
+    let (mut child, addr, _) = serve_writable(&v.root);
+    let (_, inbox) = api_json(&addr, "/api/inbox");
+    let decision = inbox["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["number"] == "ADR-0002")
+        .cloned()
+        .unwrap_or_default();
+    let file = decision["file"].as_str().unwrap_or_default();
+    let (status, _) = api_json(&addr, &format!("/api/files/stat?path={file}"));
+    child.kill().unwrap();
+    let _ = child.wait();
+    assert_eq!(file, "toy/docs/decisions/ADR-0002-polars.md", "{inbox}");
+    assert!(status.contains("200"), "{status}");
+}
+
+#[test]
 fn a_claimed_merge_commit_signs_the_pages_it_brings_in() {
     // a merge a phase claims is its change against its first parent, as `git diff c^ c`
     // shows it: 0.54.1 asked `diff-tree --first-parent` without `-m`, which says nothing

@@ -10,6 +10,7 @@ use crate::review::page::{about_of, all_reviews, parse, target_of, unsettled};
 use crate::review::served::version;
 use crate::review::verdict::{covered, lacks_overview, overview_of, say_overview};
 use crate::sections::said_under;
+use crate::site::Folders;
 use crate::vault::{date_of, Page, Res, Vault};
 
 /// `- <date> <time> agent:x pre-reviewed at <sha>: …` in a review's Summary.
@@ -204,9 +205,18 @@ pub(crate) fn inbox_data(vault: &Vault) -> Res<serde_json::Value> {
         })
         .collect();
     // decision records an agent proposed: accepted by hand, not by a review
+    // each opens in the files view, whose folders are named otherwise than the directories
+    let folders = Folders {
+        repo: vault.root.clone(),
+        roots: crate::serve::roots(vault)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| (r.name, r.path))
+            .collect(),
+    };
     let decisions: Vec<serde_json::Value> = crate::adr::proposed(vault)
         .into_iter()
-        .map(|a| serde_json::json!({ "path": a.path, "number": a.number, "title": a.title, "project": a.project, "date": a.date }))
+        .map(|a| serde_json::json!({ "path": a.path, "file": folders.at(&a.path), "number": a.number, "title": a.title, "project": a.project, "date": a.date }))
         .collect();
     Ok(serde_json::json!({ "reviews": items, "pages": loose, "decisions": decisions }))
 }

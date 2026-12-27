@@ -238,7 +238,7 @@ function Waiting({ project }: { project?: string }) {
           <h3 className="group">Decisions to answer <span className="aside">Proposed by an agent; your answer puts your name and the date on them.</span></h3>
           <div className="card">
             {decisions.map((d) => (
-              <Row key={d.path} to={fileTo(d.path)} className="page-row" side={can ? <Answer d={d} busy={write.isPending} accept={() => write.mutate({ decisions: [d.path] })} /> : <Command>{`yajna adr accept ${d.path}`}</Command>}>
+              <Row key={d.path} to={d.file ? fileTo(d.file) : undefined} className="page-row" side={can ? <Answer d={d} busy={write.isPending} accept={() => write.mutate({ decisions: [d.path] })} /> : <Command>{`yajna adr accept ${d.path}`}</Command>}>
                 <span className="id">{d.number}</span>
                 <span className="grow">
                   <span className="t">{d.title}</span>
