@@ -123,3 +123,8 @@ its project page still gives it a line (a notebook not yet migrated). Bare `[[EX
 - `yajna tasks` (the CLI, across notebooks) still reads every page: seconds on a large
   notebook.
 - At 1 M pages, lists sorted newest first and search take 2.5 to 4 s.
+
+## 8. From saarthi agent
+- For the yajna repo: the handoff could mention that the changes view is at /changes. yajna's own test still requests /files/changes and passes,
+  because any address under /files/ returns the app's page.
+
