@@ -12,7 +12,7 @@ head: 77ce895afb09660d5cd92caf3aaa1ba01062b26d
 rounds: [b00d456a6e2ca0124a9f0b77e0877b08e207d03c, 5286617b6f0d22b6cec9a9330ece0c538c01e60f, e06591d52c9f959af94e357d4bb6393a0adafc0d]
 paths: []
 about: [PRJ-0001]             # the pages it is about: experiments, runs, a project
-status: open              # open | changes_requested | approved | merged | closed
+status: approved          # open | changes_requested | approved | merged | closed
 created: 2026-12-22
 author: agent:claude
 ---
@@ -21,6 +21,7 @@ author: agent:claude
 - 2026-12-22 20:52 agent:claude-reviewer pre-reviewed at 5286617: 5 threads raised, 0 settled, left for the human: T1, T2, T3, T4, T5; Read the diff, ADR-0060 and 0061, the release section against release.yml and ci.yml, and the handoff; ran the 0.70.0 binary in scratch notebooks, not cargo or nix. The ordinary cases hold: rename, delete, rebase, a conflict resolved by hand, an extra edit inside a merge, a page signed or signed then edited, an unnamed approval, changes requested after an approval. T1 lets unapproved code through and should be fixed before the release; T2 and T3 leave --force stuck, T4 is a narrow gap, T5 is a version line. The release steps match the workflows. For the human to know: a conflict with main settled wholly to main's side is not seen as a change, though it drops approved work.
 - 2026-12-22 20:54 agent:claude-reviewer pre-reviewed at e06591d: 5 threads raised, 4 settled, left for the human: T2; Second pass, on e06591d: reran the failing cases with the new binary in scratch notebooks, and read the fix and its test; no cargo or nix. T1, T3, T4 and T5 hold and are resolved. T2 is half fixed: when the approved commit is gone after a rebase, the merge now says so, but neither --force nor update and approve gets it merged, because an older validation rule refuses the lost commits. It fails closed and is rare, so I would not hold the release for it. Look at T2 first, to fix now or later.
 - 2026-12-22 20:55 agent:claude-reviewer pre-reviewed at 77ce895: 5 threads raised, 5 settled, nothing left for the human; Third pass, on 77ce895, only T2: after a rebase with the old commits gone, update and approve now lead to a merge, tried in a scratch notebook with the new binary; no cargo or nix. All five threads are resolved and nothing holds the release from my side.
+- 2026-12-22 21:47 ank approved
 
 ## Threads
 
